@@ -1,0 +1,280 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { decodePng } from '../src/core/png.js';
+import { encodeWebp } from '../src/core/webp.js';
+import { listenFrom } from '../src/server/http.js';
+import { startServer } from '../src/server/server.js';
+import { DEFAULT_CONFIG, DEFAULT_LOCAL, loadBoard } from '../src/store/board.js';
+import { pngOf, sampleBoard } from './helpers.js';
+import { readWebp } from './webp-reader.js';
+
+// 한 바퀴: 사람이 옮기거나 댓글을 달면 → 기록 → 듣는 세션의 기다리기가 줄을 찍고 끝남 → AI 가 고치면 SSE 로 나감
+const { dir } = await sampleBoard();
+await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, wake: { debounceMs: 50 } }));
+// 7일 넘게 안 건 세션은 서버가 뜰 때 듣는 세션 목록에서 빠짐
+const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
+await writeFile(join(dir, 'run', 'listeners.json'), JSON.stringify([
+  { session: 'S-old', as: 'legal', mode: 'once', state: 'resting', since: daysAgo(8) },
+  { session: 'S-recent', as: 'legal', mode: 'once', state: 'resting', since: daysAgo(6) },
+]));
+const server = await startServer({ dir, port: 0 });
+const base = `http://127.0.0.1:${server.port}`;
+test.after(() => server.close());
+
+const api = async (method, path, body, headers = { 'x-openticket-via': 'browser' }) => {
+  const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
+  return res.json();
+};
+
+// 오래 걸리는 GET(wait, stream)의 몸통을 모음. until 이 참이 되면 끊음
+function open(path, headers, until) {
+  return new Promise((resolve) => {
+    let text = '';
+    const req = http.get(base + path, { headers }, (res) => {
+      res.on('data', (chunk) => {
+        text += chunk;
+        if (until?.(text)) req.destroy();
+      });
+      res.on('end', () => resolve(text));
+      res.on('close', () => resolve(text));
+    });
+  });
+}
+
+const PLAN = { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-plan', 'x-openticket-as': 'plan' };
+
+test('사람이 카드를 옮기면 plan 의 기다리기가 규격 모양의 줄을 찍고 끝남', async () => {
+  const waiting = open('/api/wait', PLAN);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const moved = await api('POST', '/api/tickets/T-12/move', { status: 'review' });
+  assert.equal(moved.ok, true);
+  assert.equal(moved.data.ticket.status, 'review');
+  const lines = (await waiting).trim().split('\n');
+  assert.match(lines[0], /^openticket #1 ticket\.moved T-12 me@browser :: 나: 로그인 화면 기획 진행 중 → 확인 필요$/);
+  assert.equal(lines.at(-1), 'openticket wait: 1건 · 마지막 #1 · 다시 걸기: openticket wait');
+  const board = await api('GET', '/api/board');
+  assert.equal(board.data.listeners.find((l) => l.session === 'S-plan').state, 'writing');
+  assert.deepEqual(board.data.listeners.map((l) => l.session).filter((s) => s !== 'S-plan'), ['S-recent']);
+});
+
+test('사람의 댓글은 바로 깨우고, AI 가 명령으로 단 댓글은 SSE 로만 나감', async () => {
+  const waiting = open('/api/wait', { ...PLAN, 'x-openticket-as': '' });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await api('POST', '/api/tickets/T-12/comments', { text: '버튼 글만 줄여 주세요', intent: 'ask', to: ['plan'] });
+  assert.match(await waiting, /comment\.added T-12 me@browser :: 나 → 기획자: "버튼 글만 줄여 주세요" \(물음, 답을 기다림\)/);
+
+  const stream = open('/api/stream', {}, (text) => text.includes('comment.added'));
+  const reply = await api('POST', '/api/tickets/T-12/comments', { text: '줄였어요', intent: 'note', to: ['me'], replyTo: 5 }, PLAN);
+  assert.equal(reply.data.n, 6);
+  const sse = await stream;
+  assert.match(sse, /^data: \{"kind":"hello","spec":2,"lastSeq":2\}/);
+  const event = JSON.parse(sse.split('\n').find((line) => line.includes('comment.added')).slice(6)).event;
+  assert.deepEqual([event.seq, event.by, event.via, event.to, event.wake], [3, 'plan', 'cli', null, 'none']);
+  assert.equal((await api('GET', '/api/pointer')).data.plan.ticket, 'T-12');
+});
+
+test('오류의 모양과 막는 것: 반려 이유, 칸 값, 다른 사이트에서 온 요청', async () => {
+  assert.equal((await api('POST', '/api/tickets/T-15/move', { status: 'doing' })).error.code, 'reason_required');
+  assert.equal((await api('PATCH', '/api/tickets/T-13', { due: '12-11' })).error.code, 'invalid_field');
+  assert.equal((await api('GET', '/api/tickets/T-99')).error.code, 'not_found');
+  const foreign = await api('POST', '/api/tickets/T-12/comments', { text: 'x' }, { origin: 'http://evil.example' });
+  assert.equal(foreign.error.code, 'bad_request');
+});
+
+// 규격 Ⅳ-4 의 실제 예: T-13 마감을 12-11 로 늦추면 맞닿아 있던 T-10, T-1 이 따라 늘고, 12-12 로 잡아 둔 M-1 은 그대로
+test('날짜: 화면에서 고치면 needs_confirm 과 changes, dryRun 은 안 씀, confirm 을 붙여 다시 보내면 ticket.rescheduled', async () => {
+  const changes = [{ id: 'T-10', field: 'due', from: '2026-12-10', to: '2026-12-11' }, { id: 'T-1', field: 'due', from: '2026-12-10', to: '2026-12-11' }];
+  const asked = await api('PATCH', '/api/tickets/T-13', { due: '2026-12-11' });
+  assert.deepEqual([asked.error.code, asked.error.details], ['needs_confirm', { kinds: ['cascadeDates'], changes }]);
+  const dry = await api('PATCH', '/api/tickets/T-13', { due: '2026-12-11', confirm: ['cascadeDates'], dryRun: true });
+  assert.deepEqual([dry.data.ticket.due, dry.data.changes], ['2026-12-11', changes]);
+  assert.equal((await api('GET', '/api/tickets/T-10')).data.due, '2026-12-10');
+  const done = await api('PATCH', '/api/tickets/T-13', { due: '2026-12-11', confirm: ['cascadeDates'] });
+  assert.deepEqual(done.data.changes, changes);
+  const [event] = (await api('GET', '/api/events?ticket=T-13')).data.slice(-1);
+  assert.deepEqual([event.type, event.data], ['ticket.rescheduled', { due: ['2026-12-10', '2026-12-11'], changes }]);
+  assert.match(await readFile(join(dir, 'tickets', 'T-1.md'), 'utf8'), /^due: 2026-12-11$/m);
+  assert.equal((await api('GET', '/api/tickets/M-1')).data.due, '2026-12-12');
+});
+
+test('그림: PNG 를 받아 WebP 로 바꿔 images/T-12/1.webp 에 두고 티켓의 그림 절에. WebP 는 그대로, JPEG · 그림 아닌 것 · 10MB 넘음은 막음', async () => {
+  const png = pngOf(40, 30, (x, y) => [x * 6, y * 8, 100, 255]);
+  const send = (body, type, name = '로그인 첫 화면') => fetch(`${base}/api/tickets/T-12/images?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...PLAN, 'content-type': type }, body }).then((r) => r.json());
+  const added = await send(png, 'image/png');
+  assert.deepEqual([added.data.n, added.data.name, added.data.url, added.data.by, added.data.scale], [1, '로그인 첫 화면', '/images/T-12/1.webp', 'plan', undefined]);
+  const res = await fetch(`${base}/images/T-12/1.webp`);
+  assert.equal(res.headers.get('content-type'), 'image/webp');
+  assert.deepEqual([...readWebp(Buffer.from(await res.arrayBuffer())).pixels], [...decodePng(png).pixels]);
+  assert.match(await readFile(join(dir, 'tickets', 'T-12.md'), 'utf8'), /## images\n- !\[로그인 첫 화면\]\(\.\.\/images\/T-12\/1\.webp\) \{"n":1,"by":"plan","at":"[^"]+"\}\n/);
+
+  const webp = encodeWebp(decodePng(png));
+  assert.equal((await send(webp, 'image/webp', '그대로')).data.url, '/images/T-12/2.webp');
+  assert.deepEqual(Buffer.from(await (await fetch(`${base}/images/T-12/2.webp`)).arrayBuffer()), webp);
+  const jpeg = await send(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]), 'image/jpeg');
+  assert.deepEqual([jpeg.error.code, jpeg.error.message], ['unsupported_type', 'JPEG 그림은 WebP로 바꾸지 못함: PNG나 WebP로 보내 주세요']);
+  assert.equal((await send(Buffer.from('<html>'), 'image/png')).error.code, 'unsupported_type');
+  assert.equal((await send(png, 'text/plain')).error.code, 'unsupported_type');
+  assert.equal((await send(Buffer.alloc(10 * 1024 * 1024 + 1), 'image/png')).error.code, 'too_large');
+  assert.equal((await api('GET', '/api/events?ticket=T-12')).data.at(-1).type, 'image.added');
+});
+
+test('정하실 것 · 요청 · 보관: 올리고 고르면 처리됨, 내 차례 수, 보관한 티켓은 보드 답에서 빠짐', async () => {
+  const decision = { ask: '어느 쪽으로 만들까요?', options: [{ key: 'A', name: '한 장', recommended: true }, { key: 'B', name: '두 장' }] };
+  assert.equal((await api('PUT', '/api/tickets/T-13/decision', decision, { ...PLAN, 'x-openticket-as': 'web' })).data.askedBy, 'web');
+  const waiting = await api('GET', '/api/requests?to=me&state=waiting');
+  assert.ok(waiting.data.some((r) => r.id === 'T-13:decision' && r.kind === 'choose'));
+  const before = (await api('GET', '/api/board')).data.myTurnCount;
+  assert.equal((await api('POST', '/api/tickets/T-13/decision/pick', { key: 'B' })).data.picked, 'B');
+  assert.equal((await api('GET', '/api/board')).data.myTurnCount, before - 1);
+  assert.equal((await api('GET', '/api/requests?state=later')).error.code, 'bad_request');
+
+  assert.equal((await api('PATCH', '/api/tickets/T-9', { archived: true })).data.ticket.archivedAt !== null, true);
+  assert.equal((await api('GET', '/api/board')).data.tickets.some((c) => c.id === 'T-9'), false);
+  assert.equal((await api('GET', '/api/tickets/T-9')).data.status, 'done');
+});
+
+test('들여오기: 담당 역할이 듣고 있어도 깨우지 않음(to null · wake none), 기록에 imported, 화면 줄로는 나감', async () => {
+  const WEB = { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-web', 'x-openticket-as': 'web' };
+  // 앞 시험에서 웹 몫으로 남은 사람의 글은 먼저 받아 둠(웹으로 듣기를 걸면 곧바로 받으므로)
+  if ((await api('GET', '/api/board')).data.waiting.web) await open('/api/wait', WEB);
+  const waiting = open('/api/wait', WEB);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const stream = open('/api/stream', {}, (text) => text.includes('"imported":true'));
+  const result = await api('POST', '/api/imports', [{ ref: 'reset', level: 'task', title: '비밀번호 찾기', parent: 'T-10', owner: 'web' }]);
+  assert.deepEqual(result.data.created.map((c) => c.ref), ['reset']);
+  assert.match(await stream, /"type":"ticket\.created"/);
+  const woke = await Promise.race([waiting.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 300))]);
+  assert.equal(woke, false);
+  const [event] = (await api('GET', `/api/events?ticket=${result.data.created[0].id}`)).data;
+  assert.deepEqual([event.type, event.by, event.to, event.wake, event.data.imported], ['ticket.created', 'me', null, 'none', true]);
+  assert.equal((await api('POST', '/api/imports', { ref: 'x' })).error.code, 'bad_request');
+});
+
+test('POST /api/tickets/<id>/answer: 사람이 대화에서 한 답을 옮겨 적으면 그 사람의 답글로 달리고 물음이 내 차례에서 빠짐', async () => {
+  const answered = await api('POST', '/api/tickets/T-14/answer', { n: 1, text: '내일 드릴게요' }, PLAN);
+  assert.deepEqual([answered.data.by, answered.data.writtenBy, answered.data.replyTo, answered.data.to], ['me', 'plan', 1, ['legal']]);
+  assert.equal((await api('GET', '/api/requests?to=me&state=waiting')).data.some((r) => r.id === 'T-14:c1'), false);
+  assert.equal((await api('POST', '/api/tickets/T-14/answer', { n: 1 }, PLAN)).error.code, 'invalid_field');
+});
+
+test('화면 파일: 글꼴은 font/woff2 에 한 주 캐시와 ETag, 같은 것을 다시 물으면 304. 허가 글은 글. 글꼴 밖의 화면 파일은 늘 새로', async () => {
+  const path = `${base}/fonts/woff2-dynamic-subset/PretendardVariable.subset.90.woff2`;
+  const font = await fetch(path);
+  const etag = font.headers.get('etag');
+  assert.deepEqual([font.status, font.headers.get('content-type'), font.headers.get('cache-control'), /^W\/"\d+-\d+"$/.test(etag ?? '')],
+    [200, 'font/woff2', 'public, max-age=604800', true]);
+  assert.ok((await font.arrayBuffer()).byteLength > 0);
+  const again = await fetch(path, { headers: { 'if-none-match': etag } });
+  assert.deepEqual([again.status, again.headers.get('etag'), (await again.arrayBuffer()).byteLength], [304, etag, 0]);
+  const license = await fetch(`${base}/fonts/LICENSE.txt`);
+  assert.deepEqual([license.headers.get('content-type'), license.headers.get('cache-control')], ['text/plain; charset=utf-8', 'public, max-age=604800']);
+  await license.text();
+  const page = await fetch(`${base}/app.js`);
+  assert.deepEqual([page.headers.get('content-type'), page.headers.get('cache-control'), page.headers.get('etag')], ['text/javascript; charset=utf-8', null, null]);
+  await page.text();
+  const index = await fetch(`${base}/`);
+  assert.equal(index.headers.get('content-security-policy'), "script-src 'self'; frame-ancestors 'none'");
+  await index.text();
+  assert.deepEqual((await api('GET', '/api/board')).data.delivery, { defaultSession: null, defaultMode: 'session' });
+});
+
+test('파일을 직접 고쳐도 같은 날짜 셈: 맞닿은 상위가 따라 바뀌고 file.changed 의 changes 에', async () => {
+  const path = join(dir, 'tickets', 'T-11.md');
+  await writeFile(path, (await readFile(path, 'utf8')).replace('due: 2026-12-08', 'due: 2026-12-09'));
+  let event;
+  for (let i = 0; i < 40 && !event; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    event = (await api('GET', '/api/events?ticket=T-11')).data.find((e) => e.type === 'file.changed');
+  }
+  assert.deepEqual(event.data, { path: 'tickets/T-11.md', changes: [{ id: 'T-8', field: 'due', from: '2026-12-08', to: '2026-12-09' }] });
+  assert.match(await readFile(join(dir, 'tickets', 'T-8.md'), 'utf8'), /^due: 2026-12-09$/m);
+});
+
+test('화면 파일은 다른 출처의 페이지 틀(frame) 안에 그려지지 않음: frame-ancestors \'none\' 과 X-Frame-Options: DENY. 스크립트 정책은 그대로', async () => {
+  for (const path of ['/', '/detail.html', '/app.js']) {
+    const page = await fetch(base + path);
+    assert.deepEqual([page.status, page.headers.get('content-security-policy'), page.headers.get('x-frame-options')], [200, "script-src 'self'; frame-ancestors 'none'", 'DENY'], path);
+    await page.text();
+  }
+});
+
+test('화면 파일의 모든 답에 정책 머리글(글꼴 답, 없는 파일의 404 도). 글꼴의 캐시 머리글은 받은 파일이 글꼴 묶음일 때만, 전과 같게', async () => {
+  const POLICY = ["script-src 'self'; frame-ancestors 'none'", 'DENY'];
+  const policy = (res) => [res.headers.get('content-security-policy'), res.headers.get('x-frame-options')];
+  for (const path of ['/fonts/..%2f/people.html', '/fonts/..%2Fdetail.html']) {
+    const page = await fetch(base + path);
+    assert.deepEqual([page.status, ...policy(page), page.headers.get('cache-control'), page.headers.get('etag')], [200, ...POLICY, null, null], path);
+    assert.match(await page.text(), /^<!doctype html>/i, path);
+  }
+  const font = await fetch(`${base}/fonts/woff2-dynamic-subset/PretendardVariable.subset.90.woff2`);
+  const etag = font.headers.get('etag');
+  assert.deepEqual([font.status, ...policy(font), font.headers.get('cache-control'), /^W\/"\d+-\d+"$/.test(etag ?? '')], [200, ...POLICY, 'public, max-age=604800', true]);
+  await font.arrayBuffer();
+  const again = await fetch(font.url, { headers: { 'if-none-match': etag } });
+  assert.deepEqual([again.status, ...policy(again), again.headers.get('cache-control'), again.headers.get('etag')], [304, ...POLICY, 'public, max-age=604800', etag]);
+  await again.arrayBuffer();
+  const missing = await fetch(`${base}/없는-화면.html`);
+  assert.deepEqual([missing.status, ...policy(missing)], [404, ...POLICY]);
+  await missing.text();
+});
+
+test('가리키기는 있는 티켓만: 물려받은 이름이나 글이 아닌 값은 not_found 이고 가리키기는 그대로', async () => {
+  const before = (await api('GET', '/api/pointer')).data;
+  for (const ticket of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 12, ['T-12']]) {
+    assert.equal((await api('PUT', '/api/pointer', { ticket })).error?.code, 'not_found', JSON.stringify(ticket));
+  }
+  assert.deepEqual((await api('GET', '/api/pointer')).data, before);
+  assert.equal((await api('PUT', '/api/pointer', { ticket: 'T-13' })).data.me.ticket, 'T-13');
+  assert.equal((await api('PUT', '/api/pointer', { ticket: null })).data.me.ticket, null);
+});
+
+test('듣는 자리는 늘 127.0.0.1: 포트는 0~65535 의 정수만 받음. config.local.json 의 port 가 정수가 아니면 기본값으로 읽음', async () => {
+  for (const port of [{ port: 0, host: '::1' }, '0', -1, 65536, 1.5, null]) {
+    const other = http.createServer();
+    try {
+      await assert.rejects(listenFrom(other, port), { code: 'bad_request' }, JSON.stringify(port));
+      assert.equal(other.listening, false);
+    } finally {
+      if (other.listening) other.close();
+    }
+  }
+  const free = http.createServer();
+  await listenFrom(free, 0);
+  assert.equal(free.address().address, '127.0.0.1');
+  await new Promise((resolve) => free.close(resolve));
+
+  const { dir: board } = await sampleBoard();
+  const portOf = async (port) => {
+    await writeFile(join(board, 'config.local.json'), JSON.stringify({ ...DEFAULT_LOCAL, port }));
+    return (await loadBoard(board)).local.port;
+  };
+  assert.deepEqual([await portOf({ port: 4803, host: '::1' }), await portOf('4803'), await portOf(-1), await portOf(4803), await portOf(0)], [4519, 4519, 4519, 4803, 0]);
+});
+
+// 읽음 표시(run/read.json): 참여자 번호와 기록의 티켓 칸이 그 표의 열쇠
+test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여자의 칸에만 적고, 티켓 번호 꼴이 아닌 기록은 건너뜀. 다른 객체는 그대로', async () => {
+  const { dir: board } = await sampleBoard();
+  const config = JSON.parse(await readFile(join(board, 'config.json'), 'utf8'));
+  config.people.push({ id: '__proto__', name: '도우미', kind: 'ai', host: 'plan' });
+  await writeFile(join(board, 'config.json'), JSON.stringify(config));
+  const note = (seq, ticket, n) => JSON.stringify({
+    seq, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket, by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now',
+    data: { n, text: '참고', intent: 'note', to: ['__proto__', 'plan'] },
+  });
+  await writeFile(join(board, 'events.jsonl'), `${note(1, 'archivedAt', 7)}\n${note(2, 'T-12', 3)}\n`);
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const url = `http://127.0.0.1:${own.port}`;
+    const lines = await (await fetch(`${url}/api/wait`, { headers: PLAN })).text();
+    assert.match(lines, /openticket wait: 2건/);
+    assert.equal(({}).archivedAt, undefined);
+    assert.equal(Object.hasOwn(Object.prototype, 'T-12'), false);
+    assert.deepEqual([Object.hasOwn(own.state.read, '__proto__'), own.state.read['__proto__'], own.state.read.plan], [true, { 'T-12': 3 }, { 'T-12': 3 }]);
+    assert.ok((await (await fetch(`${url}/api/board`)).json()).data.tickets.length > 0);
+  } finally {
+    await own.close();
+  }
+});

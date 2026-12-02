@@ -1,0 +1,161 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, towardParticle, recentReports, personOf,
+} from '../web/model.js';
+import { DEFAULT_STATUSES as SERVER_STATUSES, toward } from '../src/core/statuses.js';
+import { moveTicket } from '../src/core/tickets.js';
+import { boardOf } from '../src/core/cards.js';
+import { ctx, sampleBoard } from './helpers.js';
+
+// 화면의 상태 칸 도우미(web/model.js): 칸은 보드 답의 statuses(왼쪽부터, 칸마다 종류), 규칙은 칸 번호가 아니라 종류를 봄
+const FIVE = [
+  { id: 'todo', name: '대기', kind: 'todo' },
+  { id: 'doing', name: '진행 중', kind: 'doing' },
+  { id: 'check', name: '검수', kind: 'doing' },
+  { id: 'review', name: '확인 필요', kind: 'review' },
+  { id: 'done', name: '끝남', kind: 'done' },
+];
+const five = (notices = {}) => ({ statuses: FIVE, notices: { approveDone: 'notify', ...notices } });
+const card = (id, status, extra = {}) => ({ id, status, waitingFor: [], ...extra });
+
+test('칸이 없는 보드 답(옛 서버)은 서버의 기본 칸 넷, 있으면 그 칸을 왼쪽부터', () => {
+  assert.deepEqual(DEFAULT_STATUSES, SERVER_STATUSES);
+  assert.deepEqual(statusesOf(null), SERVER_STATUSES);
+  assert.deepEqual(statusesOf({ statuses: [] }), SERVER_STATUSES);
+  assert.deepEqual(statusesOf(five()).map((s) => s.id), ['todo', 'doing', 'check', 'review', 'done']);
+});
+
+test('칸 찾기: 종류 · 이름은 설정에서, 모르는 칸은 종류 없음 · 번호 그대로. 종류의 첫 칸은 왼쪽부터', () => {
+  const board = five();
+  assert.deepEqual([kindOf(board, 'check'), statusName(board, 'check'), statusName(board, 'todo')], ['doing', '검수', '대기']);
+  assert.deepEqual([statusOf(board, 'gone'), kindOf(board, 'gone'), statusName(board, 'gone')], [null, null, 'gone']);
+  assert.deepEqual([firstOfKind(board, 'doing').id, firstOfKind(board, 'done').name], ['doing', '끝남']);
+  // 하는 중 칸이 둘이고 번호 doing 이 첫째가 아니어도 첫 하는 중 칸(되돌리기 · 반려가 가는 곳)은 왼쪽 것
+  const built = { statuses: [FIVE[0], { id: 'build', name: '만드는 중', kind: 'doing' }, FIVE[1], FIVE[4]] };
+  assert.equal(firstOfKind(built, 'doing').id, 'build');
+  assert.equal(firstOfKind(built, 'review'), null);
+});
+
+test('보드의 칸: 설정의 칸 차례, 설정에 없는 칸의 카드가 있을 때만 맨 끝 "없는 칸"', () => {
+  const cards = [card('T-1', 'check'), card('T-2', 'todo'), card('T-3', 'gone'), card('T-4', 'check')];
+  const columns = boardColumns(five(), cards);
+  assert.deepEqual(columns.map((c) => [c.id, c.name, c.cards.map((x) => x.id)]), [
+    ['todo', '대기', ['T-2']], ['doing', '진행 중', []], ['check', '검수', ['T-1', 'T-4']], ['review', '확인 필요', []], ['done', '끝남', []],
+    [null, '없는 칸', ['T-3']],
+  ]);
+  assert.deepEqual(boardColumns(five(), cards.filter((c) => c.status !== 'gone')).map((c) => c.id), ['todo', 'doing', 'check', 'review', 'done']);
+});
+
+test('머문 카드의 딱지: 사람 확인 칸 + 자동 방식 + 고르기 · 답하기가 남음. 사람 승인(ask)에서는 칸이 곧 승인 기다림이라 없음', () => {
+  const held = card('T-12', 'review', { waitingFor: ['choose', 'answer'] });
+  assert.equal(heldLabel(five(), held), '고르기 · 답 기다림');
+  assert.equal(heldLabel(five({ approveDone: 'off' }), { ...held, waitingFor: ['choose'] }), '고르기 기다림');
+  assert.equal(heldLabel(five(), { ...held, waitingFor: ['answer'] }), '답 기다림');
+  assert.equal(heldLabel(five({ approveDone: 'ask' }), held), null);
+  assert.equal(heldLabel({ statuses: FIVE }, held), null, '확인 방식이 없는 옛 보드는 ask');
+  assert.equal(heldLabel(five(), { ...held, status: 'check' }), null, '하는 중 칸에서 묻는 것은 머묾이 아님');
+  assert.equal(heldLabel(five(), { ...held, waitingFor: [] }), null);
+});
+
+test('작업자별 구역 머리의 수: 끝남이 아닌 칸마다 설정 차례로, 0건은 뺌', () => {
+  const cards = ['todo', 'todo', 'check', 'done', 'done', 'gone'].map((status, i) => card(`T-${i}`, status));
+  assert.deepEqual(openCounts(five(), cards).map((c) => [c.id, c.name, c.count]), [['todo', '대기', 2], ['check', '검수', 1]]);
+  assert.deepEqual(openCounts(five(), []), []);
+});
+
+test('칸 이름 뒤 로 · 으로는 서버의 글과 같음("끝남으로", "완료로", ㄹ 받침과 영어는 로)', () => {
+  for (const name of ['끝남', '완료', '검수', '배포됨', '확인 필요', '마감할', 'Done']) assert.equal(name + towardParticle(name), toward(name), name);
+});
+
+test('새로 끝난 일 목록: 서버의 오래된 것부터를 최근 20건, 새것이 위로', () => {
+  const list = Array.from({ length: 25 }, (_, i) => ({ id: `T-${i + 1}:done`, seq: i + 1 }));
+  const recent = recentReports(list);
+  assert.deepEqual([recent.length, recent[0].seq, recent.at(-1).seq], [20, 25, 6]);
+  assert.deepEqual(recentReports(list.slice(0, 2)).map((r) => r.seq), [2, 1]);
+});
+
+test('서버의 보드 답 그대로: 자동 방식에서 물음이 남아 머문 T-12 는 딱지, 사람이 승인하는 보드에서는 없음', async () => {
+  const { state } = await sampleBoard();
+  const notify = { ...state, config: { ...state.config, notices: { ...state.config.notices, approveDone: 'notify' } } };
+  const result = moveTicket(notify, 'T-12', { status: 'review' }, ctx('plan'));
+  const moved = { ...notify, tickets: { ...notify.tickets, 'T-12': result.ticket } };
+  const answer = boardOf(moved, 'me', ctx('me').at);
+  const held = answer.tickets.find((t) => t.id === 'T-12');
+  assert.equal(heldLabel(answer, held), '고르기 · 답 기다림');
+  const asked = boardOf({ ...moved, config: state.config }, 'me', ctx('me').at);
+  assert.equal(heldLabel(asked, asked.tickets.find((t) => t.id === 'T-12')), null);
+  assert.deepEqual(boardColumns(answer, []).map((c) => c.id), ['todo', 'doing', 'review', 'done']);
+});
+
+// 참여자 색: 이름표 바탕 · 담당 점 · 핀 · 테두리 · 작업자별 구역이 모두 personOf 의 color 를 씀
+test('참여자 색: 자리 이름은 자리 색, 색 값은 그대로, 알 수 없는 값은 보조 글자색. 색 칸이 없으면 나 · 역할 색(옛 보드)', () => {
+  const people = [
+    { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' },
+    { id: 'design', name: '디자이너', kind: 'ai', color: 'role-6' },
+    { id: 'hex', name: '색', kind: 'ai', color: '#64748B' },
+    { id: 'fn', name: '함수', kind: 'ai', color: 'rgb(10 20 30 / 50%)' },
+    { id: 'odd', name: '없는 자리', kind: 'ai', color: 'role-7' },
+    { id: 'word', name: '모르는 값', kind: 'ai', color: 'greenish' },
+    { id: 'bad', name: '깨진 값', kind: 'ai', color: 'rgb(1,2,3); background: url(x)' },
+    { id: 'plan', name: '기획자', kind: 'ai' },
+    { id: 'newbie', name: '새 역할', kind: 'ai' },
+    { id: 'me', name: '나', kind: 'human' },
+  ];
+  const color = (id) => personOf(id, people).color;
+  assert.equal(color('ai'), 'var(--brand-role-1)');
+  assert.equal(color('design'), 'var(--brand-role-6)');
+  assert.equal(color('hex'), '#64748B');
+  assert.equal(color('fn'), 'rgb(10 20 30 / 50%)');
+  for (const id of ['odd', 'word', 'bad']) assert.equal(color(id), 'var(--brand-text-muted)', id);
+  assert.equal(color('plan'), 'var(--brand-role-plan, var(--brand-text-muted))');
+  assert.equal(color('newbie'), 'var(--brand-role-newbie, var(--brand-text-muted))');
+  assert.equal(color('me'), 'var(--brand-me)');
+  assert.equal(color('nobody'), 'var(--brand-role-nobody, var(--brand-text-muted))');
+});
+
+// 색 칸이 없는 참여자는 번호로 색 토큰 이름을 만듦: 번호가 CSS 이름 꼴(영문 · 숫자 · _ · -, 64자까지)일 때만
+test('참여자 색: 색 칸이 없고 번호가 CSS 이름 꼴이 아니면 보조 글자색', () => {
+  const odd = ['x);background:url(x);--z:(', 'x,url(x)', 'x)', 'a;b', 'a b', 'a:b', '기획자', '', 'a'.repeat(65)];
+  for (const id of odd) assert.equal(personOf(id, []).color, 'var(--brand-text-muted)', id);
+  assert.equal(personOf(odd[0], [{ id: odd[0], name: '손님', kind: 'ai' }]).color, 'var(--brand-text-muted)', '참여자 목록에 색 칸 없이 있어도');
+  for (const id of ['newbie', 'role_x', 'Team-2', '7', 'a'.repeat(64)]) {
+    assert.equal(personOf(id, []).color, `var(--brand-role-${id}, var(--brand-text-muted))`, id);
+  }
+});
+
+test('참여자 색: 옛 네 역할, 자리 이름 role-1 ~ role-6, 나의 색은 그대로', () => {
+  for (const id of ['server', 'plan', 'web', 'legal']) assert.equal(personOf(id, []).color, `var(--brand-role-${id}, var(--brand-text-muted))`, id);
+  for (let n = 1; n <= 6; n += 1) {
+    assert.equal(personOf('ai', [{ id: 'ai', name: 'AI', kind: 'ai', color: `role-${n}` }]).color, `var(--brand-role-${n})`);
+  }
+  assert.equal(personOf('me', [{ id: 'me', name: '나', kind: 'human' }]).color, 'var(--brand-me)');
+});
+
+// 색 값 안의 함수는 CSS 색 함수만. 브라우저의 색 검사(CSS.supports)는 늘 받는다고 답하는 대역으로 바꿔 이 규칙만 봄
+test('참여자 색: 색 값에 CSS 색 함수가 아닌 함수가 들면 보조 글자색', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'CSS');
+  globalThis.CSS = { supports: () => true };
+  try {
+    const color = (value) => personOf('x', [{ id: 'x', name: 'X', kind: 'ai', color: value }]).color;
+    for (const value of ['var(--x, url(x))', 'VAR(--x)', 'env(x, red)', 'rgb(1 2 3) url(x)', 'r\\67 b(1 2 3)', '(1)']) {
+      assert.equal(color(value), 'var(--brand-text-muted)', value);
+    }
+    for (const value of ['#64748B', 'tomato', 'rgb(10 20 30 / 50%)', 'color-mix(in srgb, rgb(1 2 3) 50%, blue)', 'light-dark(#fff, #000)']) {
+      assert.equal(color(value), value, value);
+    }
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'CSS', saved); else delete globalThis.CSS;
+  }
+});
+
+test('자리 색 토큰 여섯: 밝은 바탕, 어두운 바탕(설정 · 시스템 두 곳) 차례로 자리 색 값', async () => {
+  const css = await readFile(new URL('../web/style.css', import.meta.url), 'utf8');
+  const LIGHT = ['#17804B', '#A83280', '#0A7088', '#A65B00', '#5E6E00', '#6A4FC8'];
+  const DARK = ['#45C384', '#E585C6', '#4CC3DA', '#E8A64A', '#B4C443', '#A895F5'];
+  LIGHT.forEach((light, i) => {
+    const found = [...css.matchAll(new RegExp(`--brand-role-${i + 1}: (#[0-9A-F]{6})`, 'g'))].map((m) => m[1]);
+    assert.deepEqual(found, [light, DARK[i], DARK[i]], `자리 ${i + 1}`);
+  });
+});

@@ -1,0 +1,323 @@
+/* 보드 규칙(화면용 순수 함수): DOM 도 서버도 모름. 다음 화면(일정 · 작업자별)도 같이 씀 */
+
+/* 상태 칸(규격 Ⅳ-1): 보드 답의 statuses 를 왼쪽부터. 칸마다 종류 하나(todo 시작 전 · doing 하는 중 · review 사람 확인 · done 끝남),
+   규칙은 칸 번호나 이름이 아니라 종류를 봄. 칸이 없는 답(옛 서버)은 기본 넷. board 는 보드 답(statuses · notices 를 읽음) */
+export const DEFAULT_STATUSES = [
+  { id: 'todo', name: '할 일', kind: 'todo' },
+  { id: 'doing', name: '진행 중', kind: 'doing' },
+  { id: 'review', name: '확인 필요', kind: 'review' },
+  { id: 'done', name: '끝남', kind: 'done' },
+];
+/**
+ * 상태 칸 목록(왼쪽부터).
+ * @param {object|null|undefined} board 보드 답. 없거나 statuses 가 빈 답(옛 서버)이면 DEFAULT_STATUSES
+ * @returns {{id: string, name: string, kind: 'todo'|'doing'|'review'|'done'}[]}
+ */
+export const statusesOf = board => (board?.statuses?.length ? board.statuses : DEFAULT_STATUSES);
+export const statusOf = (board, id) => statusesOf(board).find(status => status.id === id) ?? null;
+export const kindOf = (board, id) => statusOf(board, id)?.kind ?? null;
+/**
+ * 칸 이름: 'check' → '검수'.
+ * @returns {string} 설정에 없는 칸이면 칸 번호 그대로
+ */
+export const statusName = (board, id) => statusOf(board, id)?.name ?? id;
+/**
+ * 그 종류의 첫 칸(왼쪽부터): 승인은 끝남 칸으로, 반려 · 되돌리기는 첫 하는 중 칸으로.
+ * @param {'todo'|'doing'|'review'|'done'} kind
+ * @returns {object|null} 그 종류의 칸이 없으면 null
+ */
+export const firstOfKind = (board, kind) => statusesOf(board).find(status => status.kind === kind) ?? null;
+/* 끝난 일의 확인 방식(notices.approveDone): ask 사람이 승인 · notify 자동으로 끝내고 보고 · off 자동으로 끝내기만. 없으면 ask */
+const approveMode = board => board?.notices?.approveDone ?? 'ask';
+
+/**
+ * 보드의 칸: 설정의 칸마다 그 칸의 카드.
+ * @param {object} board 보드 답
+ * @param {object[]} cards 놓을 카드(boardCards)
+ * @returns {object[]} 칸마다 {...칸, cards}. 설정에 없는 칸의 카드(파일을 손으로 고침)가 있으면 맨 끝에 "없는 칸"(id · kind 가 null)
+ */
+export function boardColumns(board, cards) {
+  const statuses = statusesOf(board);
+  const lost = cards.filter(card => !statuses.some(status => status.id === card.status));
+  return [
+    ...statuses.map(status => ({ ...status, cards: cards.filter(card => card.status === status.id) })),
+    ...(lost.length ? [{ id: null, name: '없는 칸', kind: null, cards: lost }] : []),
+  ];
+}
+
+const WAITING_WORDS = { choose: '고르기', answer: '답' };
+/**
+ * 머문 카드의 딱지: 자동 방식(notify · off)에서 사람의 고르기 · 답하기가 남아 사람 확인 칸에 머문 카드.
+ * 사람이 승인(ask)하는 보드에서는 칸이 곧 승인 기다림이라 딱지가 없음.
+ * @param {object} board 보드 답(notices.approveDone 을 읽음)
+ * @param {object} card 보드 답의 카드. waitingFor 는 남은 사람의 일(['choose' | 'answer'])
+ * @returns {string|null} "고르기 기다림" · "답 기다림" · 둘 다면 "고르기 · 답 기다림". 머물지 않았으면 null
+ */
+export function heldLabel(board, card) {
+  const words = (card.waitingFor ?? []).map(kind => WAITING_WORDS[kind]).filter(Boolean);
+  if (!words.length || kindOf(board, card.status) !== 'review' || approveMode(board) === 'ask') return null;
+  return `${words.join(' · ')} 기다림`;
+}
+
+/**
+ * 작업자별 구역 머리의 수: 끝남이 아닌 칸마다(설정 차례) 그 칸의 카드 수.
+ * @returns {object[]} {...칸, count}. 0건인 칸은 뺌(칸이 많아도 한 줄에 들게)
+ */
+export function openCounts(board, cards) {
+  return statusesOf(board)
+    .filter(status => status.kind !== 'done')
+    .map(status => ({ ...status, count: cards.filter(card => card.status === status.id).length }))
+    .filter(status => status.count > 0);
+}
+
+/**
+ * 새로 끝난 일의 최근 몇 건을 새것이 위로.
+ * @param {object[]} reports GET /api/reports 의 답(오래된 것부터)
+ * @param {number} [limit=20] 보일 건수
+ * @returns {object[]} 새것부터
+ */
+export const recentReports = (reports, limit = 20) => reports.slice(-limit).reverse();
+
+const findPerson = (people, id) => people.find(p => p.id === id) ?? null;
+/**
+ * 지금 그 일을 받는 역할(서버의 core/people.js 와 같은 셈): 뺀 역할이면 넘겨받은 역할로, 넘긴 데를 끝까지 따라감.
+ * @param {object[]} people 보드 답의 참여자(host 맡은 역할, handover 넘겨받은 역할)
+ * @param {string} id 참여자 번호
+ * @returns {string} 넘겨받은 역할의 번호. 없는 번호 · 사람 · 빼지 않은 역할은 id 그대로
+ */
+export function activeRole(people, id) {
+  let person = findPerson(people, id);
+  for (const seen = new Set(); person?.handover && !seen.has(person.id); person = findPerson(people, person.handover)) seen.add(person.id);
+  return person?.id ?? id;
+}
+
+/**
+ * 댓글 칸의 보낼 곳(composer.js 가 그림). 받는 사람은 내게 온 물음이 있으면 물은 쪽(물은 쪽에게 단 새 댓글도 그 물음을 풂),
+ * 아니면 담당 AI. 뺀 역할이면 넘겨받은 역할.
+ * @param {object} p
+ * @param {object|null} p.owner 담당 AI 참여자(담당이 사람이거나 없으면 null)
+ * @param {{n: number, by: string, ask: string}[]} [p.questions=[]] 이 티켓에서 내게 온 열린 물음(오래된 것부터)
+ * @param {'reply'|'ask'|'note'|null} [p.choice=null] 사람이 고른 것. 지금 고를 수 없는 값이면 기본으로
+ * @param {number|null} [p.target=null] '답하기'로 고른 물음의 댓글 번호. 없으면 가장 최근 물음
+ * @param {(id: string) => {name: string}} p.person 참여자(이름)
+ * @param {object[]} [p.people=[]] 보드 답의 참여자(뺀 역할을 넘겨받은 역할로 바꾸는 데 씀)
+ * @returns {{question: object|null, recipient: string|null, options: [string, string][], aim: string}}
+ *   options 는 [값, 글]: 물음이 있으면 'OO에게 답', 받는 사람이 있으면 'OO에게 묻기', 늘 '알림만'. aim 은 고른 것(기본은 options 의 첫째)
+ */
+export function aimPlan({ owner, questions = [], choice = null, target = null, person, people = [] }) {
+  const question = questions.find(q => q.n === target) ?? questions.at(-1) ?? null;
+  const asked = question?.by ?? owner?.id ?? null;
+  const recipient = asked && activeRole(people, asked);
+  const options = [
+    question && ['reply', `${person(recipient).name}에게 답`],
+    recipient && ['ask', `${person(recipient).name}에게 묻기`],
+    ['note', '알림만'],
+  ].filter(Boolean);
+  const values = options.map(([value]) => value);
+  return { question, recipient, options, aim: values.includes(choice) ? choice : values[0] };
+}
+
+/**
+ * 보낼 댓글의 몸통(POST …/comments).
+ * @param {object} plan aimPlan 의 답
+ * @param {string} text 적은 글
+ * @returns {{text: string, intent: 'ask'|'note', to: string[], replyTo?: number}}
+ *   답은 물은 쪽에게 그 물음의 답글(replyTo), 묻기는 받는 사람에게 물음, 알림만은 받는 사람에게(없으면 받는 사람 없이) 알림
+ */
+export function commentBody(plan, text) {
+  if (plan.aim === 'reply') return { text, intent: 'note', to: [plan.recipient], replyTo: plan.question.n };
+  if (plan.aim === 'ask') return { text, intent: 'ask', to: [plan.recipient] };
+  return { text, intent: 'note', to: plan.recipient ? [plan.recipient] : [] };
+}
+
+const MODE_TEXT = { llm: '정해 둔 명령으로 바로 보내요', api: '정해 둔 주소로 바로 보내요' };
+/**
+ * 이 글이 닿는 곳을 한 줄로(서버의 받는 곳 정하기 routeOf, 규격 Ⅴ-3 을 보드 답으로 따라 셈).
+ * 받을 역할 R = 받는 사람(to)이 AI 면 그 역할(뺀 역할은 넘겨받은 역할). R 이 있으면 위에서 먼저 맞는 것:
+ * 1) R 로 깨어 있는 대화(듣는 중 · 적는 중, 가장 최근에 건 것)  2) R 을 맡은 역할 H 로 깨어 있는 대화  3) 기본 방식 llm · api
+ * 4) 없음: R 몫으로 남아 R(맡겼으면 H)의 대화가 들을 때 받음. 쉬는 대화가 있으면 '지금 듣고 있지 않아요', 없으면 '대화가 아직 없어요'.
+ * R 이 없으면 미리보기 창의 대화 → 기본 대화 → 기본 방식 → 첫 AI 역할을 R 로 놓고 위 차례.
+ * '바로'는 받는 대화가 지금 기다리는 중(listening)일 때만, 적는 중이면 다음에 들을 때.
+ * @param {object} p
+ * @param {string|null} p.to 받는 사람(없으면 null). 사람이거나 없는 번호면 받을 역할이 없는 글로 셈
+ * @param {object[]} [p.people=[]] 보드 답의 참여자(kind · host · handover)
+ * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화({session, as, state: listening · writing · resting, since})
+ * @param {(id: string) => {name: string}} p.person 참여자(이름)
+ * @param {string|null} [p.preview=null] 미리보기 창이면 그 창을 연 대화 번호
+ * @param {{defaultSession: string|null, defaultMode: string}|null} [p.delivery=null] 보드 답의 delivery. 없는 답(옛 서버)은 기본 대화 · 기본 방식을 건너뜀
+ * @returns {string} 한 줄. AI 역할이 하나도 없으면 ''
+ */
+export function routeText({ to, people = [], listeners = [], person, preview = null, delivery = null }) {
+  const named = id => person(id).name;
+  const when = listener => (listener?.state === 'listening' ? '바로' : '다음에 들을 때');
+  const awake = role => listeners
+    .filter(listener => listener.as === role && ['listening', 'writing'].includes(listener.state))
+    .sort((a, b) => Date.parse(b.since) - Date.parse(a.since))[0] ?? null;
+  const bySession = (session, place) => {
+    const mine = listeners.find(listener => listener.session === session);
+    const who = mine ? `${place}의 ${named(mine.as)}` : place;
+    return `${who}${subjectParticle(who)} ${when(mine)} 받아요`;
+  };
+  const mode = MODE_TEXT[delivery?.defaultMode] ?? null;
+  const isAi = id => findPerson(people, id)?.kind === 'ai';
+  let role = to && isAi(to) ? activeRole(people, to) : null;
+  if (!role) {
+    if (preview) return bySession(preview, '이 대화');
+    if (delivery?.defaultSession) return bySession(delivery.defaultSession, '기본 대화');
+    if (mode) return mode;
+    role = people.find(p => p.kind === 'ai' && !p.handover)?.id;
+    if (!role) return '';
+  }
+  const name = named(role);
+  const own = awake(role);
+  if (own) return `${name}${subjectParticle(name)} ${when(own)} 받아요`;
+  const host = findPerson(people, role)?.host ?? null;
+  const hostTalk = host && awake(host);
+  if (hostTalk) return `${named(host)} 대화가 ${name} 대신 ${when(hostTalk)} 받아요`;
+  if (mode) return mode;
+  const heard = id => listeners.some(listener => listener.as === id);
+  if (host) {
+    return heard(host)
+      ? `${named(host)} 대화는 지금 듣고 있지 않아요. 다음에 들을 때 ${name} 대신 받아요`
+      : `${named(host)} 대화가 아직 없어요. 열리면 ${name} 대신 받아요`;
+  }
+  return heard(role) ? `${name}${topicParticle(name)} 지금 듣고 있지 않아요. 다음에 들을 때 받아요` : `${name} 대화가 아직 없어요. 열리면 그때 받아요`;
+}
+
+/* 보드에 놓을 카드: task 단계이고 보관하지 않은 것. 칸 안 순서(order)가 작을수록 위 */
+export function boardCards(tickets) {
+  return tickets
+    .filter(ticket => ticket.level === 'task' && !ticket.archivedAt)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en', { numeric: true }));
+}
+
+/* 상위 일 번호: 위로 가는 길(path)의 마지막 = 바로 위 티켓 */
+export const parentIdOf = card => card.path?.at(-1) ?? card.parent ?? null;
+
+/**
+ * 지역 날짜(브라우저의 시간대).
+ * @param {Date} [time=new Date()]
+ * @returns {string} 'YYYY-MM-DD'
+ */
+export function localDate(time = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
+}
+
+/* 날짜 둘의 날 수 차이. 날짜만 있는 ISO 는 UTC 자정으로 읽혀 서머타임에도 정확함 */
+const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+/* 서버가 준 날짜 · 때 · 수는 보드 파일에서 온 값이라 꼴이 다를 수 있음: 그 꼴일 때만 그 값으로 그림 */
+const DATE_FORM = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+/**
+ * 날짜 · 때가 그 꼴일 때만 그대로.
+ * @param {*} value 'YYYY-MM-DD' 나 ISO 때('YYYY-MM-DDTHH:MM…')
+ * @returns {string|null} 꼴이 맞으면 value, 아니면 null
+ */
+export const isoDate = value => (typeof value === 'string' && DATE_FORM.test(value) ? value : null);
+/**
+ * 수 칸(개수 · 번호)이 0 이상의 정수일 때만 그 수.
+ * @param {*} value
+ * @returns {number} 꼴이 다르거나 없으면 0
+ */
+export function countOf(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/* 짧은 날짜: 'YYYY-MM-DD…' → '월-일', 없거나 날짜 꼴이 아니면 '없음' */
+export const shortDate = date => isoDate(date)?.slice(5, 10) ?? '없음';
+
+/**
+ * 마감 글: "12-05 · 2일 남음", "12-03 · 오늘", "12-04 · 내일", "12-01 · 2일 지남".
+ * @param {string} due 마감 'YYYY-MM-DD'
+ * @param {string} today 오늘 'YYYY-MM-DD'(localDate)
+ * @returns {{text: string, late: boolean}|null} late 는 마감이 지났는지. due 가 날짜 꼴이 아니면 null
+ */
+export function dueLabel(due, today) {
+  if (!isoDate(due)) return null;
+  const days = daysBetween(today, due);
+  const when = days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 남음`;
+  return { text: `${due.slice(5, 10)} · ${when}`, late: days < 0 };
+}
+
+/**
+ * 끼울 자리의 순서 값(칸 안 차례, 작을수록 위).
+ * shortcut: 앞뒤 값이 같으면 가운데도 같아 자리가 안 갈림, 겹치는 값이 보이면 서버가 다시 매기게
+ * @param {number|null|undefined} before 바로 위 카드의 order(맨 위에 끼우면 없음)
+ * @param {number|null|undefined} after 바로 아래 카드의 order(맨 아래에 끼우면 없음)
+ * @returns {number|undefined} 앞뒤의 가운데, 맨 위 · 맨 아래면 1 빼거나 더함, 빈 칸이면 undefined(서버에 맡김)
+ */
+export function orderBetween(before, after) {
+  if (before != null && after != null) return (before + after) / 2;
+  if (after != null) return after - 1;
+  if (before != null) return before + 1;
+  return undefined;
+}
+
+/**
+ * 참여자: 이름, 동그라미 한 글자(이름 첫 글자), 색.
+ * @param {string} id 참여자 번호
+ * @param {object[]} [people=[]] 보드 답의 참여자. 없는 번호면 그 번호를 이름으로 한 AI 로 셈
+ * @returns {object} 참여자에 short(한 글자)와 color(colorOf: CSS 색 값, var(--brand-…) 일 수 있음)를 더한 것
+ */
+export function personOf(id, people = []) {
+  const person = people.find(p => p.id === id) ?? { id, name: id ?? '?', kind: 'ai' };
+  return { ...person, short: Array.from(person.name)[0] ?? '?', color: colorOf(id, person.color) };
+}
+
+const SLOT = /^role-([1-6])$/;
+const TOKEN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const COLOR_FORM = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([^;{}()]*\))$/i;
+const COLOR_FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)$/i;
+const onlyColorFunctions = value => !value.includes('\\') && [...value.matchAll(/([\w-]*)\(/g)].every(([, name]) => COLOR_FUNCTION.test(name));
+const isColor = value => onlyColorFunctions(value) && (globalThis.CSS?.supports?.('color', value) ?? COLOR_FORM.test(value));
+/**
+ * 참여자 색(설정의 color)을 style 에 넣을 CSS 색 값으로.
+ * shortcut: 색 칸도 색 토큰도 없는 역할은 보조 글자색
+ * @param {string} id 참여자 번호
+ * @param {string|undefined} color 색 자리 이름(role-1 ~ role-6)이나 CSS 색 값(#RRGGBB · rgb() · 색 이름 등). 없어도 됨
+ * @returns {string} 자리 이름은 var(--brand-role-N), CSS 색 값은 그대로, 색 칸이 없으면 나 · 역할 색 토큰(옛 보드의 네 역할).
+ *   역할 색 토큰의 이름은 번호가 CSS 이름 꼴(영문 · 숫자 · _ · -, 64자까지)일 때만 만들고, 아니면 보조 글자색.
+ *   그 밖의 알 수 없는 값은 보조 글자색(이름표가 바탕 없는 글자로 남지 않게, style 칸에 다른 선언이 끼지 않게).
+ *   CSS 색인지는 브라우저에게 물음(CSS.supports). 값 안의 함수는 CSS 색 함수(rgb() · color-mix() 등)만, 이스케이프(\)는 받지 않음.
+ *   브라우저가 아니면(시험) #RGB · #RRGGBB 꼴과 rgb() · hsl() 같은 함수 꼴만
+ */
+function colorOf(id, color) {
+  if (!color) {
+    if (id === 'me') return 'var(--brand-me)';
+    return TOKEN_ID.test(id) ? `var(--brand-role-${id}, var(--brand-text-muted))` : 'var(--brand-text-muted)';
+  }
+  const value = String(color);
+  const slot = value.match(SLOT);
+  if (slot) return `var(--brand-role-${slot[1]})`;
+  return isColor(value) ? value : 'var(--brand-text-muted)';
+}
+
+/* 받침에 따라 이 · 가: "기획자가", "검수인이" / 을 · 를: "로그인 방식을" / 은 · 는: "검수인은", "법무는" /
+   로 · 으로: "끝남으로", "완료로"(ㄹ 받침과 한글이 아닌 끝은 로) */
+const finalOf = word => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code < 11172 ? code % 28 : 0; };
+const hasFinal = word => finalOf(word) > 0;
+export const subjectParticle = word => (hasFinal(word) ? '이' : '가');
+export const objectParticle = word => (hasFinal(word) ? '을' : '를');
+export const topicParticle = word => (hasFinal(word) ? '은' : '는');
+export const towardParticle = word => (hasFinal(word) && finalOf(word) !== 8 ? '으로' : '로');
+
+/**
+ * 댓글 시각: 방금, n분 전, 오늘은 시:분, 어제 시:분, 그 전은 월-일 시:분.
+ * @param {string} at ISO 시각
+ * @param {Date} [now=new Date()] 지금(시험에서는 고정한 시각)
+ * @returns {string} at 이 때로 읽히지 않으면 ''
+ */
+export function timeLabel(at, now = new Date()) {
+  const time = new Date(at);
+  if (Number.isNaN(time.getTime())) return '';
+  const minutes = Math.floor((now - time) / 60000);
+  if (minutes < 1) return '방금';
+  if (minutes < 60) return `${minutes}분 전`;
+  const clock = time.toTimeString().slice(0, 5);
+  const days = daysBetween(localDate(time), localDate(now));
+  if (days === 0) return clock;
+  if (days === 1) return `어제 ${clock}`;
+  return `${localDate(time).slice(5)} ${clock}`;
+}

@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isoDate, shortDate, dueLabel, countOf, timeLabel } from '../web/model.js';
+
+// 화면 모듈을 노드에서 부르려고 브라우저에만 있는 둘을 흉내(주소 · 움직임 줄이기 설정)
+globalThis.location ??= new URL('http://127.0.0.1/index.html');
+globalThis.matchMedia ??= () => ({ matches: false });
+const { commentHtml } = await import('../web/thread.js');
+const { pinHtml, pinLabel } = await import('../web/marks.js');
+
+// 서버가 준 날짜 · 때 · 수 칸은 보드 파일에서 온 값이라 꼴이 다를 수 있음. 꼴이 다른 값들
+const ODD = ['2026-12-<b>05</b>', '12" title="x', '<i>3</i>', '1"><img src=x>', ['2026-12-05', '<b>'], { n: 1 }, -1, 1.5, '', null, undefined];
+const NOW = new Date('2026-12-03T09:00:00+09:00');
+const person = (id) => ({ id, name: id, short: 'A', color: '#000000' });
+
+test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 날짜 · 때', () => {
+  assert.equal(isoDate('2026-12-05'), '2026-12-05');
+  assert.equal(isoDate('2026-12-03T09:00:00+09:00'), '2026-12-03T09:00:00+09:00');
+  assert.deepEqual([shortDate('2026-12-05'), shortDate('2026-12-03T09:00:00.000Z'), shortDate(null)], ['12-05', '12-03', '없음']);
+  assert.deepEqual(dueLabel('2026-12-05', '2026-12-03'), { text: '12-05 · 2일 남음', late: false });
+  assert.equal(timeLabel('2026-12-03T08:30:00+09:00', NOW), '30분 전');
+  for (const value of ODD) {
+    assert.equal(isoDate(value), null);
+    assert.equal(shortDate(value), '없음');
+    assert.equal(dueLabel(value, '2026-12-03'), null);
+    assert.doesNotMatch(timeLabel(value, NOW), /[<>"]/);
+  }
+});
+
+test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 개수 · 번호', () => {
+  assert.deepEqual([countOf(0), countOf(3), countOf('4')], [0, 3, 4]);
+  for (const value of ODD) assert.equal(countOf(value), 0);
+});
+
+test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 댓글 한 건 · 핀', () => {
+  // 바른 값은 전과 같게
+  const plain = commentHtml({ n: 3, by: 'plan', at: '2026-12-03T08:30:00+09:00', text: '본문', to: [], intent: 'note' }, person);
+  assert.match(plain, /data-n="3"/);
+  assert.match(pinHtml(person('plan'), 4, 1), /<\/span>4<span class="mark">!<\/span>$/);
+  assert.equal(pinLabel(4, 1), '댓글 4개, 안 읽음 1개');
+  // 꼴이 다른 값은 글로만 남고 마크업이 되지 않음(값 속의 태그 · 따옴표가 그대로 나오지 않음)
+  const raw = /<b>05|<i>3|<img|title="x/;
+  for (const value of ODD) {
+    const html = commentHtml({ n: value, by: 'plan', at: value, text: '본문', to: [], intent: 'note' }, person);
+    assert.doesNotMatch(html, raw);
+    assert.doesNotMatch(`${pinHtml(person('plan'), value, value)}${pinLabel(value, value)}`, raw);
+  }
+});

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>티켓 상세 · Open ticket</title>
+<!-- 아이콘: 탭(옛 브라우저는 ico, 요즘 브라우저는 svg) · 홈 화면 · 설치 정보. scripts/web-icons.js 가 마크 판으로 만듦 -->
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<!-- 글꼴: Pretendard 1.3.9(fonts/, 배포처 파일 그대로 · 허가 글 fonts/LICENSE.txt). 쓰는 글자가 든 묶음만 받음.
+     인라인 스크립트(onload 손잡이) 없이 보통 스타일시트로 부름: 같은 출처의 파일이라 첫 화면이 늦지 않음 -->
+<link rel="stylesheet" href="fonts/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="turn.css">
+<link rel="stylesheet" href="confirm.css">
+<link rel="stylesheet" href="detail.css">
+<script type="module" src="detail.js"></script>
+</head>
+<body>
+
+<!-- 맨 위 막대: topbar.js 가 채움(네 화면 같음). 상세는 어느 보기도 켜지 않음 -->
+<header class="topbar" id="topbar"></header>
+
+<!-- 칸 순서: 좁으면 위에서부터 할 일 → 진행 → 근거 → 배경. 1000px 부터 댓글 · 기록이 오른쪽 단으로 -->
+<main class="page" id="page">
+  <div class="main-col">
+    <p class="board-note" id="note">티켓을 읽는 중</p>
+
+    <!-- 티켓 머리: 길 · 단계 · 제목 · 상태 · 요약 · 한눈 칸. 테두리 · 꼬리표 · 댓글 핀은 보드 카드와 같은 자리 -->
+    <article class="ticket" id="ticket" aria-labelledby="ticket-title" hidden>
+      <div class="tags" id="tags"></div>
+      <button class="pin" id="head-pin" type="button" hidden></button>
+      <nav class="crumb" id="crumb" aria-label="상위 길"></nav>
+      <div class="title-row">
+        <h2 class="ticket-title" id="ticket-title"></h2>
+        <span class="state" id="state"></span>
+      </div>
+      <p class="summary" id="summary"></p>
+      <p class="summary-by" id="summary-by"></p>
+      <dl class="facts" id="facts"></dl>
+    </article>
+
+    <!-- 하위 목록: 마일스톤 · epic · feature 에서만. 요약 바로 아래가 이 화면의 주인공 -->
+    <section class="box" id="children-box" aria-labelledby="children-head" hidden>
+      <h3 class="box-head" id="children-head">하위 일<span class="count" id="children-count"></span></h3>
+      <ul class="children" id="children"></ul>
+      <div class="add-row" id="add-row"></div>
+    </section>
+
+    <section class="box decide" id="decide" aria-labelledby="decide-head" hidden>
+      <h3 class="box-head" id="decide-head">정하실 것<span class="head-note" id="decide-by"></span></h3>
+      <p class="decide-ask" id="decide-ask"></p>
+      <p class="decide-note" id="decide-note"></p>
+      <div class="options" id="options" role="group" aria-label="선택지"></div>
+      <div class="decided" id="decided" hidden>
+        <span class="decided-mark"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.5 9.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="decided-text" id="decided-text"></span>
+        <button class="text-btn" id="redo" type="button">다시 고르기</button>
+      </div>
+    </section>
+
+    <section class="box" id="steps-box" aria-labelledby="steps-head" hidden>
+      <h3 class="box-head" id="steps-head">작업 순서<span class="count" id="steps-count"></span></h3>
+      <ol class="steps" id="steps"></ol>
+    </section>
+
+    <section class="box" id="checks-box" aria-labelledby="checks-head" hidden>
+      <h3 class="box-head" id="checks-head">확인한 것</h3>
+      <ul class="checks" id="checks-done"></ul>
+      <h4 class="sub-head">확인 못 한 것</h4>
+      <ul class="checks is-open" id="checks-open"></ul>
+    </section>
+
+    <section class="box" id="figures" aria-labelledby="fig-head" hidden>
+      <h3 class="box-head" id="fig-head">그림<span class="count" id="fig-count"></span></h3>
+      <ul class="thumbs" id="thumbs"></ul>
+      <button class="drop" id="drop" type="button">
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span id="drop-text">그림을 끌어 놓거나 ⌘V로 붙여 넣기</span>
+      </button>
+      <!-- 붙인 결과: 줄여서 붙였거나 못 붙인 것만 한 줄씩. 다음에 붙일 때까지 둠 -->
+      <div class="drop-notes" id="drop-notes" role="status"></div>
+      <input type="file" id="file-input" accept="image/*" multiple hidden>
+    </section>
+
+    <section class="box" id="overview-box" aria-labelledby="overview-head" hidden>
+      <h3 class="box-head" id="overview-head">개요<span class="head-note" id="overview-by"></span></h3>
+      <dl class="overview" id="overview"></dl>
+    </section>
+
+  </div>
+  <div class="side-col" id="side-col" hidden>
+
+    <section class="box" id="comments-box" aria-labelledby="comments-head">
+      <h3 class="box-head" id="comments-head">댓글<span class="count" id="comment-count"></span></h3>
+      <ol class="comments detail-comments" id="comments"></ol>
+      <!-- 댓글 칸: 보낼 곳(라디오, composer.js) · 답하는 물음 한 줄 · 글 칸과 보내기 하나 · 지금 닿는 대화 한 줄 -->
+      <form class="reply" id="reply">
+        <div class="aim" id="aim" role="radiogroup" aria-label="보낼 곳" hidden></div>
+        <p class="aim-quote" id="aim-quote" hidden></p>
+        <div class="reply-row">
+          <textarea id="reply-text" rows="1" placeholder="댓글 적기" aria-label="댓글 적기"></textarea>
+          <button class="send" type="submit">보내기</button>
+        </div>
+        <p class="aim-route" id="aim-route"></p>
+      </form>
+    </section>
+
+    <section class="box" id="history-box" aria-labelledby="history-head">
+      <h3 class="box-head" id="history-head">기록</h3>
+      <ol class="changes" id="changes"></ol>
+    </section>
+
+  </div>
+</main>
+
+<!-- 꼬리말: 저작권 한 줄(네 화면 같음) -->
+<footer class="footer">Copyright © 2026 scv-c</footer>
+
+<!-- 그림 크게 보기: 작은 그림이나 "그림 N" 을 누르면 열림. ← → 로 넘기고 Esc · 바깥 누르기로 닫음 -->
+<dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
+  <div class="pop-head">
+    <span class="id" id="viewer-num"></span><span class="title" id="viewer-title"></span>
+    <button class="icon-btn" type="button" id="viewer-close" aria-label="닫기">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="viewer-stage" id="viewer-stage"></div>
+  <div class="viewer-foot">
+    <span class="viewer-by" id="viewer-by"></span>
+    <span class="viewer-nav">
+      <button class="icon-btn" type="button" id="viewer-prev" aria-label="앞 그림">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span id="viewer-pos"></span>
+      <button class="icon-btn" type="button" id="viewer-next" aria-label="다음 그림">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </span>
+  </div>
+</dialog>
+
+</body>
+</html>

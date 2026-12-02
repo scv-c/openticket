@@ -1,0 +1,30 @@
+/* 경고 팝업(confirm.js). 무채색 면 그대로(알림 빨강은 안 읽음 · 마감 지남에만 씀), 값은 토큰 이름으로만 */
+.confirm {
+  width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  padding: 16px 16px 14px; overflow-y: auto;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg);
+  background: var(--brand-surface); color: var(--brand-text);
+  box-shadow: var(--brand-shadow);
+}
+.confirm[open] { animation: pop-in .16s ease-out; }
+.confirm::backdrop { background: rgba(15, 18, 24, .45); }
+.confirm-head { margin: 0; font-size: var(--brand-size-lead); font-weight: 700; line-height: 1.4; }
+.confirm-note { margin: 12px 0 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.confirm-list { list-style: none; display: grid; gap: 2px; margin: 10px 0 0; padding: 4px 0; border-top: 1px solid var(--brand-line); border-bottom: 1px solid var(--brand-line); }
+/* 번호 칸 폭을 고정해 줄마다 제목이 같은 자리에서 시작 */
+.confirm-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; padding: 6px 0; }
+.confirm-id { font-size: var(--brand-size-xs); font-weight: 600; color: var(--brand-text-muted); font-variant-numeric: tabular-nums; line-height: 20px; }
+.confirm-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.confirm-dates { grid-column: 2; font-size: var(--brand-size-small); color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+.confirm-dates b { font-weight: 650; color: var(--brand-text); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.confirm-btn {
+  min-height: 38px; padding: 0 14px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-body); font-weight: 650;
+  transition: border-color .12s ease, transform .1s ease;
+}
+.confirm-btn:hover { border-color: color-mix(in srgb, var(--brand-text) 40%, var(--brand-line)); }
+.confirm-btn:active { transform: scale(.97); }
+.confirm-btn.is-primary { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--brand-on-primary); }

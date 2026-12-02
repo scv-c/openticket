@@ -1,0 +1,106 @@
+/* 내 차례(turn.js): 맨 위 칩과 떠 있는 창, 작업자별 '나' 구역에 펼친 목록, 접기 단추. 새로 끝난 일(report.js)의 창도 같은 한 장을 씀.
+   값은 style.css 의 토큰 이름으로만 씀 */
+
+/* 기다리는 것이 있으면 칩 테두리를 진하게(알림 빨강 대신 테두리로 알림) */
+.chip.is-pending { border-color: color-mix(in srgb, var(--brand-text) 55%, var(--brand-line)); }
+
+/* 떠 있는 창: 보드의 .pop 을 조금 넓게, 넘치면 안에서 내림 */
+.turn-pop { width: min(400px, calc(100vw - 24px)); display: flex; flex-direction: column; }
+.turn-pop[hidden] { display: none; }
+.turn-body { overflow-y: auto; overscroll-behavior: contain; padding: 10px; }
+
+/* 요청 한 장: 첫 줄은 할 일, 그 아래 누가 · 어느 티켓 · 실제 물음. 종류는 색이 아니라 글자 딱지로 가름 */
+.asks { display: grid; gap: 8px; }
+.ask {
+  display: grid; gap: 8px;
+  min-width: 0; padding: 10px 12px 12px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius);
+  background: var(--brand-surface);
+}
+.ask-head { display: flex; align-items: flex-start; gap: 10px; }
+.ask-head .avatar { flex: none; margin-top: 2px; }
+.ask-title { flex: 1; min-width: 0; display: grid; color: inherit; text-decoration: none; }
+.ask-title:hover .ask-verb { text-decoration: underline; text-underline-offset: 3px; }
+.ask-verb { font-size: var(--brand-size-lead); font-weight: 700; line-height: 1.35; }
+.ask-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--brand-size-xs); color: var(--brand-text-muted); }
+.kind-tag {
+  flex: none; height: 20px; padding: 0 6px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm);
+  font-size: var(--brand-size-xs); font-weight: 600; line-height: 18px; color: var(--brand-text-muted); white-space: nowrap;
+}
+.kind-tag.is-fyi { border-style: dashed; }
+.ask-text, .ask-proof, .ask-note, .ask-hint, .ask-actions, .ask-form, .ask .aim-route { margin: 0; padding-left: 34px; }
+.ask-text { overflow-wrap: anywhere; }
+.ask-proof, .ask-note { font-size: var(--brand-size-small); color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+.ask-proof b { font-weight: 650; color: var(--brand-text); }
+.ask-note a { color: inherit; }
+.ask-hint { font-size: var(--brand-size-xs); font-weight: 650; color: var(--brand-text); }
+.ask-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-form { display: flex; gap: 6px; }
+.ask-input {
+  flex: 1; min-width: 0; height: 36px; padding: 0 10px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md);
+  background: var(--brand-bg); color: inherit;
+  font: inherit; font-size: var(--brand-size-body);
+}
+.ask-input:focus { outline: none; border-color: var(--brand-me); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-me) 18%, transparent); }
+.ask.is-done { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.ask.is-done b { font-weight: 650; color: var(--brand-text); }
+.turns-empty { margin: 0; padding: 4px 2px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+
+/* 요청 안의 단추: 선택지 · 승인 · 되돌리기 · 답하기 · 보내기. 주 단추는 주색 바탕 */
+.act {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-body); font-weight: 600; white-space: nowrap;
+  transition: border-color .12s ease, transform .1s ease, opacity .12s ease;
+}
+.act:hover { border-color: color-mix(in srgb, var(--brand-text) 40%, var(--brand-line)); }
+.act:active { transform: scale(.98); }
+.act:disabled { opacity: .45; cursor: default; transform: none; }
+.act.is-primary { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--brand-on-primary); }
+.act[aria-disabled="true"] { opacity: .45; }
+.act .key {
+  display: grid; place-items: center; flex: none;
+  width: 20px; height: 20px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm);
+  background: var(--brand-bg);
+  font-size: var(--brand-size-xs); font-weight: 700;
+}
+.act .rec { padding: 0 5px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm); font-size: var(--brand-size-2xs); font-weight: 650; line-height: 18px; color: var(--brand-text-muted); }
+
+/* 새로 끝난 일(report.js): 내 차례 창과 같은 창 · 한 장에 끝난 때(제목 줄 오른쪽)와 창 아래 한 줄 안내 */
+.report-when { flex: none; margin-top: 2px; font-size: var(--brand-size-xs); color: var(--brand-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.report-foot {
+  flex: none; margin: 0; padding: 2px 14px 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--brand-size-xs); color: var(--brand-text-muted);
+}
+
+/* 참고: 할 일 없는 알림. 내 차례 아래에 선으로 떼어 접어 둠 */
+.notes { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--brand-line); }
+.notes[hidden], .notes-list[hidden] { display: none; }
+.fold-btn {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; min-height: 34px; padding: 0 8px;
+  border: 0; border-radius: var(--brand-radius-md);
+  background: transparent;
+  font-size: var(--brand-size-small); font-weight: 600; color: var(--brand-text-muted);
+}
+.fold-btn:hover { background: color-mix(in srgb, var(--brand-text) 6%, transparent); color: var(--brand-text); }
+.fold-btn b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.fold-btn .mark { margin-left: 2px; }
+.fold-btn svg { transform: rotate(-90deg); transition: transform .15s ease; }
+.fold-btn[aria-expanded="true"] svg { transform: none; }
+/* 참고 한 줄(.fyi: 일정의 막대 옆 글 .note 와 이름이 겹치지 않게) */
+.notes-list { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.fyi {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius);
+  background: var(--brand-surface); color: inherit; text-decoration: none;
+}
+.fyi:hover { border-color: color-mix(in srgb, var(--brand-text) 28%, var(--brand-line)); }
+.fyi .avatar { flex: none; margin-top: 1px; }
+.fyi-text { flex: 1; min-width: 0; display: grid; }

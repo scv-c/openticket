@@ -1,0 +1,18 @@
+{
+  "name": "openticket",
+  "version": "0.1.0",
+  "private": true,
+  "description": "사람과 AI 가 같은 작업 보드를 보며 일하는 도구",
+  "license": "Apache-2.0 AND OFL-1.1-RFN",
+  "type": "module",
+  "bin": {
+    "openticket": "src/cli/main.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node src/cli/main.js init --sample --board demo/openticket && node src/cli/main.js serve --board demo/openticket --port 4519"
+  }
+}

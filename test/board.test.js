@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { commit, loadBoard, readImageFile, reloadFile, scanFiles } from '../src/store/board.js';
+import { checkBoard } from '../src/core/doctor.js';
+import { addComment } from '../src/core/tickets.js';
+import { serveImage } from '../src/server/http.js';
+import { startServer } from '../src/server/server.js';
+import { ctx, sampleBoard, tempDir } from './helpers.js';
+
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+
+// 보드 폴더 안의 심볼릭 링크는 따라가지 않음: 폴더 밖을 읽거나 쓰지 않고, 점검이 짚음
+async function outsideFolder() {
+  const outside = await tempDir();
+  writeFileSync(join(outside, 'note.txt'), '밖의 글\n');
+  return outside;
+}
+
+test('링크는 따라가지 않음: 댓글 파일 · 그림 · 그림 폴더. 밖의 파일은 그대로이고 점검이 짚음, 서버는 뜰 때 그 까닭을 찍음', async () => {
+  const { dir } = await sampleBoard();
+  const outside = await outsideFolder();
+  symlinkSync(join(outside, 'note.txt'), join(dir, 'tickets', 'T-13.comments.md'));
+  mkdirSync(join(dir, 'images', 'T-12'), { recursive: true });
+  symlinkSync(join(outside, 'note.txt'), join(dir, 'images', 'T-12', '1.webp'));
+  symlinkSync(outside, join(dir, 'images', 'T-15'));
+  const state = await loadBoard(dir);
+
+  assert.equal(state.broken['T-13'].path, 'tickets/T-13.comments.md');
+  const comment = { n: 1, by: 'me', at: '2026-12-03T11:00:00+09:00', text: 'x', intent: 'note', to: [] };
+  await assert.rejects(commit(state, { comments: [{ ticket: 'T-13', comment }] }), { code: 'broken_file' });
+  await assert.rejects(commit(state, { uploads: [{ ticket: 'T-15', file: '1.webp', bytes: Buffer.from('x') }] }), { code: 'broken_file' });
+  await assert.rejects(readImageFile(dir, '/images/T-12/1.webp'), { code: 'broken_file' });
+  await assert.rejects(serveImage({}, dir, '/images/T-12/1.webp'), { code: 'not_found' });
+
+  assert.equal(readFileSync(join(outside, 'note.txt'), 'utf8'), '밖의 글\n');
+  assert.deepEqual(readdirSync(outside), ['note.txt']);
+  const problems = checkBoard(state, await scanFiles(state)).filter((p) => p.code === 'broken_file').map((p) => p.path);
+  assert.deepEqual(problems, ['images/T-12/1.webp', 'images/T-15', 'tickets/T-13.comments.md']);
+
+  const lines = [];
+  const print = console.error;
+  console.error = (...args) => lines.push(args.join(' '));
+  await (await startServer({ dir, port: 0 }).finally(() => (console.error = print))).close();
+  assert.deepEqual(lines, ['깨진 파일: 심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): tickets/T-13.comments.md']);
+});
+
+test('기록 파일이 링크면 보드를 읽지 않음, 쓸 자리에 놓인 임시 파일 링크는 따라가지 않음', async () => {
+  const { dir } = await sampleBoard();
+  const outside = await outsideFolder();
+  symlinkSync(join(outside, 'note.txt'), join(dir, 'tickets', `T-12.md.${process.pid}.tmp`));
+  const state = await loadBoard(dir);
+  await commit(state, { tickets: [state.tickets['T-12']] });
+  assert.equal(readFileSync(join(outside, 'note.txt'), 'utf8'), '밖의 글\n');
+  assert.ok(lstatSync(join(dir, 'tickets', 'T-12.md')).isFile());
+
+  rmSync(join(dir, 'events.jsonl'));
+  symlinkSync(join(outside, 'note.txt'), join(dir, 'events.jsonl'));
+  await assert.rejects(loadBoard(dir), { code: 'broken_file' });
+});
+
+test('보드 폴더 자체가 링크여도 그 안은 그대로 읽고 씀', async () => {
+  const { dir } = await sampleBoard();
+  const link = join(await tempDir(), 'openticket');
+  symlinkSync(dir, link);
+  const state = await loadBoard(link);
+  assert.deepEqual(state.broken, {});
+  await commit(state, addComment(state, 'T-12', { text: '링크 보드', intent: 'note' }, ctx('me')));
+  assert.match(readFileSync(join(dir, 'tickets', 'T-12.comments.md'), 'utf8'), /링크 보드/);
+});
+
+test('머리 칸 이름이 물려받는 이름인 티켓 파일은 그 파일만 깨진 파일: 보드 · 서버 · 명령이 뜨고 나머지 티켓은 그대로', async () => {
+  const { dir } = await sampleBoard();
+  const ticketFiles = readdirSync(join(dir, 'tickets')).filter((name) => /^[MT]-\d+\.md$/.test(name)).length;
+  const path = join(dir, 'tickets', 'T-13.md');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('\ntitle:', '\nconstructor: 1\ntitle:'));
+  const state = await loadBoard(dir);
+  assert.deepEqual([state.broken['T-13'].path, state.broken['T-13'].line, Object.keys(state.tickets).length], ['tickets/T-13.md', 4, ticketFiles - 1]);
+
+  const lines = [];
+  const print = console.error;
+  console.error = (...args) => lines.push(args.join(' '));
+  await (await startServer({ dir, port: 0 }).finally(() => (console.error = print))).close();
+  assert.deepEqual(lines, ['깨진 파일: tickets/T-13.md 4째 줄']);
+  const list = spawnSync(process.execPath, [MAIN, 'list', '--board', dir], { encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  assert.equal(list.status, 0, list.stderr);
+  assert.deepEqual([/^T-12 /m.test(list.stdout), /^T-13 /m.test(list.stdout)], [true, false]);
+});
+
+test('티켓 · 댓글 파일 하나를 읽다가 어떤 오류가 나도 그 파일만 깨진 파일(경로와 까닭)', async () => {
+  const { state } = await sampleBoard();
+  state.known = {
+    get: () => {
+      throw new TypeError('읽다가 남');
+    },
+  };
+  const change = await reloadFile(state, 'T-13.md');
+  assert.deepEqual([change.error.code, state.broken['T-13']], ['broken_file', { path: 'tickets/T-13.md', message: 'tickets/T-13.md: 읽지 못함(읽다가 남)' }]);
+});

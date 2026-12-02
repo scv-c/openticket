@@ -1,0 +1,367 @@
+import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { existsSync, watch } from 'node:fs';
+import { dirname, join, relative as relativePath, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { OtError } from '../core/errors.js';
+import { DEFAULT_STATUSES } from '../core/statuses.js';
+import { formatComment, formatTicket, parseComments, parseTicket } from './ticket-file.js';
+
+// 보드 폴더(규격 Ⅱ-1): config.json, config.local.json, events.jsonl, tickets/, images/, run/
+// 설정 파일에 없는 칸은 이 값으로 읽음. statuses: 상태 칸(기본 넷), notices.approveDone: 끝난 일의 확인 방식(값이 없는 옛 보드는 ask, 지금 동작 그대로)
+// check.everyEdits: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(0 이면 끔). content.maxBytes: 그림 · 티켓 · 댓글 파일 하나의 한도(1MB)
+export const DEFAULT_CONFIG = {
+  spec: 1,
+  levels: [
+    { id: 'milestone', name: '마일스톤' }, { id: 'epic', name: 'epic' },
+    { id: 'feature', name: 'feature' }, { id: 'task', name: 'task' },
+  ],
+  statuses: DEFAULT_STATUSES,
+  people: [
+    { id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' },
+    { id: 'web', name: '웹 개발자', kind: 'ai' }, { id: 'server', name: '서버 개발자', kind: 'ai' },
+    { id: 'legal', name: '법무', kind: 'ai' },
+  ],
+  notices: { cascadeDates: 'ask', shrinkOutside: 'ask', rejectReason: 'ask', evidenceForReview: 'ask', approveDone: 'ask' },
+  wake: { debounceMs: 3000 },
+  check: { everyEdits: 10 },
+  content: { maxBytes: 1024 * 1024 },
+};
+// 새 보드(init)가 적는 설정: 끝난 일은 자동으로 끝내고 보고(notify), 참여자는 나 + AI(색 자리 1). 역할은 AI 가 사람에게 물어 people 로 더함.
+// people 칸이 없는 옛 설정은 DEFAULT_CONFIG 의 다섯으로 읽음(옛 담당이 이름을 잃지 않게)
+const NEW_BOARD = {
+  ...DEFAULT_CONFIG,
+  people: [{ id: 'me', name: '나', kind: 'human' }, { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' }],
+  notices: { ...DEFAULT_CONFIG.notices, approveDone: 'notify' },
+};
+export const DEFAULT_LOCAL = { defaultSession: null, defaultMode: 'session', llmCommand: null, apiUrl: null, port: 4519 };
+const TICKET_FILE = /^([MT]-\d+)(\.comments)?\.md$/;
+
+const json = (data) => JSON.stringify(data, null, 2) + '\n';
+// run/ 의 표(참여자 · 세션 번호가 열쇠)는 물려받는 칸이 없는 객체로 읽음: 어떤 번호든 그 번호의 칸에만 적힘
+const table = (value) => Object.assign(Object.create(null), value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+
+/**
+ * 서버가 들을 포트로 쓸 수 있나: 0~65535 의 정수(0 은 아무 빈 포트).
+ * @param {*} port
+ * @returns {boolean}
+ */
+export const isPort = (port) => Number.isInteger(port) && port >= 0 && port <= 65535;
+
+/**
+ * 보드 폴더 안의 진짜 자리인지 봄: 끝이 심볼릭 링크가 아니고, 링크를 다 풀어도 있는 가장 가까운 위 폴더가 보드 폴더 안.
+ * 남이 건넨 보드 폴더에 든 링크를 따라 폴더 밖을 읽거나 쓰지 않으려고, 보드의 파일을 읽고 쓰고 지우기 전에 늘 이것을 거침.
+ * @param {string} dir 보드 폴더(이것 자체는 링크여도 됨)
+ * @param {string} path 볼 파일(보드 폴더 아래 경로). 아직 없어도 됨
+ * @returns {Promise<string>} path 그대로. 링크거나 보드 폴더 밖으로 풀리면 broken_file 을 던짐
+ */
+export async function insideBoard(dir, path) {
+  const root = await realpath(dir);
+  let near = dirname(path);
+  let real = await realpath(near).catch(() => null);
+  while (!real && dirname(near) !== near) real = await realpath((near = dirname(near))).catch(() => null);
+  const leaf = await lstat(path).catch(() => null);
+  if (real && (real === root || real.startsWith(root + sep)) && !leaf?.isSymbolicLink()) return path;
+  const shown = relativePath(dir, path).split(sep).join('/');
+  throw new OtError('broken_file', `심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): ${shown}`, { path: shown });
+}
+
+async function readJson(dir, path, fallback) {
+  await insideBoard(dir, path);
+  try {
+    return JSON.parse(await readFile(path, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return fallback;
+    throw new OtError('broken_file', `JSON 모양이 틀림: ${path}`, { path });
+  }
+}
+
+/**
+ * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음.
+ * @param {string} from 찾기 시작할 폴더(절대 경로)
+ * @returns {string|null} 보드 폴더의 경로, 끝까지 없으면 null
+ */
+export function findBoard(from) {
+  for (let dir = from; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'openticket', 'config.json'))) return join(dir, 'openticket');
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+// 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false
+export async function initBoard(dir) {
+  if (existsSync(join(dir, 'config.json'))) return false;
+  await mkdir(dir, { recursive: true });
+  const files = { 'config.json': json(NEW_BOARD), 'config.local.json': json(DEFAULT_LOCAL), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
+  for (const path of [...['tickets', 'images', 'run'], ...Object.keys(files)].map((name) => join(dir, name))) await insideBoard(dir, path);
+  for (const sub of ['tickets', 'images', 'run']) await mkdir(join(dir, sub), { recursive: true });
+  for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+  return true;
+}
+
+// 임시 파일에 쓴 뒤 이름 바꾸기: 끊겨도 반쪽 파일이 안 남음. 임시 파일은 새로 만듦(같은 이름의 링크가 놓여 있어도 따라가지 않게 지우고 wx 로)
+async function writeAtomic(dir, path, text) {
+  await insideBoard(dir, path);
+  const temp = `${path}.${process.pid}.tmp`;
+  await rm(temp, { force: true });
+  await writeFile(temp, text, { flag: 'wx' });
+  await rename(temp, path);
+}
+
+// 기록 한 줄 = 봉투 하나. 덧붙이다 끊긴 반쪽 줄은 건너뜀
+function readEvents(text) {
+  return text.split('\n').filter(Boolean).flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * run/<name>.json 읽기.
+ * @param {string} dir 보드 폴더
+ * @param {string} name 확장자 없는 이름(server · pointer · listeners · cursors · read · seen · received)
+ * @param {*} fallback 파일이 없을 때의 값. JSON 모양이 틀리면 broken_file 을 던짐
+ */
+export const readRun = (dir, name, fallback) => readJson(dir, join(dir, 'run', `${name}.json`), fallback);
+export const writeRun = (dir, name, data) => writeAtomic(dir, join(dir, 'run', `${name}.json`), json(data));
+export const removeRun = async (dir, name) => rm(await insideBoard(dir, join(dir, 'run', `${name}.json`)), { force: true });
+
+// 보드 설정: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎)
+export async function readConfig(dir) {
+  const file = await readJson(dir, join(dir, 'config.json'), {});
+  return {
+    ...DEFAULT_CONFIG, ...file,
+    ...Object.fromEntries(['notices', 'wake', 'check', 'content'].map((group) => [group, { ...DEFAULT_CONFIG[group], ...file[group] }])),
+  };
+}
+
+/**
+ * 보드 한 판을 메모리로. 깨진 티켓 파일은 broken 에 적고 건너뜀. 다른 층이 받는 state 는 이 모양.
+ * @param {string} dir 보드 폴더. config.json 이 없으면 not_found
+ * @returns {Promise<object>} {dir, config(기본값을 채운 설정), local(config.local.json), tickets(번호 → 티켓), comments(번호 → 댓글 목록),
+ *   broken(번호 → {path, line, message}), known(경로 → 마지막으로 읽거나 쓴 글, 바뀌지 않은 알림을 거름), events(기록 전체),
+ *   pointer, listeners, cursors, read, seen, received(run/ 의 같은 이름 파일)}
+ */
+export async function loadBoard(dir) {
+  if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', `보드 폴더가 아님: ${dir} (openticket init)`);
+  const config = await readConfig(dir);
+  // config.local.json 의 port 가 0~65535 의 정수가 아니면 기본 포트로 읽음
+  const local = { ...DEFAULT_LOCAL, ...(await readJson(dir, join(dir, 'config.local.json'), {})) };
+  const state = {
+    dir, config,
+    local: isPort(local.port) ? local : { ...local, port: DEFAULT_LOCAL.port },
+    tickets: {}, comments: {}, broken: {}, known: new Map(),
+    events: readEvents(await readFile(await insideBoard(dir, join(dir, 'events.jsonl')), 'utf8').catch(() => '')),
+    pointer: table(await readRun(dir, 'pointer', {})),
+    listeners: await readRun(dir, 'listeners', []),
+    cursors: table(await readRun(dir, 'cursors', {})),
+    read: table(await readRun(dir, 'read', {})),
+    seen: table(await readRun(dir, 'seen', {})),
+    received: table(await readRun(dir, 'received', {})),
+  };
+  await mkdir(join(dir, 'run'), { recursive: true });
+  for (const name of await readdir(join(dir, 'tickets'))) await reloadFile(state, name);
+  return state;
+}
+
+/**
+ * 티켓이나 댓글 파일 하나를 다시 읽어 state 를 고침. 모양이 틀리거나 읽다가 오류가 나면 state.broken 에 적고 앞의 판을 그대로 둠
+ * (그 파일만 깨진 파일, 나머지 보드는 그대로 읽음).
+ * @param {object} state 보드 한 판
+ * @param {string} name tickets/ 안의 파일 이름(T-12.md, T-12.comments.md). 그 밖의 이름은 null
+ * @returns {Promise<{id: string, path: string, error?: Error}|null>} 바뀐 것이 없으면 null, path 는 보드 폴더에서 본 경로,
+ *   error 는 그 파일을 못 읽었을 때의 broken_file
+ */
+export async function reloadFile(state, name) {
+  const match = name.match(TICKET_FILE);
+  if (!match) return null;
+  const [, id, isComments] = match;
+  const path = join(state.dir, 'tickets', name);
+  const relative = `tickets/${name}`;
+  try {
+    // 링크는 읽지 않고 깨진 파일로 둠(보드 폴더 밖의 글이 티켓 · 댓글로 들어오지 않게)
+    await insideBoard(state.dir, path);
+    const text = await readFile(path, 'utf8').catch(() => null);
+    if (text === state.known.get(path)) return null;
+    state.known.set(path, text);
+    if (isComments) {
+      state.comments[id] = text === null ? [] : parseComments(text, relative);
+    } else if (text === null) {
+      delete state.tickets[id];
+    } else {
+      const ticket = parseTicket(text, relative);
+      if (ticket.id !== id) throw new OtError('broken_file', `${relative}: 파일 이름과 id가 다름(${ticket.id})`, { path: relative, line: 2 });
+      state.tickets[id] = ticket;
+    }
+    // 티켓 파일과 댓글 파일은 깨짐을 따로 봄: 한쪽을 잘 읽었다고 다른 쪽의 깨짐을 지우지 않음
+    if (state.broken[id]?.path === relative) delete state.broken[id];
+    return { id, path: relative };
+  } catch (error) {
+    // 꼴이 틀린 것 말고 읽다가 난 다른 오류도 그 파일만 깨진 파일로(까닭에 경로와 오류 글)
+    const failure = error.code === 'broken_file' ? error : new OtError('broken_file', `${relative}: 읽지 못함(${error.message})`, { path: relative });
+    state.broken[id] = { ...failure.details, message: failure.message };
+    return { id, path: relative, error: failure };
+  }
+}
+
+/**
+ * core 의 결과를 파일에 씀: 설정 · 그림 · 티켓은 통째로(임시 파일 뒤 이름 바꾸기), 댓글과 기록은 덧붙이기. 메모리의 보드도 같이 고침.
+ * 설정을 맨 먼저 써서 옮긴 티켓의 칸이 설정에 있게 하고, 그림을 티켓보다 먼저 써서 티켓이 없는 그림을 가리키는 틈이 없게 하고,
+ * 지울 그림(WebP 로 옮긴 옛 파일)은 맨 끝에 지움. core 가 돌려준 것을 그대로 넘기면 되고, 없는 칸은 쓰지 않음.
+ * @param {object} state 보드 한 판
+ * @param {object} plan
+ * @param {object|null} [plan.config=null] 통째로 쓸 설정
+ * @param {object[]} [plan.tickets=[]] 통째로 쓸 티켓
+ * @param {{ticket: string, comment: object}[]} [plan.comments=[]] 덧붙일 댓글
+ * @param {object[]} [plan.events=[]] 덧붙일 봉투(seq 없이)
+ * @param {{ticket: string, file: string, bytes: Buffer}[]} [plan.uploads=[]] images/<ticket>/<file> 에 쓸 그림
+ * @param {{ticket: string, file: string}[]} [plan.removes=[]] 지울 그림
+ * @returns {Promise<object[]>} 차례 번호(seq)를 붙여 기록에 덧붙인 봉투
+ */
+export async function commit(state, { config = null, tickets = [], comments = [], events = [], uploads = [], removes = [] }) {
+  // 쓸 자리를 먼저 다 봄: 하나라도 링크면 아무것도 안 씀(반쯤 쓴 판이 남지 않게)
+  const at = (...parts) => join(state.dir, ...parts);
+  await Promise.all([
+    ...(config ? [at('config.json')] : []),
+    ...uploads.map(({ ticket, file }) => at('images', ticket, file)),
+    ...tickets.map((ticket) => at('tickets', `${ticket.id}.md`)),
+    ...comments.map(({ ticket }) => at('tickets', `${ticket}.comments.md`)),
+    ...(events.length ? [at('events.jsonl')] : []),
+    ...removes.map(({ ticket, file }) => at('images', ticket, file)),
+  ].map((path) => insideBoard(state.dir, path)));
+  if (config) {
+    await writeAtomic(state.dir, join(state.dir, 'config.json'), json(config));
+    state.config = config;
+  }
+  for (const { ticket, file, bytes } of uploads) {
+    await mkdir(join(state.dir, 'images', ticket), { recursive: true });
+    await writeAtomic(state.dir, join(state.dir, 'images', ticket, file), bytes);
+  }
+  for (const ticket of tickets) {
+    const path = join(state.dir, 'tickets', `${ticket.id}.md`);
+    const text = formatTicket(ticket);
+    await writeAtomic(state.dir, path, text);
+    state.known.set(path, text);
+    state.tickets[ticket.id] = ticket;
+  }
+  for (const { ticket, comment } of comments) {
+    const path = join(state.dir, 'tickets', `${ticket}.comments.md`);
+    const text = formatComment(comment);
+    await appendFile(path, text);
+    state.known.set(path, (state.known.get(path) ?? '') + text);
+    (state.comments[ticket] ??= []).push(comment);
+  }
+  let seq = state.events.at(-1)?.seq ?? 0;
+  const stamped = events.map((event) => ({ seq: ++seq, ...event }));
+  if (stamped.length) await appendFile(join(state.dir, 'events.jsonl'), stamped.map((e) => JSON.stringify(e) + '\n').join(''));
+  state.events.push(...stamped);
+  for (const { ticket, file } of removes) await rm(join(state.dir, 'images', ticket, file), { force: true });
+  return stamped;
+}
+
+// 그림 칸의 주소(/images/T-12/1.png)로 파일 바이트. 없으면 null, 링크면 broken_file. 주소 모양은 부르는 쪽(core)이 먼저 봄
+export const readImageFile = async (dir, url) => readFile(await insideBoard(dir, join(dir, ...url.split('/').filter(Boolean)))).catch(() => null);
+
+/**
+ * 점검 재료(core/doctor.js 의 checkBoard): 티켓 · 댓글 파일의 크기(메모리의 글로 셈)와 images/ 아래 파일마다 크기 · 첫머리 12바이트.
+ * @returns {Promise<{path: string, size: number, head?: Buffer, link?: true}[]>} path 는 보드 폴더에서 본 '/' 경로. head 는 그림 파일에만,
+ *   link 는 따라가지 않은 심볼릭 링크
+ */
+export async function scanFiles(state) {
+  const boardPath = (path) => relativePath(state.dir, path).split(sep).join('/');
+  const files = [];
+  for (const [path, text] of state.known) if (text !== null) files.push({ path: boardPath(path), size: Buffer.byteLength(text) });
+  // 링크는 따라가지 않고 점검이 짚게 링크라고만 적음(link). images/ 자체가 링크면 그 안은 보지 않음
+  if ((await lstat(join(state.dir, 'images')).catch(() => null))?.isSymbolicLink()) return [...files, { path: 'images', size: 0, link: true }];
+  const entries = await readdir(join(state.dir, 'images'), { recursive: true, withFileTypes: true }).catch(() => []);
+  for (const entry of entries.filter((e) => e.isSymbolicLink())) files.push({ path: boardPath(join(entry.parentPath, entry.name)), size: 0, link: true });
+  // 쓰는 중인 임시 파일(*.tmp, writeAtomic)은 뺌. 그림이 많아도 빨리 끝나게 32개씩 한꺼번에 읽음
+  const images = entries.filter((e) => e.isFile() && !e.name.endsWith('.tmp')).map((e) => join(e.parentPath, e.name));
+  const head = async (path) => {
+    const handle = await open(path).catch(() => null);
+    if (!handle) return;
+    try {
+      const { size } = await handle.stat();
+      const { bytesRead, buffer } = await handle.read(Buffer.alloc(12), 0, 12, 0);
+      files.push({ path: boardPath(path), size, head: buffer.subarray(0, bytesRead) });
+    } finally {
+      await handle.close();
+    }
+  };
+  for (let i = 0; i < images.length; i += 32) await Promise.all(images.slice(i, i + 32).map(head));
+  return files;
+}
+
+/**
+ * 그 프로세스가 살아 있나(신호 0 으로 물음). EPERM 은 살아 있지만 다른 사용자의 것이라 살아 있음으로 셈.
+ * @param {number} pid run/server.json · write.lock 에 적힌 번호
+ * @returns {boolean}
+ */
+export const isAlive = (pid) => {
+  try {
+    return pid > 0 && process.kill(pid, 0);
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+};
+
+/**
+ * 쓰는 곳은 늘 하나: run/write.lock 을 배타로 만듦. 쥔 프로세스가 죽었으면 넘겨받음.
+ * shortcut: 죽은 잠금을 둘이 동시에 넘겨받는 아주 짧은 틈은 막지 않음, 여러 사람이 한 보드를 동시에 쓰면 그때 막기
+ * @param {string} dir 보드 폴더
+ * @param {number} [waitMs=10000] 산 프로세스가 쥐고 있으면 기다리는 시간. 10초: 서버 없이 명령 여럿이 한꺼번에 써도 차례로 끝나게
+ *   (명령 하나가 큰 보드를 통째로 읽는 동안 잠금을 쥠)
+ * @returns {Promise<void>} 못 쥐면 locked 를 던짐. 놓는 것은 releaseLock
+ */
+export async function acquireLock(dir, waitMs = 10_000) {
+  const path = await insideBoard(dir, join(dir, 'run', 'write.lock'));
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      await writeFile(path, String(process.pid), { flag: 'wx' });
+      return;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const holder = Number(await readFile(path, 'utf8').catch(() => 0));
+      if (!isAlive(holder)) {
+        await rm(path, { force: true });
+      } else if (Date.now() > deadline) {
+        throw new OtError('locked', `다른 곳(pid ${holder})이 보드에 쓰는 중`, { pid: holder });
+      } else {
+        await sleep(50);
+      }
+    }
+  }
+}
+
+export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'run', 'write.lock')), { force: true });
+
+/**
+ * config.json 감시: 직접 고치면 onChange(). 보드 폴더를 보고 그 이름만 거름(편집기가 파일을 바꿔 끼워도 놓치지 않게).
+ * 잇단 알림은 50ms 묶음, 그때 파일이 없으면(지우는 중) 부르지 않음.
+ * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()
+ */
+export function watchConfig(dir, onChange) {
+  let timer = null;
+  return watch(dir, (type, name) => {
+    if (name !== 'config.json') return;
+    clearTimeout(timer);
+    timer = setTimeout(() => existsSync(join(dir, 'config.json')) && onChange(), 50);
+  });
+}
+
+/**
+ * tickets/ 감시: 사람이나 AI 가 파일을 직접 고치면 onChange(파일 이름). 같은 파일의 잇단 알림은 50ms 묶음.
+ * 서버가 쓴 파일에도 알림이 오지만, reloadFile 이 known 과 견줘 바뀌지 않았으면 건너뜀.
+ * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()
+ */
+export function watchTickets(dir, onChange) {
+  const timers = new Map();
+  return watch(join(dir, 'tickets'), (type, name) => {
+    if (!name || !TICKET_FILE.test(name)) return;
+    clearTimeout(timers.get(name));
+    timers.set(name, setTimeout(() => onChange(name), 50));
+  });
+}

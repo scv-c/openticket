@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HOOK_COMMAND } from '../src/cli/install.js';
+import { tempDir } from './helpers.js';
+
+// init 이 보드 폴더의 부모(프로젝트)에 스킬, 미리보기 설정 한 항목, 훅 한 항목을 깖. 다시 돌려도 안 덮어씀
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+const init = (cwd, ...args) => execFileSync(process.execPath, [MAIN, 'init', ...args], { cwd, encoding: 'utf8' });
+const project = () => tempDir('openticket-init-');
+const launchOf = async (dir) => JSON.parse(await readFile(join(dir, '.claude', 'launch.json'), 'utf8'));
+const settingsOf = async (dir) => JSON.parse(await readFile(join(dir, '.claude', 'settings.json'), 'utf8'));
+const ENTRY = { name: 'openticket', runtimeExecutable: 'node', runtimeArgs: [MAIN, 'serve', '--board', 'openticket'], port: 4519 };
+const HOOK = { hooks: [{ type: 'command', command: HOOK_COMMAND }] };
+
+test('빈 폴더: 보드, 스킬(시험 폴더 evals 는 빼고), 미리보기 설정 한 항목, 훅 한 항목', async () => {
+  const dir = await project();
+  const out = init(dir, '--sample');
+  assert.ok(existsSync(join(dir, 'openticket', 'tickets', 'T-12.md')));
+  const skill = join(dir, '.claude', 'skills', 'openticket');
+  assert.ok(existsSync(join(skill, 'SKILL.md')));
+  assert.ok(existsSync(join(skill, 'references')));
+  assert.equal(existsSync(join(skill, 'evals')), false);
+  assert.deepEqual(await launchOf(dir), { version: '0.0.1', configurations: [ENTRY] });
+  assert.deepEqual(await settingsOf(dir), { hooks: { UserPromptSubmit: [HOOK] } });
+  assert.equal(HOOK_COMMAND, `node '${fileURLToPath(new URL('../src/cli/hook.js', import.meta.url))}'`);
+  assert.match(out, /^보드 폴더를 만듦: .* \(시연용 티켓 포함\)\n스킬을 깖: .*\n미리보기 설정을 더함: .*launch\.json \(openticket\)\n훅을 더함: .*settings\.json \(UserPromptSubmit\)$/m);
+  assert.doesNotMatch(out, /이미 진행 중인 프로젝트/);
+});
+
+test('다시 돌리면 덮어쓰지 않음: 고친 스킬, 다른 미리보기 항목, 다른 훅과 설정은 그대로, 우리 항목은 한 번만', async () => {
+  const dir = await project();
+  const other = { name: 'web', runtimeExecutable: 'npm', runtimeArgs: ['run', 'dev'], port: 3000 };
+  const guard = { hooks: [{ type: 'command', command: 'python3 ~/.claude/hooks/guard.py' }] };
+  const settings = { permissions: { allow: ['Bash(npm test)'] }, hooks: { UserPromptSubmit: [guard], Stop: [guard] } };
+  await mkdir(join(dir, '.claude'), { recursive: true });
+  await writeFile(join(dir, '.claude', 'launch.json'), JSON.stringify({ version: '0.0.1', configurations: [other] }));
+  await writeFile(join(dir, '.claude', 'settings.json'), JSON.stringify(settings));
+  init(dir);
+  assert.deepEqual(await settingsOf(dir), { ...settings, hooks: { UserPromptSubmit: [guard, HOOK], Stop: [guard] } });
+  const skill = join(dir, '.claude', 'skills', 'openticket', 'SKILL.md');
+  await writeFile(skill, '내가 고친 스킬');
+  const before = await readFile(join(dir, '.claude', 'settings.json'), 'utf8');
+  const out = init(dir);
+  assert.equal(await readFile(skill, 'utf8'), '내가 고친 스킬');
+  assert.deepEqual((await launchOf(dir)).configurations, [other, ENTRY]);
+  assert.equal(await readFile(join(dir, '.claude', 'settings.json'), 'utf8'), before);
+  assert.equal(out.match(/이미 있어 그대로 둠/g).length, 4);
+});
+
+test('--no-skill --no-preview --no-hook 은 보드만. --board 의 부모가 프로젝트. JSON 이 아닌 설정 파일은 안 건드리고 알림', async () => {
+  const bare = await project();
+  init(bare, '--no-skill', '--no-preview', '--no-hook');
+  assert.ok(existsSync(join(bare, 'openticket', 'config.json')));
+  assert.equal(existsSync(join(bare, '.claude')), false);
+
+  const dir = await project();
+  const demo = join(dir, 'demo');
+  await mkdir(join(demo, '.claude'), { recursive: true });
+  await writeFile(join(demo, '.claude', 'launch.json'), '{ // 주석이 든 설정\n}\n');
+  await writeFile(join(demo, '.claude', 'settings.json'), '{"hooks": {"UserPromptSubmit": {"oops": true}}}');
+  const out = init(dir, '--board', 'demo/openticket');
+  assert.ok(existsSync(join(demo, 'openticket', 'config.json')));
+  assert.ok(existsSync(join(demo, '.claude', 'skills', 'openticket', 'SKILL.md')));
+  assert.equal(await readFile(join(demo, '.claude', 'launch.json'), 'utf8'), '{ // 주석이 든 설정\n}\n');
+  assert.equal(await readFile(join(demo, '.claude', 'settings.json'), 'utf8'), '{"hooks": {"UserPromptSubmit": {"oops": true}}}');
+  assert.match(out, /미리보기 설정을 못 더함: .*JSON 이 아님/);
+  assert.match(out, /훅을 못 더함: .*settings\.json 가 JSON 이 아니거나 hooks 모양이 다름/);
+});
+
+test('문서나 git 이 이미 있는 프로젝트면 끝에 옮기는 법 한 줄. 옮기지는 않음', async () => {
+  const dir = await project();
+  await writeFile(join(dir, 'README.md'), '# 내 앱\n');
+  const out = init(dir, '--no-skill', '--no-preview', '--no-hook');
+  assert.match(out, /\n이미 진행 중인 프로젝트예요\. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요\n$/);
+  assert.equal(existsSync(join(dir, 'openticket', 'tickets', 'M-1.md')), false);
+  assert.doesNotMatch(init(dir, '--no-skill', '--no-preview', '--no-hook'), /이미 진행 중인 프로젝트/);
+});

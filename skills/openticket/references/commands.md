@@ -1,0 +1,101 @@
+# 명령과 출력
+
+공통 옵션: `--as <참여자>`(쓰는 명령에 붙임), `--json`(한 줄 JSON), `--board <보드 폴더>`(기본: 지금 폴더에서 위로 `openticket/` 를 찾음). 쓰는 명령은 모두 `--confirm <알림 종류>` 를 받는다(여럿이면 되풀이). 종료 코드: 0 성공, 1 실패, 2 명령을 잘못 씀, 3 확인이 필요함.
+
+서버가 꺼져 있어도 읽기(`list`, `show`, `turn`, `draw`, `events`, `doctor`, `config`)와 쓰기는 파일로 바로 된다. `url`, `point`, `wait`, `watch` 는 서버가 있어야 된다.
+
+## 띄우기
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 문서나 git 이 있는 프로젝트면 끝에 `이미 진행 중인 프로젝트예요. …` 한 줄 |
+| `openticket serve [--port <n>]` | `openticket 서버: http://127.0.0.1:4519 (보드 /p/openticket)` (끝나지 않음. 포트를 쓰고 있으면 다음 빈 포트) |
+| `openticket url` | `http://127.0.0.1:4519/?session=<세션 번호>` |
+| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 확인 필요로 올림 …`(칸 이름은 보드 설정의 것) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
+
+## 옮겨 오기
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket survey [--since <날짜>] [--max <줄 수>]` | 옮길 재료: `== 프로젝트 ==`, `== 문서 … ==`, `== git … ==` 절. 읽기만 함. 자세한 것은 [migrate.md](migrate.md) |
+| `openticket import --from <JSON 파일 또는 -> [--dry-run]` | `--dry-run`: `들여올 것 8장, 아직 안 만듦: …` 과 나무. 들여오면 `들여옴 8장 · …` 과 `ref → 번호` 줄들. 틀린 초안이 있으면 아무것도 안 만들고 `초안이 틀려 아무것도 만들지 않음: 2째 초안(login) …` |
+
+## 점검 · 그림 바꾸기
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket doctor` | `보드 점검: 문제 2건 (티켓 30장 · 그림 2장 · 한도 1MB)` 과 문제마다 `- images/T-4/1.png: WebP 가 아님(png): openticket webp --all 로 한 번에 바꿈 [unsupported_type]`. 없으면 `보드 점검: 문제 없음 (티켓 30장 · 그림 2장 · 한도 1MB)`. `--json` 은 `{problems: [{code, path, ticket, message}], tickets, images, maxBytes}`. 고치지 않고 찍기만 함 |
+| `openticket webp <그림 파일>…` | `shot.png → shot.webp (PNG 412KB → WebP 120KB)`. 옆에 같은 이름의 .webp 를 쓰고 원본은 그대로. 이미 WebP 면 `shot.webp: 이미 WebP (120KB)` |
+| `openticket webp --all` | `WebP 로 바꿈 2장 · 못 바꿈 0장` 과 `T-4 그림 1: images/T-4/1.png → images/T-4/1.webp (112KB)` 줄들. 바꿀 것이 없으면 `바꿀 그림 없음: 보드의 그림이 모두 WebP` |
+
+- 점검이 보는 것: 파일 모양(`broken_file`), 칸 값 · 설정 · 상위 고리(`invalid_field`), 단계 차례(`level_not_allowed` · `leaf_level`), 날짜(`invalid_dates`), 없는 그림 파일(`not_found`), WebP 아닌 그림(`unsupported_type`), 한도를 넘는 파일(`too_large`)
+- 바꾸기는 PNG 를 WebP(무손실)로. 한도(`config.json` 의 `content.maxBytes`, 기본 1MB)를 넘으면 가로 세로를 반씩 줄임(긴 변 320 까지). JPEG · GIF 는 못 바꿈
+
+## 설정: 상태 칸과 끝난 일의 확인 방식
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket config` | `상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)` 과 `끝난 일의 확인: notify(자동으로 끝내고 보고)`. `--json` 은 `{statuses: [{id, name, kind}], notices}` |
+| `openticket config --approve-done ask\|notify\|off` | `설정 바꿈: 확인 방식 ask → notify`. 사람의 승인에서 자동으로 바꾸면 `확인 필요에 있던 1장을 끝남으로, 새로 끝난 일로 알림: T-15` 와 `물음이 남아 머묾 1장: T-12(고르기 T-12:decision, 답하기 T-12:c4)` 가 붙음 |
+| `openticket config --from <JSON 파일 또는 ->` | `설정 바꿈: 상태 칸` 과 `상태 칸: …` 한 줄. 빼는 칸의 티켓을 옮겼으면 `옮긴 티켓 1장: T-11 check → doing` |
+
+- `--from` 의 JSON: `{statuses, moves, notices}`. `statuses` 는 칸 목록 통째로(`[{id, name, kind}]`, 왼쪽부터), `moves` 는 `{빼는 칸: 옮길 칸}`, `notices` 는 `{approveDone}` 만(`--approve-done` 과 같음)
+- 바뀐 것이 없으면 `바뀐 것 없음` 과 지금 설정 두 줄
+- 틀리면 아무것도 안 바꾸고 `invalid_field` 와 까닭: `상태 칸은 3~7개여야 함(지금 2개)`, `칸 번호 review은(는) 종류 이름이라 종류도 review이어야 함`, `사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함`, `빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}`, `notices.approveDone은 ask, notify, off 가운데 하나`, `config로 바꾸는 알림은 approveDone 뿐`
+- 참여자는 이 명령으로 못 바꿈(`모르는 칸: people`). 아래 `people` 로
+
+## 역할: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 빼기
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. `--json` 은 `{people, waiting}` |
+| `openticket people add <번호> <이름> [--host <역할>]` | `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요` · `--host ai` 면 `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`. 뺀 번호를 다시 더하면 되살림 |
+| `openticket people rename <번호> <이름>` | `바꿈: 디자이너 → 디자인(design). 지난 기록도 새 이름으로 보여요` |
+| `openticket people host <번호> <역할>` · `host <번호> --none` | `맡김: 디자인(design)의 글을 AI(ai) 대화가 받아요` · `맡김 풂: 디자인(design)은 자기 대화로 받아요` |
+| `openticket people remove <번호> --to <역할>` | `뺌: 디자인(design). 넘겨받음: AI. 담당을 옮긴 티켓 1장: T-1`(옮긴 것이 없으면 뒤 토막 없음). 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 옮기고, 그 역할 앞의 열린 물음과 쌓인 글은 넘겨받은 역할의 것이 됨 |
+
+- 번호는 영어 소문자 2~16자, `me` `todo` `doing` `review` `done` `llm` `api` `all` 은 못 씀. 이름은 12자 안의 한 줄. 색 자리는 명령이 매김
+- 바꾸면 기록 `config.changed`(`설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 뺌 디자인(design) → AI`)와 빼기로 옮긴 담당의 `ticket.assigned` 가 남음. 아무도 안 깨움
+- 틀리면 아무것도 안 바꾸고 까닭 한 줄(종료 1): `역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: Design`, `참여자 qa의 이름은 12자 안의 한 줄 글`, `이미 있는 역할: design`, `없는 역할: nobody`(not_found), `이미 뺀 역할: agent`, `넘겨받을 역할을 --to 로 밝혀 주세요`, `역할 design을(를) 넘겨받는 역할 nobody이(가) 없거나 이미 빠짐`, `역할 design을(를) 맡는 역할 design은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`, `마지막 AI 역할은 뺄 수 없음`, `ai은(는) 다른 역할을 맡고 있음: design. 먼저 people host 로 옮겨 주세요`. 모양이 틀리면(`people fly`) 쓰는 법과 종료 2
+
+## 읽기
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket list [--status --owner --level --parent] [--archived]` | `T-12 [진행 중] 로그인 화면 기획 · plan · 2/5 · M-1 › T-1 › T-10 · 안 읽은 댓글 1`. `--status` 는 칸 번호나 종류 이름(그 종류의 칸 모두), `[ ]` 안은 칸 이름 |
+| `openticket show <id>` | 제목, 단계 · 상태 · 담당 · 상위 · 기간, 요약, 개요, 작업 순서, 진행, 막힌 점, 확인, 정하실 것, 그림, 하위, 댓글(`#4 plan → me (물음) <시각>`) |
+| `openticket turn [--all]` | `답하기 T-12:c5 me: 버튼 글만 줄여 주세요` · 없으면 `지금은 내 차례가 없어요`. 맡은 역할 앞의 것도 나오고 줄 끝에 그 역할: `답하기 T-2:c1 me → qa: 어디부터 볼까요?`(답은 `--as qa`). 뺀 역할 앞에 있던 것은 넘겨받은 역할의 차례 |
+| `openticket events [--since <n>] [--ticket <id>]` | 깨우는 줄과 같은 모양의 기록 |
+| `openticket point` | `me: T-12 (2026-12-03T11:04:40+09:00)` 처럼 참여자마다 한 줄 |
+| `openticket draw board\|gantt\|turn\|ticket <id> --format html\|md\|text` | 그 모양 그대로 하나(html 은 `<div class="ot-draw" …>` 조각) |
+
+## 쓰기
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket new <level> "<제목>" [--parent --owner --start --due]` | `T-16 만듦: <제목>` |
+| `openticket set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` | `T-12 고침: 로그인 화면 기획 · 함께 바뀜: T-10, T-1 마감 12-10 → 12-11` |
+| `openticket move <id> <칸 번호 또는 종류 이름> [--reason "<글>"]` | `T-13 → 진행 중`. 일을 올리면(`done`) 둘째 토막이 붙음: `T-13 → 끝남(자동). 확인한 것 1건 · 그림 1장` · `T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4` · `T-11 → 확인 필요. 사람의 승인을 기다림`(SKILL.md 9장). 칸 이름이나 그 보드에 없는 종류는 `openticket: 없는 상태: 검수 (invalid_field)` |
+| `openticket step <id> add "<글>"` · `done <n>` · `undo <n>` | `T-13 작업 순서 1/5` |
+| `openticket check <id> "<글>" [--image <n>]… [--unverified]` | `T-13 확인한 것 2 · 못 한 것 1` |
+| `openticket attach <id> <그림 파일> [--name "<이름>"]` | `T-13 그림 1 붙임: 첫 화면 (/images/T-13/1.webp) · WebP 120KB`. PNG 는 WebP 로 바꿔 붙이고, 한도를 넘어 줄였으면 끝에 ` · 한도 1MB 에 맞춰 가로 세로를 1/2 로 줄임` |
+| `openticket comment <id> "<글>" (--ask \| --note) [--to <참여자>]… [--reply-to <n>]` | `T-12 댓글 #6` |
+| `openticket ask <id> --from <JSON 파일 또는 ->` | `T-12 정하실 것 올림: 로그인 방식 (A · B)` |
+| `openticket decide <id> <key>` | `T-12 로그인 방식: A 고름` |
+| `openticket answer <id> <물음 번호> "<사람이 한 말>"` | `T-12 댓글 #6: #4 에 me 의 답을 옮겨 적음`. 물음 번호는 `4` · `#4` · `c4` · `T-12:c4` 모두 받음. 알림 댓글이나 없는 번호는 `openticket: 없는 물음: #4 (invalid_field)`, 사람에게 온 물음이 아니면 `사람에게 온 물음이 아님: #4` |
+| `openticket point <id>` | 가리키기 전체(위와 같은 모양) |
+
+- `set --from` 의 JSON 칸: `title`, `summary`, `owner`, `parent`, `start`, `due`, `overview`(`{what, why, scope}`), `steps`(`[{text, done}]`, 통째로 바꿈), `checks`(`[{text, verified, images}]`, 통째로 바꿈), `progress`, `blocked`(글 또는 null), `archived`, `dryRun`
+- `ask --from` 의 JSON: `{ask, note, options: [{key, name, what, risk, recommended}]}`. 선택지는 둘 이상, `key` 는 A~Z 한 글자
+
+## 듣기
+
+| 명령 | 하는 일 |
+|---|---|
+| `openticket wait [--as <역할>] [--since <n>]` | 한 번 대기: 이 세션 앞으로 일이 오면 줄을 찍고 `openticket wait: N건 · 마지막 #N · 다시 걸기: openticket wait` 로 끝남 |
+| `openticket watch [--as <역할>]` | 계속 감시: 맺는 줄 없이 이어 찍음 |
+
+- 세션 번호는 환경 변수 `CLAUDE_CODE_SESSION_ID`. 세션마다 기다리기는 하나라, 새로 걸면 앞의 것은 `기다리기가 끊김` 으로 닫힌다
+- 처음 거는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터 받는다
+- 걸 때 그 역할과 그 역할이 맡은 역할 앞으로 쌓여 있던 사람의 글이 있으면 곧바로 찍고 끝난다(새 세션이어도): `openticket #4 comment.added T-1 me@cli :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요?" (물음, 답을 기다림)`
+- 뺀 역할로는 못 건다: `openticket: 뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요 (bad_request)`. 기다리는 중에 그 역할이 빠지면 `openticket wait: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai` 를 찍고 끝난다

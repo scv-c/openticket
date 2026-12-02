@@ -1,0 +1,169 @@
+import { fail } from './errors.js';
+import { kindOf } from './statuses.js';
+
+// 참여자(규격 Ⅳ-1): 사람은 me 하나, AI 는 역할. 역할마다 번호 · 이름 · 색 자리(role-1 …),
+// host(이 역할의 글을 대신 받는 역할), handover(뺀 역할을 넘겨받은 역할). 뺀 역할의 줄은 지우지 않아 지난 기록에 이름과 색이 남음
+export const SLOT_COUNT = 6;
+const RESERVED = ['me', 'todo', 'doing', 'review', 'done', 'llm', 'api', 'all'];
+const ID = /^[a-z]{2,16}$/;
+// 색: 자리 이름(role-1 ~ role-6) 또는 CSS 색(#색 · 이름 · rgb() 같은 것. 화면 style 에 그대로 들어가므로 ; 같은 글자는 안 받음)
+const isColor = (color) => (/^role-/.test(color) ? /^role-[1-6]$/.test(color) : /^[#\w(),.% -]+$/.test(color));
+// 색 칸이 없는 옛 번호 넷의 자리(지금 색 그대로)
+const OLD_SLOTS = { server: 1, plan: 2, web: 3, legal: 4 };
+const ACTIONS = ['add', 'rename', 'host', 'remove'];
+
+const idProblem = (id) => `역할 번호는 영어 소문자 2~16자, ${RESERVED.join(' · ')} 은 못 씀: ${id}`;
+const nameProblem = (id) => `참여자 ${id}의 이름은 12자 안의 한 줄 글`;
+const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && [...name.trim()].length <= 12;
+const isRoleId = (id) => typeof id === 'string' && ID.test(id) && !RESERVED.includes(id);
+
+/**
+ * 참여자 검사(설정 검사의 한 부분). 번호 · 이름의 모양 규칙(영어 소문자 2~16자, 12자 안의 한 줄)은
+ * people 로 더하거나 이름을 바꿀 때만 봄: 설정을 읽을 때는 손으로 적은 옛 번호 · 이름이 있어도 보드가 그대로 뜨게 겹침 · 빈 이름만 봄.
+ * @param {object[]} people 설정의 people
+ * @returns {string|null} 틀리면 까닭 한 줄, 맞으면 null
+ */
+export function checkPeople(people) {
+  const list = Array.isArray(people) ? people : [];
+  const humans = list.filter((p) => p?.kind === 'human');
+  if (humans.length !== 1 || humans[0].id !== 'me') return '사람 참여자는 me 하나여야 함';
+  for (const p of list) {
+    if (p?.kind !== 'human' && p?.kind !== 'ai') return `참여자 ${p?.id}의 kind는 human이나 ai`;
+    if (typeof p.id !== 'string' || !p.id.trim()) return '참여자 번호가 빔';
+    if (typeof p.name !== 'string' || !p.name.trim()) return `참여자 ${p.id}의 이름이 빔`;
+    if (p.color != null && (typeof p.color !== 'string' || !isColor(p.color))) return `참여자 ${p.id}의 색은 role-1 ~ role-6 이나 CSS 색`;
+  }
+  const ids = list.map((p) => p.id);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (twice) return `참여자 번호가 겹침: ${twice}`;
+  const active = list.filter((p) => p.kind === 'ai' && !p.handover);
+  if (!active.length) return 'AI 역할이 하나는 남아야 함';
+  for (const p of list.filter((person) => person.kind === 'ai')) {
+    if (p.handover != null && !active.some((a) => a.id === p.handover && a.id !== p.id)) return `역할 ${p.id}을(를) 넘겨받는 역할 ${p.handover}이(가) 없거나 이미 빠짐`;
+    const host = p.host == null ? null : active.find((a) => a.id === p.host);
+    if (p.host != null && (!host || host.id === p.id || host.host || p.handover)) return `역할 ${p.id}을(를) 맡는 역할 ${p.host}은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`;
+  }
+  return null;
+}
+
+export const personOf = (config, id) => config.people.find((p) => p.id === id) ?? null;
+const isAi = (config, id) => personOf(config, id)?.kind === 'ai';
+
+/**
+ * 지금 그 일을 받는 역할(화면의 web/model.js 와 같은 셈): 뺀 역할이면 넘겨받은 역할로, 넘긴 데를 끝까지 따라감.
+ * @param {object} config 보드 설정(people)
+ * @param {string} id 참여자 번호
+ * @returns {string} 넘겨받은 역할의 번호. 없는 번호 · 사람 · 빼지 않은 역할은 id 그대로
+ */
+export function activeRole(config, id) {
+  let person = personOf(config, id);
+  for (const seen = new Set(); person?.handover && !seen.has(person.id); person = personOf(config, person.handover)) seen.add(person.id);
+  return person?.id ?? id;
+}
+
+/**
+ * 받을 역할들: 후보 가운데 AI 역할을 넘겨받은 역할로 바꾸고 겹침을 뺌(차례 그대로).
+ * @param {object} config 보드 설정
+ * @param {(string|null)[]} candidates 후보(담당 · 받는 사람 등). null · 사람 · 없는 번호는 빠짐
+ * @returns {string[]} 빠지지 않은 AI 역할들
+ */
+export const receivingRoles = (config, candidates) => [...new Set(candidates.filter((id) => id && isAi(config, id)).map((id) => activeRole(config, id)))]
+  .filter((id) => isAi(config, id) && !personOf(config, id).handover);
+
+// 보드 차례로 첫 AI 역할(뺀 역할은 건너뜀)
+export const firstAi = (config) => config.people.find((p) => p.kind === 'ai' && !p.handover)?.id ?? null;
+// 역할 R 을 맡은 역할(없으면 null). R 이 뺀 역할이면 넘겨받은 역할을 맡은 역할
+export const hostOf = (config, role) => personOf(config, activeRole(config, role))?.host ?? null;
+
+// 역할 A 로 듣는 대화가 받는 역할들: A 자신, A 가 맡은 역할, 그 역할들로 넘겨진 뺀 역할(보드 차례)
+export function rolesHeardBy(config, as) {
+  return config.people.filter((p) => p.kind === 'ai').map((p) => p.id)
+    .filter((id) => { const role = activeRole(config, id); return role === as || personOf(config, role)?.host === as; });
+}
+
+/**
+ * 색 자리의 번호.
+ * @param {{id: string, color?: string}} person 참여자 한 줄
+ * @returns {number|null} role-N 이면 N, 색 칸이 없는 옛 번호 넷은 그 자리, 그 밖(CSS 색 · 사람 · 새 번호)은 null
+ */
+export const slotOf = (person) => (person.color?.startsWith('role-') ? Number(person.color.slice(5)) : (!person.color && OLD_SLOTS[person.id]) || null);
+
+// 새 역할의 자리: 쓰지 않은 가장 앞 자리. 뺀 역할의 자리도 쓴 것으로 셈(지난 일의 색이 그대로), 다 차면 1부터 다시
+export function nextSlot(people) {
+  const used = people.filter((p) => p.kind === 'ai').map(slotOf).filter(Boolean);
+  for (let n = 1; n <= SLOT_COUNT; n++) if (!used.includes(n)) return `role-${n}`;
+  return `role-${(used.length % SLOT_COUNT) + 1}`;
+}
+
+/**
+ * 참여자 바꾸기(명령 people, POST /api/people).
+ * 기록은 config.changed {people: [전, 후]}. 빼기는 끝나지 않고 보관하지 않은 티켓의 담당을 넘겨받는 역할로 옮김(ticket.assigned).
+ * 둘 다 사람 몫이 아니라 아무도 안 깨움(to null, wake none, 받을 역할 칸 없음).
+ * @param {object} state 보드 한 판
+ * @param {object} input 몸통
+ * @param {'add'|'rename'|'host'|'remove'} input.action
+ * @param {string} input.id 바꿀 역할. add 는 새 번호(뺀 번호면 되살림)
+ * @param {string} [input.name] add · rename 의 이름
+ * @param {string|null} [input.host=null] add · host 의 맡는 역할. host 에서 null 이면 맡김을 풂
+ * @param {string|null} [input.to=null] remove 의 넘겨받을 역할(꼭)
+ * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리
+ * @returns {{config: object, tickets: object[], events: object[], answer: object}} answer 는
+ *   {person, before, people, moved, sameInitial?, listening}. before 는 바꾸기 전 줄(새로 더하면 null),
+ *   listening 은 이 역할로 듣는 중인 대화가 있나
+ */
+export function changePeople(state, input, ctx) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', '몸통은 JSON 객체여야 함');
+  for (const key of Object.keys(input)) if (!['action', 'id', 'name', 'host', 'to'].includes(key)) fail('invalid_field', `모르는 칸: ${key}`, { field: key });
+  const { action, id, name, host = null, to = null } = input;
+  if (!ACTIONS.includes(action)) fail('bad_request', `action은 ${ACTIONS.join(', ')} 가운데 하나`);
+  const before = state.config.people;
+  const old = before.find((p) => p.id === id);
+  const bad = (message) => fail('invalid_field', message, { field: 'people' });
+  const set = (patch) => before.map((p) => (p.id === id ? Object.fromEntries(Object.entries({ ...p, ...patch }).filter(([, value]) => value != null)) : p));
+  let after;
+  if (action === 'add') {
+    if (!isRoleId(id)) bad(idProblem(id));
+    if (old && !old.handover) bad(`이미 있는 역할: ${id}`);
+    if (!isName(name)) bad(nameProblem(id));
+    after = old ? set({ name: name.trim(), handover: null, host })
+      : [...before, { id, name: name.trim(), kind: 'ai', color: nextSlot(before), ...(host != null && { host }) }];
+  } else {
+    if (!old || old.kind !== 'ai') fail('not_found', `없는 역할: ${id}`);
+    if (old.handover) bad(`이미 뺀 역할: ${id}`);
+    if (action === 'rename') {
+      if (!isName(name)) bad(nameProblem(id));
+      after = set({ name: name.trim() });
+    } else if (action === 'host') {
+      after = set({ host });
+    } else {
+      if (!before.some((p) => p.kind === 'ai' && !p.handover && p.id !== id)) bad('마지막 AI 역할은 뺄 수 없음');
+      const hosted = before.filter((p) => p.host === id && !p.handover).map((p) => p.id);
+      if (hosted.length) bad(`${id}은(는) 다른 역할을 맡고 있음: ${hosted.join(', ')}. 먼저 people host 로 옮겨 주세요`);
+      if (to == null) bad('넘겨받을 역할을 --to 로 밝혀 주세요');
+      // 이 역할로 넘겨져 있던 뺀 역할도 새로 넘겨받는 역할로(넘김은 한 걸음)
+      after = set({ handover: to, host: null }).map((p) => (p.handover === id ? { ...p, handover: to } : p));
+    }
+  }
+  const problem = checkPeople(after);
+  if (problem) bad(problem);
+
+  const config = { ...state.config, people: after };
+  const envelope = (type, ticket, data) => ({ at: ctx.at, type, ticket, by: ctx.by ?? null, via: ctx.via, session: ctx.session ?? null, to: null, wake: 'none', data });
+  const tickets = action === 'remove'
+    ? Object.values(state.tickets).filter((t) => t.owner === id && !t.archivedAt && kindOf(state.config, t.status) !== 'done')
+      .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })).map((t) => ({ ...t, owner: to }))
+    : [];
+  const person = after.find((p) => p.id === id);
+  const initial = (text) => Array.from(text)[0];
+  const sameInitial = after.filter((p) => p.kind === 'ai' && !p.handover && p.id !== id && initial(p.name) === initial(person.name)).map((p) => p.id);
+  return {
+    config,
+    tickets,
+    events: [envelope('config.changed', null, { people: [before, after] }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
+    answer: {
+      person, before: old ?? null, people: after, moved: tickets.map((t) => t.id),
+      ...(action === 'add' && sameInitial.length && { sameInitial }),
+      listening: state.listeners.some((l) => l.as === id && l.state === 'listening'),
+    },
+  };
+}

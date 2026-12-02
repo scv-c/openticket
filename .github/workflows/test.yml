@@ -1,0 +1,25 @@
+# 올리거나 PR 을 내면 시험(npm test)을 돌림. Node 24, 바깥 동작은 GitHub 공식 것만 판을 고정해 씀, 권한은 읽기만
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # 시험의 예상 시각이 +09:00 시차로 적혀 있어 같은 시간대에서 돌림
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 24
+      - run: npm test

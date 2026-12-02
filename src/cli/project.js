@@ -1,0 +1,159 @@
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { OtError, fail } from '../core/errors.js';
+import { statusName } from '../core/statuses.js';
+import { changesText } from '../core/dates.js';
+import { checkBoard, problemLine } from '../core/doctor.js';
+import { convertImages, sizeText, toWebp } from '../core/images.js';
+import { importTickets } from '../core/imports.js';
+import { localStamp } from '../core/time.js';
+import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
+import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
+import { promptText } from './hook.js';
+import { installHook, installPreview, installSkill } from './install.js';
+import { writeSample } from './sample.js';
+import { survey } from './survey.js';
+
+// 프로젝트에 깔고 옮겨 오고 돌보는 명령: init(보드 · 스킬 · 미리보기 · 훅), hook prompt(말할 때마다 대화에 붙는 글, hook.js),
+// survey(이미 진행 중인 프로젝트를 옮길 재료), import(초안 여러 장을 한 번에), doctor(보드 점검), webp(그림을 WebP 로)
+
+// 들여올 것을 나무로(--dry-run). 번호는 지금 보드로 셈한 예상. 이미 있는 상위는 "이미 있음" 한 줄 아래에
+function importTree(state, { tickets, created, changes }) {
+  const refs = new Map(created.map(({ ref, id }) => [id, ref]));
+  const fresh = tickets.filter((t) => refs.has(t.id));
+  const lines = [];
+  const walk = (parent, depth) => {
+    for (const t of fresh.filter((ticket) => ticket.parent === parent)) {
+      const steps = t.steps.length ? ` · 작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}` : '';
+      const span = t.start || t.due ? ` · ${t.start ?? '?'} ~ ${t.due ?? '?'}` : '';
+      lines.push(`${'  '.repeat(depth)}- ${t.id} ${t.level} ${t.title} · ${statusName(state.config, t.status)}${t.owner ? ` · ${t.owner}` : ''}${span}${steps} · ref ${refs.get(t.id)}`);
+      walk(t.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  for (const id of new Set(fresh.filter((t) => t.parent && !refs.has(t.parent)).map((t) => t.parent))) {
+    lines.push(`- ${id} ${state.tickets[id].title} · 이미 있음`);
+    walk(id, 1);
+  }
+  const levels = state.config.levels.map((l) => [l.name, fresh.filter((t) => t.level === l.id).length]).filter(([, n]) => n);
+  return [
+    `들여올 것 ${fresh.length}장, 아직 안 만듦: ${levels.map(([name, n]) => `${name} ${n}`).join(' · ')}`,
+    ...lines,
+    ...(changes.length ? [`함께 바뀌는 기존 티켓: ${changesText(changes).join(', ')}`] : []),
+  ].join('\n');
+}
+
+export const PROJECT_COMMANDS = {
+  // 보드 폴더를 만들고, 그 부모(프로젝트)에 스킬 · 미리보기 설정 · 훅을 깖. 이미 있으면 그대로 둠
+  async init(args, flags) {
+    const dir = resolve(flags.board ?? 'openticket');
+    const created = await initBoard(dir);
+    if (created && flags.sample) await writeSample(dir);
+    const project = dirname(dir);
+    const skill = flags.skill === false ? null : await installSkill(project);
+    const preview = flags.preview === false ? null : await installPreview(project, dir, (await loadBoard(dir)).local.port);
+    const hook = flags.hook === false ? null : await installHook(project);
+    // 문서나 git 이 이미 있는 프로젝트면 옮기는 법 한 줄. 옮기기는 사람이 AI 에게 말할 때 스킬대로(survey → 초안 → 확인 → import)
+    const ongoing = created && !flags.sample && (existsSync(join(project, '.git')) || readdirSync(project).some((name) => /\.md$/i.test(name)));
+    const lines = [
+      created ? `보드 폴더를 만듦: ${dir}${flags.sample ? ' (시연용 티켓 포함)' : ''}` : `보드 폴더가 이미 있어 그대로 둠: ${dir}`,
+      skill && (skill.created ? `스킬을 깖: ${skill.path}` : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
+      preview && (preview.broken ? `미리보기 설정을 못 더함: ${preview.path} 가 JSON 이 아님(직접 고쳐 주세요)`
+        : preview.created ? `미리보기 설정을 더함: ${preview.path} (openticket)` : `미리보기 설정이 이미 있어 그대로 둠: ${preview.path} (openticket)`),
+      hook && (hook.broken ? `훅을 못 더함: ${hook.path} 가 JSON 이 아니거나 hooks 모양이 다름(직접 고쳐 주세요)`
+        : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
+      ongoing && "이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요",
+    ];
+    return { data: { dir, created, skill, preview, hook }, text: lines.filter(Boolean).join('\n') };
+  },
+
+  // Claude Code 의 UserPromptSubmit 훅: 표준 출력이 그 차례의 대화에 붙음. 보드가 없으면 아무것도 안 찍고, 무슨 일이 있어도 종료 0(대화를 막지 않게)
+  async hook([kind], flags) {
+    if (kind !== 'prompt') fail('bad_request', 'hook prompt');
+    const text = await promptText(flags).catch(() => null);
+    if (text) console.log(text);
+  },
+
+  // 읽기만 하는 재료 모으기. 프로젝트 맨 위는 보드 폴더의 부모, 보드가 아직 없으면 지금 폴더
+  async survey(args, flags) {
+    const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    const max = flags.max === undefined ? 400 : Number(flags.max);
+    if (!Number.isInteger(max) || max < 1) fail('bad_request', `--max 는 1 이상의 정수: ${flags.max}`);
+    if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', `--since 는 YYYY-MM-DD: ${flags.since}`);
+    return survey(board ? dirname(board) : process.cwd(), { board: board ? basename(board) : 'openticket', since: flags.since, max });
+  },
+
+  // 초안 여러 장을 한 번에(규칙은 new · set 과 같음). --dry-run 은 쓰지 않고 나무만 보여 줌
+  async import(args, flags) {
+    if (flags.from === undefined) fail('bad_request', 'import --from <JSON 파일 또는 -> [--dry-run]: [{ref, level, title, parent, status, owner, start, due, summary, steps, overview, doneAt}]');
+    const drafts = readJsonArg(flags.from);
+    if (flags['dry-run']) {
+      return readDirect(await connect(flags), flags, (state, as) => {
+        const result = importTickets(state, drafts, { by: as, via: 'cli', session: session(), at: localStamp(new Date()) });
+        return { data: { created: result.created, changes: result.changes, tickets: result.tickets }, text: importTree(state, result) };
+      });
+    }
+    const result = await write(flags, 'POST', '/api/imports', drafts,
+      (state, ctx) => importTickets(state, drafts, ctx), (state, r) => ({ created: r.created, changes: r.changes }));
+    return {
+      data: result,
+      text: [
+        `들여옴 ${result.created.length}장 · 기록에 imported 로 남고 아무도 깨우지 않음`,
+        ...result.created.map(({ ref, id }) => `${ref} → ${id}`),
+        ...(result.changes.length ? [`함께 바뀐 기존 티켓: ${changesText(result.changes).join(', ')}`] : []),
+      ].join('\n'),
+    };
+  },
+
+  // 보드 점검: 고치지 않고 문제만 찍음. 서버가 떠 있으면 서버가 점검해 알림도 갈음(고친 뒤 부르면 화면의 알림이 지워짐), 꺼져 있으면 파일에서 바로
+  async doctor(args, flags) {
+    const conn = await connect(flags);
+    let data;
+    if (conn.base) data = await call(conn, flags, 'POST', '/api/checks');
+    else {
+      const state = await loadBoard(conn.dir);
+      const files = await scanFiles(state);
+      data = { problems: checkBoard(state, files), tickets: Object.keys(state.tickets).length, images: files.filter((file) => file.head).length, maxBytes: state.config.content.maxBytes };
+    }
+    const { problems } = data;
+    const summary = `티켓 ${data.tickets}장 · 그림 ${data.images}장 · 한도 ${sizeText(data.maxBytes)}`;
+    return {
+      data,
+      text: problems.length ? [`보드 점검: 문제 ${problems.length}건 (${summary})`, ...problems.map((p) => `- ${problemLine(p)}`)].join('\n')
+        : `보드 점검: 문제 없음 (${summary})`,
+    };
+  },
+
+  // 그림을 WebP 로. 파일을 주면 옆에 같은 이름의 .webp 를 씀(원본은 그대로, 보드가 있으면 그 한도, 없으면 기본 1MB 에 맞춰 줄임).
+  // --all 은 보드의 옛 그림(WebP 아닌 그림 칸)을 한 번에 바꾸고 티켓의 그림 칸도 고침
+  async webp(files, flags) {
+    if (flags.all) {
+      const result = await write(flags, 'POST', '/api/images/webp', {},
+        (state, ctx) => convertImages(state, ctx, (url) => readImageFile(state.dir, url)), (state, r) => ({ converted: r.converted, failed: r.failed }));
+      const lines = [
+        ...result.converted.map((c) => `${c.ticket} 그림 ${c.n}: ${c.from.slice(1)} → ${c.to.slice(1)} (${sizeText(c.bytes)}${c.scale ? `, 가로 세로 1/${1 / c.scale} 로 줄임` : ''})`),
+        ...result.failed.map((f) => `${f.ticket} 그림 ${f.n}: 못 바꿈, ${f.message} [${f.code}]`),
+      ];
+      return { data: result, text: lines.length ? `WebP 로 바꿈 ${result.converted.length}장 · 못 바꿈 ${result.failed.length}장\n${lines.join('\n')}` : '바꿀 그림 없음: 보드의 그림이 모두 WebP' };
+    }
+    if (!files.length) fail('bad_request', 'webp <그림 파일>... 또는 webp --all');
+    const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    const { maxBytes } = (board ? await readConfig(board) : DEFAULT_CONFIG).content;
+    const done = files.map((file) => {
+      const bytes = readInput(file);
+      let webp;
+      try {
+        webp = toWebp(bytes, maxBytes);
+      } catch (error) {
+        throw error instanceof OtError ? new OtError(error.code, `${file}: ${error.message}`, error.details) : error;
+      }
+      if (webp.from === 'webp') return { file, out: file, from: 'webp', before: bytes.length, bytes: bytes.length };
+      const out = join(dirname(file), `${basename(file, extname(file))}.webp`);
+      writeFileSync(out, webp.bytes);
+      return { file, out, from: webp.from, before: bytes.length, bytes: webp.bytes.length, ...(webp.scale < 1 && { scale: webp.scale }) };
+    });
+    const line = (d) => (d.from === 'webp' ? `${d.file}: 이미 WebP (${sizeText(d.bytes)})`
+      : `${d.file} → ${d.out} (PNG ${sizeText(d.before)} → WebP ${sizeText(d.bytes)}${d.scale ? `, 한도 ${sizeText(maxBytes)} 에 맞춰 가로 세로를 1/${1 / d.scale} 로 줄임` : ''})`);
+    return { data: done, text: done.map(line).join('\n') };
+  },
+};

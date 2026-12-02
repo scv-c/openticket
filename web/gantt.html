@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open ticket 일정</title>
+<!-- 아이콘: 탭(옛 브라우저는 ico, 요즘 브라우저는 svg) · 홈 화면 · 설치 정보. scripts/web-icons.js 가 마크 판으로 만듦 -->
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<!-- 글꼴: Pretendard 1.3.9(fonts/, 배포처 파일 그대로 · 허가 글 fonts/LICENSE.txt). 쓰는 글자가 든 묶음만 받음.
+     인라인 스크립트(onload 손잡이) 없이 보통 스타일시트로 부름: 같은 출처의 파일이라 첫 화면이 늦지 않음 -->
+<link rel="stylesheet" href="fonts/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="turn.css">
+<link rel="stylesheet" href="gantt.css">
+<script type="module" src="gantt.js"></script>
+</head>
+<body>
+
+<!-- 맨 위 막대: topbar.js 가 채움(네 화면 같음) -->
+<header class="topbar" id="topbar"></header>
+
+<!-- 일정 위 줄: 오늘로 가기 · 보이는 기간 · 보기 전용 -->
+<div class="toolbar">
+  <button class="today-btn" id="to-today" type="button">오늘로</button>
+  <span class="range" id="range"></span>
+  <span class="readonly" title="막대를 끌어 날짜를 바꾸는 건 다음 판에서 돼요">보기 전용</span>
+</div>
+
+<!-- 일정 판: 이름 칸은 왼쪽에 붙고 날짜 쪽만 옆으로 밀림 -->
+<main class="chart" id="chart" aria-label="일정">
+  <div class="scroller" id="scroller">
+    <div class="plot" id="plot">
+      <div class="days" id="days" aria-hidden="true"></div>
+      <div class="head" aria-hidden="true">
+        <div class="head-name">티켓</div>
+        <div class="head-dates" id="head-dates"></div>
+      </div>
+      <div class="rows" id="rows" role="tree" aria-label="티켓과 일정"><p class="rows-note">일정을 읽는 중</p></div>
+    </div>
+  </div>
+</main>
+
+<p class="legend">
+  <span><i class="key-bar"></i>진한 만큼 끝남</span>
+  <span><i class="key-bar key-done"></i>끝난 일</span>
+  <span><i class="key-late"></i>마감 지남</span>
+</p>
+
+<!-- 꼬리말: 저작권 한 줄(네 화면 같음) -->
+<footer class="footer">Copyright © 2026 scv-c</footer>
+
+</body>
+</html>

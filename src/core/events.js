@@ -1,0 +1,261 @@
+import { fail } from './errors.js';
+import { DATE_NAMES, changesText, monthDay } from './dates.js';
+import { activeRole, firstAi, hostOf, receivingRoles } from './people.js';
+import { firstOf, statusName } from './statuses.js';
+
+const FIELD_NAMES = {
+  title: '제목', summary: '요약', owner: '담당', parent: '상위', overview: '개요', steps: '작업 순서', checks: '확인한 것', progress: '진행', blocked: '막힌 점',
+  images: '그림',
+};
+
+// 사람이 했을 때의 깨움 등급(규격 Ⅳ-4 표). 표에 없는 종류는 안 깨움
+const WAKE = {
+  'ticket.created': 'debounce',
+  'ticket.updated': 'debounce',
+  'ticket.moved': 'debounce',
+  'ticket.assigned': 'debounce',
+  'ticket.reordered': 'none',
+  'ticket.approved': 'now',
+  'ticket.rejected': 'now',
+  'ticket.rescheduled': 'debounce',
+  'ticket.archived': 'debounce',
+  'ticket.unarchived': 'debounce',
+  'comment.added': 'now',
+  'image.added': 'debounce',
+  'decision.asked': 'none',
+  'decision.picked': 'now',
+  'file.changed': 'none',
+};
+
+// 감시를 다시 안 건 지 10분이 넘은 세션은 쉬는 중(규격 Ⅳ-5)
+const RESTING_MS = 10 * 60_000;
+
+/**
+ * 듣는 대화의 지금 상태. 파일에 적힌 상태에 시간을 더해 셈(적는 중으로 10분이 넘으면 쉬는 중).
+ * @param {{state: 'listening'|'writing'|'resting', since: string}} listener run/listeners.json 의 한 줄
+ * @param {string} at 지금 시각(localStamp)
+ * @returns {'listening'|'writing'|'resting'}
+ */
+export function listenerState(listener, at) {
+  const stale = listener.state === 'writing' && Date.parse(at) - Date.parse(listener.since) > RESTING_MS;
+  return stale ? 'resting' : listener.state;
+}
+
+/**
+ * 역할의 대화 상태(명령 people · 훅 글): 그 역할로 든 대화 가운데 듣는 중 → 적는 중 → 쉬는 중 차례로 먼저 있는 것.
+ * @returns {'listening'|'writing'|'resting'|'none'} 그 역할로 든 대화가 없으면 none
+ */
+export function talkOf(state, role, at) {
+  const states = state.listeners.filter((l) => l.as === role).map((l) => listenerState(l, at));
+  return ['listening', 'writing', 'resting'].find((s) => states.includes(s)) ?? 'none';
+}
+
+/**
+ * 누가 했나(규격 Ⅴ-2): 화면은 me, 명령은 --as 또는 그 세션이 기다리기에 쓴 --as, 세션 번호가 없으면 me.
+ * @param {object} state 보드 한 판
+ * @param {{via: string, session: string|null, as?: string}} who 머리글의 어디서 · 세션 · 참여자
+ * @returns {string|null} 참여자 번호. 세션 번호는 있는데 참여자를 모르면 null(쓰기는 부르는 쪽이 bad_request 로 막음).
+ *   보드에 없는 참여자면 bad_request 를 던짐
+ */
+export function actorOf(state, { via, session, as }) {
+  const id = via !== 'cli' ? 'me' : as || state.listeners.find((l) => l.session === session)?.as || (session ? null : 'me');
+  if (id && !state.config.people.some((p) => p.id === id)) fail('bad_request', `없는 참여자: ${id}`);
+  return id;
+}
+
+/**
+ * 대화 번호로 칠 수 있나: 빈 글이 아닌 글. llm · api 는 받는 곳의 이름이라 대화 번호가 아님(규격 Ⅴ-3).
+ * @param {*} id 기본 대화 · 듣는 대화 · 미리보기 대화의 번호
+ * @returns {boolean}
+ */
+export const isSession = (id) => typeof id === 'string' && id !== '' && id !== 'llm' && id !== 'api';
+
+/**
+ * 받는 곳(규격 Ⅴ-3): 받을 역할 R 마다 1 R 로 깨어 있는 대화(듣는 중 · 적는 중, 가장 최근에 건 것)
+ * 2 R 을 맡은 역할로 깨어 있는 대화 3 기본 방식 llm · api 4 없음(R 몫으로 남김). 받을 역할이 여럿이면 첫째로 닿는 대화 하나가 받고,
+ * 나머지 역할은 그 역할의 다음 듣기에 받음. 받을 역할이 없는 일만 미리보기 대화 → 기본 대화 → 기본 방식 → 첫 AI 역할을 R 로.
+ * 대화 번호가 llm · api 면 그 대화는 건너뜀(isSession).
+ * @param {object} state 보드 한 판(listeners, local 의 defaultSession · defaultMode 를 읽음)
+ * @param {{via: string, session: string|null, at: string}} ctx 한 일의 자리. 미리보기(preview)에서 한 일만 그 대화가 받을 수 있음
+ * @param {string[]} roles 받을 역할(receivingRoles 를 거친 것). 빈 배열이면 받을 역할이 없는 일
+ * @returns {{to: string|null, for: string[]}} to 는 대화 번호 · 'llm' · 'api' · null(R 몫으로 남김), for 는 받을 역할들
+ */
+export function routeOf(state, ctx, roles) {
+  const awake = (role) => state.listeners
+    .filter((l) => l.as === role && isSession(l.session) && ['listening', 'writing'].includes(listenerState(l, ctx.at)))
+    .sort((a, b) => Date.parse(b.since) - Date.parse(a.since))[0]?.session;
+  const mode = ['llm', 'api'].includes(state.local.defaultMode) ? state.local.defaultMode : null;
+  if (!roles.length) {
+    if (ctx.via === 'preview' && isSession(ctx.session)) return { to: ctx.session, for: [] };
+    if (isSession(state.local.defaultSession)) return { to: state.local.defaultSession, for: [] };
+    if (mode) return { to: mode, for: [] };
+    const first = firstAi(state.config);
+    if (!first) return { to: null, for: [] };
+    roles = [first];
+  }
+  for (const role of roles) {
+    const host = hostOf(state.config, role);
+    const session = awake(role) ?? (host && awake(host));
+    if (session) return { to: session, for: roles };
+  }
+  return { to: mode, for: roles };
+}
+
+/**
+ * 이벤트 봉투(규격 Ⅳ-4). seq 는 기록에 붙일 때 store 가 매김.
+ * 사람이 한 일에만 for(받을 역할들)를 실음. AI · 서버 · 파일이 한 일(by 가 사람이 아님)은 늘 to: null, wake: none, for 없음.
+ * @param {object} state 보드 한 판
+ * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리. 서버가 한 일은 by null · via 'server'
+ * @param {object} event
+ * @param {string} event.type 이벤트 종류(예: 'ticket.moved')
+ * @param {string|null} [event.ticket=null] 티켓 번호
+ * @param {object} [event.data={}] 종류마다의 data
+ * @param {(string|null)[]} [event.roles=[]] 받을 역할의 후보(댓글은 받는 사람 가운데 AI, 없으면 담당 등). AI 만 남기고 뺀 역할은 넘겨받은 역할로
+ * @returns {object} seq 없는 봉투
+ */
+export function makeEvent(state, ctx, { type, ticket = null, data = {}, roles = [] }) {
+  const human = state.config.people.find((p) => p.id === ctx.by)?.kind === 'human';
+  const base = { at: ctx.at, type, ticket, by: ctx.by ?? null, via: ctx.via, session: ctx.session ?? null };
+  if (!human) return { ...base, to: null, wake: 'none', data };
+  const { to, for: receivers } = routeOf(state, ctx, receivingRoles(state.config, roles));
+  return { ...base, to, for: receivers, wake: WAKE[type] ?? 'none', data };
+}
+
+// 역할 몫: 받을 역할(for)에 roles 가운데 하나가 있고 그 역할이 받은 데(received) 다음이며, 기본 방식(llm · api)으로 보내지 않은 사람의 일
+const owedTo = (event, roles, received) => event.to !== 'llm' && event.to !== 'api'
+  && (event.for ?? []).some((role) => roles.includes(role) && event.seq > (received[role] ?? 0));
+
+/**
+ * 세션 S 가 깰 때 찍을 이벤트(규격 Ⅴ-3 의 받기 · 깨면 찍는 것). S 가 명령으로 한 것은 뺌.
+ * 읽은 번호 다음의 S 앞, S 가 받는 역할들의 몫(새로 연 대화도 받도록 읽은 번호와 상관없이 그 역할이 받은 데 다음부터),
+ * 맥락으로 읽은 번호 다음의 받을 역할 칸 없는 일(AI · 서버가 한 일, 옛 기록). 다른 역할 몫으로 남은 사람의 일은 안 찍음.
+ * S 앞이어도 S 가 받는 받을 역할을 다른 대화가 이미 받았으면 뺌(한 역할의 글은 한 대화가 한 번만).
+ * @param {object[]} events 기록 전체(seq 차례)
+ * @param {string} session 대화 번호 S
+ * @param {number} afterSeq S 의 읽은 번호(이 번호 다음부터)
+ * @param {object} [heard={}] 없으면 S 앞과 맥락만
+ * @param {string[]} [heard.roles=[]] S 가 받는 역할들(듣는 역할 · 맡은 역할 · 넘겨진 뺀 역할, rolesHeardBy)
+ * @param {Object<string, number>} [heard.received={}] 역할마다 받은 데까지의 차례 번호(run/received.json)
+ * @returns {object[]} 찍을 봉투(기록 차례)
+ */
+export function eventsFor(events, session, afterSeq, { roles = [], received = {} } = {}) {
+  const taken = (e) => {
+    const mine = (e.for ?? []).filter((role) => roles.includes(role));
+    return mine.length > 0 && mine.every((role) => (received[role] ?? 0) >= e.seq);
+  };
+  return events.filter((e) => !(e.via === 'cli' && e.session === session) && (
+    (e.seq > afterSeq && ((e.to === session && !taken(e)) || (e.to === null && !('for' in e)))) || owedTo(e, roles, received)
+  ));
+}
+
+/**
+ * 쌓인 글(보드 답의 waiting): 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만) 수.
+ * 뺀 역할 몫은 넘겨받은 역할에 셈.
+ * @returns {Object<string, number>} 역할 번호 → 건수. 빠지지 않은 AI 역할은 0 이어도 다 실음
+ */
+export function waitingOf(state) {
+  const { config } = state;
+  const received = state.received ?? {};
+  const active = config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => p.id);
+  const counts = Object.fromEntries(active.map((id) => [id, 0]));
+  for (const event of state.events) {
+    if (event.wake === 'none') continue;
+    const owners = new Set((event.for ?? []).filter((role) => owedTo(event, [role], received)).map((role) => activeRole(config, role)));
+    for (const owner of owners) if (owner in counts) counts[owner] += 1;
+  }
+  return counts;
+}
+
+/**
+ * 기다리기를 걸 때의 읽은 번호(이 번호 다음부터 찍음): --since, 지난번 읽은 번호, 처음이면 자기 앞으로 온 가장 이른 것의 앞, 없으면 지금.
+ * @param {object[]} events 기록 전체
+ * @param {string} session 대화 번호
+ * @param {number|null|undefined} cursor 지난번 읽은 번호(run/cursors.json). 처음 듣는 대화면 없음
+ * @param {number|null} since 명령의 --since. 있으면 그대로
+ * @returns {number}
+ */
+export function startSeq(events, session, cursor, since) {
+  if (since != null) return since;
+  if (cursor != null) return cursor;
+  const first = events.find((e) => e.to === session);
+  return first ? first.seq - 1 : (events.at(-1)?.seq ?? 0);
+}
+
+// 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂
+function peopleChanges([before, after]) {
+  const nameOf = (id) => after.find((p) => p.id === id)?.name ?? id;
+  return after.flatMap((p) => {
+    const old = before.find((b) => b.id === p.id);
+    const who = `${p.name}(${p.id})`;
+    if (!old) return [`더함 ${who}`];
+    if (!old.handover && p.handover) return [`뺌 ${who} → ${nameOf(p.handover)}`];
+    return [
+      old.handover && !p.handover && `다시 더함 ${who}`,
+      old.name !== p.name && `이름 ${old.name} → ${who}`,
+      (old.host ?? null) !== (p.host ?? null) && (p.host ? `맡김 ${who} → ${nameOf(p.host)}` : `맡김 풂 ${who}`),
+    ].filter(Boolean);
+  });
+}
+
+/**
+ * 기다리는 명령이 찍는 한 줄(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글.
+ * @param {object} event seq 가 붙은 봉투
+ * @param {{config: {people: object[], statuses?: object[]}, tickets: object}} state 이름과 제목을 찾을 재료. 보드 한 판,
+ *   또는 서버의 보드 답으로 만든 이 두 칸만(명령 events). 칸 이름 · 참여자 이름은 지금 설정의 것
+ * @returns {string} 줄바꿈 없는 한 줄
+ */
+export function eventLine(event, state) {
+  const name = (id) => state.config.people.find((p) => p.id === id)?.name ?? id ?? '없음';
+  const title = state.tickets[event.ticket]?.title ?? event.ticket;
+  const d = event.data ?? {};
+  // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
+  const column = (id) => statusName(state.config, id);
+  const first = (kind) => column(firstOf(state.config, kind));
+  // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자
+  const said = () => {
+    const to = d.to?.length ? ` → ${d.to.map(name).join(', ')}` : '';
+    const written = d.writtenBy ? `, ${name(d.writtenBy)} 옮겨 적음` : '';
+    return `${name(d.by ?? event.by)}${to}: "${d.text}" (${d.intent === 'ask' ? '물음, 답을 기다림' : '알림'}${written})`;
+  };
+  // 함께 바뀐 날짜: "함께 늘어남: T-10, T-1 마감 12-10 → 12-11"(규격 Ⅴ-3 의 예)
+  const along = () => {
+    const grown = (d.changes ?? []).filter((c) => c.from === null || (c.field === 'due' ? c.to > c.from : c.to < c.from));
+    const shrunk = (d.changes ?? []).filter((c) => !grown.includes(c));
+    return [['늘어남', grown], ['줄어듦', shrunk]].filter(([, list]) => list.length).map(([verb, list]) => `. 함께 ${verb}: ${changesText(list).join(', ')}`).join('');
+  };
+  const texts = {
+    'ticket.created': () => `${d.level} "${d.title}" 만듦${d.parent ? ` · 상위 ${d.parent}` : ''}${along()}`,
+    'ticket.updated': () => `${title} ${(d.fields ?? []).map((f) => FIELD_NAMES[f] ?? f).join(' · ')} 고침${along()}`,
+    'ticket.rescheduled': () => `${title} ${['start', 'due'].filter((f) => d[f]).map((f) => `${DATE_NAMES[f]} ${monthDay(d[f][0])} → ${monthDay(d[f][1])}`).join(', ')}${along()}`,
+    'ticket.archived': () => `${title} 보관함`,
+    'ticket.unarchived': () => `${title} 보관에서 꺼냄`,
+    'image.added': () => `${title} 그림 ${d.n} 붙임: ${d.name}`,
+    'decision.asked': () => `${title} 정하실 것 올림: ${d.ask} (${(d.keys ?? []).join(' · ')})`,
+    'decision.picked': () => `${title} 정하실 것 ${d.key} 고름: ${d.name}`,
+    'ticket.moved': () => `${title} ${column(d.from)} → ${column(d.to)}`,
+    'ticket.assigned': () => `${title} 담당 ${name(d.from)} → ${name(d.to)}`,
+    'ticket.reordered': () => `${title} 칸 안 순서 바꿈`,
+    'ticket.approved': () => `${title} 승인(${first('review')} → ${first('done')})`,
+    'ticket.rejected': () => `${title} 반려(${d.from ? column(d.from) : first('review')} → ${d.to ? column(d.to) : first('doing')})${d.reason ? `: "${d.reason}"` : ''}`,
+    'config.changed': () => `설정 바꿈: ${[
+      d.approveDone && `확인 방식 ${d.approveDone.join(' → ')}`,
+      d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => s.name).join(' · ')).join(' → ')}`,
+      d.people && `참여자 ${peopleChanges(d.people).join(', ')}`,
+    ].filter(Boolean).join(', ')}`,
+  };
+  // 보드 점검: 문제 수와 앞의 두 건. 0건은 앞서 알린 문제가 다 풀렸다는 알림
+  const checked = () => {
+    if (!d.count) return '보드 점검: 앞서 알린 문제가 모두 풀림';
+    const shown = (d.problems ?? []).slice(0, 2).map((p) => `${p.path} ${p.message}`);
+    const more = d.count > shown.length ? ` 외 ${d.count - shown.length}건` : '';
+    return `보드 점검: 문제 ${d.count}건. ${shown.join(' · ')}${more} · 자세히: openticket doctor`;
+  };
+  const text = event.type === 'comment.added' ? said()
+    : event.type === 'ticket.approved' && d.auto ? `${title} 자동으로 끝남`
+    : event.type === 'file.changed' ? `파일을 직접 고침: ${d.path}${along()}`
+    : event.type === 'delivery.failed' ? `#${d.seq} 을(를) ${d.to} 로 보내지 못함: ${d.message}`
+    : event.type === 'board.checked' ? checked()
+    : `${name(event.by)}: ${texts[event.type]?.() ?? title}`;
+  const head = `openticket #${event.seq} ${event.type} ${event.ticket ?? '-'} ${event.by ?? '-'}@${event.via}`;
+  return `${head} :: ${text}`.replace(/\s*\n\s*/g, ' ');
+}
