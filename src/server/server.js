@@ -1,0 +1,494 @@
+import http from 'node:http';
+import { OtError, fail } from '../core/errors.js';
+import { SPEC, addComment, answerAsk, checkConfig, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
+import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
+import { boardOf, moveAnswer, toFull } from '../core/cards.js';
+import { changeConfig } from '../core/config.js';
+import { planDates } from '../core/dates.js';
+import { askDecision, pickDecision } from '../core/decisions.js';
+import { checkBoard } from '../core/doctor.js';
+import { isCount, isTicketId } from '../core/forms.js';
+import { addImage, convertImages } from '../core/images.js';
+import { importTickets } from '../core/imports.js';
+import { changePeople, rolesHeardBy } from '../core/people.js';
+import { listReports, listRequests } from '../core/requests.js';
+import { localStamp } from '../core/time.js';
+import {
+  acquireLock, commit, loadBoard, readConfig, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
+} from '../store/board.js';
+import { toWebpAside } from './convert.js';
+import { deliverAll, deliveryGate } from './deliver.js';
+import { listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
+
+// 화면 ↔ 서버(규격 Ⅴ-1). 127.0.0.1 에만 뜸. 화면 파일은 이 저장소의 web/
+const VIAS = ['preview', 'browser', 'cli'];
+const now = () => localStamp(new Date());
+// 보드 점검 기록(board.checked)에 담는 문제 수. 나머지는 openticket doctor 로
+const SHOWN_PROBLEMS = 20;
+
+/**
+ * 보드 서버를 띄움: 보드를 읽어 설정을 검사하고, 쓰기 잠금을 쥐고, tickets/ · config.json 을 감시하고, 빈 포트에 뜬 뒤 run/server.json 을 씀.
+ * @param {object} options
+ * @param {string} options.dir 보드 폴더
+ * @param {number} [options.port] 처음 해 볼 포트. 없으면 config.local.json 의 port(기본 4519). 쓰고 있으면 다음 빈 포트
+ * @param {boolean} [options.allowDelivery=false] config.local.json 의 보내기(llm · api)를 허락함(deliver.js 의 deliveryGate).
+ *   허락이 없는데 명령 · 주소가 걸려 있거나, 허락했고 기본 방식이 llm · api 면 뜰 때 그 명령 · 주소를 표준 오류에 한 줄로 찍음
+ * @returns {Promise<{port: number, close: () => Promise<void>, state: object}>} close 는 감시 · 연결을 닫고 쓰던 것을 마친 뒤
+ *   run/server.json 과 잠금을 지움. 설정이 틀리면 bad_request, 다른 곳이 잠금을 쥐고 있으면 locked 를 던짐
+ */
+export async function startServer({ dir, port: wanted, allowDelivery = false }) {
+  const state = await loadBoard(dir);
+  const gate = deliveryGate(state.local, allowDelivery);
+  state.local = gate.local;
+  if (gate.notice) console.error(gate.notice);
+  const problem = checkConfig(state.config);
+  if (problem) throw new OtError('bad_request', `config.json: ${problem}`);
+  // 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음)
+  for (const broken of Object.values(state.broken)) console.error(`깨진 파일: ${Number.isInteger(broken.line) ? `${broken.path} ${broken.line}째 줄` : broken.message}`);
+  await acquireLock(dir);
+
+  const streams = new Set();
+  const waiters = new Map();
+  const lastSeq = () => state.events.at(-1)?.seq ?? 0;
+  const listeners = () => state.listeners.map((l) => ({ ...l, state: listenerState(l, now()) }));
+  let port = null;
+
+  // 쓰기는 한 줄로 세움: 앞의 쓰기가 끝나야 다음 쓰기가 보드를 읽음
+  let writes = Promise.resolve();
+  const serial = (task) => {
+    const run = writes.then(task);
+    writes = run.catch(() => {});
+    return run;
+  };
+
+  // run/ 파일은 부른 차례대로 씀(마지막 것이 남음)
+  let runWrites = Promise.resolve();
+  const saveRun = (name, data) => {
+    runWrites = runWrites.then(() => writeRun(dir, name, data)).catch((error) => console.error(error));
+  };
+
+  // 못 보내고 쌓인 것이 4MB(큰 댓글 몇 개)를 넘은 화면 줄은 읽지 않는 화면이라 끊음. 화면은 Last-Event-ID 로 다시 붙어 빠진 것을 받음
+  function broadcast(message, id) {
+    const chunk = `${id ? `id: ${id}\n` : ''}data: ${JSON.stringify(message)}\n\n`;
+    for (const res of streams) {
+      if (res.writableLength > 4_000_000) res.destroy();
+      else res.write(chunk);
+    }
+  }
+
+  // 듣는 세션: 7일 넘게 안 건 세션은 목록에서 뺌(세션마다 한 줄씩 끝없이 늘지 않게). 지금 걸려 있는 세션은 둠.
+  // 읽은 번호(cursors)는 그대로 둠: 지우면 그 세션이 다시 걸 때 옛 이벤트를 또 받음(규격 Ⅳ-5)
+  const stale = (l) => !waiters.has(l.session) && Date.now() - Date.parse(l.since) > 7 * 86_400_000;
+
+  function setListener(session, patch) {
+    const old = state.listeners.find((l) => l.session === session);
+    state.listeners = [...state.listeners.filter((l) => l !== old && !stale(l)), { session, ...old, ...patch }];
+    saveRun('listeners', state.listeners);
+    broadcast({ kind: 'listeners', listeners: listeners() });
+  }
+
+  function point(ctx, ticket) {
+    state.pointer[ctx.as] = { ticket, at: ctx.at, via: ctx.via, ...(ctx.session && { session: ctx.session }) };
+    saveRun('pointer', state.pointer);
+    broadcast({ kind: 'pointer', pointer: state.pointer });
+  }
+
+  // 세션 S 가 받는 역할들(듣는 역할, 그 역할이 맡은 역할, 그리로 넘겨진 뺀 역할)과 그 역할들이 받은 데까지(규격 Ⅴ-3 의 받기)
+  const heard = (waiter) => ({ roles: rolesHeardBy(state.config, waiter.as), received: state.received });
+
+  // 기다리는 대화 앞에 이미 와 있는 것(이 대화 앞, 이 대화가 받는 역할 몫)이 있으면 깨움:
+  // 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 마지막 손짓에서 손이 멈춘 만큼 뒤에
+  function wakeOwed(waiter) {
+    const pending = eventsFor(state.events, waiter.session, waiter.cursor, heard(waiter)).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+    if (pending.some((e) => e.wake === 'now')) return flush(waiter);
+    if (!pending.length) return;
+    clearTimeout(waiter.timer);
+    waiter.timer = setTimeout(() => flush(waiter), Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
+  }
+
+  // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
+  // 뺀 역할로 듣던 대화는 다시 걸 역할을 한 줄로 알리고 끊음(그 대화의 듣기는 쉬는 중으로). 맡기기 · 빼기로 기다리는 대화가 받는 역할이
+  // 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
+  const configChanged = () => {
+    const { levels, statuses, people, notices } = state.config;
+    broadcast({ kind: 'config', config: { levels, statuses, people, notices } });
+    const handover = (role) => people.find((p) => p.id === role)?.handover;
+    for (const waiter of [...waiters.values()].filter((w) => handover(w.as))) {
+      waiters.delete(waiter.session);
+      clearTimeout(waiter.timer);
+      const command = `openticket ${waiter.mode === 'watch' ? 'watch' : 'wait'}`;
+      waiter.res.end(waiter.json ? '' : `${command}: 뺀 역할(${waiter.as})이라 끊음 · 다시 걸기: ${command} --as ${handover(waiter.as)}\n`);
+    }
+    for (const l of state.listeners.filter((l) => handover(l.as) && l.state !== 'resting')) setListener(l.session, { state: 'resting', since: now() });
+    for (const waiter of [...waiters.values()]) wakeOwed(waiter);
+  };
+
+  // 세션 S 를 깨움: 읽은 번호 다음의 S 앞 · 맥락, S 가 받는 역할 몫을 찍고 읽은 번호와 그 역할들이 받은 데를 올림(한 역할의 글은 한 대화가 한 번만).
+  // AI 에게 온 알림(티켓 번호 · 댓글 번호의 꼴이 맞는 것)은 그 역할의 대화가 찍으면 읽은 것으로. 한 번 대기는 맺는 줄을 찍고 끝남
+  function flush(waiter) {
+    clearTimeout(waiter.timer);
+    const { roles, received } = heard(waiter);
+    const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received });
+    if (!items.length) return;
+    waiter.cursor = lastSeq();
+    state.cursors[waiter.session] = { seq: waiter.cursor, at: now() };
+    saveRun('cursors', state.cursors);
+    for (const role of roles) received[role] = Math.max(received[role] ?? 0, waiter.cursor);
+    saveRun('received', received);
+    const notes = items.filter((e) => e.type === 'comment.added' && e.data?.intent === 'note' && isTicketId(e.ticket) && isCount(e.data.n));
+    for (const e of notes) for (const role of roles.filter((r) => e.data.to?.includes(r))) {
+      const mine = (state.read[role] ??= {});
+      mine[e.ticket] = Math.max(mine[e.ticket] ?? 0, e.data.n);
+    }
+    if (notes.length) saveRun('read', state.read);
+    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
+    if (waiter.mode === 'watch') return waiter.res.write(lines.join('\n') + '\n');
+    if (!waiter.json) lines.push(`openticket wait: ${items.length}건 · 마지막 #${items.at(-1).seq} · 다시 걸기: openticket wait`);
+    waiters.delete(waiter.session);
+    waiter.res.end(lines.join('\n') + '\n');
+    setListener(waiter.session, { state: 'writing', since: now() });
+  }
+
+  // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
+  // 보드 점검(board.checked)은 받는 곳 없이(to null) 듣는 세션을 모두 바로 깨움(보드 전체의 일이라). 0건(다 풀림)은 안 깨움
+  function publish(events) {
+    deliverAll(state, events, now).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
+    for (const event of events) {
+      broadcast({ kind: 'event', event }, event.seq);
+      if (event.type === 'board.checked') {
+        if (event.data.count) for (const waiter of [...waiters.values()]) flush(waiter);
+        continue;
+      }
+      const waiter = waiters.get(event.to);
+      if (!waiter || event.wake === 'none') continue;
+      clearTimeout(waiter.timer);
+      if (event.wake === 'now') flush(waiter);
+      else waiter.timer = setTimeout(() => flush(waiter), state.config.wake.debounceMs);
+    }
+  }
+
+  // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음.
+  // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에)
+  function listen(req, res, ctx, mode, query) {
+    if (!ctx.session) fail('bad_request', '세션 번호가 없음(CLAUDE_CODE_SESSION_ID)');
+    const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
+    if (handover) fail('bad_request', `뺀 역할로는 들을 수 없음: ${ctx.as}. 넘겨받은 역할 ${handover} 로 들어 주세요`);
+    const since = query.has('since') ? Number(query.get('since')) : null;
+    if (since !== null && !Number.isInteger(since)) fail('bad_request', 'since는 차례 번호');
+    const old = waiters.get(ctx.session);
+    if (old) {
+      waiters.delete(ctx.session);
+      clearTimeout(old.timer);
+      old.res.end();
+    }
+    const cursor = startSeq(state.events, ctx.session, state.cursors[ctx.session]?.seq, since);
+    const waiter = { session: ctx.session, as: ctx.as, mode, res, cursor, json: query.get('json') === '1', timer: null };
+    res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+    res.flushHeaders();
+    waiters.set(ctx.session, waiter);
+    res.on('close', () => {
+      if (waiters.get(ctx.session) !== waiter) return;
+      waiters.delete(ctx.session);
+      clearTimeout(waiter.timer);
+      setListener(ctx.session, { state: 'resting', since: now() });
+    });
+    setListener(ctx.session, { as: ctx.as, mode, state: 'listening', since: ctx.at });
+    // 기다리기 전에 이미 와 있던 것: 이 대화 앞, 이 대화가 받는 역할 몫(새로 연 대화여도)
+    wakeOwed(waiter);
+  }
+
+  // 화면 실시간 줄(SSE): hello 뒤 Last-Event-ID 다음 이벤트부터 다시 보냄
+  function stream(req, res) {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.write(`data: ${JSON.stringify({ kind: 'hello', spec: SPEC, lastSeq: lastSeq() })}\n\n`);
+    const last = Number(req.headers['last-event-id']);
+    if (req.headers['last-event-id'] && Number.isInteger(last)) {
+      for (const event of state.events.filter((e) => e.seq > last)) res.write(`id: ${event.seq}\ndata: ${JSON.stringify({ kind: 'event', event })}\n\n`);
+    }
+    streams.add(res);
+    res.on('close', () => streams.delete(res));
+  }
+
+  // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름)
+  function context(req) {
+    const via = req.headers['x-openticket-via'] || 'browser';
+    if (!VIAS.includes(via)) fail('bad_request', `X-Openticket-Via는 ${VIAS.join(', ')} 가운데 하나`);
+    const session = req.headers['x-openticket-session'] || null;
+    if (session && !isSession(session)) fail('bad_request', `X-Openticket-Session 에 받는 곳의 이름(llm · api)은 못 씀: ${session}`);
+    const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'] });
+    return { via, session, as, by: as, at: now() };
+  }
+
+  // 보드 점검(core/doctor.js). check = 마지막 점검 결과(보드 답에 실림): count · problems 는 board.checked 의 data 와 같고,
+  // at 은 마지막으로 점검한 때, seq 는 그 결과를 알린 board.checked 의 차례 번호. 처음에는 기록의 마지막 board.checked 라서
+  // 서버를 다시 띄워도 같은 문제를 또 알리지 않음. 자동 점검을 껐으면(everyEdits 0) 점검도 알림도 없음. 설정을 다시 읽으면 그 값을 따름
+  const every = () => (state.config.spec > SPEC ? 0 : state.config.check.everyEdits);
+  const logged = every() ? state.events.findLast((e) => e.type === 'board.checked') : null;
+  let check = logged ? { count: logged.data.count, problems: logged.data.problems, at: logged.at, seq: logged.seq } : { count: 0, problems: [], at: null, seq: null };
+
+  // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 듣는 세션을 모두 깨우고,
+  // 있던 문제가 다 풀리면 0건을 한 번(화면이 알림을 지우게, 좋은 소식이라 세션은 안 깨움). 처음부터 문제가 없으면 아무것도 안 남김
+  async function runCheck() {
+    const files = await scanFiles(state);
+    const problems = checkBoard(state, files);
+    const data = { count: problems.length, problems: problems.slice(0, SHOWN_PROBLEMS) };
+    let { seq } = check;
+    if (JSON.stringify(data) !== JSON.stringify({ count: check.count, problems: check.problems })) {
+      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: data.count ? 'now' : 'none' };
+      seq = await serial(async () => {
+        const stamped = await commit(state, { events: [event] });
+        publish(stamped);
+        return stamped[0].seq;
+      });
+    }
+    check = { ...data, at: now(), seq };
+    return { problems, images: files.filter((file) => file.head).length };
+  }
+
+  // 점검은 한 번에 하나씩 차례로. 기다리는 점검이 이미 있으면 더 쌓지 않음(그것이 가장 새 보드를 봄)
+  let checks = Promise.resolve();
+  let waiting = false;
+  function queueCheck() {
+    waiting = true;
+    const run = checks.then(() => {
+      waiting = false;
+      return runCheck();
+    });
+    checks = run.catch(() => {});
+    return run;
+  }
+
+  // 쓰기 뒤의 자동 점검: 기록이 everyEdits 건 쌓일 때마다(차례 번호가 그 배수를 넘을 때), 알린 문제가 남아 있는 동안은
+  // 쓰기마다(고친 것이 바로 알림에서 빠지게). 쓰기는 점검을 기다리지 않음
+  function checkSoon(before) {
+    const n = every();
+    if (!n || waiting) return;
+    if (!check.count && Math.floor(lastSeq() / n) === Math.floor(before / n)) return;
+    queueCheck().catch(console.error);
+  }
+
+  // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
+  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게)
+  async function write(req, res, ctx, id, plan, answer, read = readBody) {
+    if (!ctx.as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요');
+    if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 서버보다 새 판(${state.config.spec})이라 읽기만 됨`);
+    const body = await read(req);
+    const result = await serial(async () => {
+      const planned = await plan(body);
+      const before = lastSeq();
+      const stamped = await commit(state, planned);
+      if (planned.config) configChanged();
+      publish(stamped);
+      checkSoon(before);
+      return planned;
+    });
+    const target = id ?? result.ticket?.id;
+    if (ctx.via === 'cli' && target) point(ctx, target);
+    ok(res, answer(result));
+  }
+
+  // 있는 티켓만: tickets 에 직접 든 번호(물려받은 이름은 티켓이 아님)
+  const ticketOf = (id) => (typeof id === 'string' && Object.hasOwn(state.tickets, id) ? state.tickets[id] : fail('not_found', `없는 티켓: ${id}`));
+
+  async function api(req, res, url) {
+    const route = `${req.method} ${url.pathname}`;
+    const ctx = context(req);
+    const viewer = ctx.as ?? 'me';
+    const [, id, sub] = url.pathname.match(/^\/api\/tickets\/([MT]-\d+)(?:\/(move|comments|answer|read|images|decision|decision\/pick))?$/) ?? [];
+    const full = (ticket) => toFull(state, ticket, viewer);
+
+    if (route === 'GET /api/health') return ok(res, { spec: SPEC, pid: process.pid });
+    if (route === 'GET /api/board') return ok(res, { ...boardOf(state, viewer, now()), check });
+    // 지금 점검(openticket doctor): 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림도 갈음(고친 뒤 부르면 알림이 지워짐)
+    if (route === 'POST /api/checks') {
+      const result = every() ? await queueCheck() : await scanFiles(state).then((files) => ({ problems: checkBoard(state, files), images: files.filter((file) => file.head).length }));
+      return ok(res, { problems: result.problems, tickets: Object.keys(state.tickets).length, images: result.images, maxBytes: state.config.content.maxBytes });
+    }
+    // 요청과 내 차례(/api/requests), 새로 끝난 일(/api/reports, 요청과 같은 모양에 kind report · seq). 둘 다 ?to=&state= 로 거름
+    if (route === 'GET /api/requests' || route === 'GET /api/reports') {
+      const [to, want] = [url.searchParams.get('to'), url.searchParams.get('state')];
+      if (want && !['waiting', 'done'].includes(want)) fail('bad_request', 'state는 waiting이나 done');
+      const list = route === 'GET /api/reports' ? listReports(state) : listRequests(state);
+      return ok(res, list.filter((r) => (!to || r.to.includes(to)) && (!want || r.state === want)));
+    }
+    // 새로 끝난 일을 봄: 그 사람이 본 차례 번호를 run/seen.json 에(댓글 읽음과 같이 git 에 안 올라감). 줄어들지 않음.
+    // 번호가 올라가면 화면 줄에 seen 을 보내 같은 사람의 다른 탭도 칩을 바로 맞춤(기록에는 안 남김, 가리키기와 같음)
+    if (route === 'POST /api/reports/read') {
+      const { seq } = await readBody(req);
+      if (!Number.isInteger(seq)) fail('invalid_field', '본 차례 번호 seq는 정수', { field: 'seq' });
+      if (seq > (state.seen[viewer] ?? 0)) {
+        state.seen[viewer] = seq;
+        saveRun('seen', state.seen);
+        broadcast({ kind: 'seen', seen: state.seen });
+      }
+      return ok(res, {});
+    }
+    if (route === 'PATCH /api/config') return write(req, res, ctx, null, (body) => changeConfig(state, body, ctx), (r) => r.answer);
+    // 참여자 바꾸기(명령 people): {action: add · rename · host · remove, id, name?, host?, to?}
+    if (route === 'POST /api/people') return write(req, res, ctx, null, (body) => changePeople(state, body, ctx), (r) => r.answer);
+    if (route === 'POST /api/tickets') return write(req, res, ctx, null, (body) => createTicket(state, body, ctx), (r) => full(r.ticket));
+    if (route === 'POST /api/imports') return write(req, res, ctx, null, (body) => importTickets(state, body, ctx), (r) => ({ created: r.created, changes: r.changes }));
+    if (id && !sub && req.method === 'GET') {
+      const ticket = ticketOf(id);
+      if (ctx.via === 'cli' && ctx.as) point(ctx, id);
+      return ok(res, full(ticket));
+    }
+    if (id && !sub && req.method === 'PATCH') {
+      return write(req, res, ctx, id, (body) => updateTicket(state, id, body, ctx), (r) => ({ ticket: full(r.ticket), changes: r.changes }));
+    }
+    if (id && sub === 'move' && req.method === 'POST') {
+      return write(req, res, ctx, id, (body) => moveTicket(state, id, body, ctx), (r) => moveAnswer(full(r.ticket), r));
+    }
+    if (id && sub === 'comments' && req.method === 'POST') return write(req, res, ctx, id, (body) => addComment(state, id, body, ctx), (r) => r.comment);
+    // 그림: 받은 바이트를 WebP 로(한도를 넘으면 줄임) 바꾼 뒤 붙임. 줄였으면 답에 scale(0.5, 0.25 …)
+    if (id && sub === 'images' && req.method === 'POST') {
+      const name = url.searchParams.get('name');
+      const read = async (req) => toWebpAside(await readImage(req), state.config.content.maxBytes);
+      return write(req, res, ctx, id, (webp) => ({ ...addImage(state, id, { name, bytes: webp.bytes }, ctx), scale: webp.scale }),
+        (r) => ({ ...r.image, ...(r.scale < 1 && { scale: r.scale }) }), read);
+    }
+    // 옛 그림(WebP 아님)을 한 번에 WebP 로(openticket webp --all)
+    if (route === 'POST /api/images/webp') {
+      const plan = () => convertImages(state, ctx, (path) => readImageFile(dir, path), toWebpAside);
+      return write(req, res, ctx, null, plan, (r) => ({ converted: r.converted, failed: r.failed }));
+    }
+    if (id && sub === 'decision' && req.method === 'PUT') return write(req, res, ctx, id, (body) => askDecision(state, id, body, ctx), (r) => r.decision);
+    if (id && sub === 'decision/pick' && req.method === 'POST') return write(req, res, ctx, id, (body) => pickDecision(state, id, body, ctx), (r) => r.decision);
+    // 사람이 대화에서 한 답을 옮겨 적기(명령 answer): {n, text} → 단 답글
+    if (id && sub === 'answer' && req.method === 'POST') return write(req, res, ctx, id, (body) => answerAsk(state, id, body, ctx), (r) => r.comment);
+    if (id && sub === 'read' && req.method === 'POST') {
+      ticketOf(id);
+      const { n } = await readBody(req);
+      if (!Number.isInteger(n)) fail('invalid_field', '읽은 댓글 번호 n은 정수', { field: 'n' });
+      const mine = (state.read[viewer] ??= {});
+      mine[id] = Math.max(mine[id] ?? 0, n);
+      saveRun('read', state.read);
+      return ok(res, {});
+    }
+    if (route === 'GET /api/pointer') return ok(res, state.pointer);
+    if (route === 'PUT /api/pointer') {
+      if (!ctx.as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요');
+      const { ticket = null } = await readBody(req);
+      if (ticket !== null) ticketOf(ticket);
+      point(ctx, ticket);
+      return ok(res, state.pointer);
+    }
+    if (route === 'GET /api/events') {
+      const since = Number(url.searchParams.get('since') ?? 0);
+      const ticket = url.searchParams.get('ticket');
+      return ok(res, state.events.filter((e) => e.seq > since && (!ticket || e.ticket === ticket)));
+    }
+    if (route === 'GET /api/stream') return stream(req, res);
+    if (route === 'GET /api/wait') return listen(req, res, ctx, 'once', url.searchParams);
+    if (route === 'GET /api/watch') return listen(req, res, ctx, 'watch', url.searchParams);
+    fail('not_found', `없는 주소: ${route}`);
+  }
+
+  // 이 컴퓨터의 화면과 명령만 받음: 다른 사이트가 브라우저를 시켜 보내는 요청(Origin)과 DNS 다시 묶기(Host)를 막음
+  function checkOrigin(req) {
+    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+    const origin = req.headers.origin;
+    if (!hosts.includes(req.headers.host) || (origin && !hosts.some((host) => origin === `http://${host}`))) {
+      fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      checkOrigin(req);
+      const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (url.pathname.startsWith('/images/')) return await serveImage(res, dir, url.pathname);
+      return await servePage(req, res, url.pathname);
+    } catch (error) {
+      if (!(error instanceof OtError)) console.error(error);
+      const known = error instanceof OtError ? error : new OtError('internal', '서버 안에서 오류가 남');
+      if (res.headersSent) return res.end();
+      send(res, known.status, { ok: false, error: { code: known.code, message: known.message, details: known.details } });
+    }
+  });
+
+  // 지난번에 떠 있던 서버의 기다리기는 끊겼음. 7일 넘게 안 건 세션은 뺌
+  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'listening' ? { ...l, state: 'resting', since: now() } : l));
+  saveRun('listeners', state.listeners);
+
+  // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류
+  // 날짜도 같은 셈을 돌림(규격 Ⅵ-1). 물을 사람이 없어 하위 자르기까지 하고, 함께 바뀐 것은 file.changed 의 changes 에
+  const sayError = (error) => broadcast({ kind: 'error', error: { code: error.code, message: error.message, details: error.details } });
+  const watcher = watchTickets(dir, (name) => serial(async () => {
+    const before = { ...state.tickets };
+    const change = await reloadFile(state, name);
+    if (!change) return;
+    if (change.error) {
+      console.error(change.error.message);
+      return sayError(change.error);
+    }
+    let dates = { tickets: [], changes: [] };
+    const edited = name.endsWith('.comments.md') ? null : state.tickets[change.id];
+    try {
+      if (edited) dates = planDates(before, edited);
+    } catch (error) {
+      if (!(error instanceof OtError)) throw error;
+      console.error(`${change.path}: ${error.message}`);
+      sayError(error);
+    }
+    const ctx = { by: null, via: 'file', session: null, at: now() };
+    const data = { path: change.path, ...(dates.changes.length && { changes: dates.changes }) };
+    const seq = lastSeq();
+    publish(await commit(state, { tickets: dates.tickets, events: [makeEvent(state, ctx, { type: 'file.changed', ticket: change.id, data })] }));
+    checkSoon(seq);
+  }).catch((error) => console.error(error)));
+
+  // config.json 을 직접 고치면 다시 읽고 검사(규격 Ⅱ-1). 틀리면 마지막 성한 판을 두고 화면에 오류, 맞으면 바꾸고 화면 줄에 config 와 기록 file.changed.
+  // 서버가 쓴 것은 읽은 설정이 지금 것과 같아 그냥 지나감. 티켓은 옮기지 않음(설정에서 빠진 칸의 카드는 점검이 짚음)
+  const configWatcher = watchConfig(dir, () => serial(async () => {
+    let next;
+    try {
+      next = await readConfig(dir);
+    } catch (error) {
+      if (!(error instanceof OtError)) throw error;
+      console.error(error.message);
+      return sayError(error);
+    }
+    if (JSON.stringify(next) === JSON.stringify(state.config)) return;
+    const problem = checkConfig(next);
+    if (problem) {
+      console.error(`config.json: ${problem}`);
+      return sayError(new OtError('invalid_field', `config.json: ${problem}`, { path: 'config.json' }));
+    }
+    state.config = next;
+    configChanged();
+    const seq = lastSeq();
+    const ctx = { by: null, via: 'file', session: null, at: now() };
+    publish(await commit(state, { events: [makeEvent(state, ctx, { type: 'file.changed', data: { path: 'config.json' } })] }));
+    checkSoon(seq);
+  }).catch((error) => console.error(error)));
+
+  try {
+    port = await listenFrom(server, wanted ?? state.local.port);
+  } catch (error) {
+    watcher.close();
+    configWatcher.close();
+    await releaseLock(dir);
+    throw error;
+  }
+  await writeRun(dir, 'server', { pid: process.pid, port });
+  // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤
+  if (every()) queueCheck().catch(console.error);
+
+  async function close() {
+    watcher.close();
+    configWatcher.close();
+    for (const waiter of waiters.values()) waiter.res.end();
+    for (const res of streams) res.end();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    // 도는 점검이 기록에 쓰는 것까지 끝낸 뒤 잠금을 놓음
+    await checks;
+    await runWrites;
+    await removeRun(dir, 'server');
+    await releaseLock(dir);
+  }
+
+  return { port, close, state };
+}

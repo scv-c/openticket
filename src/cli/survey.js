@@ -1,0 +1,267 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
+import { localStamp } from '../core/time.js';
+
+// 기존 프로젝트를 보드로 옮길 재료(survey): 프로젝트를 읽기만 해서 폴더 · 문서 · git 이력을 한 묶음으로 냄.
+// 초안을 짜는 추론은 그 프로젝트의 AI 세션이 스킬대로 함. 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀
+const BUILD = ['node_modules', 'dist', 'build', 'out', 'target', 'coverage', 'vendor', '__pycache__', 'venv', 'Pods', 'DerivedData'];
+// 다른 탐색 도구가 남긴 것(코드 그래프 · 색인 · 묶음 파일): 있다고 알리기만 하고 읽지 않음
+const TRACES = ['graphify-out', '.graphify', '.serena', '.aider.tags.cache.v3', 'repomix-output.xml', 'repomix-output.md', '.sourcegraph', 'GTAGS', 'cscope.out', 'tags'];
+const TODO_HEADING = /할 ?일|남은|계획|목표|로드맵|앞으로|다음 (단계|할|작업)|roadmap|todo|to-do|backlog|next steps?/i;
+const LIMIT = { files: 20000, docs: 30, headings: 8, tasks: 12, subjects: 8, recent: 30, branches: 15, tags: 10, changes: 30 };
+
+const clip = (text, size) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
+// 목록을 size 개로 자르고 남은 수를 끝에 한 칸으로
+const cap = (list, size) => (list.length > size ? [...list.slice(0, size), `… 외 ${list.length - size}`] : list);
+
+// git 은 읽기 전용으로만(ls-files, log, branch, tag, status). 잠금 파일도 안 만들게 --no-optional-locks,
+// 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 저장소가 아니거나 실패하면 null
+function git(root, args) {
+  try {
+    return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+}
+
+// 파일 목록(뿌리에서 본 경로). git 저장소면 git 이 아는 것(무시 목록을 따름), 아니면 폴더를 걸음. 숨은 것 · 빌드 · 흔적 · 보드 폴더는 뺌
+function listFiles(root, board) {
+  const skip = (name, top) => name.startsWith('.') || BUILD.includes(name) || TRACES.includes(name) || (top && name === board);
+  const listed = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+  if (listed !== null) {
+    const files = [...new Set(listed.split('\0'))].filter((path) => path && !path.split('/').some((name, i) => skip(name, i === 0)));
+    return { repo: true, files, capped: false };
+  }
+  const files = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = readdirSync(join(root, dir), { withFileTypes: true });
+    } catch {}
+    for (const entry of entries) {
+      if (files.length >= LIMIT.files || skip(entry.name, !dir)) continue;
+      const path = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) files.push(path);
+    }
+  };
+  walk('');
+  return { repo: false, files, capped: files.length >= LIMIT.files };
+}
+
+// 맨 위 파일 이름들, 맨 위 폴더마다 파일 수와 많은 확장자 셋
+function layout(files) {
+  const folders = new Map();
+  for (const path of files) {
+    const cut = path.indexOf('/');
+    if (cut < 0) continue;
+    const folder = folders.get(path.slice(0, cut)) ?? { name: path.slice(0, cut), files: 0, exts: {} };
+    const ext = extname(path).slice(1).toLowerCase() || basename(path);
+    folder.files++;
+    folder.exts[ext] = (folder.exts[ext] ?? 0) + 1;
+    folders.set(folder.name, folder);
+  }
+  return {
+    top: files.filter((path) => !path.includes('/')),
+    folders: [...folders.values()].sort((a, b) => b.files - a.files)
+      .map((f) => ({ ...f, exts: Object.entries(f.exts).sort((a, b) => b[1] - a[1]).slice(0, 3) })),
+  };
+}
+
+// 문서 한 장의 뼈대: 제목 줄(# · ##)과 할 일로 보이는 줄(체크 상자, TODO · FIXME, 할 일 · 계획 같은 제목 아래의 목록). 코드 블록 안은 건너뜀
+function outline(text) {
+  const headings = [];
+  const tasks = [];
+  let fence = false;
+  let todo = 0;
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    if (fence) continue;
+    const heading = line.match(/^(#{1,6})\s+(.*\S)/);
+    if (heading) {
+      const level = heading[1].length;
+      if (todo && level <= todo) todo = 0;
+      if (!todo && TODO_HEADING.test(heading[2])) todo = level;
+      if (level <= 2) headings.push(clip(heading[2], 60));
+      continue;
+    }
+    // 할 일 · 계획 제목 아래는 맨 앞 목록만(들여 쓴 줄은 풀이)
+    const item = /^([-*+]|\d+[.)])\s+\S/.test(line);
+    if (/^\s*[-*+]\s+\[[ xX]\]\s/.test(line) || /\b(TODO|FIXME)\b/.test(line) || (todo && item)) tasks.push(clip(line.trim(), 120));
+  }
+  // 제목이 많으면 앞 넷과 뒤 넷(결정 기록처럼 최근 것이 끝에 쌓이는 문서도 보이게)
+  const half = LIMIT.headings / 2;
+  return {
+    headings: headings.length > LIMIT.headings ? [...headings.slice(0, half), `…${headings.length - LIMIT.headings}개…`, ...headings.slice(-half)] : headings,
+    tasks: cap(tasks, LIMIT.tasks),
+  };
+}
+
+// 문서: README 와 *.md(폴더 깊이 3까지, 시험 · 견본 폴더는 뺌). 맨 위 README 먼저, 그다음 최근에 고친 차례로.
+// 고친 때는 그 파일을 마지막으로 고친 커밋의 시각(touched), 커밋에 없으면 파일의 시각(받아 온 저장소는 파일 시각이 다 같아서)
+function readDocs(root, files, touched = new Map()) {
+  const readme = (path) => /^readme/i.test(path);
+  const sample = (path) => path.split('/').slice(0, -1).some((name) => /^(tests?|__tests__|fixtures?|testdata)$/i.test(name));
+  const found = files.filter((path) => ((/\.md$/i.test(path) && path.split('/').length <= 4) || readme(path)) && !sample(path))
+    .map((path) => ({ path, stat: statSync(join(root, path), { throwIfNoEntry: false }) }))
+    .filter((doc) => doc.stat?.isFile())
+    .map(({ path, stat }) => ({ path, modified: touched.get(path) ?? localStamp(stat.mtime) }))
+    .sort((a, b) => readme(b.path) - readme(a.path) || b.modified.localeCompare(a.modified));
+  const docs = found.slice(0, LIMIT.docs)
+    .map(({ path, modified }) => ({ path, modified: modified.slice(0, 10), ...outline(readFileSync(join(root, path), 'utf8')) }));
+  return { docs, docsTotal: found.length };
+}
+
+// 그 날이 든 주의 월요일
+function monday(date) {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+// git 이력. 합치기 커밋은 빼고(가지 안의 커밋이 이미 있음) 주마다 묶음: 맨 위 폴더별로 그 폴더를 고친 커밋 수.
+// 제목은 최근 커밋 목록에 한 번, 그보다 앞선 것은 그 커밋이 가장 많이 고친 폴더 아래에 한 번. 그리고 안 합친 브랜치, 꼬리표, 커밋 안 한 변경.
+// 보드 폴더는 뺌. touched 는 파일마다 마지막으로 고친 커밋의 시각(문서의 차례에 씀)
+function readGit(root, since, board) {
+  const paths = ['--', '.', `:(exclude)${board}`];
+  const log = git(root, ['log', '--no-merges', '--no-renames', '--relative', '--date=iso-strict', '--format=%x1e%ad%x1f%s', '--name-only',
+    ...(since ? [`--since=${since}`] : []), ...paths]) ?? '';
+  const commits = log.split('\x1e').slice(1).map((record) => {
+    const [head, ...names] = record.split('\n');
+    const [at, subject] = head.split('\x1f');
+    return { at, date: at.slice(0, 10), subject: clip(subject, 100), files: names.filter(Boolean) };
+  });
+  const weeks = new Map();
+  const touched = new Map();
+  const topOf = (path) => (path.includes('/') ? path.split('/')[0] : '맨 위');
+  commits.forEach((c, i) => {
+    const week = weeks.get(monday(c.date)) ?? { week: monday(c.date), commits: 0, areas: new Map() };
+    const tops = {};
+    for (const path of c.files) {
+      tops[topOf(path)] = (tops[topOf(path)] ?? 0) + 1;
+      if (!touched.has(path)) touched.set(path, c.at);
+    }
+    c.area = Object.entries(tops).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '맨 위';
+    for (const name of new Set([...Object.keys(tops), c.area])) {
+      const area = week.areas.get(name) ?? { name, commits: 0, subjects: [] };
+      if (tops[name]) area.commits++;
+      if (name === c.area && i >= LIMIT.recent) area.subjects.push(`${c.date.slice(5)} ${c.subject}`);
+      week.areas.set(name, area);
+    }
+    week.commits++;
+    weeks.set(week.week, week);
+  });
+  const lines = (args) => (git(root, args) ?? '').split('\n').filter(Boolean);
+  const rows = (args) => lines(args).map((line) => line.split('\t'));
+  const branches = rows(['branch', '--no-merged', 'HEAD', '--format=%(refname:short)%09%(committerdate:short)%09%(subject)']);
+  // 커밋 안 한 변경에서 init 이 깐 .claude/ 도 뺌(하던 일이 아니라 설치한 것)
+  const changes = lines(['-c', 'color.status=false', 'status', '--short', ...paths, ':(exclude).claude']);
+  return {
+    branch: lines(['branch', '--show-current'])[0] ?? null,
+    commits: commits.length,
+    first: commits.at(-1)?.date ?? null,
+    last: commits[0]?.date ?? null,
+    since: since ?? null,
+    weeks: [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week)).map((w) => ({
+      week: w.week, commits: w.commits,
+      areas: [...w.areas.values()].sort((a, b) => b.commits - a.commits).map((a) => ({ ...a, subjects: cap(a.subjects, LIMIT.subjects) })),
+    })),
+    older: null,
+    recent: commits.slice(0, LIMIT.recent).map((c) => ({ date: c.date, files: c.files.length, area: c.area, subject: c.subject })),
+    branches: branches.slice(0, LIMIT.branches).map(([name, date, ...subject]) => ({ name, date, subject: clip(subject.join('\t'), 80) })),
+    branchesTotal: branches.length,
+    tags: rows(['tag', '--sort=-creatordate', '--format=%(refname:short)%09%(creatordate:short)']).slice(0, LIMIT.tags).map(([name, date]) => ({ name, date })),
+    changes: cap(changes, LIMIT.changes),
+    changesTotal: changes.length,
+    touched,
+  };
+}
+
+// 사람과 AI 가 읽는 글
+function render(m) {
+  const out = [`openticket survey · ${m.name} · ${m.root}`, '읽기만 함: 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀', '', '== 프로젝트 =='];
+  out.push(`맨 위 파일 ${m.top.length}${m.top.length ? `: ${cap(m.top, 20).join(', ')}` : ''}`);
+  for (const f of m.folders) out.push(`${f.name}/ 파일 ${f.files} · ${f.exts.map(([ext, n]) => `${ext} ${n}`).join(', ')}`);
+  if (m.capped) out.push(`파일이 ${LIMIT.files}개를 넘어 세다 멈춤`);
+  if (m.traces.length) out.push(`다른 탐색 도구가 남긴 것, 읽지 않음: ${m.traces.join(', ')}`);
+
+  out.push('', `== 문서 ${m.docs.length}/${m.docsTotal} · README 먼저, 그다음 최근에 고친 차례 ==`);
+  for (const d of m.docs) {
+    out.push(`${d.path} · ${d.modified} 고침`);
+    if (d.headings.length) out.push(`  제목: ${d.headings.join(' / ')}`);
+    out.push(...d.tasks.map((task) => `  ${task}`));
+  }
+
+  const g = m.git;
+  if (!g) return [...out, '', '== git: 저장소가 아님 =='];
+  out.push('', `== git · 커밋 ${g.commits}, 합치기 커밋 빼고 · ${g.first ?? '-'} ~ ${g.last ?? '-'}${g.since ? ` · ${g.since} 부터` : ''} · 지금 브랜치 ${g.branch ?? '-'} ==`);
+  out.push(`최근 커밋 ${g.recent.length}: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목`, ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${c.area} · ${c.subject}`));
+  out.push(`주마다: 커밋 수 · 폴더별로 그 폴더를 고친 커밋 수. 그 아래는 최근 ${LIMIT.recent}개보다 앞선 커밋: 가장 많이 고친 폴더 · 날짜 · 제목`);
+  for (const w of g.weeks) {
+    out.push(`${w.week} 주 · 커밋 ${w.commits} · ${w.areas.filter((a) => a.commits).map((a) => `${a.name} ${a.commits}`).join(', ')}`);
+    for (const a of w.areas) out.push(...a.subjects.map((subject) => `  ${a.name} · ${subject}`));
+  }
+  if (g.older) out.push(`그 전 ${g.older.weeks}주 · 커밋 ${g.older.commits}`);
+  out.push(`안 합친 브랜치 ${g.branchesTotal}`, ...g.branches.map((b) => `  ${b.name} · ${b.date} · ${b.subject}`));
+  out.push(`꼬리표 ${g.tags.length}${g.tags.length ? `: ${g.tags.map((t) => `${t.name} ${t.date}`).join(', ')}` : ''}`);
+  out.push(`커밋 안 한 변경 ${g.changesTotal}`, ...g.changes.map((line) => `  ${line}`));
+  return out;
+}
+
+// --max 줄에 맞춤. 덜 아쉬운 것부터 줄임: 문서 제목 줄(오래 안 고친 문서부터) → 주마다의 커밋 제목(오래된 주부터, 최근 커밋은 따로 있음)
+// → 오래된 주를 "그 전 N주" 한 줄로 → 오래 안 고친 문서. 할 일 줄과 최근 커밋 · 커밋 안 한 변경은 끝까지 남김. 줄인 것은 끝에 한 줄로
+function fit(m, max) {
+  if (render(m).length <= max) return render(m);
+  const steps = [
+    ['문서 제목 줄', () => m.docs.findLast((d) => d.headings.length)?.headings.splice(0).length],
+    ['주마다의 커밋 제목', () => {
+      const week = m.git?.weeks.findLast((w) => w.areas.some((a) => a.subjects.length));
+      week?.areas.forEach((a) => a.subjects.splice(0));
+      return Boolean(week);
+    }],
+    ['주', () => {
+      const week = m.git?.weeks.pop();
+      if (week) m.git.older = { weeks: (m.git.older?.weeks ?? 0) + 1, commits: (m.git.older?.commits ?? 0) + week.commits };
+      return Boolean(week);
+    }],
+    ['문서', () => m.docs.pop()],
+  ];
+  for (const [name, cut] of steps) {
+    let n = 0;
+    while (render(m).length > max - 1 && cut()) n++;
+    if (n) m.trimmed.push(`${name} ${n}`);
+  }
+  let lines = render(m);
+  if (lines.length > max - 1) {
+    m.trimmed.push(`끝의 ${lines.length - (max - 1)}줄`);
+    lines = lines.slice(0, max - 1);
+  }
+  return [...lines, `줄인 것, --max ${max}: ${m.trimmed.join(', ')}`];
+}
+
+/**
+ * 옮길 재료 모으기(명령 survey). 읽기만 하고 아무것도 안 씀.
+ * @param {string} root 프로젝트 맨 위
+ * @param {object} [options={}]
+ * @param {string} [options.board='openticket'] 건너뛸 보드 폴더 이름
+ * @param {string} [options.since] git 이력의 시작 날짜 'YYYY-MM-DD'. 없으면 처음부터
+ * @param {number} [options.max=400] 글의 줄 수 한도. 넘으면 덜 아쉬운 것부터 줄이고 끝에 줄인 것을 한 줄로
+ * @returns {{data: object, text: string}} 명령의 답 모양(--json 의 data, 사람과 AI 가 읽는 글). git 저장소가 아니면 data.git 이 null
+ */
+export function survey(root, { board = 'openticket', since, max = 400 } = {}) {
+  const { repo, files, capped } = listFiles(root, board);
+  const { touched, ...history } = repo ? readGit(root, since, board) : {};
+  const model = {
+    root, name: basename(root), ...layout(files), capped,
+    traces: TRACES.filter((name) => existsSync(join(root, name))),
+    ...readDocs(root, files, touched),
+    git: repo ? history : null,
+    trimmed: [],
+  };
+  const text = fit(model, max).join('\n');
+  return { data: model, text };
+}

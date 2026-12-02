@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, execSync } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HOOK_COMMAND } from '../src/cli/install.js';
+import { startServer } from '../src/server/server.js';
+import { writeRun } from '../src/store/board.js';
+import { sampleBoard, tempDir } from './helpers.js';
+
+// hook prompt: Claude Code 가 사람이 말할 때마다 부르는 명령. 보드가 없으면 조용히, 있으면 규칙과 지금 상태 서너 줄(400자 안), 늘 종료 0
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+const hook = (project, input) => execFileSync(process.execPath, [MAIN, 'hook', 'prompt'], {
+  cwd: project, input, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_SESSION_ID: '' },
+});
+
+test('보드가 없는 프로젝트: 아무것도 안 찍고 종료 0', async () => {
+  const project = await tempDir('openticket-hook-');
+  assert.equal(hook(project, '{"session_id":"S1","prompt":"로그인 고쳐 줘"}'), '');
+  assert.equal(hook(project), '');
+});
+
+test('서버가 꺼져 있어도 파일에서: 규칙 한 줄, 사람이 보는 티켓, 진행 중, 내 차례. 듣는 세션이면 그 역할로', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const out = hook(project, '{"session_id":"S1","prompt":"로그인 고쳐 줘"}');
+  const lines = out.trim().split('\n');
+  assert.equal(lines.length, 3);
+  assert.ok(out.length <= 400, `${out.length}자`);
+  assert.match(lines[0], /^Open ticket: 이 프로젝트는 openticket\/ 보드에 일을 남김/);
+  assert.match(lines[1], /^규칙: .*openticket list .*물음이나 잡담이면 티켓을 만들지 않음$/);
+  assert.match(lines[2], /^지금: 사람이 보는 티켓 T-12 로그인 화면 기획\(\d+(분|시간|일) 전\) · 진행 중 (T-1[12] plan, ){1}T-1[12] plan · 사람 차례 4건$/);
+
+  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  assert.match(hook(project, '{"session_id":"S1"}'), /· plan 진행 중 T-1[12], T-1[12] · 사람 차례 4건 · plan 차례 0건\n$/);
+  assert.match(hook(project, '{"session_id":"S2"}'), /· 진행 중 T-1[12] plan, T-1[12] plan · 사람 차례 4건\n$/);
+});
+
+test('init 이 settings.json 에 적는 훅 명령을 Claude Code 처럼 sh -c 로 돌리면 hook prompt 와 같은 글', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const installed = execSync(HOOK_COMMAND, { cwd: '/', input: '{"session_id":"S1"}', encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_SESSION_ID: '' } });
+  assert.equal(installed, hook(project, '{"session_id":"S1"}'));
+  assert.match(installed, /^Open ticket: /);
+});
+
+test('서버가 떠 있으면 서버가 적은 가리키기 파일을 읽음(서버에 묻지 않음)', async () => {
+  const { dir } = await sampleBoard();
+  const server = await startServer({ dir, port: 0 });
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.port}/api/pointer`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{"ticket":"T-13"}' });
+    assert.equal((await res.json()).data.me.ticket, 'T-13');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.match(hook(dirname(dir), '{}'), /사람이 보는 티켓 T-13 로그인 화면 구현\(0분 전\)/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('가리키기 파일이 티켓이 아닌 이름을 가리키면 가리키기 없이 세 줄(init 이 까는 훅 명령도 같음)', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  for (const ticket of ['constructor', '__proto__', 'T-99']) {
+    await writeRun(dir, 'pointer', { me: { ticket, at: '2026-12-03T11:00:00+09:00', via: 'browser' } });
+    const out = hook(project, '{}');
+    assert.deepEqual([out.trim().split('\n').length, /사람이 보는 티켓/.test(out)], [3, false], ticket);
+    const installed = execSync(HOOK_COMMAND, { cwd: '/', input: '{}', encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_SESSION_ID: '' } });
+    assert.equal(installed, out, ticket);
+  }
+});
+
+test('새로 끝난 일이 있으면 지금 줄에 건수와 번호, 화면에서 보면 빠짐. 규칙 줄의 칸 이름과 진행 중은 설정의 칸에서', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const cli = (...args) => execFileSync(process.execPath, [MAIN, ...args], { cwd: project, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  cli('config', '--approve-done', 'notify');
+  cli('check', 'T-11', '새 흐름 그림', '--as', 'plan');
+  cli('move', 'T-11', 'review', '--as', 'plan');
+  const out = hook(project, '{"session_id":"S1"}');
+  assert.ok(out.length <= 400, `${out.length}자`);
+  assert.match(out, /^지금: .* · 사람 차례 3건 · 새로 끝난 일 2건\(T-15, T-11\)$/m);
+  await writeRun(dir, 'seen', { me: 999 });
+  assert.doesNotMatch(hook(project, '{"session_id":"S1"}'), /새로 끝난 일/);
+
+  // 칸 이름을 바꾸면 규칙 줄도 그 이름으로. 하는 중 종류의 칸은 모두 진행 중으로 셈
+  const statuses = [
+    { id: 'todo', name: '대기', kind: 'todo' }, { id: 'doing', name: '만드는 중', kind: 'doing' }, { id: 'check', name: '검수', kind: 'doing' },
+    { id: 'review', name: '검토', kind: 'review' }, { id: 'done', name: '완료', kind: 'done' },
+  ];
+  execFileSync(process.execPath, [MAIN, 'config', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  cli('move', 'T-14', 'check');
+  const renamed = hook(project, '{"session_id":"S1"}');
+  assert.match(renamed, /끝나면 근거를 채워 검토로 올림/);
+  assert.match(renamed, /^지금: .* · 만드는 중 (T-1[24] (plan|legal), ){1}T-1[24] (plan|legal) · 사람 차례/m);
+});
+
+test('규칙 줄 · 지금 줄의 칸 이름은 12자까지(설정의 긴 이름은 잘라 …)', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const long = '아주 긴 칸 이름이 규칙 줄 한가운데에 그대로 들어가면 안 됨';
+  const statuses = [
+    { id: 'todo', name: '할 일', kind: 'todo' }, { id: 'doing', name: long, kind: 'doing' },
+    { id: 'review', name: long, kind: 'review' }, { id: 'done', name: '끝남', kind: 'done' },
+  ];
+  execFileSync(process.execPath, [MAIN, 'config', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  const out = hook(project, '{"session_id":"S1"}');
+  assert.doesNotMatch(out, /규칙 줄 한가운데/);
+  assert.match(out, /끝나면 근거를 채워 아주 긴 칸 이름이 …로 올림/);
+  assert.match(out, /^지금: .*아주 긴 칸 이름이 … T-/m);
+});
+
+test('대화를 막지 않음: 입력이 JSON 이 아니어도 글은 찍고, 보드 설정이 깨지면 아무것도 안 찍고 종료 0', async () => {
+  const { dir } = await sampleBoard();
+  assert.match(hook(dirname(dir), '이건 JSON 이 아님'), /^Open ticket: /);
+  await writeFile(join(dir, 'config.json'), '{ 깨진 설정');
+  assert.equal(hook(dirname(dir), '{}'), '');
+});

@@ -1,0 +1,85 @@
+import { OtError, fail } from './errors.js';
+import { checkDate } from './dates.js';
+import { imageType, sizeText } from './images.js';
+import { statusOf } from './statuses.js';
+import { bad, checkConfig, checkParent, isPerson } from './tickets.js';
+
+/**
+ * 보드 점검(openticket doctor, 서버의 자동 점검): 고치지 않고 문제만 셈.
+ * code 는 오류 코드(규격 Ⅴ-5)와 같은 낱말: 파일 모양 broken_file, 칸 값 · 설정 · 상위 고리 invalid_field,
+ * 단계 차례 level_not_allowed · leaf_level, 날짜 invalid_dates, 없는 파일 not_found, WebP 아닌 그림 unsupported_type, 한도 넘음 too_large.
+ * @param {object} state 보드 한 판
+ * @param {{path: string, size: number, head?: Buffer}[]} files 보드 폴더의 내용 파일(store/board.js 의 scanFiles): 티켓 · 댓글 파일은 크기만,
+ *   images/ 아래 파일은 첫머리 12바이트까지. path 는 보드 폴더에서 본 '/' 경로
+ * @returns {{code: string, path: string, ticket: string|null, message: string}[]} 파일 차례(같은 문제면 늘 같은 목록)
+ */
+export function checkBoard(state, files) {
+  const problems = [];
+  const add = (code, path, ticket, message) => problems.push({ code, path, ticket, message });
+
+  const configProblem = checkConfig(state.config);
+  if (configProblem) add('invalid_field', 'config.json', null, configProblem);
+  for (const [id, broken] of Object.entries(state.broken)) add('broken_file', broken.path, id, broken.message ?? `${broken.line}째 줄의 모양이 틀림`);
+
+  // 티켓: 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일
+  const levels = state.config.levels.map((level) => level.id);
+  const paths = new Set(files.map((file) => file.path));
+  const referenced = new Map();
+  for (const ticket of Object.values(state.tickets)) {
+    const path = `tickets/${ticket.id}.md`;
+    const rule = (check) => {
+      try {
+        check();
+      } catch (error) {
+        if (!(error instanceof OtError)) throw error;
+        add(error.code, path, ticket.id, error.message);
+      }
+    };
+    rule(() => levels.includes(ticket.level) || bad('level', `없는 단계: ${ticket.level}`));
+    rule(() => statusOf(state.config, ticket.status) || bad('status', `없는 상태: ${ticket.status}`));
+    rule(() => ticket.owner == null || isPerson(state, ticket.owner) || bad('owner', `없는 참여자: ${ticket.owner}`));
+    rule(() => (checkDate('start', ticket.start ?? null), checkDate('due', ticket.due ?? null)));
+    rule(() => !(ticket.start && ticket.due && ticket.start > ticket.due) || fail('invalid_dates', `시작(${ticket.start})이 마감(${ticket.due})보다 늦음`));
+    rule(() => checkParent(state, ticket.level, ticket.parent ?? null));
+    const parent = state.tickets[ticket.parent];
+    if (parent && ((ticket.start && parent.start && ticket.start < parent.start) || (ticket.due && parent.due && ticket.due > parent.due))) {
+      add('invalid_dates', path, ticket.id, `상위 ${parent.id}의 기간(${parent.start ?? '?'} ~ ${parent.due ?? '?'}) 밖(${ticket.start ?? '?'} ~ ${ticket.due ?? '?'})`);
+    }
+    // 상위 고리: 따라 올라가다 자기에게 돌아오면(고리 안의 티켓만 알림, 그 아래 티켓은 조용히)
+    for (let p = parent, seen = new Set(); p && !seen.has(p.id); p = state.tickets[p.parent]) {
+      if (p.id === ticket.id) {
+        add('invalid_field', path, ticket.id, '상위를 따라 올라가면 제자리로 돌아옴');
+        break;
+      }
+      seen.add(p.id);
+    }
+    for (const image of ticket.images ?? []) {
+      const file = image.url.slice(1);
+      referenced.set(file, ticket.id);
+      if (!paths.has(file)) add('not_found', file, ticket.id, `그림 ${image.n}의 파일이 없음`);
+    }
+  }
+
+  // 파일: 그림은 모두 WebP(바이트도, 이름도), 내용 하나는 한도 안
+  const max = state.config.content.maxBytes;
+  for (const file of files) {
+    const ticket = file.path.match(/^(?:tickets|images)\/([MT]-\d+)/)?.[1] ?? null;
+    if (file.link) {
+      add('broken_file', file.path, ticket, '심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음)');
+      continue;
+    }
+    const type = file.head && imageType(file.head);
+    if (file.head && (type !== 'webp' || !file.path.endsWith('.webp'))) {
+      const old = referenced.has(file.path) && !file.path.endsWith('.webp');
+      const fix = old && type === 'png' ? 'openticket webp --all로 한 번에 바꿈'
+        : referenced.has(file.path) ? 'PNG나 WebP로 다시 붙여 주세요' : '어느 티켓에도 없는 파일이라 지워도 됨';
+      add('unsupported_type', file.path, ticket, `WebP가 아님(${type ?? '그림 아님'}): ${fix}`);
+    }
+    if (Number.isInteger(max) && file.size > max) add('too_large', file.path, ticket, `${sizeText(file.size)}: 한도 ${sizeText(max)}를 넘음`);
+  }
+  // 파일 차례로(파일 훑기는 끝나는 차례가 매번 달라서. 같은 문제면 같은 목록이어야 자동 점검이 다시 알리지 않음)
+  return problems.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code) || a.message.localeCompare(b.message));
+}
+
+// 문제 한 줄(명령 출력, 기다리는 세션의 줄)
+export const problemLine = (p) => `${p.path}: ${p.message} [${p.code}]`;

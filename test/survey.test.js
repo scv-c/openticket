@@ -1,0 +1,91 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tempDir } from './helpers.js';
+
+// survey: 프로젝트를 읽기만 해서 폴더 · 문서 · git 이력을 한 묶음으로. 보드 · 숨은 · 빌드 폴더와 코드의 내용은 안 봄
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+const cli = (cwd, ...args) => execFileSync(process.execPath, [MAIN, ...args], { cwd, encoding: 'utf8', env: ENV });
+
+// 작은 가짜 프로젝트: 문서 둘, 코드 셋, 두 주에 걸친 커밋 넷, 안 합친 브랜치 하나, 꼬리표 하나, 커밋 안 한 변경 둘
+const project = await tempDir('openticket-survey-');
+const git = (...args) => execFileSync('git', args, { cwd: project, env: ENV, encoding: 'utf8' });
+const put = (path, text) => {
+  mkdirSync(join(project, path, '..'), { recursive: true });
+  writeFileSync(join(project, path), text);
+};
+const commit = (date, subject, files) => {
+  for (const [path, text] of Object.entries(files)) put(path, text);
+  git('add', '-A');
+  execFileSync('git', ['commit', '-q', '-m', subject], { cwd: project, env: { ...ENV, GIT_AUTHOR_DATE: `${date}T10:00:00+09:00`, GIT_COMMITTER_DATE: `${date}T10:00:00+09:00` } });
+};
+git('init', '-q', '-b', 'main');
+put('.gitignore', 'node_modules/\n');
+put('node_modules/x/README.md', '# 남의 꾸러미\n- [ ] 안 보여야 함\n');
+commit('2026-11-02', 'feat: 첫 화면', {
+  'README.md': '# 가게 앱\n## 할 일\n- 결제 붙이기\n- [ ] 영수증 메일\n## 쓰는 법\n```bash\n# 코드 블록의 주석은 제목이 아님\nnpm start\n```\n',
+  'src/app.js': '// TODO: 코드 안의 할 일은 안 읽음\n',
+});
+commit('2026-11-04', 'feat: 로그인', { 'src/login.js': 'x', 'docs/plan.md': '# 계획\n- [x] 로그인\n- 장바구니\nTODO: 쿠폰\n## 다른 절\n- 이건 할 일이 아님\n' });
+commit('2026-11-11', 'fix: 로그인 오류', { 'src/login.js': 'y' });
+commit('2026-11-12', 'docs: 계획 고침', { 'docs/plan.md': '# 계획\n- [x] 로그인\n- 장바구니\nTODO: 쿠폰\n', 'docs/회의록.md': '# 회의\n- [ ] 다음 회의 잡기\n' });
+git('tag', 'v0.1');
+git('checkout', '-q', '-b', 'cart');
+commit('2026-11-13', 'feat: 장바구니 시작', { 'src/cart.js': 'z' });
+git('checkout', '-q', 'main');
+put('src/app.js', 'changed');
+put('src/pay.js', 'new');
+cli(project, 'init', '--no-skill', '--no-preview', '--no-hook');
+
+const tree = (dir) => readdirSync(dir, { recursive: true }).sort().map((path) => `${path} ${statSync(join(dir, path)).mtimeMs}`);
+
+test('git 저장소: 폴더 · 문서의 제목과 할 일 · 주마다 고친 곳 · 최근 커밋 · 안 합친 브랜치 · 꼬리표 · 커밋 안 한 변경. 아무것도 안 씀', () => {
+  const before = tree(project);
+  const out = cli(project, 'survey');
+  assert.deepEqual(tree(project), before);
+
+  assert.match(out, /^openticket survey · openticket-survey-\w+ · /);
+  assert.match(out, /^맨 위 파일 1: README\.md$/m);
+  assert.match(out, /^src\/ 파일 3 · js 3$/m);
+  assert.match(out, /^docs\/ 파일 2 · md 2$/m);
+  assert.doesNotMatch(out, /node_modules|openticket\/|남의 꾸러미|코드 안의 할 일|코드 블록의 주석|이건 할 일이 아님/);
+
+  // 문서의 고친 때는 마지막으로 고친 커밋의 날짜(받아 온 저장소의 파일 시각이 아니라)
+  assert.match(out, /^== 문서 3\/3 · README 먼저, 그다음 최근에 고친 차례 ==\nREADME\.md · 2026-11-02 고침\n  제목: 가게 앱 \/ 할 일 \/ 쓰는 법\n  - 결제 붙이기\n  - \[ \] 영수증 메일\ndocs\/plan\.md · 2026-11-12 고침\n  제목: 계획\n  - \[x\] 로그인\n  - 장바구니\n  TODO: 쿠폰\ndocs\/회의록\.md · 2026-11-12 고침\n  제목: 회의\n  - \[ \] 다음 회의 잡기\n/m);
+
+  assert.match(out, /^== git · 커밋 4, 합치기 커밋 빼고 · 2026-11-02 ~ 2026-11-12 · 지금 브랜치 main ==$/m);
+  assert.match(out, /^최근 커밋 4: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목\n  11-12 · 2 · docs · docs: 계획 고침\n  11-11 · 1 · src · fix: 로그인 오류\n  11-04 · 2 · docs · feat: 로그인\n  11-02 · 3 · 맨 위 · feat: 첫 화면$/m);
+  // 최근 목록에 있는 커밋의 제목은 주마다 절에 되풀이하지 않음
+  assert.match(out, /^2026-11-09 주 · 커밋 2 · (src 1, docs 1|docs 1, src 1)\n2026-11-02 주 · 커밋 2 · src 2, docs 1, 맨 위 1\n안 합친 브랜치/m);
+  assert.match(out, /^안 합친 브랜치 1\n  cart · 2026-11-13 · feat: 장바구니 시작$/m);
+  assert.match(out, /^꼬리표 1: v0\.1 2026-11-12$/m);
+  assert.match(out, /^커밋 안 한 변경 2\n   M src\/app\.js\n  \?\? src\/pay\.js$/m);
+
+  const { data } = JSON.parse(cli(project, 'survey', '--json'));
+  assert.deepEqual([data.git.commits, data.git.branches[0].name, data.docs[0].path, data.folders[0].name], [4, 'cart', 'README.md', 'src']);
+  assert.match(cli(project, 'survey', '--since', '2026-11-10'), /^== git · 커밋 2, 합치기 커밋 빼고 · 2026-11-11 ~ 2026-11-12 · 2026-11-10 부터 · /m);
+});
+
+test('--max 줄을 넘으면 덜 아쉬운 것부터 줄이고 끝에 한 줄로 알림', () => {
+  const lines = cli(project, 'survey', '--max', '25').trimEnd().split('\n');
+  assert.ok(lines.length <= 25, `${lines.length}줄`);
+  assert.match(lines.at(-1), /^줄인 것, --max 25: 문서 제목 줄 3, 주 \d+/);
+  assert.ok(lines.includes('커밋 안 한 변경 2'), '최근 커밋 · 커밋 안 한 변경은 끝까지 남음');
+  assert.throws(() => cli(project, 'survey', '--max', '0x'), (error) => error.status === 2 && /--max 는 1 이상의 정수/.test(error.stderr));
+  assert.throws(() => cli(project, 'survey', '--since', '11-10'), (error) => error.status === 2);
+});
+
+test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () => {
+  const copy = await tempDir('openticket-survey-plain-');
+  cpSync(project, copy, { recursive: true });
+  rmSync(join(copy, '.git'), { recursive: true });
+  const out = cli(copy, 'survey');
+  assert.match(out, /^src\/ 파일 3 · js 3$/m);
+  assert.match(out, /^== 문서 3\/3 /m);
+  assert.match(out, /^== git: 저장소가 아님 ==$/m);
+  assert.doesNotMatch(out, /node_modules/);
+});

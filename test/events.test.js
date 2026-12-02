@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { eventLine, eventsFor, makeEvent, startSeq, waitingOf } from '../src/core/events.js';
+import { askDecision, pickDecision } from '../src/core/decisions.js';
+import { addComment, moveTicket, updateTicket } from '../src/core/tickets.js';
+import { ctx, sampleBoard } from './helpers.js';
+
+const { state } = await sampleBoard();
+const listening = (as, session, at = '2026-12-03T10:59:00+09:00', status = 'listening') => ({ session, as, mode: 'once', state: status, since: at });
+const target = (board, context, roles = ['plan']) => makeEvent(board, context, { type: 'comment.added', ticket: 'T-12', roles }).to;
+
+// 받는 곳(규격 Ⅴ-3): 받을 역할의 대화 → 그 역할을 맡은 대화 → 기본 방식 → 그 역할 몫으로 남김.
+// 미리보기 대화 · 기본 대화는 받을 역할이 없는 일만
+test('받는 차례: 받을 역할의 대화가 먼저(미리보기 · 기본 대화 · 기본 방식보다), 없으면 맡은 대화, 기본 방식, 그 역할 몫(to null)', () => {
+  const board = (listeners = [], local = {}, people = state.config.people) => ({ ...state, listeners, local: { ...state.local, ...local }, config: { ...state.config, people } });
+  const route = (b, context, roles) => {
+    const event = makeEvent(b, context, { type: 'comment.added', ticket: 'T-14', roles });
+    return [event.to, event.for];
+  };
+  const plan = listening('plan', 'S-plan');
+  const legal = listening('legal', 'S-legal');
+  // 법무가 듣는 중, 기획자 대화의 미리보기에서 법무에게 물음 → 법무 대화. 기본 대화 · 기본 방식이 있어도 같음
+  assert.deepEqual(route(board([plan, legal]), ctx('me', { via: 'preview', session: 'S-plan' }), ['legal']), ['S-legal', ['legal']]);
+  assert.deepEqual(route(board([legal], { defaultSession: 'S-default', defaultMode: 'llm' }), ctx('me'), ['legal']), ['S-legal', ['legal']]);
+  // 아무도 안 들음 → 법무 몫으로 남김. 미리보기 대화도 안 가져감. 쉬는 대화는 깨어 있지 않음
+  assert.deepEqual(route(board([plan]), ctx('me', { via: 'preview', session: 'S-plan' }), ['legal']), [null, ['legal']]);
+  assert.deepEqual(route(board([listening('legal', 'S-legal', undefined, 'resting')]), ctx('me'), ['legal']), [null, ['legal']]);
+  // 기본 방식 llm: 받을 역할의 대화가 없으면 명령으로
+  assert.deepEqual(route(board([], { defaultMode: 'llm' }), ctx('me'), ['legal']), ['llm', ['legal']]);
+  // 맡기기: 법무를 기획자가 맡음 → 기획자 대화. 법무의 대화가 생기면 그쪽
+  const hosted = state.config.people.map((p) => (p.id === 'legal' ? { ...p, host: 'plan' } : p));
+  assert.deepEqual(route(board([plan], {}, hosted), ctx('me'), ['legal']), ['S-plan', ['legal']]);
+  assert.deepEqual(route(board([plan, legal], {}, hosted), ctx('me'), ['legal']), ['S-legal', ['legal']]);
+  // 받을 역할이 없는 일: 미리보기 → 기본 대화 → 기본 방식 → 첫 AI 역할(기획자)
+  assert.deepEqual(route(board([legal]), ctx('me', { via: 'preview', session: 'S-x' }), []), ['S-x', []]);
+  assert.deepEqual(route(board([], { defaultSession: 'S-default' }), ctx('me'), []), ['S-default', []]);
+  assert.deepEqual(route(board([], { defaultMode: 'api' }), ctx('me'), []), ['api', []]);
+  assert.deepEqual(route(board([plan]), ctx('me'), []), ['S-plan', ['plan']]);
+  // 뺀 역할은 넘겨받은 역할로. 받는 사람이 AI 둘이면 첫째의 대화가 받고 둘 다 받을 역할
+  const removed = state.config.people.map((p) => (p.id === 'legal' ? { ...p, handover: 'plan' } : p));
+  assert.deepEqual(route(board([plan], {}, removed), ctx('me'), ['legal']), ['S-plan', ['plan']]);
+  assert.deepEqual(route(board([legal]), ctx('me'), ['web', 'legal']), ['S-legal', ['web', 'legal']]);
+  // AI 가 한 일: 받을 역할 칸 없이 아무도 안 깨움(지금과 같음)
+  const ai = makeEvent(board([legal]), ctx('plan'), { type: 'comment.added', ticket: 'T-14', roles: ['legal'] });
+  assert.deepEqual([ai.to, ai.wake, 'for' in ai], [null, 'none', false]);
+});
+
+test('llm · api 는 받는 곳의 이름이라 대화 번호로 치지 않음: 미리보기 · 기본 대화 · 듣는 대화의 번호가 그 낱말이면 건너뜀. 기본 방식 llm · api 는 그대로', () => {
+  const board = (listeners = [], local = {}) => ({ ...state, listeners, local: { ...state.local, ...local } });
+  const route = (b, context, roles) => {
+    const event = makeEvent(b, context, { type: 'comment.added', ticket: 'T-14', roles });
+    return [event.to, event.for];
+  };
+  assert.deepEqual(route(board([], { defaultSession: 'llm' }), ctx('me'), []), [null, ['plan']]);
+  assert.deepEqual(route(board([], { defaultSession: 'api' }), ctx('me', { via: 'preview', session: 'llm' }), []), [null, ['plan']]);
+  assert.deepEqual(route(board([listening('plan', 'api')]), ctx('me'), ['plan']), [null, ['plan']]);
+  assert.deepEqual(route(board([listening('plan', 'llm'), listening('plan', 'S-plan', '2026-12-03T10:58:00+09:00')]), ctx('me'), ['plan']), ['S-plan', ['plan']]);
+  assert.deepEqual(route(board([listening('plan', 'api')], { defaultMode: 'llm' }), ctx('me'), ['plan']), ['llm', ['plan']]);
+  assert.deepEqual(route(board([], { defaultSession: 'llm', defaultMode: 'api' }), ctx('me'), []), ['api', []]);
+});
+
+test('받을 역할: 댓글은 받는 사람 가운데 AI(없으면 담당), 고르기는 올린 AI, 담당 바꿈은 새 · 옛 담당, 되돌리기 · 그 밖은 담당', () => {
+  const forOf = (result) => result.events[0].for;
+  // 사람이 받는 사람 없이 단 댓글, 사람에게 단 알림도 담당(기획자)에게
+  assert.deepEqual(forOf(addComment(state, 'T-12', { text: '첫 화면 먼저 봐 주세요', intent: 'note' }, ctx('me', { via: 'cli' }))), ['plan']);
+  assert.deepEqual(forOf(addComment(state, 'T-12', { text: '메모', to: ['me'] }, ctx('me'))), ['plan']);
+  assert.deepEqual(forOf(addComment(state, 'T-12', { text: '둘 다 봐 주세요', intent: 'ask', to: ['web', 'legal'] }, ctx('me'))), ['web', 'legal']);
+  // 기획자가 T-14(담당 법무)에 올린 정하실 것을 사람이 고름 → 기획자
+  const options = [{ key: 'A', name: '이대로' }, { key: 'B', name: '고침' }];
+  const asked = askDecision(state, 'T-14', { ask: '동의 문구', options }, ctx('plan'));
+  const withDecision = { ...state, tickets: { ...state.tickets, 'T-14': asked.tickets[0] } };
+  assert.deepEqual(forOf(pickDecision(withDecision, 'T-14', { key: 'A' }, ctx('me'))), ['plan']);
+  // 담당 바꿈: 새 담당 · 옛 담당
+  assert.deepEqual(forOf(updateTicket(state, 'T-14', { owner: 'web' }, ctx('me'))), ['web', 'legal']);
+  // 끝난 일을 이유와 함께 되돌림 → 담당
+  assert.deepEqual(forOf(moveTicket(state, 'T-9', { status: 'doing', reason: '버튼 문구가 빠졌어요' }, ctx('me'))), ['plan']);
+});
+
+test('깰 때 찍는 것: 이 대화 앞, 이 대화가 받는 역할 몫(그 역할이 받은 데 다음부터, 새 대화도), AI · 서버 · 옛 기록. 다른 역할 몫은 안 찍음', () => {
+  const human = (seq, to, roles, wake = 'now') => ({ seq, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', by: 'me', via: 'browser', session: null, to, for: roles, wake });
+  const events = [
+    { seq: 1, to: null, via: 'cli', session: 'S-x', by: 'plan', wake: 'none' },
+    { seq: 2, to: null, via: 'browser', session: null, by: 'me', wake: 'now' },
+    human(3, null, ['web']),
+    human(4, 'S-plan', ['plan']),
+    human(5, null, ['legal']),
+    human(6, 'S-plan', ['plan', 'web']),
+    human(7, 'llm', ['web']),
+  ];
+  // 기획자 대화: 자기 앞(4, 6), AI 가 한 일(1), 옛 사람 기록(2). 웹 · 법무 몫(3, 5)은 안 찍음
+  assert.deepEqual(eventsFor(events, 'S-plan', 0, { roles: ['plan'], received: {} }).map((e) => e.seq), [1, 2, 4, 6]);
+  // 새로 연 웹 대화(읽은 데 = 지금): 웹 몫 3, 둘에게 간 6. 7 은 명령이 받음
+  assert.deepEqual(eventsFor(events, 'S-web', 7, { roles: ['web'], received: {} }).map((e) => e.seq), [3, 6]);
+  // 웹 몫을 다른 웹 대화(또는 맡은 대화)가 이미 받음
+  assert.deepEqual(eventsFor(events, 'S-web2', 7, { roles: ['web'], received: { web: 6 } }).map((e) => e.seq), []);
+  // 법무를 맡은 기획자 대화는 법무 몫도
+  assert.deepEqual(eventsFor(events, 'S-plan', 0, { roles: ['plan', 'legal'], received: {} }).map((e) => e.seq), [1, 2, 4, 5, 6]);
+  // 기획자 앞(4, 6)이어도 다른 기획자 대화가 이미 받았으면 또 안 찍음(한 역할의 글은 한 대화가 한 번만)
+  assert.deepEqual(eventsFor(events, 'S-plan', 0, { roles: ['plan'], received: { plan: 6 } }).map((e) => e.seq), [1, 2]);
+  // 쌓인 글: 역할마다 아직 아무 대화도 안 받은 사람의 글(깨우는 것만). 법무를 기획자에게 넘긴 보드는 기획자 몫으로 셈
+  const board = { ...state, events, received: { web: 3 } };
+  assert.deepEqual(waitingOf(board), { plan: 2, web: 1, server: 0, legal: 1 });
+  const handed = { ...board, config: { ...state.config, people: state.config.people.map((p) => (p.id === 'legal' ? { ...p, handover: 'plan' } : p)) } };
+  assert.deepEqual(waitingOf(handed), { plan: 3, web: 1, server: 0 });
+});
+
+test('깨움 등급: 사람의 댓글은 now, 옮김은 debounce, 순서는 none. AI 가 한 일은 늘 to null · wake none', () => {
+  const wake = (type, by) => makeEvent(state, ctx(by), { type, ticket: 'T-12' }).wake;
+  assert.deepEqual([wake('comment.added', 'me'), wake('ticket.moved', 'me'), wake('ticket.reordered', 'me')], ['now', 'debounce', 'none']);
+  const ai = makeEvent({ ...state, listeners: [listening('plan', 'S-plan')] }, ctx('server'), { type: 'comment.added', ticket: 'T-12', roles: ['plan'] });
+  assert.deepEqual([ai.to, ai.wake], [null, 'none']);
+});
+
+test('세션이 받는 것: 자기 앞 · null 만, 자기가 명령으로 한 것은 뺌. 처음이면 자기 앞으로 온 가장 이른 것부터', () => {
+  const events = [
+    { seq: 1, to: null, via: 'cli', session: 'S' },
+    { seq: 2, to: 'S', via: 'browser', session: null },
+    { seq: 3, to: 'X', via: 'browser', session: null },
+    { seq: 4, to: null, via: 'cli', session: 'S' },
+  ];
+  assert.deepEqual(eventsFor(events, 'S', 0).map((e) => e.seq), [2]);
+  assert.equal(startSeq(events, 'S', undefined, null), 1);
+  assert.equal(startSeq(events, 'new', undefined, null), 4);
+  assert.equal(startSeq(events, 'S', 3, null), 3);
+});
+
+test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글, 한 줄', () => {
+  const event = { seq: 58, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'preview', data: { n: 5, text: '버튼 글만\n줄여 주세요', intent: 'ask', to: ['plan'] } };
+  assert.equal(eventLine(event, state), 'openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)');
+  const moved = { seq: 59, type: 'ticket.moved', ticket: 'T-12', by: 'me', via: 'browser', data: { from: 'doing', to: 'review' } };
+  assert.equal(eventLine(moved, state), 'openticket #59 ticket.moved T-12 me@browser :: 나: 로그인 화면 기획 진행 중 → 확인 필요');
+  const changes = [{ id: 'T-10', field: 'due', from: '2026-12-10', to: '2026-12-11' }, { id: 'T-1', field: 'due', from: '2026-12-10', to: '2026-12-11' }];
+  const rescheduled = { seq: 57, type: 'ticket.rescheduled', ticket: 'T-12', by: 'me', via: 'preview', data: { due: ['2026-12-05', '2026-12-11'], changes } };
+  assert.equal(eventLine(rescheduled, state), 'openticket #57 ticket.rescheduled T-12 me@preview :: 나: 로그인 화면 기획 마감 12-05 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11');
+});

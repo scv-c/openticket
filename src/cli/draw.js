@@ -1,0 +1,223 @@
+import { fail } from '../core/errors.js';
+import { kindOf, statusName, statusOf } from '../core/statuses.js';
+import { toCards, toFull } from '../core/cards.js';
+import { listRequests, myTurn } from '../core/requests.js';
+import { drawHtml } from './draw-html.js';
+
+// 대화창에 그릴 재료(규격 Ⅴ-4): 무엇(board, ticket, turn, gantt)마다 한 모델을 만들고, 모양(html, md, text)마다 그림.
+// 생김새는 화면과 같은 표시: 가리키는 참여자의 꼬리표, 안 읽은 댓글, 담당, 상위 일 › 번호
+export const KIND_NAMES = { choose: '고르기', approve: '승인', answer: '답하기', fyi: '참고' };
+const DAY = 86_400_000;
+const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
+const addDays = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10);
+
+/**
+ * 마감 글(화면의 web/model.js 와 같은 말): "12-05 · 2일 남음", "12-03 · 오늘", "12-04 · 내일", "12-01 · 2일 지남".
+ * @param {string} due 마감 'YYYY-MM-DD'
+ * @param {string} today 오늘 'YYYY-MM-DD'
+ * @returns {{text: string, late: boolean}} late 는 마감이 지났는지
+ */
+export function dueLabel(due, today) {
+  const days = daysBetween(today, due);
+  const when = days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 남음`;
+  return { text: `${due.slice(5)} · ${when}`, late: days < 0 };
+}
+
+// 카드 한 장의 그릴 재료. done 은 끝남 종류의 칸에 있는지, statusName 은 설정의 칸 이름
+function cardModel(state, card, viewer, today) {
+  const person = (id) => (id ? { id, ...(state.config.people.find((p) => p.id === id) ?? { name: id }) } : null);
+  const parent = state.tickets[card.path.at(-1)];
+  const watchers = Object.entries(state.pointer ?? {}).filter(([, p]) => p?.ticket === card.id).map(([who]) => who);
+  const done = kindOf(state.config, card.status) === 'done';
+  return {
+    ...card,
+    done,
+    statusName: statusName(state.config, card.status),
+    parentTitle: parent?.title ?? null,
+    owner: person(card.owner),
+    dueLabel: card.due && !done ? dueLabel(card.due, today) : null,
+    tags: [...watchers.filter((w) => w === viewer), ...watchers.filter((w) => w !== viewer)].map(person),
+    pin: card.commentCount ? { count: card.commentCount, first: person(card.firstCommentBy), unread: card.unread } : null,
+  };
+}
+
+// 무엇마다의 모델. 보드는 화면처럼 task 만 설정의 칸 차례로, 설정에 없는 칸의 카드는 맨 끝 "없는 칸"에. 일정은 모든 단계를 나무로
+function model(state, { what, id, viewer, today }) {
+  const people = state.config.people;
+  const name = (pid) => people.find((p) => p.id === pid)?.name ?? pid;
+  const cards = toCards(state, viewer).map((card) => cardModel(state, card, viewer, today));
+  if (what === 'board') {
+    const tasks = cards.filter((c) => c.level === 'task');
+    const columns = state.config.statuses.map(({ id: status, name: title }) => ({ status, name: title, cards: tasks.filter((c) => c.status === status) }));
+    const lost = tasks.filter((c) => !statusOf(state.config, c.status));
+    return { title: '보드', columns: [...columns, ...(lost.length ? [{ status: null, name: '없는 칸', cards: lost }] : [])] };
+  }
+  if (what === 'ticket') {
+    if (!/^[MT]-\d+$/.test(id ?? '')) fail('bad_request', 'draw ticket <id>');
+    const ticket = state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`);
+    const card = cardModel(state, toCards(state, viewer, Boolean(ticket.archivedAt)).find((c) => c.id === id), viewer, today);
+    const full = toFull(state, ticket, viewer);
+    const read = state.read[viewer]?.[id] ?? 0;
+    const comments = full.comments.map((c) => ({ ...c, byName: name(c.by), toNames: c.to.map(name), unread: c.n > read && c.by !== viewer }));
+    return { title: `${id} ${ticket.title}`, ticket: { ...full, ...card, comments, levelName: state.config.levels.find((l) => l.id === ticket.level)?.name ?? ticket.level } };
+  }
+  if (what === 'turn') {
+    const requests = listRequests(state).filter((r) => r.to.includes(viewer));
+    const item = (r) => {
+      const ticket = state.tickets[r.ticket];
+      const card = cards.find((c) => c.id === r.ticket);
+      return { ...r, title: ticket?.title ?? r.ticket, byPerson: { id: r.by, name: name(r.by) }, options: r.kind === 'choose' ? ticket?.decision?.options ?? [] : [], card };
+    };
+    return {
+      title: `내 차례 · ${name(viewer)}`, who: name(viewer),
+      items: myTurn(requests, viewer).map(item),
+      fyi: requests.filter((r) => r.kind === 'fyi' && r.state === 'waiting').map(item),
+    };
+  }
+  if (what === 'gantt') {
+    const rows = [];
+    const walk = (parentId, depth) => {
+      const kids = cards.filter((c) => (c.parent ?? null) === parentId && (parentId !== null || !cards.some((p) => p.id === c.parent)));
+      kids.sort((a, b) => (a.start ?? '9').localeCompare(b.start ?? '9'));
+      for (const c of kids) {
+        rows.push({ ...c, depth, late: Boolean(c.due && !c.done && c.due < today) });
+        walk(c.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    const dates = rows.flatMap((r) => [r.start, r.due]).filter(Boolean);
+    const from = [...dates, today].sort()[0];
+    // 마감 뒤로 사흘을 두어 목표 표시가 들어갈 자리를 둠
+    const to = addDays([...dates, today].sort().at(-1), 3);
+    return { title: '일정', from, to, days: daysBetween(from, to) + 1, today, rows };
+  }
+  fail('bad_request', `draw 는 board, ticket <id>, turn, gantt 가운데 하나: ${what ?? '(없음)'}`);
+}
+
+// 터미널 칸 폭: 한글 · 한자 · 전각은 두 칸
+const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
+export const width = (text) => [...text].reduce((sum, ch) => sum + (WIDE.test(ch) ? 2 : 1), 0);
+/**
+ * 터미널 칸 폭 size 에 맞춤: 넘치면 자르고 끝에 …, 모자라면 빈칸으로 채움.
+ * @param {string} text
+ * @param {number} size 칸 수(한글은 두 칸)
+ * @returns {string} 폭이 꼭 size 인 글(… 은 한 칸으로 셈)
+ */
+export function fit(text, size) {
+  let out = '';
+  for (const ch of text) {
+    if (width(out + ch) > size - (width(text) > size ? 1 : 0)) return `${out}…${' '.repeat(Math.max(0, size - width(out) - 1))}`;
+    out += ch;
+  }
+  return out + ' '.repeat(size - width(out));
+}
+
+// 칸을 맞춘 줄들: 열마다 가장 넓은 글에 맞춤(limit 를 넘으면 자름). 끝 열은 채우지 않음
+function columns(rows, limits = []) {
+  const sizes = rows[0]?.map((_, i) => Math.min(limits[i] ?? 99, Math.max(...rows.map((r) => width(r[i] ?? ''))))) ?? [];
+  return rows.map((r) => r.map((cell, i) => (i === r.length - 1 ? cell : fit(cell ?? '', sizes[i]))).join('  ').trimEnd());
+}
+
+const bar = (done, total) => (total ? `${'#'.repeat(done)}${'-'.repeat(total - done)} ${done}/${total}` : '');
+const tagsText = (tags) => tags.map((p) => `[보는 중: ${p.name}]`).join(' ');
+const pinText = (pin) => (pin ? `[댓글 ${pin.count}${pin.unread ? `, 안 읽음 ${pin.unread}` : ''}]` : '');
+const parentId = (c) => (c.parentTitle ? `${c.parentTitle} › ${c.id}` : c.id);
+const md = (text) => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+const TEXT = {
+  board(m) {
+    const rows = m.columns.flatMap((col) => col.cards.map((c) => [parentId(c), c.title, c.owner?.name ?? '담당 없음', c.dueLabel?.text ?? '', bar(c.stepsDone, c.stepsTotal), [pinText(c.pin), tagsText(c.tags)].filter(Boolean).join(' ')]));
+    const lines = columns(rows, [24, 22, 12]);
+    let i = 0;
+    return [m.title, ...m.columns.flatMap((col) => [`== ${col.name} ${col.cards.length} ==`, ...(col.cards.length ? col.cards.map(() => `  ${lines[i++]}`) : ['  비어 있음'])])].join('\n');
+  },
+  ticket({ ticket: t }) {
+    const out = [
+      `${parentId(t)} · ${t.levelName} · ${t.statusName}${t.archivedAt ? ' · 보관함' : ''}  ${tagsText(t.tags)}`.trimEnd(),
+      t.title,
+      [`담당 ${t.owner?.name ?? '없음'}`, t.start || t.due ? `${t.start?.slice(5) ?? '?'} ~ ${t.due?.slice(5) ?? '?'}${t.dueLabel ? ` (${t.dueLabel.text.split(' · ')[1]})` : ''}` : null,
+        t.stepsTotal ? `작업 순서 ${t.stepsDone}/${t.stepsTotal}` : null, pinText(t.pin) || null].filter(Boolean).join(' · '),
+    ];
+    if (t.summary) out.push(`요약: ${t.summary}`);
+    if (t.decision) {
+      const d = t.decision;
+      out.push('', `정하실 것: ${d.ask}${d.picked ? ` → ${d.picked} 고름` : ' · 고르기 기다림'}`, ...(d.note ? [`  ${d.note}`] : []));
+      out.push(...columns(d.options.map((o) => [`  (${o.key}) ${o.name}`, o.recommended ? '추천' : '', [o.what, o.risk && `걸림: ${o.risk}`].filter(Boolean).join(' / ')]), [24, 4]));
+    }
+    if (t.steps.length) out.push('', `작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}`, ...t.steps.map((s, i) => `  [${s.done ? 'x' : ' '}] ${i + 1}. ${s.text}${s.doneAt ? `  ${s.doneAt.slice(5)}` : ''}`));
+    if (t.progress) out.push('', `진행: ${t.progress}`);
+    out.push(`막힌 점: ${t.blocked ?? '없음'}`);
+    const checks = (verified) => t.checks.filter((c) => c.verified === verified).map((c) => `  [${verified ? 'x' : ' '}] ${c.text}${c.images.length ? `  (그림 ${c.images.join(', ')})` : ''}`);
+    if (t.checks.length) out.push('', '확인한 것', ...(checks(true).length ? checks(true) : ['  없음']), '못 한 것', ...(checks(false).length ? checks(false) : ['  없음']));
+    if (t.images.length) out.push(`그림: ${t.images.map((image) => `${image.n} ${image.name}`).join(', ')}`);
+    if (t.children.length) out.push(`하위: ${t.children.join(', ')}`);
+    out.push('', t.comments.length ? `댓글 ${t.comments.length}` : '아직 댓글이 없어요');
+    for (const c of t.comments) {
+      out.push(`  #${c.n} ${c.byName}${c.toNames.length ? ` → ${c.toNames.join(', ')}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${c.at.slice(5, 16).replace('T', ' ')}${c.unread ? '  [안 읽음]' : ''}`,
+        ...c.text.split('\n').map((line) => `     ${line}`));
+    }
+    return out.join('\n');
+  },
+  turn(m) {
+    if (!m.items.length) return `${m.title}\n  지금은 내 차례가 없어요${m.fyi.length ? `\n참고 ${m.fyi.length}건` : ''}`;
+    const rows = m.items.map((r) => [KIND_NAMES[r.kind], `${r.ticket} ${r.title}`, r.byPerson.name, `"${r.ask}"`]);
+    const extra = (r) => (r.kind === 'choose' ? `     ${r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ' 추천' : ''}`).join(' · ')}`
+      : r.kind === 'approve' && r.card ? `     확인한 것 ${r.card.checksVerified} · 못 한 것 ${r.card.checksTotal - r.card.checksVerified} · 그림 ${r.card.imageCount}` : null);
+    const lines = columns(rows, [6, 24, 12]);
+    return [`${m.title} · ${m.items.length}건`, ...m.items.flatMap((r, i) => [`  ${lines[i]}`, extra(r)].filter(Boolean)), ...(m.fyi.length ? [`참고 ${m.fyi.length}건(할 일 없음)`] : [])].join('\n');
+  },
+  gantt(m) {
+    // 하루 = 두 칸. = 기간, / 끝난 일, ! 마감 지남, | 오늘
+    const label = (r) => `${'  '.repeat(r.depth)}${r.id} ${r.title}`;
+    const size = Math.min(40, Math.max(...m.rows.map((r) => width(label(r)))));
+    const todayAt = daysBetween(m.from, m.today);
+    const line = (r) => Array.from({ length: m.days }, (_, i) => {
+      const day = addDays(m.from, i);
+      const inside = r.start && r.due && day >= r.start && day <= r.due;
+      if (inside) return r.done ? '//' : '==';
+      if (r.late && day > r.due && day <= m.today) return '!!';
+      return i === todayAt ? '| ' : '  ';
+    }).join('');
+    const axis = `${' '.repeat(size)}  ${m.from.slice(5)}${' '.repeat(Math.max(1, todayAt * 2 - 5))}오늘 ${m.today.slice(5)}`;
+    const rows = m.rows.map((r) => `${fit(label(r), size)}  ${line(r).trimEnd()}${r.level === 'milestone' && r.due ? `  목표 ${r.due.slice(5)}` : ''}${r.late ? `  ${dueLabel(r.due, m.today).text.split(' · ')[1]}` : ''}`);
+    return [`${m.title} · ${m.from.slice(5)} ~ ${m.to.slice(5)}`, axis, ...rows].join('\n');
+  },
+};
+
+const MD = {
+  board(m) {
+    const rows = m.columns.flatMap((col) => col.cards.map((c) => `| ${col.name} | ${md(parentId(c))} | **${md(c.title)}** | ${md(c.owner?.name ?? '')} | ${md(c.dueLabel?.text ?? '')} | ${c.stepsTotal ? `${c.stepsDone}/${c.stepsTotal}` : ''} | ${md([pinText(c.pin), tagsText(c.tags)].filter(Boolean).join(' '))} |`));
+    const empty = m.columns.filter((col) => !col.cards.length).map((col) => col.name);
+    return ['| 칸 | 상위 › 번호 | 제목 | 담당 | 마감 | 진행 | 표시 |', '|---|---|---|---|---|---|---|', ...rows, ...(empty.length ? ['', `비어 있음: ${empty.join(', ')}`] : [])].join('\n');
+  },
+  ticket(m) {
+    return ['```text', TEXT.ticket(m), '```'].join('\n');
+  },
+  turn(m) {
+    if (!m.items.length) return `**${md(m.title)}**: 지금은 내 차례가 없어요`;
+    const rows = m.items.map((r) => `| ${KIND_NAMES[r.kind]} | ${r.ticket} ${md(r.title)} | ${md(r.byPerson.name)} | ${md(r.ask)}${r.kind === 'choose' ? `<br>${md(r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ' 추천' : ''}`).join(' · '))}` : ''} |`);
+    return [`**${md(m.title)}** · ${m.items.length}건`, '', '| 할 일 | 티켓 | 보낸 사람 | 물음 |', '|---|---|---|---|', ...rows, ...(m.fyi.length ? ['', `참고 ${m.fyi.length}건(할 일 없음)`] : [])].join('\n');
+  },
+  gantt(m) {
+    const rows = m.rows.map((r) => `| ${'· '.repeat(r.depth)}${r.id} ${md(r.title)} | ${md(r.owner?.name ?? '')} | ${r.start?.slice(5) ?? ''} | ${r.due?.slice(5) ?? ''} | ${r.done ? md(r.statusName) : r.late ? `**${dueLabel(r.due, m.today).text.split(' · ')[1]}**` : ''} |`);
+    return [`**${m.title}** · ${m.from.slice(5)} ~ ${m.to.slice(5)} · 오늘 ${m.today.slice(5)}`, '', '| 일 | 담당 | 시작 | 마감 | 표시 |', '|---|---|---|---|---|', ...rows].join('\n');
+  },
+};
+
+/**
+ * 대화창에 그릴 재료 하나(명령 draw).
+ * @param {object} state 보드 한 판(파일에서 바로 읽은 것)
+ * @param {object} options
+ * @param {'board'|'ticket'|'turn'|'gantt'} options.what 무엇. 그 밖은 bad_request
+ * @param {string} [options.id] ticket 의 번호
+ * @param {'html'|'md'|'text'} options.format 모양. 그 밖은 bad_request
+ * @param {string} options.viewer 누구의 눈으로(안 읽음 표시, 내 차례)
+ * @param {string} options.today 오늘 'YYYY-MM-DD'(마감 글, 일정의 오늘 선)
+ * @returns {{what: string, format: string, title: string, body: string}}
+ */
+export function draw(state, { what, id, format, viewer, today }) {
+  if (!['html', 'md', 'text'].includes(format)) fail('bad_request', '--format 은 html, md, text 가운데 하나');
+  const m = model(state, { what, id, viewer, today });
+  const body = format === 'html' ? drawHtml(what, m, state.config.people) : format === 'md' ? MD[what](m) : TEXT[what](m);
+  return { what, format, title: m.title, body };
+}

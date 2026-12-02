@@ -1,0 +1,83 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { talkOf, waitingOf } from '../core/events.js';
+import { hostOf, personOf, rolesHeardBy } from '../core/people.js';
+import { listRequests, myTurn, unseenReports } from '../core/requests.js';
+import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
+import { localStamp } from '../core/time.js';
+import { findBoard, loadBoard } from '../store/board.js';
+
+// 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
+// 보드의 규칙 한 줄과 지금 상태 한 줄. 말할 때마다 붙으므로 400자 안, 서버에 묻지 않고 파일에서 읽음.
+// init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글
+const clip = (text, size) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
+// 규칙 줄 · 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자): 보드 설정의 글이 규칙 줄을 길게 바꾸지 못하게
+const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
+const ago = (at) => {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60_000));
+  return minutes < 60 ? `${minutes}분 전` : minutes < 2880 ? `${Math.round(minutes / 60)}시간 전` : `${Math.round(minutes / 1440)}일 전`;
+};
+
+// 훅 입력(표준 입력의 JSON: session_id, prompt 등). 사람이 터미널에서 치면 안 기다리고, 못 읽으면 빈 것
+function hookInput() {
+  try {
+    return process.stdin.isTTY ? {} : JSON.parse(readFileSync(0, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+// 쌓인 글(규격 Ⅴ-1 의 보드 답 waiting 과 같은 셈): 자기 대화도 맡은 대화도 깨어 있지 않은 역할 앞에 남은 사람의 글. "디자이너 1건(대화 없음)", 쉬는 대화가 있으면 (쉬는 중)
+function piledText(state) {
+  const at = localStamp(new Date());
+  return Object.entries(waitingOf(state)).filter(([, n]) => n).flatMap(([role, n]) => {
+    const talks = [role, hostOf(state.config, role)].filter(Boolean).map((id) => talkOf(state, id, at));
+    if (talks.some((talk) => talk === 'listening' || talk === 'writing')) return [];
+    return [`${personOf(state.config, role)?.name ?? role} ${n}건(${talks.includes('resting') ? '쉬는 중' : '대화 없음'})`];
+  }).join(', ');
+}
+
+/**
+ * 훅 글 세 줄: 무엇인지, 규칙, 지금 상태. 세션의 역할은 그 세션이 기다리기에 쓴 --as(run/listeners.json).
+ * 진행 중은 하는 중 종류의 칸 모두(이름은 그 첫 칸의 것), 올리는 칸은 사람 확인 칸(없으면 끝남 칸)의 이름.
+ * 역할의 차례에는 그 역할이 맡은 역할의 것도 셈. 새로 끝난 일은 사람이 화면에서 보기 전까지 건수와 번호를 붙임.
+ * @param {{board?: string}} [flags={}] --board. 없으면 CLAUDE_PROJECT_DIR(없으면 지금 폴더)에서 위로 찾음
+ * @returns {Promise<string|null>} 보드가 없으면 null(아무것도 안 찍음)
+ */
+export async function promptText(flags = {}) {
+  const dir = flags.board ? resolve(flags.board) : findBoard(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  if (!dir || !existsSync(join(dir, 'config.json'))) return null;
+  const input = hookInput();
+  const state = await loadBoard(dir);
+  const { config } = state;
+  const session = input.session_id || process.env.CLAUDE_CODE_SESSION_ID;
+  const role = state.listeners.find((l) => l.session === session)?.as;
+  // 사람이 보는 티켓: 가리키기가 tickets 에 직접 든 번호일 때만(아니면 가리키기 없음으로)
+  const pointed = state.pointer.me?.ticket;
+  const seen = typeof pointed === 'string' && Object.hasOwn(state.tickets, pointed) ? state.tickets[pointed] : null;
+  const doing = Object.values(state.tickets).filter((t) => kindOf(config, t.status) === 'doing' && !t.archivedAt && t.owner && (!role || t.owner === role));
+  // 기다리는 차례의 수는 기록 없이도 같음(기록은 처리된 요청의 때와 사람에만 씀). 기록이 길어져도 빠르게
+  const requests = listRequests({ ...state, events: [] });
+  const reports = unseenReports(state, 'me');
+  const piled = piledText(state);
+  const now = [
+    seen && `사람이 보는 티켓 ${seen.id} ${clip(seen.title, 20)}(${ago(state.pointer.me.at)})`,
+    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${t.owner}`)).join(', '), 60) || '없음'}`.trim(),
+    `사람 차례 ${myTurn(requests, 'me').length}건${role ? ` · ${role} 차례 ${myTurn(requests, [role, ...rolesHeardBy(config, role)]).length}건` : ''}`,
+    reports.length && `새로 끝난 일 ${reports.length}건(${clip(reports.map((r) => r.ticket).join(', '), 30)})`,
+    piled && `쌓인 글 ${clip(piled, 60)}`,
+  ];
+  const raise = toward(columnName(config, firstOf(config, 'review') ? 'review' : 'done'));
+  return [
+    `Open ticket: 이 프로젝트는 ${basename(dir)}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
+    `규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 ${raise} 올림. 물음이나 잡담이면 티켓을 만들지 않음`,
+    `지금: ${now.filter(Boolean).join(' · ')}`,
+  ].join('\n');
+}
+
+// 바로 불렸을 때(node src/cli/hook.js): 글을 찍고, 무슨 일이 있어도 종료 0(대화를 막지 않게)
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const text = await promptText().catch(() => null);
+  if (text) console.log(text);
+}

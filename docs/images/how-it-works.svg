@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 560 448" width="560" height="448" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="how-it-works-title how-it-works-desc" font-family="Pretendard, 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" id="how-it-works-root">
+<title id="how-it-works-title">How one round works</title>
+<desc id="how-it-works-desc">You comment on or move a card on the board, the local server records it in plain text files in your project and wakes the AI conversation that the action is for, the AI answers with a command, and the result shows up on your board right away. Each AI role listens in its own conversation.</desc>
+<defs>
+      <style>#how-it-works-root { color: #1B1E23; font-family: Pretendard, 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; }
+      #how-it-works-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#how-it-works-root .diagram-container { overflow-x: visible; }
+}
+      @media (prefers-color-scheme: dark) {
+#how-it-works-root .f-bg { fill: #111317; }
+      #how-it-works-root .s-bg { stroke: #111317; }
+      #how-it-works-root .f-surface { fill: #1A1D22; }
+      #how-it-works-root .s-surface { stroke: #1A1D22; }
+      #how-it-works-root .f-lane { fill: #15181D; }
+      #how-it-works-root .s-lane { stroke: #15181D; }
+      #how-it-works-root .f-text { fill: #E7E9EC; }
+      #how-it-works-root .s-text { stroke: #E7E9EC; }
+      #how-it-works-root .f-muted { fill: #A2A8B2; }
+      #how-it-works-root .s-muted { stroke: #A2A8B2; }
+      #how-it-works-root .f-line { fill: #2F343C; }
+      #how-it-works-root .s-line { stroke: #2F343C; }
+      #how-it-works-root .f-me { fill: #6C9BFF; }
+      #how-it-works-root .s-me { stroke: #6C9BFF; }
+      #how-it-works-root .f-ai { fill: #45C384; }
+      #how-it-works-root .s-ai { stroke: #45C384; }
+      #how-it-works-root .f-plan { fill: #E585C6; }
+      #how-it-works-root .s-plan { stroke: #E585C6; }
+      #how-it-works-root .f-web { fill: #4CC3DA; }
+      #how-it-works-root .s-web { stroke: #4CC3DA; }
+      #how-it-works-root .f-onRole { fill: #0F1115; }
+      #how-it-works-root .s-onRole { stroke: #0F1115; }
+      #how-it-works-root .f-primary { fill: #E7E9EC; }
+      #how-it-works-root .s-primary { stroke: #E7E9EC; }
+      #how-it-works-root .f-onPrimary { fill: #1A1D22; }
+      #how-it-works-root .s-onPrimary { stroke: #1A1D22; }
+}</style><marker id="how-it-works-arrow-me" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 1 L10 5 L0 9 Z" class="f-me" fill="#2356D8"/></marker><marker id="how-it-works-arrow-ai" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 1 L10 5 L0 9 Z" class="f-ai" fill="#17804B"/></marker><marker id="how-it-works-arrow-muted" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 1 L10 5 L0 9 Z" class="f-muted" fill="#5A616C"/></marker><marker id="how-it-works-arrow-spoke" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 1 L10 5 L0 9 Z" class="f-muted" fill="#5A616C"/></marker></defs>
+<rect x="0" y="0" width="560" height="448" rx="12" class="f-bg" fill="#F2F3F5"/>
+<path d="M108 100 V74 A8 8 0 0 1 116 66 H240 A8 8 0 0 1 248 74 V99" class="s-me" fill="none" stroke="#2356D8" stroke-width="2" stroke-linejoin="round" marker-end="url(#how-it-works-arrow-me)"/>
+<path d="M288 100 V74 A8 8 0 0 1 296 66 H420 A8 8 0 0 1 428 74 V99" class="s-muted" fill="none" stroke="#5A616C" stroke-width="2" stroke-linejoin="round" marker-end="url(#how-it-works-arrow-muted)"/>
+<path d="M380 244 V280 A8 8 0 0 1 372 288 H296 A8 8 0 0 1 288 280 V245" class="s-ai" fill="none" stroke="#17804B" stroke-width="2" stroke-linejoin="round" marker-end="url(#how-it-works-arrow-ai)"/>
+<path d="M248 244 V280 A8 8 0 0 1 240 288 H116 A8 8 0 0 1 108 280 V245" class="s-muted" fill="none" stroke="#5A616C" stroke-width="2" stroke-linejoin="round" marker-end="url(#how-it-works-arrow-muted)"/>
+<path d="M268 244 V338" class="s-muted" fill="none" stroke="#5A616C" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#how-it-works-arrow-spoke)"/>
+<circle cx="36" cy="44" r="12" class="f-me" fill="#2356D8"/><text x="36" y="50" font-size="17" font-weight="700" text-anchor="middle" class="f-onRole" fill="#FFFFFF">1</text><text x="56" y="50" font-size="18" font-weight="500" text-anchor="start" class="f-text" fill="#1B1E23">comment, move a card</text>
+<circle cx="296" cy="44" r="12" class="f-primary" fill="#1B1E23"/><text x="296" y="50" font-size="17" font-weight="700" text-anchor="middle" class="f-onPrimary" fill="#FFFFFF">2</text><text x="316" y="50" font-size="18" font-weight="500" text-anchor="start" class="f-text" fill="#1B1E23">wakes the AI it’s for</text>
+<circle cx="296" cy="310" r="12" class="f-ai" fill="#17804B"/><text x="296" y="316" font-size="17" font-weight="700" text-anchor="middle" class="f-onRole" fill="#FFFFFF">3</text><text x="316" y="316" font-size="18" font-weight="500" text-anchor="start" class="f-text" fill="#1B1E23">answers with a command</text>
+<circle cx="36" cy="310" r="12" class="f-primary" fill="#1B1E23"/><text x="36" y="316" font-size="17" font-weight="700" text-anchor="middle" class="f-onPrimary" fill="#FFFFFF">4</text><text x="56" y="316" font-size="18" font-weight="500" text-anchor="start" class="f-text" fill="#1B1E23">shows up right away</text>
+<rect x="24" y="100" width="168" height="144" rx="16" class="f-surface s-me" fill="#FFFFFF" stroke="#2356D8" stroke-width="1.5"/>
+<rect x="58" y="116" width="100" height="56" rx="6" class="f-surface s-muted" fill="#FFFFFF" stroke="#5A616C" stroke-width="1.5"/><path d="M58 128 H158" class="s-muted" fill="none" stroke="#5A616C" stroke-width="1.5"/><circle cx="66" cy="122" r="2" class="f-muted" fill="#5A616C"/><circle cx="73" cy="122" r="2" class="f-muted" fill="#5A616C"/><circle cx="80" cy="122" r="2" class="f-muted" fill="#5A616C"/><rect x="64" y="133" width="26" height="34" rx="3" class="f-lane" fill="#E7E9EE"/><rect x="95" y="133" width="26" height="34" rx="3" class="f-lane" fill="#E7E9EE"/><rect x="126" y="133" width="26" height="34" rx="3" class="f-lane" fill="#E7E9EE"/><rect x="67" y="136" width="20" height="9" rx="2" class="f-surface s-me" fill="#FFFFFF" stroke="#2356D8" stroke-width="1.5"/><rect x="67" y="149" width="20" height="9" rx="2" class="f-surface s-line" fill="#FFFFFF" stroke="#DADDE3" stroke-width="1"/><rect x="98" y="136" width="20" height="9" rx="2" class="f-surface s-ai" fill="#FFFFFF" stroke="#17804B" stroke-width="1.5"/><rect x="129" y="136" width="20" height="9" rx="2" class="f-surface s-line" fill="#FFFFFF" stroke="#DADDE3" stroke-width="1"/>
+<text x="108" y="204" font-size="21" font-weight="650" text-anchor="middle" class="f-text" fill="#1B1E23">Board</text>
+<text x="108" y="228" font-size="18" font-weight="400" text-anchor="middle" class="f-muted" fill="#5A616C">in your browser</text>
+<rect x="38" y="87" width="52" height="26" rx="6" class="f-me" fill="#2356D8"/><text x="64" y="106.5" font-size="18" font-weight="650" text-anchor="middle" class="f-onRole" fill="#FFFFFF">You</text>
+<rect x="212" y="100" width="112" height="144" rx="10" class="f-surface s-muted" fill="#FFFFFF" stroke="#5A616C" stroke-width="1.5"/>
+<text x="268" y="158" font-size="21" font-weight="650" text-anchor="middle" class="f-text" fill="#1B1E23">Local</text>
+<text x="268" y="184" font-size="21" font-weight="650" text-anchor="middle" class="f-text" fill="#1B1E23">server</text>
+<text x="268" y="212" font-size="18" font-weight="400" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" class="f-muted" fill="#5A616C">127.0.0.1</text>
+<path d="M512 100 H518 A4 4 0 0 1 522 104 V240 A4 4 0 0 1 518 244 H512" class="f-surface s-plan" fill="#FFFFFF" stroke="#A83280" stroke-width="1.5"/>
+<path d="M522 100 H528 A4 4 0 0 1 532 104 V240 A4 4 0 0 1 528 244 H522" class="f-surface s-web" fill="#FFFFFF" stroke="#0A7088" stroke-width="1.5"/>
+<rect x="344" y="100" width="168" height="144" rx="4" class="f-surface s-ai" fill="#FFFFFF" stroke="#17804B" stroke-width="1.5"/>
+<rect x="378" y="116" width="100" height="56" rx="4" class="f-surface s-muted" fill="#FFFFFF" stroke="#5A616C" stroke-width="1.5"/><path d="M378 128 H478" class="s-muted" fill="none" stroke="#5A616C" stroke-width="1.5"/><circle cx="468" cy="122" r="2.5" class="f-ai" fill="#17804B"/><rect x="388" y="136" width="56" height="6" rx="3" class="f-line" fill="#DADDE3"/><rect x="388" y="147" width="76" height="6" rx="3" class="f-line" fill="#DADDE3"/><rect x="388" y="158" width="10" height="6" rx="3" class="f-ai" fill="#17804B"/><rect x="402" y="158" width="36" height="6" rx="3" class="f-line" fill="#DADDE3"/>
+<text x="428" y="204" font-size="21" font-weight="650" text-anchor="middle" class="f-text" fill="#1B1E23">Conversation</text>
+<text x="428" y="228" font-size="18" font-weight="400" text-anchor="middle" class="f-muted" fill="#5A616C">already open</text>
+<rect x="358" y="87" width="40" height="26" rx="6" class="f-ai" fill="#17804B"/><text x="378" y="106.5" font-size="18" font-weight="650" text-anchor="middle" class="f-onRole" fill="#FFFFFF">AI</text>
+<text x="532" y="270" font-size="18" font-weight="400" text-anchor="end" class="f-muted" fill="#5A616C">one per role</text>
+<rect x="120" y="344" width="296" height="76" rx="10" class="f-primary" fill="#1B1E23"/>
+<text x="268" y="375" font-size="21" font-weight="650" text-anchor="middle" class="f-onPrimary" fill="#FFFFFF">Plain text files</text>
+<text x="268" y="401" font-size="18" text-anchor="middle" class="f-onPrimary" fill="#FFFFFF" fill-opacity="0.78"><tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">openticket/</tspan> in your project</text>
+</svg>

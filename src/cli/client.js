@@ -1,0 +1,162 @@
+import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { OtError, fail } from '../core/errors.js';
+import { SPEC, updateTicket } from '../core/tickets.js';
+import { actorOf } from '../core/events.js';
+import { toFull } from '../core/cards.js';
+import { imageType } from '../core/images.js';
+import { localStamp } from '../core/time.js';
+import { acquireLock, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
+import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
+
+// 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5)
+export const session = () => process.env.CLAUDE_CODE_SESSION_ID || null;
+export const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
+// --from <JSON 파일 또는 -> 읽기(- 는 표준 입력)
+export const readJsonArg = (from) => JSON.parse(readFileSync(from === '-' ? 0 : from, 'utf8'));
+
+// 명령에 준 파일 읽기. 없거나 못 읽으면 not_found
+export function readInput(file) {
+  try {
+    return readFileSync(file);
+  } catch (error) {
+    fail('not_found', `파일을 읽지 못함: ${file} (${error.code ?? error.message})`);
+  }
+}
+
+/**
+ * 보드 폴더와 떠 있는 서버 찾기: --board, 아니면 지금 폴더에서 위로. 보드가 없으면 not_found.
+ * @param {{board?: string}} flags 명령의 옵션
+ * @returns {Promise<{dir: string, base: string|null}>} base 는 서버의 주소(http://127.0.0.1:<port>). run/server.json 이 없거나
+ *   그 pid 가 죽었으면 null(파일을 직접 읽고 씀)
+ */
+export async function connect(flags) {
+  const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  if (!dir) fail('not_found', '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요');
+  const server = await readRun(dir, 'server', null);
+  // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로
+  const port = Number.isInteger(server?.port) && server.port > 0 && server.port < 65536 ? server.port : null;
+  return { dir, base: port && isAlive(server.pid) ? `http://127.0.0.1:${port}` : null };
+}
+
+const headers = (flags) => ({
+  'content-type': 'application/json',
+  'x-openticket-via': 'cli',
+  ...(session() && { 'x-openticket-session': session() }),
+  ...(flags.as && { 'x-openticket-as': flags.as }),
+});
+
+/**
+ * 서버의 주소 하나를 부름. 몸통은 JSON, 그림이면 바이트 그대로(종류는 바이트의 첫머리로).
+ * @param {{base: string}} conn connect 의 답(서버가 떠 있을 때)
+ * @param {{as?: string}} flags 명령의 옵션(머리글의 참여자)
+ * @param {string} method HTTP 방법
+ * @param {string} path '/api/…' 주소
+ * @param {object|Buffer} [body] 보낼 몸통. Buffer 면 그림
+ * @returns {Promise<*>} 답의 data. 실패 답은 같은 code 의 OtError 로, 닿지 않으면 server_down 을 던짐
+ */
+export async function call(conn, flags, method, path, body) {
+  const raw = Buffer.isBuffer(body);
+  const type = raw ? `image/${{ jpg: 'jpeg' }[imageType(body)] ?? imageType(body) ?? 'unknown'}` : 'application/json';
+  let res;
+  try {
+    res = await fetch(conn.base + path, { method, headers: { ...headers(flags), 'content-type': type }, body: raw ? body : body && JSON.stringify(body) });
+  } catch {
+    fail('server_down', '서버에 닿지 않음: openticket serve 로 띄워 주세요');
+  }
+  const payload = await res.json();
+  if (!payload.ok) throw new OtError(payload.error.code, payload.error.message, payload.error.details);
+  return payload.data;
+}
+
+/**
+ * 파일을 직접 읽어 서버의 답과 같은 모양으로(서버가 꺼져 있을 때, 또는 늘 파일에서 읽는 명령).
+ * @param {{dir: string}} conn connect 의 답
+ * @param {{as?: string}} flags 명령의 옵션
+ * @param {(state: object, viewer: string) => *} pick 보드 한 판과 보는 사람(모르면 me)으로 답을 만듦
+ * @returns {Promise<*>} pick 의 답
+ */
+export async function readDirect(conn, flags, pick) {
+  const state = await loadBoard(conn.dir);
+  return pick(state, actorOf(state, { via: 'cli', session: session(), as: flags.as }) ?? 'me');
+}
+
+/**
+ * 쓰기: 서버가 있으면 주소로, 없으면 write.lock 을 쥐고 같은 core 와 store 로 직접 씀. 답의 모양은 같음.
+ * @param {object} flags 명령의 옵션(--board, --as)
+ * @param {string} method 서버가 있을 때의 HTTP 방법
+ * @param {string} path 서버가 있을 때의 주소
+ * @param {object|Buffer} body 서버가 있을 때의 몸통
+ * @param {(state: object, ctx: object) => object|Promise<object>} plan 서버가 없을 때 core 로 셈해 commit 에 넘길 것
+ *   (파일을 읽는 일도 있어 기다림)
+ * @param {(state: object, result: object, viewer: string) => *} answer 서버가 없을 때 서버의 답과 같은 모양을 만듦
+ * @returns {Promise<*>} 서버의 답 data, 또는 answer 의 답
+ */
+export async function write(flags, method, path, body, plan, answer) {
+  const conn = await connect(flags);
+  if (conn.base) return call(conn, flags, method, path, body);
+  await acquireLock(conn.dir);
+  try {
+    const state = await loadBoard(conn.dir);
+    const as = actorOf(state, { via: 'cli', session: session(), as: flags.as });
+    if (!as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as 를 붙여 주세요');
+    // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음
+    const gate = deliveryGate(state.local, deliveryAllowed());
+    state.local = gate.local;
+    if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(gate.notice);
+    if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 도구보다 새 판(${state.config.spec})이라 읽기만 됨`);
+    const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
+    const stamped = await commit(state, result);
+    // 서버가 없을 때도 llm · api 앞의 것은 보냄(사람이 터미널에서 친 것). 끝날 때까지 기다리고 실패는 기록에
+    const failed = await deliverAll(state, stamped, () => localStamp(new Date()));
+    if (failed.length) await commit(state, { events: failed });
+    return answer(state, result, as);
+  } finally {
+    await releaseLock(conn.dir);
+  }
+}
+
+// 기다리기 · 감시는 node:http 로 받음(fetch 는 몸통 없이 5분이 지나면 끊음). 서버가 찍은 줄을 그대로 내보냄
+export async function listen(flags, path) {
+  const conn = await connect(flags);
+  if (!conn.base) fail('server_down', '서버가 꺼져 있음: openticket serve 로 띄운 뒤 다시 걸어 주세요');
+  const query = new URLSearchParams(defined({ since: flags.since, json: flags.json ? '1' : undefined }));
+  await new Promise((done, reject) => {
+    const req = http.get(`${conn.base}/api/${path}?${query}`, { headers: headers(flags) }, (res) => {
+      let got = '';
+      res.on('data', (chunk) => {
+        got += chunk;
+        if (res.statusCode === 200) process.stdout.write(chunk);
+      });
+      res.on('end', () => {
+        if (res.statusCode !== 200) {
+          const { error } = JSON.parse(got);
+          return reject(new OtError(error.code, error.message, error.details));
+        }
+        if (!got) return reject(new OtError('server_down', '기다리기가 끊김: 서버가 꺼졌거나 이 세션이 다시 걸었음'));
+        done();
+      });
+    });
+    req.on('error', () => reject(new OtError('server_down', '서버와 끊김: openticket serve 를 확인하고 다시 걸어 주세요')));
+  });
+}
+
+/**
+ * 작업 순서 · 확인 항목 한 줄 고치기: 지금 배열을 읽어 고친 뒤 통째로 PATCH(규격 Ⅴ-1 은 배열 칸을 통째로 바꿈).
+ * shortcut: 읽기와 쓰기 사이에 다른 곳이 같은 배열을 고치면 그쪽이 덮임, 여럿이 한 티켓을 자주 같이 고치면 서버에 한 줄 고치기 주소를 둠
+ * @param {object} flags 명령의 옵션(--confirm 도 실어 보냄)
+ * @param {string} id 티켓 번호
+ * @param {'steps'|'checks'} field 고칠 배열 칸
+ * @param {(list: object[]) => object[]} edit 지금 배열 → 새 배열
+ * @returns {Promise<{ticket: object, changes: object[]}>} PATCH 의 답
+ */
+export async function patchList(flags, id, field, edit) {
+  const conn = await connect(flags);
+  const current = conn.base
+    ? await call(conn, flags, 'GET', `/api/tickets/${id}`)
+    : await readDirect(conn, flags, (state) => state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`));
+  const patch = { [field]: edit(current[field] ?? []), ...(flags.confirm && { confirm: flags.confirm }) };
+  return write(flags, 'PATCH', `/api/tickets/${id}`, patch,
+    (state, ctx) => updateTicket(state, id, patch, ctx), (state, r, viewer) => ({ ticket: toFull(state, r.ticket, viewer), changes: r.changes }));
+}

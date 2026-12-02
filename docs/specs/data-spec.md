@@ -1,0 +1,469 @@
+# openticket 데이터 규격 (판 2)
+
+보드 폴더 하나, 이름은 영어 한 낱말, 오가는 것은 JSON 한 모양.
+
+- 판 번호와 판마다 바뀐 것은 Ⅶ
+- 고치는 차례: 이 문서 → 시험 → 코드(Ⅶ)
+
+## Ⅰ. 맨 앞 한 장
+- 보드가 내 프로젝트 안 어디에, 어떤 이름으로 파일을 두는지 정함
+- 화면, AI, 보드 프로그램(서버: 내 컴퓨터에서 보드를 띄우고 일을 차례로 쌓는 작은 프로그램)이 주고받는 글의 모양을 정함
+- 화면 만드는 사람과 서버 만드는 사람이 이 문서만 보고 따로 만들어도 맞물리게 하는 것이 목적
+```
+내 프로젝트/
+└─ openticket/              보드 폴더 하나에 다 모임
+   ├─ config.json           보드 설정: 단계 이름, 상태 칸, 참여자, 중요한 알림을 물을지, 끝난 일의 확인 방식
+   ├─ config.local.json     이 컴퓨터에서만 쓰는 설정: 기본으로 받을 AI 대화 (git 에 안 올림)
+   ├─ events.jsonl          기록: 누가 언제 무엇을 했나, 한 줄에 한 건
+   ├─ tickets/
+   │  ├─ M-1.md             마일스톤 "1차 공개"
+   │  ├─ T-12.md            티켓 한 장 = 글 파일 하나
+   │  └─ T-12.comments.md   그 티켓의 댓글
+   ├─ images/T-12/1.webp    그림은 티켓 번호 폴더 아래 차례 번호로
+   └─ run/                  켜져 있는 동안만 쓰는 메모: 누가 무엇을 보는지, 어느 AI 가 듣는지 (git 에 안 올림)
+```
+- 보드 폴더는 숨기지 않음(`.openticket/` 이 아님): 파인더나 편집기에서 바로 보여 티켓 파일을 열어 읽기 쉽게
+- git(바뀐 기록을 남기는 도구)에 올리는 것: 설정, 티켓, 댓글, 그림, 기록. 올리지 않는 것: `run/`, `config.local.json`
+- 상위 티켓과 하위 티켓은 폴더로 나누지 않음. 티켓 안의 "상위" 칸으로 이음
+
+이름 규칙:
+1. 티켓 번호: 마일스톤은 `M-1`, 나머지는 `T-12` 처럼 셈. 쓴 번호는 다시 안 씀. 단계를 바꿔도(feature → task) 번호가 안 바뀜
+2. 파일 이름은 번호 그대로(`T-12.md`). 제목이나 상위를 바꿔도 파일 이름과 그림 경로는 안 바뀜
+3. 날짜는 `2026-12-05`, 시각은 `2026-12-03T11:02:10+09:00`(지역 시각에 시차까지)
+4. 파일 안의 칸 이름, 명령, 주소는 영어 낱말 하나씩으로 맞춤. 화면에는 한국어로 보임
+5. 참여자: 사람은 `me`, AI 역할은 `ai`, `plan`, `design` 처럼 영어 소문자 2~16자 한 낱말. `me` `todo` `doing` `review` `done` `llm` `api` `all` 은 못 씀. 새 보드는 나 + AI(`ai`)
+
+## Ⅱ. 폴더와 파일 구조
+### 1. 보드 폴더 (`<프로젝트>/openticket/`, 모양은 Ⅰ의 그림)
+- `run/` 안: `server.json`(떠 있는 서버의 pid, 포트), `write.lock`(쓰는 곳 하나), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`(Ⅳ-5)
+- `init` 이 보드 폴더 안 `.gitignore` 에 `run/` 과 `config.local.json` 을 적음. 프로젝트 맨 위 `.gitignore` 는 안 건드림. 도구는 git 을 부르지 않고 커밋은 사람이 함
+- 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
+- `tickets/` 를 사람이나 AI 가 직접 고치면 서버가 폴더 감시로 알아채고 다시 읽음. 모양이 틀리면 마지막 성한 판을 쓰고 화면에 오류
+- `config.json` 도 같음: 직접 고치면 다시 읽고 설정 검사(Ⅵ-3, 맡기기 · 넘김 포함). 틀리면 마지막 성한 판을 쓰고 화면에 오류, 맞으면 화면 줄에 `config` 와 기록 `file.changed {path: "config.json"}`. 다시 읽기만 함: 설정에서 빠진 칸의 티켓을 옮기거나 사람 확인 칸의 일을 끝내지 않음(빠진 칸의 티켓은 점검이 짚고, 옮기고 끝내는 것은 명령 `config`)
+- 기록을 git 에 넣는 까닭: 누가 언제 무엇을 했나는 다시 볼 가치가 있음. 카드 누르기는 기록에 안 넣고 `pointer.json` 만 바꿔 소음을 막음
+- 보드 폴더 안의 심볼릭 링크는 따라가지 않음: 읽기 · 쓰기 · 덧붙이기 · 지우기 전에 그 자리가 링크가 아니고, 링크를 다 풀어도 보드 폴더 안인지 봄(남이 건넨 보드 폴더로 폴더 밖을 읽거나 쓰지 않게). 보드 폴더 자체는 링크여도 됨
+  - 링크인 티켓 · 댓글 파일은 깨진 파일, 링크인 그림은 없는 그림(`not_found`), 링크인 그림 폴더에는 그림을 안 씀. 설정 · 기록 파일이 링크면 보드를 읽지 않음. 모두 `broken_file` 이고 점검이 짚음
+
+### 2. 이 저장소(도구 자체)의 소스: 층마다 맡는 것 | 모르는 것
+```
+src/core/     규칙: 날짜, 단계, 상태, 알림 판단, 요청 셈, 이벤트 봉투, 받는 곳 고르기 | 모름: 파일, HTTP, 명령줄(시각도 인자로 받음)
+src/store/    저장: 폴더 배치, 티켓과 댓글 파일 문법, 원자적 쓰기, 기록 덧붙이기, 잠금 | 모름: 규칙의 뜻
+src/server/   전달(HTTP): 주소, 화면 실시간 줄(SSE), 기다리기, 대기자 목록 | 모름: 파일 문법(store 를 거침)
+src/cli/      전달(명령줄): 인자, 출력 모양, 그릴 재료, 서버 찾기, 서버가 없을 때 직접 쓰기 | 모름: 파일 문법
+web/          화면: 빌드 없는 정적 파일(index, detail, gantt, people 의 html 과 app.js, style.css) | 아는 것은 주소와 JSON 뿐
+skills/openticket/   AI 용 안내(SKILL.md, references/, evals/). init 이 evals/ 를 빼고 프로젝트의 .claude/skills/openticket/ 로 복사 | 아는 것은 명령 이름과 출력뿐
+test/         node:test. 소스와 같은 이름 + .test.js. 소스 파일은 kebab-case .js, 함수 camelCase, 상수 UPPER_SNAKE
+package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node ">=24", 의존성 0개가 목표
+```
+- 의존 방향: server · cli → core · store. core 는 아무것도 안 부르는 순수 함수: (지금 보드, 요청, 시각) → (바뀔 티켓들, 이벤트, 확인 필요). 쓰지 않을 층(서비스 클래스, 저장소 인터페이스, 의존성 주입)은 만들지 않고 필요해질 때 나눔
+
+## Ⅲ. 이름 규칙
+| 대상 | 규칙 | 예 |
+|---|---|---|
+| 티켓 번호 | `M-<n>`(마일스톤)과 `T-<n>`(나머지)를 따로 셈. 새 번호 = 파일과 기록에 나온 가장 큰 수 + 1 | M-1, T-12 |
+| 그림 · 댓글 번호 | 티켓마다 1부터. 그림은 webp 로 둠(옛 png, jpg, gif 는 읽기만) | images/T-12/3.webp |
+| 칸 이름 · 알림 종류 | camelCase 영어. 파일, JSON, 설정 모두 같은 낱말 | createdAt, cascadeDates |
+| 정해진 값 | 소문자 영어 한 낱말. 한국어 이름은 설정(단계, 상태 칸)에만 | 상태 칸의 종류 todo, doing, review, done |
+| 날짜 · 시각 | `YYYY-MM-DD` · ISO 8601 지역 시각 + 시차, 초까지(파일을 연 사람의 벽시계와 같게. 순서는 `seq` 가 정함) | 2026-12-03T11:02:10+09:00 |
+| 이벤트 종류 · 오류 코드 | `<대상>.<과거분사>` · snake_case | ticket.moved, needs_confirm |
+| 명령 | `openticket <동사>`, 옵션은 `--kebab-case` | openticket move T-12 doing |
+| 주소 · 머리글 | `/api/<복수 명사>/<번호>/<하위>` · `X-Openticket-<Name>` | /api/tickets/T-12/comments |
+| 참여자 · 세션 | 사람 `me`(이번 판은 1명), AI 역할은 영어 소문자 2~16자(못 쓰는 번호 여덟은 Ⅰ의 5), 새 보드는 `ai`. 정한 번호는 안 바꿈(빼고 더함) · 세션은 `CLAUDE_CODE_SESSION_ID` 그대로 | ai, plan, design |
+
+## Ⅳ. 데이터 규격
+### 1. 설정
+```json
+{ "spec": 1,
+  "levels": [{ "id": "milestone", "name": "마일스톤" }, { "id": "epic", "name": "epic" },
+             { "id": "feature", "name": "feature" }, { "id": "task", "name": "task" }],
+  "statuses": [{ "id": "todo", "name": "할 일", "kind": "todo" }, { "id": "doing", "name": "진행 중", "kind": "doing" },
+               { "id": "review", "name": "확인 필요", "kind": "review" }, { "id": "done", "name": "끝남", "kind": "done" }],
+  "people": [{ "id": "me", "name": "나", "kind": "human" }, { "id": "ai", "name": "AI", "kind": "ai", "color": "role-1" }],
+  "notices": { "cascadeDates": "ask", "shrinkOutside": "ask", "rejectReason": "ask", "evidenceForReview": "ask", "approveDone": "notify" },
+  "wake": { "debounceMs": 3000 },
+  "check": { "everyEdits": 10 },
+  "content": { "maxBytes": 1048576 } }
+```
+- `levels[]`: 위에서 아래 차례. 첫째 `milestone`, 끝 `task`, 4~7개(마일스톤 1 + 기본 3 + 더하기 3). `name` 은 화면 글
+- `statuses[]`: 상태 칸. 보드의 왼쪽부터. `id` 는 티켓의 `status` 값(영어 소문자 한 낱말, 겹치지 않음), `name` 은 화면 글, `kind` 는 규칙이 알아보는 종류
+  - 종류 넷: `todo` 시작 전, `doing` 하는 중, `review` 사람 확인, `done` 끝남. 규칙은 칸 번호나 이름이 아니라 종류를 봄(Ⅵ-3)
+  - 3~7개. 시작 전 · 하는 중 1개 이상, 사람 확인 0~1개, 끝남 1개. 종류 이름과 같은 번호(`done` 등)는 그 종류여야 함(명령의 `move <id> done` 이 어느 보드에서나 끝남 칸으로 가게)
+  - 이름만 바꿀 때는 `id` 를 그대로 둬서 티켓 파일을 안 고침. 보류는 하는 중 종류의 칸으로, 취소는 칸이 아니라 보관(`archivedAt`)
+- `people[]`: `id`, `name`, `kind`(`human` · `ai`), `color`(선택), `host`(선택), `handover`(선택). 동그라미 글자는 `name` 의 첫 글자
+  - `color`: 색 자리 `role-1` ~ `role-6`(초록 · 자주 · 청록 · 호박 · 올리브 · 보라, 밝은 · 어두운 바탕의 값은 화면 `web/style.css` 의 `--brand-role-1` ~ `--brand-role-6`) 또는 CSS 색(화면 style 에 그대로 들어가므로 `;` 같은 글자는 안 받음). 새 역할은 쓰지 않은 가장 앞 자리(뺀 역할의 자리도 쓴 것으로 셈, 여섯이 차면 1부터 다시). 색 칸이 없는 옛 번호 넷은 그 자리(`server` 1, `plan` 2, `web` 3, `legal` 4)
+  - `host`: 이 역할의 글을 대신 받는 AI 역할(맡기기). 맡긴 데가 없고 빠지지 않은 다른 AI 역할만
+  - `handover`: 뺀 역할을 넘겨받은 AI 역할. 줄은 지우지 않아 지난 댓글 · 기록 · 끝난 카드에 이름과 색이 남음. 같은 번호로 다시 더하면 지움
+  - 설정 검사: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색 모양, 맡기기 · 넘김의 상대, 빠지지 않은 AI 역할 하나 이상. 번호 · 이름의 모양(영어 소문자 2~16자와 못 쓰는 번호, 12자 안의 한 줄)은 `people` 로 더하거나 바꿀 때만 봄(손으로 적은 옛 번호가 있어도 보드가 그대로 뜨게)
+  - 참여자는 명령 `people`(Ⅴ-2)로만 바꿈. `config --from` 의 `people` 은 모르는 칸(`invalid_field`)
+- `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
+- `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1)
+- 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
+- `config.local.json`(git 뺌): `{ "defaultSession": null, "defaultMode": "session", "llmCommand": null, "apiUrl": null, "port": 4519 }`. 포트를 쓰고 있으면 다음 빈 포트, 실제 값은 `run/server.json`. `port` 는 0~65535 의 정수(아니면 기본값 4519 로 읽음)이고, 서버는 늘 `127.0.0.1` 에서만 들음
+- `defaultMode`: `session`(듣는 세션에 알림), `llm`(`llmCommand` 를 실행하고 봉투 JSON 을 표준 입력으로), `api`(`apiUrl` 로 봉투 JSON 을 POST). 비밀값 칸은 두지 않음
+  - `llm` · `api` 는 사람이 보드 폴더 밖에서 허락했을 때만 씀: `serve --allow-delivery`, 또는 환경 변수 `OPENTICKET_ALLOW_DELIVERY=1`(서버 없이 치는 명령 · 미리보기 설정). 이 파일은 남이 건넨 보드 폴더에도 들어 있을 수 있어서
+  - 허락이 없으면 기본 방식과 상관없이 `llmCommand` · `apiUrl` 을 쓰지 않고 `session` 처럼 돎(그 일은 받을 역할 몫으로 남음). 둘 가운데 하나라도 걸려 있으면 서버는 뜰 때, 서버 없이 치는 명령은 사람이 쓸 때 그것과 쓰지 않는 까닭을 표준 오류에 한 줄로 찍음. 허락했고 기본 방식이 `llm` · `api` 면 뜰 때 그 명령 · 주소를 한 줄로 찍음
+  - `defaultSession` 에 `llm` · `api` 는 못 씀(받는 곳의 이름, Ⅴ-3). 그 값이면 기본 대화가 없는 것으로 셈
+
+### 2. 티켓 (화면과 명령이 주고받는 JSON)
+| 칸 | 모양 | 뜻 |
+|---|---|---|
+| `id`, `level`, `title` | 번호, `levels[].id`, 글 한 줄 | 번호는 서버가 매김 |
+| `status` | `statuses[].id`(기본 `todo`, `doing`, `review`, `done`) | 상태 칸. 새 티켓은 첫 시작 전 칸. 보관은 상태가 아니라 `archivedAt` |
+| `owner` · `parent` | 참여자 · 번호, 둘 다 null 가능 | 담당, 상위 티켓 |
+| `order` | 수 | 칸 안 순서. 작을수록 위, 사이에 끼우면 앞뒤의 가운데 값 |
+| `start` · `due` | 날짜 · null | 시작, 마감. 마일스톤은 `due` 가 목표 날짜 |
+| `createdAt` · `createdBy` | 시각 · 참여자 | 서버가 채움 |
+| `doneAt` · `archivedAt` | 시각 · null | 끝남 종류의 칸으로 가면 채우고 나오면 비움 · 보관한 때(상태는 그대로) |
+| `summary`, `summaryBy`, `summaryAt` | 글 한 줄, 참여자, 시각 | 요약. 카드에도 보임 |
+| `overview` | `{what, why, scope}` | 개요: 무엇을, 왜, 어디까지 |
+| `steps[]` | `{text, done, doneAt?, waitsForDecision?}` | 작업 순서. 지금 단계 = 안 끝난 첫 줄 |
+| `progress` · `blocked` | 글 · null | 진행, 막힌 점(null 이면 화면은 "없음") |
+| `checks[]` | `{text, verified, images}` | 확인한 것(`true`) / 못 한 것(`false`). `images` 는 근거 그림 번호들 |
+| `decision` | 아래 · null | 정하실 것. 티켓마다 하나, 새로 올리면 앞의 것은 기록에만 남음 |
+| `images[]` | `{n, name, url, by, at}` | 그림. `url` 은 `/images/T-12/1.webp`(옛 그림은 `.png` · `.jpg` · `.gif`) |
+| `comments[]` | `{n, by, at, text, intent, to, replyTo?, writtenBy?}` | 댓글. `intent` 는 `ask`(답이나 할 일을 기다림) · `note`(알림), `to` 는 받는 참여자들. `writtenBy` 는 사람이 대화에서 한 답을 옮겨 적은 참여자(`by` 는 답한 사람) |
+
+- `decision` = `{ask, note, askedBy, askedAt, options[], picked, pickedBy, pickedAt}`, `options[]` = `{key, name, what, risk, recommended}`, `key` 는 `A`, `B`, `C`. 명령 `decide` 로 옮겨 적은 고르기는 `pickedBy` 가 옮겨 적은 참여자
+- 값은 Ⅳ-3 파일의 칸과 같은 이름, 같은 값. 서버가 셈해 붙이는 칸: `path`(위로 가는 길), `children`(하위 티켓의 번호 목록), `stepsDone` · `stepsTotal`(상위는 아래 task 들의 합), `unread`, `commentCount`, `firstCommentBy`(댓글 핀의 동그라미는 처음 말 건 사람), `lastCommentBy`, `decisionPending`, `waitingFor`(사람의 손을 기다리는 `choose` · `answer`, 머문 카드의 딱지), `checksVerified` · `checksTotal` · `imageCount`(근거의 수: "근거 없음" 표시와 승인 항목의 근거 줄). T-12 의 예: `"path": ["M-1", "T-1", "T-10"], "children": [], "stepsDone": 2, "stepsTotal": 5, "unread": 1, "waitingFor": ["choose", "answer"]`
+- 카드(보드 목록의 한 장) = `id` ~ `summaryAt`, `blocked`, 셈한 칸
+
+### 3. 티켓 파일과 댓글 파일
+- 티켓 한 장은 글 파일 하나, 댓글은 그 옆의 댓글 파일(끝에 덧붙이기만). 열어 읽기 쉽고 git 에서 바뀐 줄이 잘 보이게, 댓글이 잦아도 티켓 파일이 안 흔들리고 AI 가 티켓을 고치는 순간 사람이 댓글을 달아도 안 겹치게
+- 맨 위 `---` 두 줄 사이가 머리: 한 줄에 `칸: 값`. 값이 JSON 으로 읽히면 JSON(수, null, 배열, 따옴표 글), 아니면 글 그대로. 쓰는 쪽은 JSON 으로 잘못 읽힐 글(`123` 같은 제목)을 따옴표로 감쌈. YAML 이 아니라 이 문법만 씀(Node 에 YAML 읽기가 없어 의존성 없이 읽고 쓰려고)
+- 머리 칸은 Ⅳ-2 표의 `id` ~ `summaryAt`(null 은 생략 가능). 몸은 `## <칸 이름>` 절: `overview`, `steps`, `progress`, `blocked`, `checks`, `decision`, `images`. 마일스톤 `M-1.md` 도 같은 모양(몸은 `overview` 만)
+- 목록 한 줄 = `- <사람이 읽는 글> <꼬리>`. 꼬리는 줄 끝의 JSON 객체 하나, 없어도 됨. `[x]` 는 steps 에서 끝남, checks 에서 확인함. 모르는 머리 칸과 절은 지우지 않고 다시 씀(Ⅶ)
+- 값의 꼴: 머리 칸과 꼬리 칸은 칸마다 정한 꼴만 받음. 번호(`id` · `parent`)는 `M-1` · `T-12` 꼴, 날짜(`start` · `due`, 작업 순서의 `doneAt`)는 `YYYY-MM-DD`, 시각(`createdAt` 같은 `…At`)은 ISO 8601 에 시차, 참여자 · 상태 칸 · 단계 번호는 빈칸 · 꺾쇠 · 따옴표 · `&` 없는 한 낱말(64자까지), `order` 는 수, 댓글 번호 · 그림 번호(확인 항목의 `images` 도)는 1 이상의 정수, 그림 주소는 `/images/<번호>/<n>.webp`(옛 그림은 png · jpg · gif). null 이거나 빠진 칸은 보지 않음(빠진 칸은 점검이 짚음)
+  - 꼴이 틀린 파일은 깨진 파일(`broken_file`, Ⅴ-5): 화면과 명령에 내보내지 않고(앞서 성하게 읽은 판이 있으면 그것) 점검이 짚음. 같은 값을 API 로 보내면 `invalid_field`. 읽다가 다른 오류가 난 파일도 그 파일만 깨진 파일이고 나머지 보드는 그대로 읽음
+  - 머리 칸 이름으로 모든 객체가 물려받는 이름(`constructor` · `toString` · `__proto__` 등)은 못 씀: 그 줄이 깨진 줄
+  - 꼬리는 줄 앞부분에서 읽은 칸(댓글의 `n` · `by` · `at` 과 글, 작업 순서 · 확인 항목의 글과 표시, 선택지의 `key` · `name`, 그림의 이름과 주소)을 덮지 못함
+  - 작업 순서의 꼬리는 `doneAt` · `waitsForDecision` 만 받음. 다른 칸은 파일에서 읽을 때와 API 로 받을 때 버림
+- 절마다 줄 모양: `overview` 는 `- what: 글`, `progress` · `blocked` 는 그냥 글, `decision` 은 첫 줄이 물음이고 다음 줄부터 `- (A) 이름 {꼬리}`, `images` 는 `- ![이름](../images/T-12/1.webp) {꼬리}`. 아래는 `tickets/T-12.md`(그림은 옛 png 주소. 지금 붙이는 그림은 `.webp`)
+```markdown
+---
+id: T-12
+level: task
+title: 로그인 화면 기획
+status: doing
+owner: plan
+parent: T-10
+order: 2
+start: 2026-12-01
+due: 2026-12-05
+createdAt: 2026-12-01T09:30:00+09:00
+createdBy: me
+summary: 첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중
+summaryBy: plan
+summaryAt: 2026-12-03T10:40:00+09:00
+---
+## overview
+- what: 로그인할 때 보는 화면을 처음부터 끝까지 그림. 오류와 빈 화면 포함
+- why: T-13 구현에 들어가기 전에 흐름과 문구를 먼저 맞추려고
+- scope: 그림과 화면 문구까지. 실제 구현은 T-13에서
+## steps
+- [x] 로그인 첫 화면 그리기 {"doneAt":"2026-12-02"}
+- [x] 오류 안내 화면 그리기 {"doneAt":"2026-12-03"}
+- [ ] 고른 로그인 방식대로 남은 화면 그리기 {"waitsForDecision":true}
+- [ ] 오류 문구와 빈 화면 문구 다듬기
+- [ ] T-13 구현에 넘길 화면 정리
+## progress
+첫 화면과 오류 안내 두 장을 그림
+## blocked
+로그인 방식 결정을 기다림
+## checks
+- [x] 360px 폭에서 첫 화면이 스크롤 없이 다 보임 {"images":[1]}
+- [ ] 메일이 늦게 올 때 다시 보내기를 몇 초 뒤에 띄울지 {"images":[2]}
+## decision
+- 로그인 방식 {"note":"남은 화면 세 장과 T-13 구현이 이걸 기다려요","askedBy":"plan","askedAt":"2026-12-03T09:55:00+09:00","picked":null}
+- (A) 이메일 링크 {"recommended":true,"what":"메일로 온 링크를 누르면 들어옴. 비밀번호가 없음","risk":"메일이 늦거나 스팸함에 빠지면 못 들어옴"}
+- (B) 비밀번호 {"what":"이메일과 비밀번호로 들어옴. 누구나 익숙함","risk":"비밀번호 찾기 화면까지 더 그려야 함"}
+- (C) 소셜 로그인 {"what":"구글이나 깃허브 계정으로 바로 들어옴","risk":"설치하는 곳마다 앱 등록을 따로 해야 함"}
+## images
+- ![로그인 첫 화면](../images/T-12/1.png) {"n":1,"by":"plan","at":"2026-12-02T15:10:00+09:00"}
+- ![메일 보낸 뒤](../images/T-12/2.png) {"n":2,"by":"plan","at":"2026-12-03T09:40:00+09:00"}
+- ![오류 안내](../images/T-12/3.png) {"n":3,"by":"plan","at":"2026-12-03T10:38:00+09:00"}
+```
+`tickets/T-12.comments.md`: 한 건 = `### <n> <by> <at> <꼬리>` 줄 + 다음 `###` 까지의 글. 글 안의 줄이 `###` 로 시작하면 앞에 빈칸 하나
+```markdown
+### 1 plan 2026-12-02T16:20:00+09:00 {"intent":"note","to":["me"]}
+나머지 세 장은 로그인 방식이 정해져야 그릴 수 있어요
+### 4 plan 2026-12-03T10:25:00+09:00 {"intent":"ask","to":["me"]}
+오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요
+```
+
+### 4. 이벤트 (`events.jsonl` 한 줄 = 봉투 하나)
+- `seq`: 1부터 오르는 차례 번호, 다시 안 씀. `at`: 서버가 받은 시각. `type` · `ticket`: 아래 표 · 번호 또는 null. `by`: 참여자(사람인지 AI 인지는 `people[].kind`, 파일 직접 고침과 서버가 한 일은 null)
+- `via`: 어디서. `preview`(세션의 미리보기 화면), `browser`(따로 띄운 화면), `cli`(명령), `file`(파일 직접), `server`(서버가 한 일: 자동 승인, 보드 점검). `session`: 지나온 세션(명령을 친 세션, 또는 미리보기를 연 세션) · null
+- `to`: 받는 곳(Ⅴ-3). 세션 번호, `llm`, `api`, null(받을 역할 몫으로 남김, 또는 쌓아만 둠). `for`: 받을 역할들(아래 표, 사람이 한 일에만. AI · 서버 · 파일이 한 일과 옛 기록은 칸이 없음). `wake`: `now`(바로), `debounce`(손이 멈춘 뒤 한 번), `none`(안 깨움). `data`: 아래 표. `changes` = 함께 바뀐 다른 티켓들 `[{id, field, from, to}]`
+
+| type | 일 | data | 사람이 할 때 wake |
+|---|---|---|---|
+| `ticket.created` | 만들기 | `{level, title, parent, changes?}`(들여오기는 `imported: true` 를 더함) | debounce |
+| `ticket.updated` | 칸 고침(제목, 요약, 상위, 작업 순서 등) | `{fields, changes?}`(`fields` 는 바뀐 칸 이름 목록) | debounce |
+| `ticket.moved` · `ticket.assigned` | 상태 옮김 · 담당 바꿈 | `{from, to}`(칸 번호 · 참여자) | debounce |
+| `ticket.reordered` | 같은 칸 안 순서 | `{order}` | none |
+| `ticket.approved` · `ticket.rejected` | 사람 확인 → 끝남 · 하는 중. 반려는 끝남 → 하는 중을 이유와 함께 옮긴 되돌리기도 | `{}`(자동 승인은 `{auto, approveDone}`) · `{reason, from, to}`(나온 칸과 옮겨 간 칸의 번호. 칸이 실리기 전의 옛 기록은 `{reason}` 만) | now |
+| `ticket.rescheduled` | 시작, 마감 | `{start?, due?, changes}`, 날짜는 `[전, 후]` | debounce |
+| `ticket.archived` · `ticket.unarchived` | 보관, 꺼내기 | `{}` | debounce |
+| `comment.added` | 댓글(옮겨 적은 답은 봉투의 `by` 가 옮겨 적은 참여자, `data.by` 가 답한 사람) | `{n, text, intent, to, replyTo?}`, 옮겨 적은 답은 `{n, by, text, intent, to, replyTo, writtenBy}` | now |
+| `image.added` | 그림 | `{n, name, url}` | debounce |
+| `decision.asked` · `decision.picked` | 정하실 것 올림 · 고름 | `{ask, keys}` · `{key, name}` | none · now |
+| `config.changed` | 설정 바꿈(명령 `config` · `people`) | `{statuses?, approveDone?, people?}`, 값은 `[전, 후]` | none |
+| `file.changed` | 파일을 직접 고침(티켓 파일, 또는 `ticket` 이 null 인 `config.json`) | `{path, changes?}` | none |
+| `delivery.failed` | 받는 곳 `llm` · `api` 로 보내지 못함(Ⅳ-1 의 `defaultMode`) | `{seq, to, message}`(`seq` 는 못 보낸 봉투) | -(아래) |
+| `board.checked` | 서버의 보드 점검(Ⅵ-3) | `{count, problems}`, 문제는 20건까지 `{code, path, ticket, message}` | -(아래) |
+
+- AI 가 명령으로 한 일은 늘 `wake: none`, `to: null`: AI 끼리 서로 깨우는 고리를 막음. 사람에게 물을 것은 `intent: ask` 댓글로(Ⅳ-6)
+- 받을 역할(`for`). 뺀 역할은 넘겨받은 역할로 바꾸고 겹침은 뺌. 담당도 받는 사람도 없으면 빈 목록
+
+| 사람이 한 일 | 받을 역할 |
+|---|---|
+| 댓글(물음 · 알림 · 답) | 받는 사람 가운데 AI 역할. 없으면 담당 |
+| 고르기 | 정하실 것을 올린 AI 역할(`askedBy`). 사람이 올렸으면 담당 |
+| 담당 바꿈 | 새 담당, 옛 담당 |
+| 승인 · 반려 · 되돌리기, 그 밖(옮기기 · 날짜 · 칸 고침 · 만들기 · 그림 · 보관) | 담당 |
+
+- 참여자 바꾸기(명령 `people`)의 기록: `config.changed {people: [전, 후]}`, 빼기로 옮긴 담당은 티켓마다 `ticket.assigned {from, to}`. 둘 다 아무도 안 깨움(`to: null`, `wake: none`, `for` 칸 없음)
+- 자동 승인(Ⅵ-2 의 `approveDone` 이 `notify` · `off`): AI 의 `ticket.moved`(사람 확인 칸으로, 그 칸이 없으면 끝남 칸으로) 바로 뒤에 `ticket.approved` 한 줄. `by: null`, `via: "server"`, `data: {auto: true, approveDone}`, 아무도 안 깨움(AI 가 한 일의 결과라서). 사람 확인 칸에 머문 일을 AI 가 끝낼 때는 `ticket.approved` 만. `data` 에 그때의 확인 방식을 실어, 나중에 `off` 에서 `notify` 로 바꿔도 지난 일이 새로 끝난 일로 쏟아지지 않음
+- 들여오기(명령 `import`)의 `ticket.created` 는 `data.imported: true`, `to: null`, `wake: none`, `for` 칸 없음: 수십 건이 한꺼번에 세션을 깨우지 않게
+- 옛 그림 바꾸기(명령 `webp --all`)의 기록은 티켓마다 `ticket.updated {fields: ["images"]}` 하나, 아무도 안 깨움
+- 보내기 실패(`delivery.failed`): 누가 한 일이 아니라 `by: null`, `to: null`, `wake: none`. 받는 곳(`llm` · `api`)에는 한 번만 보냄
+- 보드 점검(`board.checked`): `by: null`, `via: "server"`, `to: null`. 문제가 새로 생기거나 바뀔 때만 남기고 듣는 세션을 모두 바로 깨움(보드 전체의 일이라). 있던 문제가 다 풀리면 0건을 한 번 남기고 안 깨움. 처음부터 문제가 없으면 안 남김. 마지막 점검 결과는 보드 답의 `check`(Ⅴ-1)
+- 실제 예: 미리보기에서 T-12 마감을 12-11 로 늦춤. 맞닿아 있던 T-10, T-1 이 따라 늘고, 사람이 12-12 로 잡아 둔 M-1 은 그대로
+```json
+{"seq":57,"at":"2026-12-03T11:05:02+09:00","type":"ticket.rescheduled","ticket":"T-12","by":"me","via":"preview","session":"8f3c…","to":"8f3c…","for":["plan"],"wake":"debounce","data":{"due":["2026-12-05","2026-12-11"],"changes":[{"id":"T-10","field":"due","from":"2026-12-10","to":"2026-12-11"},{"id":"T-1","field":"due","from":"2026-12-10","to":"2026-12-11"}]}}
+```
+### 5. 실행 중 상태 (`run/`, git 뺌)
+```jsonc
+// 차례대로 pointer.json(가리키기: 참여자마다 마지막으로 고르거나 본 티켓), listeners.json(듣는 세션), cursors.json(세션마다 마지막으로 받은 차례 번호), read.json(읽은 댓글 번호),
+// seen.json(사람마다 새로 끝난 일을 본 차례 번호, Ⅳ-6 의 report), received.json(역할마다 받은 데까지의 차례 번호)
+{ "me": { "ticket": "T-12", "at": "2026-12-03T11:04:40+09:00", "via": "preview" }, "server": { "ticket": "T-15", "at": "2026-12-03T10:58:00+09:00", "session": "2b7e…" } }
+[{ "session": "8f3c…", "as": "plan", "mode": "once", "state": "listening", "since": "2026-12-03T11:00:12+09:00" }]
+{ "8f3c…": { "seq": 56, "at": "2026-12-03T11:00:12+09:00" } }
+{ "me": { "T-12": 3, "T-14": 0 } }
+{ "me": 61 }
+{ "plan": 56, "legal": 41 }
+```
+- 받은 데(`received.json`): 역할 R 로 듣는 대화(또는 R 을 맡은 대화)가 깨어 찍을 때 R 의 번호를 그때의 마지막 차례 번호로 올림. 이 번호 다음의 R 몫(`for` 에 R)은 아직 아무 대화도 안 받은 것. 한 역할의 글은 한 대화가 한 번만 찍음
+- 가리키기가 바뀌는 때: 사람은 화면에서 카드를 누르거나 상세를 열 때. AI 는 명령으로 티켓을 읽거나 고칠 때(참여자를 알 때)와 `point`. 가리키는 것은 있는 티켓이나 없음(null)이고, 파일에 적힌 번호가 티켓이 아니면 가리키기가 없는 것으로 셈
+- `state`: `listening`(기다리는 중), `writing`(한 번 대기가 이벤트를 받아 끝났고 아직 다시 안 걺), `resting`(10분 넘게 안 걺, 감시 끊김, 뺀 역할의 대화). `mode`: `once` · `watch`
+- 읽은 번호는 이벤트를 내준 순간 올림. 처음 듣는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터
+
+### 6. 요청과 "내 차례"
+| `kind` | 무엇 | 생기는 때 | 기다림 → 처리됨 | `answer` |
+|---|---|---|---|---|
+| `choose` | 고르기 | 정하실 것을 올림 | 고르면 | 고른 선택지 |
+| `approve` | 승인 | 확인 방식이 `ask` 이고 티켓이 사람 확인 칸으로 감 | 끝남(승인)이나 하는 중(반려)으로 옮기면 | "승인" 또는 반려 이유 |
+| `answer` | 답하기 | `intent: ask` 댓글 | 받는 사람이 `replyTo` 로 답하거나, 그 뒤에 물은 쪽에게 새 댓글을 달면 | 답 댓글의 글 |
+| `fyi` | 참고 | `intent: note` 이고 `to` 가 있는 댓글 | 받는 사람이 읽으면 | 없음 |
+| `report` | 새로 끝난 일 | 확인 방식 `notify` 로 자동으로 끝남 | 사람이 화면에서 보면(`seen.json` 의 차례 번호) | 없음 |
+
+- 요청 한 건 = `{id, kind, ticket, by, to, ask, state, at, answer, doneAt}`. `state` 는 `waiting` · `done`, `ask` 는 물음 한 줄. `id` 는 `T-12:decision`, `T-15:review`, `T-12:c4` 꼴. 저장하지 않고 티켓, 댓글, 기록에서 셈
+- `report` 는 `id` 가 `T-13:done` 꼴이고 `seq`(자동 승인의 차례 번호)를 더 실음. `at` 은 끝난 때. 티켓마다 마지막 한 바퀴만, 지금 끝남 종류의 칸에 있는 일만(되돌리거나 보관하면 빠짐). 내 차례가 아니라서 `/api/requests` 에 섞지 않고 `/api/reports` 로 냄(Ⅴ-1): 내 차례 목록을 읽는 화면과 명령이 모르는 종류를 받지 않게
+- 올리지 않는 것: 사람이 직접 끝남으로 옮긴 일, 들여오기(import)로 넣은 끝난 일, `off` 로 끝난 일
+- `to`: `choose` · `approve` 는 사람 참여자 전부(이번 판은 `me`), `answer` · `fyi` 는 댓글의 `to`. "내 차례" = `to` 에 내가 있고 `waiting` 인 `choose`, `approve`, `answer`. `fyi` 는 따로 둠
+- 뺀 역할은 넘겨받은 역할로 셈: `to` 를 넘겨받은 역할로 바꿔 내고(겹침은 뺌), 풀림도 넘겨받은 역할의 답으로 셈. 그 역할 앞의 열린 물음이 넘겨받은 역할의 차례로 감
+- 맡은 대화의 차례: 역할 A 로 듣는 대화의 "내 차례"(명령 `turn`, 훅 글)에는 A 가 맡은 역할 앞의 것도 듦. 답은 그 역할로 씀(`--as <그 역할>`)
+- AI 역할에게 온 알림(`fyi`)은 그 역할의 대화(또는 맡은 대화)가 깨어 찍으면 읽은 것으로(`read.json` 의 그 역할 칸)
+- 거꾸로도 같은 모양: 사람이 AI 역할에게 `intent: ask` 로 단 댓글(물음, 지시)은 그 역할의 "내 차례"이고 그 역할의 세션(없으면 맡은 대화)을 깨움, 둘 다 없으면 그 역할 몫으로 남음(Ⅴ-3)
+- 물음이 풀리는 길 셋. 셈할 때마다 댓글에서 다시 보므로 이미 쌓인 기록에도 통함
+  - 받는 사람이 그 물음에 단 답글(`replyTo`)
+  - 받는 사람이 그 뒤에 물은 쪽에게 단 새 댓글(답글이 아니어도, 물음이어도). 이야기가 넘어간 것이라 물은 쪽이 앞서 그 사람에게 한 물음을 모두 풂. 더 필요하면 물은 쪽이 다시 물음. 받는 사람 없이 단 사람의 댓글은 담당에게 간 것으로 봄
+  - 사람이 대화에서 한 답을 AI 가 옮겨 적은 답글(명령 `answer`, 고르기의 `decide` 와 같은 길). 댓글의 `by` 는 답한 사람, `writtenBy` 는 옮겨 적은 참여자
+```json
+{"id":"T-12:c4","kind":"answer","ticket":"T-12","by":"plan","to":["me"],"ask":"오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요","state":"waiting","at":"2026-12-03T10:25:00+09:00","answer":null,"doneAt":null}
+```
+
+## Ⅴ. 오가는 통신
+### 1. 화면 ↔ 서버 (HTTP, `http://127.0.0.1:<port>`, 이 컴퓨터 안에서만)
+- 머리글: `X-Openticket-Via`(`preview`, `browser`, `cli`), `X-Openticket-Session`(세션 번호. `llm` · `api` 는 받는 곳의 이름이라 못 씀: `bad_request`), `X-Openticket-As`(참여자, 명령만). 화면은 자기 주소에 `?session=<번호>` 가 있으면 `preview`, 없으면 `browser` 로 보냄. 그 주소는 `openticket url` 이 세션 번호를 붙여 찍음(미리보기 설정의 주소에는 경로와 물음표를 못 붙여, 미리보기 창을 연 뒤 이 주소로 옮김)
+- 이 컴퓨터의 화면과 명령만 받음: `Host` 가 `127.0.0.1:<port>` · `localhost:<port>` 가 아니거나 `Origin` 이 그 둘이 아닌 요청은 `bad_request`(다른 사이트가 브라우저를 시켜 보내는 요청과 DNS 다시 묶기를 막음)
+- 답: 성공 `{"ok": true, "data": …}`, 실패 `{"ok": false, "error": {code, message, details}}`(Ⅴ-5). 배열 칸(`steps`, `checks`)은 통째로 바꾸고, 고친 뒤 티켓 전체를 돌려줌
+
+| 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |
+|---|---|---|
+| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid}` · `{spec, levels, statuses, people, notices, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
+| `GET /api/tickets/<id>` | 티켓 한 장 | → 티켓(Ⅳ-2) |
+| `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?}` → 티켓 |
+| `POST /api/imports` | 들여오기(명령 `import`): 여러 장을 한 번에 | `[초안]` → `{created, changes}` |
+| `PATCH /api/tickets/<id>` | 칸 고치기, 보관(`archived: true`) | 바꿀 칸 + `confirm?` · `dryRun?` → `{ticket, changes}` |
+| `POST /api/tickets/<id>/move` | 상태, 순서 | `{status, order?, reason?, confirm?}` → `{ticket, auto?, held?}` |
+| `PATCH /api/config` | 설정 바꾸기(Ⅵ-2 의 `approveDone`, 상태 칸) | `{statuses?, notices?: {approveDone}, moves?}` → `{statuses, notices, spec, changed, moved, done, held}` |
+| `POST /api/people` | 참여자 바꾸기: 더하기 · 이름 바꾸기 · 맡기기(풀기는 `host: null`) · 빼기 | `{action: add\|rename\|host\|remove, id, name?, host?, to?}` → `{person, before, people, moved, sameInitial?, listening}` |
+| `GET /api/reports?to=&state=` · `POST /api/reports/read` | 새로 끝난 일(Ⅳ-6 의 `report`) · 본 것 표시 | → `[요청]` · `{seq}` → `{}` |
+| `POST /api/tickets/<id>/comments` · `/read` | 댓글 · 읽음 표시 | `{text, intent, to, replyTo?}` → 댓글 · `{n}` → `{}` |
+| `POST /api/tickets/<id>/images?name=` | 그림 붙이기 | 그림 바이트(`Content-Type: image/*`, 10MB 안) → 그림(줄였으면 `scale`) |
+| `POST /api/images/webp` | 옛 그림(WebP 가 아닌 그림 칸)을 한 번에 WebP 로(명령 `webp --all`) | → `{converted, failed}` |
+| `POST /api/checks` | 지금 점검(명령 `doctor`) | → `{problems, tickets, images, maxBytes}` |
+| `PUT /api/tickets/<id>/decision` · `POST …/decision/pick` | 정하실 것 올리기 · 고르기 | `{ask, note, options}` · `{key}` → 정하실 것 |
+| `POST /api/tickets/<id>/answer` | 사람이 대화에서 한 답을 옮겨 적기 | `{n, text}`(`n` 은 물음 댓글 번호) → 단 답글(`by` 는 그 물음을 받은 사람, `writtenBy` 는 보낸 참여자) |
+| `GET /api/requests?to=&state=` · `/api/events?since=&ticket=` | 요청과 "내 차례"(Ⅳ-6) · 기록(티켓 상세의 기록도) | → `[요청]` · `[봉투]` |
+| `GET` · `PUT /api/pointer` | 가리키기 | `{ticket}`(있는 티켓 번호나 null. 아니면 `not_found`) → 가리키기 |
+| `GET /api/stream`, `/api/wait`, `/api/watch` | 화면 실시간 줄(SSE) · 기다리기(명령 전용, Ⅴ-3) | 아래 |
+| `GET /images/<id>/<파일>` · `/` | 그림 보기(보드의 `images/` 안만) · 화면 파일(`web/`). 화면 파일의 모든 답(글꼴, 없는 파일의 404 도)에 `Content-Security-Policy: script-src 'self'; frame-ancestors 'none'` 과 `X-Frame-Options: DENY`(스크립트는 같은 출처의 파일만, 인라인 손잡이도 막힘. 다른 출처의 페이지가 화면을 틀 안에 그리지 못함). 글꼴 묶음(받는 파일이 `web/fonts/` 안)은 `Cache-Control: public, max-age=604800` 과 `ETag`, `If-None-Match` 가 같으면 304. 그 밖의 화면 파일은 캐시 머리 없음 | |
+
+- `confirm` 은 사람이 받아들인 알림 종류의 목록(`["shrinkOutside", "cascadeDates"]`), `dryRun: true` 는 쓰지 않고 `changes` 만 돌려받기(확인 검사는 그대로 해서 `needs_confirm` 도 옴). `needs_confirm` 의 `details.kinds` 에는 아직 확인이 필요한 종류만 담음. 댓글의 `intent` · `to` 가 빠지면 `note` · `[]`
+- 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠
+- 보드 답의 `delivery` 는 `{defaultSession, defaultMode}`: `config.local.json` 의 기본 대화와 기본 방식 가운데 서버가 쓰는 값(Ⅴ-3. 허락이 없으면 `defaultMode` 는 `session`, `llm` · `api` 인 `defaultSession` 은 null). 화면이 "이 글이 어디에 닿는지"를 서버와 같은 차례로 셈하는 재료. `llmCommand` · `apiUrl` · `port` 는 화면으로 내보내지 않음
+- 보드 답의 `waiting` 은 `{역할: 수}`: 빠지지 않은 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만, 뺀 역할 몫은 넘겨받은 역할에 셈). 작업자별의 "쌓인 글 n건"
+- 보드 답의 `check` 는 마지막 점검 결과 `{count, problems, at, seq}`: `count` · `problems` 는 `board.checked` 의 `data` 와 같고, `at` 은 마지막으로 점검한 때, `seq` 는 그 결과를 알린 `board.checked` 의 차례 번호(점검 전이면 `at` · `seq` 가 null)
+- 참여자 바꾸기의 `id` 는 바꿀 역할. 더하기는 `name`(그리고 `host`), 이름 바꾸기는 `name`, 맡기기는 `host`, 빼기는 `to`(넘겨받을 역할, 꼭). 더하면 색 자리를 매김. 빼면 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 번호 차례로 `to` 에게 옮김(답의 `moved`). 답의 `before` 는 바꾸기 전 줄(새로 더하면 null), `sameInitial` 은 이름 첫 글자가 같은 다른 AI 역할(더할 때만), `listening` 은 그 역할로 듣는 중인 대화가 있나. 못 빼는 것: 마지막 AI 역할, 다른 역할을 맡고 있는 역할. 화면 줄로 `config` 가 나감
+- 옮기기의 `status` 는 칸 번호나 종류 이름(그 종류의 첫 칸). 답의 `auto: true` 는 자동으로 끝남, `held: [{id, kind}]` 는 사람의 고르기 · 답하기가 남아 머묾(Ⅵ-2)
+- 설정 바꾸기의 `moves` 는 `{빠지는 칸: 옮길 칸}`. 없으면 같은 종류의 첫 칸으로, 둘 다 없으면 `invalid_field`. 답의 `changed` 는 `{statuses?, approveDone?}`(`[전, 후]`), `moved` 는 `[{id, from, to}]`, `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`
+- 들여오기의 초안 = `{ref, level, title, parent, status?, owner?, start?, due?, summary?, steps?, overview?, doneAt?}`. `ref` 는 초안끼리 겹치지 않는 이름(번호 모양은 안 됨), `parent` 는 앞줄 초안의 `ref` 나 이미 있는 번호, `status` 는 칸 번호나 종류 이름(없으면 첫 시작 전 칸, 끝남 종류면 끝난 때를 `doneAt` · 마감 · 지금 차례로 채움). 규칙은 만들기 · 고치기와 같고, 한 장이라도 틀리면 아무것도 안 만듦(`details.errors` 에 줄마다 까닭). 답의 `created` 는 `[{ref, id}]`, `changes` 는 날짜가 함께 바뀐 기존 티켓
+- 그림 붙이기는 PNG 와 WebP 를 받아 WebP 로 둠. PNG 는 무손실 WebP 로 바꾸고, 보드의 한도(`content.maxBytes`)를 넘으면 가로 세로를 반씩 줄여(긴 변 320px 까지) 답에 `scale`(0.5, 0.25 …)을 실음. 그래도 넘으면 `too_large`, JPEG · GIF 와 그림이 아닌 것은 `unsupported_type`. 바꾸는 일은 서버의 다른 일이 멈추지 않게 따로 도는 스레드에서 함
+- 옛 그림 바꾸기는 같은 번호의 `.webp` 를 쓰고 그림 칸의 주소를 고친 뒤 옛 파일을 지움. 바꾸지 못한 것(깨진 티켓, 없는 파일, JPEG · GIF, 한도에 안 듦)은 `failed` 에 까닭과 함께 두고 나머지는 계속함
+- 지금 점검은 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림(`board.checked`)도 갈음(고친 뒤 부르면 화면의 알림이 지워짐)
+- 본 것 표시의 `seq` 는 화면이 보인 새로 끝난 일 가운데 가장 큰 차례 번호. 줄어들지 않음. 번호가 올라가면 화면 줄에 `seen` 을 보냄(기록에는 안 남김)
+- SSE 는 모두 `data: <JSON>` 한 줄이고 `kind` 로 가름: `hello`(`{spec, lastSeq}`), `event`(`{"kind":"event","event":봉투}`), `pointer`(`{"kind":"pointer","pointer":가리키기}`), `listeners`(`{"kind":"listeners","listeners":[…]}`), `config`(`{"kind":"config","config":{levels, statuses, people, notices}}`, 설정이 바뀌면), `seen`(`{"kind":"seen","seen":{"me":61}}`, 본 것 표시가 올라가면. 같은 사람의 다른 탭이 칩을 다시 셈), `error`(`{"kind":"error","error":{code, message, details}}`, 예: `broken_file`, 틀린 `config.json`). 이벤트에만 `id: <seq>` 를 붙임. 다시 붙을 때 보내는 `Last-Event-ID` 다음부터 서버가 다시 보냄. 화면은 머리글을 붙이려고 SSE 를 `fetch` 로 읽고 `Last-Event-ID` 를 직접 보냄
+- `/api/wait` · `/api/watch` 는 세션 번호(`X-Openticket-Session`)가 꼭 있어야 하고, Ⅴ-3 의 줄을 글로 보냄(맺는 줄도 서버가 찍음). `?json=1` 이면 봉투 한 줄씩(`application/x-ndjson`), `?since=<n>` 이면 그 번호 다음부터
+
+### 2. 명령줄 ↔ 서버
+- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 참여자는 `--as` 또는 그 세션이 기다리기에 쓴 `--as`. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데 참여자를 모르면 쓰기 명령은 `bad_request`
+- 공통 옵션: `--json`, `--as <참여자>`, `--board <폴더>`(기본: 지금 폴더에서 위로 찾음). 쓰기 명령은 모두 `--confirm <알림 종류>` 를 받음(여럿이면 되풀이)
+
+| 명령 | 하는 일 |
+|---|---|
+| `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
+| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 보드가 없으면 아무것도 안 찍고, 늘 종료 0. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
+| `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음 |
+| `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |
+| `doctor` · `webp <그림 파일>... \| --all` | 보드 점검(고치지 않고 알림. 서버가 떠 있으면 서버가 점검) · PNG 를 WebP 로(옆에 같은 이름의 `.webp`. `--all` 은 보드의 옛 그림을 한 번에) |
+| `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves}`. 옵션이 없으면 지금 칸과 확인 방식을 찍음 |
+| `people [add <번호> <이름> [--host <역할>] \| rename <번호> <이름> \| host <번호> <역할> \| host <번호> --none \| remove <번호> --to <역할>]` | 역할 보기(뺀 역할 빼고 한 줄씩: 자리, 대화 상태 듣는 중 · 적는 중 · 쉬는 중 · 대화 없음 · "OO 대화가 대신 받음", 쌓인 글) · 바꾸기(`POST /api/people`) |
+| `list [--status --owner --level --parent --archived]` · `show <id>` | 티켓 목록 · 한 장(댓글, 그림, 하위 포함). `--status` 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두). `--archived` 는 보관한 것만 |
+| `new <level> <title> [--parent --owner --start --due]` | 만들기 |
+| `set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` · `move <id> <칸 번호 또는 종류 이름> [--reason]` | 칸 고치기(여러 칸은 `--from`, 보관에서 꺼내기는 `--no-archived`) · 상태 옮기기. 답의 둘째 토막: `(자동)`과 근거 수, 머물면 기다리는 것 |
+| `step <id> add <글>`, `done <n>`, `undo <n>` · `check <id> <글> [--image <n>] [--unverified]` | 작업 순서 한 줄 · 확인 항목 더하기 |
+| `ask <id> --from <JSON>` · `decide <id> <key>` | 정하실 것 올리기 · 사람이 대화에서 고른 것을 옮겨 적기만 |
+| `answer <id> <n> <답>` | 사람이 대화에서 한 답을 물음 댓글 #n 에 옮겨 적기만. `n` 은 `4` · `#4` · `c4` · `T-12:c4` 모두 받음 |
+| `comment <id> <글> (--ask 또는 --note) [--to <참여자>] [--reply-to <n>]` · `attach <id> <그림 파일> [--name]` | 댓글(`--ask` 와 `--note` 가운데 하나는 꼭) · 그림 붙이기(스스로 찍은 스크린샷도. PNG 는 이 명령이 WebP 로 바꿔 보냄) |
+| `turn [--all]` · `draw <무엇> --format <모양>` | "내 차례"(Ⅳ-6, 맡은 역할 앞의 것은 줄에 `→ <역할>`) · 대화창에 그릴 재료(Ⅴ-4) |
+| `point [<id>]` · `events [--since --ticket]` | 가리키기 읽기, 바꾸기 · 기록 읽기 |
+| `wait [--as --since]` · `watch [--as]` | 한 번 대기 · 계속 감시. 뺀 역할로는 못 걺(`bad_request`, 넘겨받은 역할을 알려 줌) |
+
+- `--json` 출력: 한 줄 `{"ok": true, "spec": 2, "data": …}`, 실패는 `{"ok": false, "error": …}`. `wait` 과 `watch` 는 봉투 한 줄씩
+- 종료 코드: 0 성공, 1 실패, 2 명령을 잘못 씀, 3 확인이 필요함(`needs_confirm`)
+- `turn`, `draw`, `list --archived` 는 서버가 떠 있어도 파일에서 바로 읽음. `draw` 는 기본으로 `me` 의 눈으로 그림(`--as` 로 바꿈)
+
+### 3. 서버 → 세션 (기다리는 명령이 찍는 줄)
+사람이 한 일의 받는 곳(`to`). 받을 역할(Ⅳ-4 의 `for`) R 마다 위에서 먼저 맞는 것. 받을 역할이 여럿이면 첫째로 닿는 대화 하나가 받고, 나머지 역할은 자기 몫으로 남아 그 역할의 다음 듣기에 받음:
+
+| 차례 | 조건 | `to` |
+|---|---|---|
+| 1 | R 로 깨어 있는 대화(`listening` · `writing`, 여럿이면 가장 최근에 건 것) | 그 세션 |
+| 2 | R 을 맡은 역할(`host`)로 깨어 있는 대화 | 그 세션 |
+| 3 | `defaultMode` 가 `llm` 이나 `api` | `llm` · `api` |
+| 4 | 그 밖 | null(R 몫으로 남김) |
+
+- 받을 역할이 없는 일: 세션의 미리보기에서 했으면 그 세션 → `defaultSession` → `defaultMode` 의 `llm` · `api` → 첫 AI 역할(뺀 역할은 건너뜀)을 R 로 놓고 위 표. 미리보기 대화와 기본 대화는 이때만 받음
+- 쉬는 대화(`resting`: 듣기를 끊었거나 10분 넘게 다시 안 건 대화)는 깨어 있지 않음으로 셈
+- `llm` · `api` 는 받는 곳의 이름이라 대화 번호가 아님: 미리보기 대화 · 기본 대화 · 듣는 대화의 번호가 그 낱말이면 그 대화는 없는 것으로 셈
+- 세션 S 의 기다리기는 `to = S` 이고 `wake` 가 `none` 이 아닌 이벤트가 오면 깸. `now` 는 바로, `debounce` 는 `wake.debounceMs` 동안 S 앞으로 더 오는 것이 없을 때
+- 받기: S 가 역할 A 로 듣기를 걸면 A 와 A 가 맡은 역할(그리로 넘겨진 뺀 역할 포함) 몫으로 남은 사람의 일을 곧바로 찍음(새로 연 대화여도. 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에). 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘어도 같음
+- 깨면 찍는 것: S 의 읽은 번호 다음의 S 앞(다른 대화가 그 역할 몫으로 이미 받은 것은 뺌), S 가 받는 역할들 몫(그 역할의 받은 데 다음부터), 맥락으로 읽은 번호 다음의 `for` 칸 없는 일(AI · 서버가 한 일, 옛 기록. `none` 도). 다른 역할 몫으로 남은 사람의 일은 안 찍음. S 가 한 것(`via: cli` 이고 `session` 이 S)은 뺌. 찍은 뒤 S 가 받는 역할들의 받은 데를 올림
+- 뺀 역할로 기다리던 대화는 맺는 줄 `openticket wait: 뺀 역할(<역할>)이라 끊음 · 다시 걸기: openticket wait --as <넘겨받은 역할>` 을 찍고 끝남(그 대화의 듣기는 쉬는 중)
+- 한 줄 = 기계가 읽는 앞부분(빈칸으로 나뉜 다섯 토막) + ` :: ` + 사람이 읽는 글. 한 번 대기는 맺는 줄을 찍고 끝남, 계속 감시는 맺는 줄 없이 이어 찍음
+```
+openticket #57 ticket.rescheduled T-12 me@preview :: 나: 로그인 화면 기획 마감 12-05 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11
+openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)
+openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
+```
+### 4. 대화창에 그리기 (`draw`)
+- 미리보기 창이 없어도 AI 가 그 세션의 대화창에 그려 보이는 재료. 무엇: `board`, `ticket <id>`, `turn`, `gantt`. 결과는 그 모양 그대로 표준 출력에 하나
+- `--format html`: 대화창의 그림 도구(HTML 과 SVG 를 그리는 도구)에 넣을 조각. 바깥은 `<div class="ot-draw" data-what="board" data-spec="1">` 하나, 안의 `<style>` 규칙은 모두 `.ot-draw` 아래. 스크립트와 바깥 주소(글꼴, 그림) 없음
+- `--format md`: 표와 목록(그림 도구는 없고 대화창이 마크다운을 그릴 때). `--format text`: 터미널용 고정폭 글자, 색 없이 `[보는 중: 나]` 같은 글자 꼬리표
+- 생김새는 화면과 같은 규칙: 가리키는 참여자의 색 테두리와 이름 꼬리표, 안 읽은 댓글 핀, 담당 색 점, 상위 일 › 번호. 어느 모양을 쓸지는 스킬이 그 환경에 있는 도구를 보고 고름(Claude 앱의 HTML · SVG 그림 도구가 있으면 `html`, 터미널이면 `text`). `--json` 이면 `{what, format, title, body}`
+
+### 5. 서버가 꺼져 있을 때, 오류의 모양
+- 읽기(`list`, `show`, `turn`, `draw`, `events`): 파일을 직접 읽음. 결과는 같음
+- 쓰기: `run/write.lock` 을 쥐고 같은 core 와 store 로 직접 씀. 기록에도 차례 번호를 이어 붙임. 잠금을 못 쥐면 `locked`
+- `point`, `url`, `wait`, `watch`: `server_down` 오류와 `openticket serve` 안내. 서버가 꺼져 있으면 열린 화면도 없음
+- 오류의 `message` 는 사람이 읽는 한 줄(화면 팝업, 명령 출력에 그대로), `details` 는 코드마다. 기계는 `code` 만 봄
+
+| code | HTTP | 종료 | 뜻 |
+|---|---|---|---|
+| `bad_request` | 400 | 2 | 몸통이나 인자 모양이 틀림 |
+| `invalid_field` · `invalid_dates` | 400 | 1 | 칸 값이 규격 밖(`details.field`, 없는 상위 번호도) · 시작이 마감보다 늦음 |
+| `not_found` | 404 | 1 | 없는 티켓, 그림 |
+| `needs_confirm` | 409 | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) |
+| `broken_file` | 409 | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음(`details.path`, `line`) |
+| `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(잠금을 10초 안에 못 쥠), 또는 서버가 이미 떠 있는데 `serve` |
+| `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
+| `spec_too_new` | 503 | 1 | 보드 폴더가 서버보다 새 판(읽기만 됨) |
+| `server_down` | 503 | 1 | 서버가 꺼져 있거나 닿지 않음 |
+| `too_large` · `unsupported_type` | 413 · 415 | 1 | 그림이 너무 큼 · 그림이 아님 |
+| `internal` | 500 | 1 | 서버나 명령 안의 오류 |
+
+## Ⅵ. 규칙을 지키는 곳
+### 1. 날짜 규칙 (서버가 강제)
+- 상위의 기간은 늘 하위의 기간을 담음. 셈하는 날짜는 `start` 와 `due` 만. 상위의 기간은 하위에서 셈하지 않고 파일에 둠(사람이 넓게 잡아 둔 기간을 남기려고)
+- 늘리기와 따라 줄이기는 한 식. 상위 P 에 대해 하위들의 가장 늦은 끝을 바뀌기 전 `oldMax`, 바뀐 뒤 `newMax` 라 하면:
+  - P 의 `due` 가 `oldMax` 와 같았으면(맞닿음): `P.due = newMax`. 늘든 줄든 따라감
+  - 아니면(사람이 넓게 잡아 둠): `P.due = max(P.due, newMax)`. 늘리기만
+  - 시작은 거꾸로(가장 이른 시작). 빈 날짜는 셈에서 빼고, P 의 날짜가 비어 있으면 하위 것으로 채움
+  - 바뀐 P 를 다시 하위로 보고 위로 차례로 올라감. 하위를 만들거나 다른 상위로 옮겨도 같은 셈(옛 상위, 새 상위 모두)
+- 상위를 직접 줄여 하위가 밖으로 나가면 `shrinkOutside` 확인을 받은 뒤 하위를 상위 기간 안으로 자름. 아래로 차례로. `start` 가 `due` 보다 늦으면 언제나 `invalid_dates`. 파일을 직접 고친 것도 다시 읽을 때 같은 셈을 돌림: 물을 사람이 없어 하위 자르기까지 하고, 함께 바뀐 것은 `file.changed` 의 `changes` 에
+
+예: 상위가 01-01 ~ 01-02 인데 하위를 01-03 까지 늘리는 경우를 단계별로. M-1 은 사람이 01-10 까지 넓게 잡아 둠:
+
+| 차례 | 한 일 | T-12 (task) | T-10 (feature) | T-1 (epic) | M-1 (마일스톤) |
+|---|---|---|---|---|---|
+| 0 | 처음 | 01-01 ~ 01-02 | 01-01 ~ 01-02 | 01-01 ~ 01-02 | 01-01 ~ 01-10 |
+| 1 | T-12 끝을 01-03 으로 | ~ 01-03 | ~ 01-03 늘어남 | ~ 01-03 늘어남 | 그대로(더 넓음) |
+| 2 | T-12 끝을 01-02 로 되돌림 | ~ 01-02 | ~ 01-02 따라 줄어듦 | ~ 01-02 따라 줄어듦 | 그대로 |
+| 3 | T-12 시작을 2025-12-30 으로 | 12-30 ~ | 12-30 ~ | 12-30 ~ | 12-30 ~ (시작은 맞닿아 있었음) |
+| 4 | T-10 끝을 01-01 로 줄임 | 밖으로 나감, 확인 뒤 ~ 01-01 | ~ 01-01 | ~ 01-01 따라 줄어듦 | 그대로 |
+
+- 1, 2, 3: 사람이 화면에서 하면 바꾸기 전에 `cascadeDates` 팝업("상위 2개의 끝 날짜가 01-02 → 01-03", 계속 · 그만둠). 팝업의 재료는 `needs_confirm` 응답의 `changes`, 계속을 누르면 `confirm` 을 붙여 다시 보냄. AI 가 명령으로 하면 팝업 없이 바꾸고 기록과 화면 알림
+- 4: `shrinkOutside` 와 `cascadeDates`. 화면은 팝업("하위도 맞춤 · 그만둠"), AI 는 사람에게 먼저 묻고 `--confirm shrinkOutside` 로 다시(명령에서는 `cascadeDates` 를 묻지 않으므로 붙일 필요 없음)
+
+### 2. 알림 설정 (`config.json` 의 `notices`)
+| 종류 | 언제 | `ask` (기본) | `notify` | `off` |
+|---|---|---|---|---|
+| `cascadeDates` | 고친 티켓 말고 다른 티켓의 기간도 바뀜(늘든 줄든) | 화면: 바꾸기 전 팝업 | 바꾸고 화면에 알림 | 바꾸기만 |
+| `shrinkOutside` | 상위를 줄여 하위가 밖으로 나감 | 누구에게나 `needs_confirm` | 하위를 맞추고 알림 | 하위를 맞추기만 |
+| `rejectReason` | 확인 필요 → 진행 중(반려) | 이유 한 줄 필수, 화면이 먼저 물음 | 없음 | 이유 없어도 됨 |
+| `evidenceForReview` | 확인한 것, 못 한 것이 빈 채 확인 필요로(AI 가 끝남으로 바로 옮길 때도) | 누구에게나 `needs_confirm` | 옮기고 카드에 "근거 없음" | 그냥 옮김 |
+| `approveDone` | AI 가 사람 확인 칸이나 끝남 칸으로 올림 | 사람 확인 칸에서 사람의 승인을 기다림(내 차례의 승인) | 바로 끝남, 새로 끝난 일로 알림 | 바로 끝남, 기록에만 |
+
+- 명령에는 팝업이 없어 `cascadeDates` 의 `ask` 를 `notify` 처럼 다룸. 나머지 셋의 `ask` 는 명령에도 그대로(확인 표시 없으면 거절). 기록은 설정과 상관없이 늘 남고, `off` 는 화면 알림만 끔
+- `approveDone` 은 확인 표시(`confirm`)가 아니라 끝난 일을 누가 끝내는지를 정함. `notify` · `off` 에서 자동으로 끝내는 조건 셋: AI 가 올림(사람이 옮긴 카드는 그대로 둠), 근거 검사 통과, 그 티켓에 처리 안 된 사람의 고르기 · 답하기 없음
+  - 고르기 · 답하기가 남은 일은 사람 확인 칸에 머묾(그 칸이 없으면 하는 중 칸). 답을 읽은 AI 가 다시 끝남으로 옮기면 같은 셈으로 끝남
+  - `ask` 에서 AI 가 끝남으로 바로 옮기면 사람 확인 칸으로 감. 사람 확인 칸이 없는 보드는 `ask` 를 고를 수 없음
+  - 사람의 승인(`ask`)에서 자동으로 바꾸는 순간, 사람 확인 칸에 있던 일 가운데 고르기 · 답하기가 남지 않은 것은 끝냄(`notify` 면 새로 끝난 일로 알림)
+- 반려 이유와 근거도 "사람에게 묻고 진행하는 순간"이라 같은 자리에 둠. `rejectReason` 은 `ask` · `off` 둘만
+- 설정으로 끌 수 없는 규칙: 상위가 하위를 담음, 시작은 마감보다 늦지 않음, task 아래 금지, 단계 차례. 끄면 데이터가 깨짐
+
+### 3. 그 밖의 규칙
+| 규칙 | 지키는 곳 | 어기면 |
+|---|---|---|
+| task 아래에 티켓을 못 닮 | 서버 | `leaf_level` |
+| 단계 차례: task 는 어느 단계 아래나, 나머지는 바로 아래 단계만. 마일스톤은 상위 없음. 상위는 비워도 됨 | 서버 | `level_not_allowed` |
+| 단계 4~7개, 첫째 `milestone`, 끝 `task` | 서버(시작할 때 설정 검사) | 서버가 안 뜨고 까닭을 찍음 |
+| 상태 칸 3~7개, 시작 전 · 하는 중 1개 이상, 사람 확인 0~1개, 끝남 1개, 번호는 겹치지 않음, 사람 확인 칸이 없으면 `approveDone` 은 `ask` 가 아님 | 서버(시작할 때, `config.json` 을 다시 읽을 때, 명령 `config`) | 서버가 안 뜸 · 마지막 성한 판을 쓰고 화면에 오류 · `invalid_field` 와 까닭 |
+| 규칙은 칸의 종류를 봄: 새 티켓은 첫 시작 전 칸, 사람 확인 → 끝남은 승인, 사람 확인 → 하는 중은 반려, 끝남 → 하는 중을 이유와 함께 옮기면 되돌리기(반려와 같은 기록), 끝남 종류는 끝난 때를 채움 | 서버 | |
+| 참여자: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색은 자리나 CSS 색, 맡기기는 맡긴 데가 없고 빠지지 않은 다른 AI 역할에게, 넘김은 빠지지 않은 다른 AI 역할에게, 빠지지 않은 AI 역할 하나 이상 | 서버(시작할 때, `config.json` 을 다시 읽을 때, 명령 `people`) | 서버가 안 뜸 · 마지막 성한 판을 쓰고 화면에 오류 · `invalid_field` 와 까닭 |
+| 새 역할 번호는 영어 소문자 2~16자(못 쓰는 번호 여덟), 이름은 12자 안의 한 줄. 마지막 AI 역할과 다른 역할을 맡은 역할은 못 뺌, 뺄 때는 넘겨받을 역할을 꼭. 뺀 역할로는 못 들음 | 서버(명령 `people`, 듣기) | `invalid_field` · `not_found` · `bad_request` 와 까닭 |
+| 설정에 없는 칸의 티켓(손으로 고쳐 빠진 칸) | 서버(점검) · 화면 | 점검이 "없는 상태"를 짚고, 화면과 그리기는 맨 끝 "없는 칸"에 둠 |
+| 보드 점검: 설정, 파일 모양과 값의 꼴, 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일이 있는지 · WebP 인지, 파일 하나가 한도 안인지, 심볼릭 링크 | 서버(뜰 때 한 번, 기록이 `check.everyEdits` 건 쌓일 때마다, 알린 문제가 남은 동안은 쓰기마다) · 명령 `doctor` | 고치지 않고 알림(`board.checked`, 문제의 `code` 는 오류 코드와 같은 낱말) |
+| 승인하는 사람을 서버가 가리지 않음. 사람이 대화에서 한 승인을 AI 가 옮겨 적는 길(`decide` 와 같음)이 있어야 해서 | 스킬 | 기록의 `by` 로 남음 |
+| 명령으로 다는 댓글은 물음과 알림을 밝힘. 물을 때는 받는 사람도 | 서버(명령) · 스킬 | `bad_request` |
+| 깨어나면 기다리기를 다시 걺. 쓰기는 파일 대신 명령으로 | 스킬 | 화면에 "안 듣는 중" · 파일 직접 고침은 `file.changed` 로 받고 다시 셈 |
+| 정하실 것은 사람이 고름. AI 는 사람의 말을 `decide` 로 옮기기만 | 스킬 | 서버는 가리지 못함 |
+| 사람에게 온 물음의 답은 사람이 함. AI 는 사람이 대화에서 한 말을 `answer` 로 옮기기만 | 스킬 | 서버는 가리지 못함. 옮겨 적은 참여자는 댓글의 `writtenBy` 로 남음 |
+| `needs_confirm` 이면 사람에게 묻고 `--confirm` 으로 다시. 근거가 없으면 근거부터 채움 | 스킬 | 서버가 거절 |
+
+## Ⅶ. 판 번호와 바꾸는 법
+- 판 번호는 세 곳: 이 문서 맨 위, `config.json` 의 `spec`, `GET /api/health` 와 `/api/board` 와 `--json` 출력의 `spec`
+- 칸, 이벤트 종류, 오류 코드를 더할 때: 판 번호 그대로. 선택 칸으로만 더하고, 없을 때의 값을 이 문서에 적음. 읽는 쪽은 모르는 칸을 무시함. 다시 쓸 때 모르는 머리 칸, 절, JSON 칸을 지우지 않고 남김(작업 순서의 꼬리만 빼고, Ⅳ-3)
+- 이름이나 뜻을 바꾸거나 칸을 뺄 때: 판 번호 + 1. 서버가 시작할 때 보드 폴더를 한 번 옮겨 씀(옮기기 전 `run/backup-<옛 판>/` 에 사본). `events.jsonl` 의 옛 줄은 안 고치고, 읽는 쪽이 옛 모양도 읽음. 서버보다 새 판의 보드 폴더는 읽기만 함(`spec_too_new`)
+- 고치는 차례: 이 문서(판 번호와 바뀐 것 한 줄) → 시험 → 코드
+
+판마다 바뀐 것:
+- 판 1: 첫 판
+- 판 2: 상태 칸 설정(`statuses`)과 끝난 일의 확인 방식(`notices.approveDone`). 판 1 보드는 옮겨 쓰지 않고 그대로 읽고 씀(칸이 없으면 기본 넷, 확인 방식이 없으면 `ask`)
+  - 기본과 다른 칸(번호나 종류)을 저장하는 순간 그 보드의 `config.json` 의 `spec` 이 2. 판 1 의 도구는 그 보드를 읽기만 해서 모르는 칸의 카드를 흩뜨리지 않음. 이름만 바꾼 칸은 판 1 그대로
+  - 대화창 그림 조각의 `data-spec="1"`(Ⅴ-4)은 조각의 모양 번호라 그대로
+- 판 2 에 더하기만 한 것(판 번호 그대로): 역할 연결. `people[]` 의 `color` 자리 이름 · `host` · `handover`, 봉투의 `for`, `run/received.json`, `POST /api/people`, 보드 답의 `waiting`. 옛 보드는 옮겨 쓰지 않음(`people` 칸이 없으면 옛 다섯, `for` 칸이 없는 옛 기록은 모든 대화의 맥락으로 찍힘)
+  - 판을 올리지 않은 까닭: 파일과 JSON 의 모양은 그대로이고, 뜻이 좁아진 것은 `defaultSession`(받을 역할이 없는 일에만) 하나. 옛 도구가 새 보드를 읽어도 모르는 칸을 무시하고 지금 차례로 받을 뿐 깨지지 않음. 옛 화면은 자리 이름(`role-1`)을 색으로 못 그려 그 역할의 색이 빔
+- 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1)

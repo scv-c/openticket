@@ -1,0 +1,97 @@
+import { spawn } from 'node:child_process';
+import { makeEvent } from '../core/events.js';
+
+/**
+ * 보내기 허락: 띄우는 명령의 --allow-delivery, 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1(서버 없이 치는 명령 · 미리보기 설정에서).
+ * 둘 다 보드 폴더 밖에서 사람이 주는 것이라 보드 폴더에 든 파일로는 켤 수 없음.
+ * @param {boolean} [flag] --allow-delivery
+ * @returns {boolean}
+ */
+export const deliveryAllowed = (flag) => flag === true || process.env.OPENTICKET_ALLOW_DELIVERY === '1';
+
+/**
+ * config.local.json 의 보내기(llm · api)를 쓸지 정함. 이 파일은 보드 폴더 안에 있어 남이 건넨 폴더에도 들어 있을 수 있으므로,
+ * 걸려 있는 명령 · 주소는 사람이 따로 허락했을 때만 씀(deliveryAllowed). 허락이 없으면 기본 방식과 상관없이 명령 · 주소를 비우고
+ * 기본 방식을 session 으로 돌려 그 일은 받을 역할 몫으로 남음(규격 Ⅴ-3 의 4번).
+ * @param {object} local config.local.json
+ * @param {boolean} allowed 허락이 있나
+ * @returns {{local: object, notice: string|null, blocked: boolean}} local 은 쓸 설정, notice 는 한 줄 알림(허락했으면 기본 방식 llm · api 의
+ *   명령 · 주소, 허락이 없으면 걸려 있는 명령 · 주소. 알릴 것이 없으면 null), blocked 는 허락이 없어 막았나
+ */
+export function deliveryGate(local, allowed) {
+  const mode = local.defaultMode;
+  if (allowed) {
+    const used = mode === 'llm' || mode === 'api' ? `${mode}: ${JSON.stringify(mode === 'llm' ? local.llmCommand : local.apiUrl)}` : null;
+    return { local, notice: used && `openticket: config.local.json 의 보내기를 씀(${used})`, blocked: false };
+  }
+  const armed = [['llm', local.llmCommand], ['api', local.apiUrl]].filter(([name, value]) => value || mode === name);
+  if (!armed.length) return { local, notice: null, blocked: false };
+  const target = armed.map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join(', ');
+  return {
+    local: { ...local, defaultMode: 'session', llmCommand: null, apiUrl: null },
+    notice: `openticket: config.local.json 의 보내기(${target})는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1`,
+    blocked: true,
+  };
+}
+
+/**
+ * 받는 곳이 llm · api 인 봉투를 보냄(규격 Ⅳ-1 의 defaultMode, Ⅴ-3 의 3번). 얇게: 한 번 보내고 다시 보내지 않음.
+ * llm: llmCommand 를 셸로 실행하고 봉투 JSON 한 줄을 표준 입력으로(봉투의 글은 명령 줄에 섞이지 않음). api: apiUrl 로 봉투 JSON 을 POST.
+ * @param {{llmCommand: string|null, apiUrl: string|null}} local config.local.json
+ * @param {object} event seq 가 붙은 봉투
+ * @returns {Promise<string|null>} 실패의 까닭 한 줄. 보냈거나 llm · api 앞이 아니면 null
+ */
+export function deliver(local, event) {
+  if (event.to === 'llm') return local.llmCommand ? runCommand(local.llmCommand, event) : Promise.resolve('llmCommand가 비어 있음');
+  if (event.to === 'api') return local.apiUrl ? post(local.apiUrl, event) : Promise.resolve('apiUrl이 비어 있음');
+  return Promise.resolve(null);
+}
+
+// 1분 안에 안 끝나면 멈춤(안 끝나는 명령이 사람의 일마다 하나씩 쌓이지 않게). 멈춘 것도 실패로 기록에
+// shortcut: 셸이 따로 띄운 손자 프로세스(`a; b` 같은 묶음 명령)는 안 멈춤, 묶음 명령을 쓰게 되면 프로세스 묶음(detached)째 멈추기
+function runCommand(command, event) {
+  return new Promise((resolve) => {
+    const child = spawn(command, { shell: true, stdio: ['pipe', 'ignore', 'pipe'], timeout: 60_000 });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + chunk).slice(-500);
+    });
+    child.on('error', (error) => resolve(error.message));
+    child.on('close', (code, signal) => resolve(code === 0 ? null : `종료 코드 ${code ?? signal}${stderr.trim() ? `: ${stderr.trim().split('\n').at(-1)}` : ''}`));
+    // 표준 입력을 안 읽고 끝나는 명령이면 EPIPE 가 남. 결과는 종료 코드로 봄
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify(event) + '\n');
+  });
+}
+
+async function post(url, event) {
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(event), signal: AbortSignal.timeout(10_000) });
+    return res.ok ? null : `HTTP ${res.status}`;
+  } catch (error) {
+    return error.cause?.message ?? error.message;
+  }
+}
+
+// 보내지 못한 것은 기록에 남김: delivery.failed { seq, to, message }. 누가 한 일이 아니라 to null · wake none
+export function deliveryFailed(state, event, message, at) {
+  const ctx = { by: null, via: event.via, session: null, at };
+  return makeEvent(state, ctx, { type: 'delivery.failed', ticket: event.ticket, data: { seq: event.seq, to: event.to, message } });
+}
+
+/**
+ * 기록에 붙인 봉투들 가운데 llm · api 앞인 것을 보내고, 실패한 것은 표준 오류에 한 줄 찍고 delivery.failed 봉투들로 돌려줌.
+ * @param {object} state 보드 한 판(local 을 읽음)
+ * @param {object[]} stamped commit 이 돌려준 봉투
+ * @param {() => string} at 지금 시각을 주는 함수(보내기가 끝난 때의 시각을 실으려고 값이 아니라 함수)
+ * @returns {Promise<object[]>} seq 없는 delivery.failed 봉투들. 부르는 쪽이 commit 으로 기록에 붙임
+ */
+export async function deliverAll(state, stamped, at) {
+  const sent = stamped.filter((e) => e.to === 'llm' || e.to === 'api');
+  const messages = await Promise.all(sent.map((event) => deliver(state.local, event)));
+  return sent.flatMap((event, i) => {
+    if (!messages[i]) return [];
+    console.error(`openticket: 받는 곳(${event.to})에 #${event.seq} 을 보내지 못함: ${messages[i]}`);
+    return [deliveryFailed(state, event, messages[i], at())];
+  });
+}

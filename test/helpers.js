@@ -1,0 +1,59 @@
+import { rmSync } from 'node:fs';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+import { initBoard, loadBoard } from '../src/store/board.js';
+import { writeSample } from '../src/cli/sample.js';
+
+// 시험용 PNG: rows = 줄마다 표본 바이트(거르기 없음). 색 종류 · 깊이 · 비월 · 팔레트 · 투명 · 색 프로필을 골라 만듦
+export function makePng({ width, height, rows, depth = 8, type = 6, interlace = 0, palette = null, trns = null, icc = null }) {
+  const chunk = (name, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(name, 4, 'latin1');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])));
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = depth;
+  ihdr[9] = type;
+  ihdr[12] = interlace;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    ...(icc ? [chunk('iCCP', Buffer.concat([Buffer.from('test\0\0', 'latin1'), deflateSync(icc)]))] : []),
+    ...(palette ? [chunk('PLTE', Buffer.from(palette))] : []),
+    ...(trns ? [chunk('tRNS', Buffer.from(trns))] : []),
+    chunk('IDAT', deflateSync(Buffer.concat(rows.map((row) => Buffer.from([0, ...row]))))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+// 시험용 RGBA PNG: color(x, y) → [r, g, b, a]
+export function pngOf(width, height, color) {
+  const rows = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => color(x, y)).flat());
+  return makePng({ width, height, rows });
+}
+
+// 시험용 임시 폴더(openticket-*): 시험 프로세스가 끝날 때 지움
+const temps = [];
+process.on('exit', () => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+export async function tempDir(prefix = 'openticket-') {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+}
+
+// 시험용 보드: 임시 폴더에 init --sample 과 같은 보드
+export async function sampleBoard() {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  await writeSample(dir);
+  return { dir, state: await loadBoard(dir) };
+}
+
+export const ctx = (by, extra = {}) => ({ by, via: by === 'me' ? 'browser' : 'cli', session: null, at: '2026-12-03T11:00:00+09:00', ...extra });

@@ -1,0 +1,271 @@
+/* 일정 화면의 모양. 값은 토큰 이름으로만 씀.
+   맨 위 막대 · 칩 · 꼬리표 · 핀 · 떠 있는 창 · 오류 한 줄은 style.css 그대로 */
+
+/* 일정 위 줄: 오늘로 가기 · 보이는 기간 · 보기 전용 */
+.toolbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px 0;
+  font-size: var(--brand-size-small); color: var(--brand-text-muted);
+}
+.today-btn {
+  flex: none; padding: 4px 10px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-pill);
+  background: var(--brand-surface); font-size: var(--brand-size-small);
+  transition: border-color .15s ease, transform .1s ease;
+}
+.today-btn:hover { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); }
+.today-btn:active { transform: scale(.97); }
+.range { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.readonly {
+  margin-left: auto; padding: 0 7px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm);
+  font-size: var(--brand-size-xs); font-weight: 650; line-height: 20px; white-space: nowrap;
+}
+
+/* 일정 판: 이름 칸은 왼쪽에 붙어 있고 날짜 쪽만 옆으로 밀림.
+   하루 폭은 30px 아래로 줄지 않고, 넓으면 늘어나 기간 전체가 한 화면에 들어감.
+   네 단계가 들어가게, 좁을수록 이름 칸을 화면 폭에 비해 넓게 · 들여쓰기는 작게 */
+.chart {
+  --days: 14;
+  --day-min: 30px;
+  --name-w: clamp(140px, 38vw, 280px);
+  --indent: 12px;
+  --head-h: 59px;
+  margin: 10px 16px 0;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg);
+  background: var(--brand-surface);
+  overflow: hidden;
+}
+@media (max-width: 419px) { .chart { --name-w: clamp(140px, 42vw, 280px); --indent: 10px; } }
+@media (min-width: 640px) { .chart { --name-w: clamp(204px, 28vw, 280px); } }
+.scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: var(--name-w);
+  scrollbar-width: thin;
+}
+.plot { position: relative; min-width: calc(var(--name-w) + var(--days) * var(--day-min)); }
+.rows-note { margin: 0; padding: 12px 15px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+
+/* 날짜 바탕: 하루 한 칸. 주말은 바탕색, 오늘은 가운데 세로선 */
+.days {
+  position: absolute; top: 0; bottom: 0; left: var(--name-w); right: 0;
+  display: grid; grid-template-columns: repeat(var(--days), 1fr);
+  pointer-events: none;
+}
+.days i { position: relative; border-left: 1px solid color-mix(in srgb, var(--brand-line) 55%, transparent); scroll-snap-align: start; }
+.days i:first-child { border-left: 0; }
+.days i.is-weekend { background: var(--brand-bg); }
+.days i.is-today::after {
+  content: ""; position: absolute; top: var(--head-h); bottom: 0; left: calc(50% - 1px);
+  width: 2px; background: color-mix(in srgb, var(--brand-text) 70%, transparent);
+}
+
+/* 머리: 왼쪽 위 '티켓', 오른쪽 달 · 날짜. 오늘은 요일 자리에 '오늘', 날짜는 주색 바탕 */
+.head { position: relative; display: flex; border-bottom: 1px solid var(--brand-line); }
+.head-name {
+  position: sticky; left: 0; z-index: 4;
+  flex: none; width: var(--name-w);
+  display: flex; align-items: flex-end;
+  padding: 0 12px 10px 15px;
+  border-right: 1px solid var(--brand-line);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-xs); font-weight: 600; color: var(--brand-text-muted);
+  transition: box-shadow .15s ease;
+}
+.head-dates { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--days), 1fr); grid-template-rows: 20px 38px; }
+.month { grid-row: 1; padding-top: 5px; font-size: var(--brand-size-xs); font-weight: 650; color: var(--brand-text-muted); white-space: nowrap; }
+.month span { position: sticky; left: calc(var(--name-w) + 2px); display: inline-block; padding-left: 7px; }
+.date {
+  grid-row: 2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.date small { font-size: var(--brand-size-2xs); color: var(--brand-text-muted); }
+.date b { min-width: 24px; padding: 0 4px; border-radius: 6px; font-size: var(--brand-size-small); font-weight: 600; line-height: 20px; text-align: center; }
+.date.is-weekend b { font-weight: 500; color: var(--brand-text-muted); }
+.date.is-today small { color: var(--brand-text); font-weight: 650; }
+.date.is-today b { background: var(--brand-primary); color: var(--brand-on-primary); }
+
+/* 줄: 왼쪽 이름 칸 + 오른쪽 막대 자리. 누르면 가리키기, 두 번 누르면 상세 */
+.row {
+  position: relative;
+  display: flex; min-height: 54px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-line) 60%, transparent);
+  cursor: pointer;
+  user-select: none; -webkit-user-select: none;
+}
+.row:last-child { border-bottom: 0; }
+.row:focus-visible { outline: none; }
+.row:focus-visible .name-box { outline: 2px solid var(--brand-me); outline-offset: 1px; }
+.name {
+  position: sticky; left: 0; z-index: 3;
+  flex: none; width: var(--name-w);
+  display: flex; align-items: center;
+  padding: 6px 6px 6px calc(6px + var(--depth) * var(--indent));
+  border-right: 1px solid var(--brand-line);
+  background: var(--brand-surface);
+  transition: box-shadow .15s ease;
+}
+/* 옆으로 밀었으면 이름 칸 오른쪽에 옅은 그림자: 밑으로 날짜가 지나감을 알림 */
+.scroller.is-scrolled .name,
+.scroller.is-scrolled .head-name { box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--brand-text) 22%, transparent); }
+.name-box {
+  position: relative; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 2px;
+  padding: 5px;
+  border: 1px solid transparent; border-radius: var(--brand-radius-md);
+  box-shadow: var(--ring, none);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.row:hover .name-box:not(.is-mine):not(.is-watched) { border-color: color-mix(in srgb, var(--brand-text) 22%, var(--brand-line)); }
+.name-text { flex: 1; min-width: 0; }
+/* 윗줄: 단계 · 번호 · 담당. 단계는 색 없이 글자로만 구별 */
+.name-id {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--brand-size-xs); font-weight: 600; color: var(--brand-text-muted); font-variant-numeric: tabular-nums;
+}
+.name-id .level { font-size: var(--brand-size-2xs); font-weight: 500; }
+.name-id .sep { margin: 0 4px; }
+.name-id .owner { margin-left: 6px; color: var(--brand-text); }
+.name-id .owner i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--owner); vertical-align: 1px; }
+/* 제목은 한 줄, 넘치면 말줄임. 상위 줄은 굵게 */
+.name-title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--brand-size-body); font-weight: 600; line-height: 1.35;
+}
+.row.is-group .name-title { font-weight: 700; }
+/* 좁으면(640px 아래) 이름 칸의 담당은 색 점만 남기고, 담당 이름은 막대 옆 글로 옮김. 아주 좁으면 제목도 한 치수 줄임 */
+@media (max-width: 639px) { .name-id .owner-name { display: none; } }
+@media (max-width: 419px) { .name-title { font-size: var(--brand-size-small); } }
+
+/* 접기 단추: 상위 일에만. 접히면 옆을 가리킴 */
+.fold {
+  flex: none; display: grid; place-items: center;
+  width: 16px; height: 20px; padding: 0;
+  border: 0; border-radius: var(--brand-radius-sm);
+  background: transparent; color: var(--brand-text-muted);
+}
+.fold:hover { background: color-mix(in srgb, var(--brand-text) 8%, transparent); color: var(--brand-text); }
+.fold svg { transition: transform .15s ease; }
+.row.is-folded .fold svg { transform: rotate(-90deg); }
+
+/* 막대 자리: 하루 폭 = 막대 자리 폭 / 날 수. 막대는 시작 칸과 길이(날 수)로 놓음 */
+.track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.row:hover .track { background: color-mix(in srgb, var(--brand-text) 3%, transparent); }
+
+/* 막대: 글자색 계열 선과 채움. 끝난 단계만큼 진하게 */
+.span {
+  position: absolute; top: 50%;
+  left: calc(var(--from) / var(--days) * 100%);
+  width: calc(var(--len) / var(--days) * 100%);
+  height: 20px; margin-top: -10px;
+  border: 1px solid color-mix(in srgb, var(--brand-text) 30%, var(--brand-line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand-line) 65%, var(--brand-surface));
+  box-shadow: var(--ring, none);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.row:hover .span:not(.is-mine):not(.is-watched):not(.is-group) { border-color: color-mix(in srgb, var(--brand-text) 50%, var(--brand-line)); }
+.span .fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px 0 0 5px; background: var(--brand-text-muted); }
+.span .fill.is-full { border-radius: 5px; }
+
+/* 상위 막대: 그 티켓의 시작 ~ 마감. 가늘고 양 끝이 아래로 꺾임 */
+.span.is-group {
+  height: 8px; margin-top: -4px;
+  border: 0; border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--brand-text-muted) 35%, transparent);
+}
+.span.is-group .fill { border-radius: 2px 0 0 0; }
+.span.is-group::before,
+.span.is-group::after { content: ""; position: absolute; top: 100%; border-top: 6px solid var(--brand-text-muted); }
+.span.is-group::before { left: 0; border-right: 6px solid transparent; }
+.span.is-group::after { right: 0; border-left: 6px solid transparent; }
+
+/* 마감 지남: 마감 다음 날부터 오늘까지를 빨간 빗금으로 이어 그림 */
+.span .over {
+  position: absolute; top: -1px; bottom: -1px; right: -1px;
+  border: 1px solid var(--brand-alert); border-radius: 0 6px 6px 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--brand-alert) 35%, transparent) 0 2px, transparent 2px 5px);
+}
+
+/* 끝난 일: 이름은 보조 글자 + 취소선(읽기 대비 4.5:1 넘게, 통째로 흐리게 하지 않아 꼬리표 · 핀은 또렷이),
+   막대는 점선 테두리와 빗금으로 바꿔 진행 중인 막대와 한눈에 갈림. 상위 막대는 옅게(전의 불투명도 .45 를 색에 섞음) */
+.row.is-done .name-title { color: var(--brand-text-muted); text-decoration: line-through; }
+.row.is-done .name-id .owner { color: inherit; }
+.row.is-done .span:not(.is-group) {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--brand-text-muted) 40%, transparent) 0 2px, transparent 2px 6px);
+}
+.row.is-done .span:not(.is-group) .fill { display: none; }
+.row.is-done .span.is-group { background: color-mix(in srgb, var(--brand-text-muted) 16%, transparent); }
+.row.is-done .span.is-group > .fill, .row.is-done .span.is-group::before, .row.is-done .span.is-group::after { opacity: .45; }
+.note .done { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 막대 옆 글: 진행 · 마감 지남 · 확인 필요 · 끝남 · 담당(좁을 때만) */
+.note {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  left: calc(var(--at) / var(--days) * 100% + 14px);
+  display: flex; align-items: center; gap: 6px;
+  font-size: var(--brand-size-xs); font-weight: 600; color: var(--brand-text-muted);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.note .flag, .goal-note .flag { padding: 0 6px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm); line-height: 18px; color: var(--brand-text); }
+.note .late, .goal-note .late { color: var(--brand-alert); }
+.note .note-owner { font-weight: 500; }
+@media (min-width: 640px) { .note .note-owner { display: none; } }
+/* 날짜 없는 줄: 막대 대신 글 한 줄. 옆으로 밀어도 이름 칸 바로 옆에 남음 */
+.note.no-date {
+  position: sticky; top: auto; left: calc(var(--name-w) + 12px); transform: none;
+  margin-left: 12px;
+}
+
+/* 마일스톤 목표: 목표 날짜가 끝나는 자리에 마름모 하나 + '목표 12-12', 그 뒤로 진행 */
+.goal {
+  position: absolute; top: 50%;
+  left: calc(var(--at) / var(--days) * 100%);
+  transform: translate(-5px, -50%);
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--brand-size-xs); font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.goal::before {
+  content: ""; flex: none;
+  width: 10px; height: 10px; border-radius: 1px;
+  background: var(--brand-text); transform: rotate(45deg);
+}
+.goal-note { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--brand-text-muted); }
+
+/* 가리키기(보드와 같음): 내 테두리는 진하게 + 옅은 한 겹, AI 는 그 역할 색 테두리. 둘 다면 두 겹.
+   이름 칸과 막대 둘 다에 걸고, 접힌 상위 일 안에 있으면 그 상위 일 줄에 걸림 */
+.name-box.is-mine, .span.is-mine { border-color: var(--brand-me); --ring: 0 0 0 1px var(--brand-me), 0 0 0 5px color-mix(in srgb, var(--brand-me) 18%, transparent); }
+.name-box.is-watched, .span.is-watched { border-color: var(--watch); --ring: 0 0 0 1px var(--watch); }
+.name-box.is-mine.is-watched, .span.is-mine.is-watched { border-color: var(--brand-me); --ring: 0 0 0 1px var(--brand-me), 0 0 0 4px var(--brand-surface), 0 0 0 6px var(--watch); }
+/* 꼬리표: 막대 왼쪽 위에 걸림. 막대 앞쪽이 이름 칸 밑으로 밀려 가도 보이는 자리에 붙어 따라옴 */
+.span .tags {
+  position: sticky; top: auto; left: calc(var(--name-w) + 6px);
+  width: max-content;
+  margin: -11px 0 0 8px;
+}
+/* 막대가 없는 줄(날짜 없음)은 이름 칸 위 모서리에 걸어 번호 줄을 덜 가림 */
+.name-box > .tags { top: -13px; }
+
+/* 읽는 법: 판 아래 한 줄 */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 10px 16px 12px; font-size: var(--brand-size-xs); color: var(--brand-text-muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key-bar {
+  width: 22px; height: 10px; border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--brand-text) 30%, var(--brand-line));
+  background: linear-gradient(to right, var(--brand-text-muted) 50%, color-mix(in srgb, var(--brand-line) 65%, var(--brand-surface)) 50%);
+}
+.key-bar.key-done {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--brand-text-muted) 40%, transparent) 0 2px, transparent 2px 6px);
+}
+.key-late {
+  width: 14px; height: 10px; border-radius: 3px;
+  border: 1px solid var(--brand-alert);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--brand-alert) 35%, transparent) 0 2px, transparent 2px 5px);
+}

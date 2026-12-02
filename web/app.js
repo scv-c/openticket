@@ -1,0 +1,410 @@
+/* openticket 보드 화면.
+   서버의 보드(GET /api/board)를 그리고, 사람이 카드를 누르고 · 옮기고 · 댓글을 달면 서버에 보냄.
+   서버가 밀어 주는 실시간 줄(SSE)이 오면 보드를 다시 읽어 AI 가 한 일을 새로 고침 없이 보임(설정의 칸이 바뀌면 칸을 다시 세움).
+   카드를 두 번 누르면 티켓 상세로 감 */
+import * as api from './api.js';
+import { enableDrag, isDragging } from './drag.js';
+import { mountTopbar } from './topbar.js';
+import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThread } from './thread.js';
+import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
+import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion } from './ui.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf } from './model.js';
+
+const $ = selector => document.querySelector(selector);
+const board = $('#board');
+const rejectPop = $('#reject');
+const cardNodes = new Map();
+
+/* 화면 상태: 서버가 준 보드 한 판(data) + 이 화면에서만 쓰는 것 */
+const state = {
+  data: null,          // GET /api/board 의 data: {levels, statuses, people, notices, tickets, pointer, listeners, myTurnCount, reportCount, lastSeq}
+  group: null,         // 거르는 상위 일 번호
+  reject: null,        // 이유를 기다리는 반려 {id, from, to}
+  flash: new Set(),    // 다음 그리기에서 깜빡일 카드(AI 가 고침)
+  reloadWaiting: false // 끄는 중이거나 이유를 묻는 중이라 미룬 다시 읽기
+};
+
+/* 보드 데이터 읽기 도우미 */
+const ticketById = id => state.data?.tickets.find(ticket => ticket.id === id);
+const cards = () => boardCards(state.data?.tickets ?? []);
+const visibleCards = () => cards().filter(card => !state.group || parentIdOf(card) === state.group);
+const person = id => personOf(id, state.data?.people);
+const isAi = id => Boolean(id) && person(id).kind === 'ai';
+const unreadOf = card => (threadId() === card.id ? 0 : card.unread || 0);
+
+/* ── 그리기 ───────────────────────────────────────────── */
+
+/* 칸을 설정의 칸 차례로 만들어 둠(설정에 없는 칸의 카드가 있으면 맨 끝 "없는 칸"). 카드는 그 뒤로 자리만 옮김.
+   칸 목록이 바뀌면(설정을 바꿈) 다시 세움: 카드 노드는 그대로라 꼬리표 · 핀이 유지됨 */
+const columnsOf = () => boardColumns(state.data, cards());
+const sectionOf = id => board.querySelector(`.column[data-status="${CSS.escape(id ?? '')}"]`);
+function buildBoard(columns) {
+  board.innerHTML = columns.map(col => {
+    // "없는 칸"의 머리 번호는 칸 번호(영어 소문자 · 숫자)와 겹치지 않게 '-lost'
+    const key = escapeHtml(col.id ?? '-lost');
+    return `
+    <section class="column${col.id === null ? ' is-lost' : ''}" data-status="${escapeHtml(col.id ?? '')}" aria-labelledby="head-${key}">
+      <h2 class="column-head" id="head-${key}">${escapeHtml(col.name)} <span class="count"></span></h2>
+      <div class="cards"></div>
+    </section>`;
+  }).join('');
+}
+
+function render() {
+  if (!state.data) return;
+  renderGroups();
+  renderColumns();
+  renderPresence();
+  renderPins();
+  topbar.render();
+}
+
+/* 카드 노드: 번호마다 하나를 두고, 글이 바뀐 때만 속을 다시 씀(꼬리표 · 핀 · 초점 유지) */
+function cardNode(card) {
+  let node = cardNodes.get(card.id);
+  if (!node) {
+    node = document.createElement('article');
+    node.className = 'card';
+    node.tabIndex = 0;
+    node.dataset.id = card.id;
+    node.innerHTML = '<div class="tags"></div><div class="card-body"></div>';
+    cardNodes.set(card.id, node);
+  }
+  const html = cardBodyHtml(card);
+  if (node.bodyHtml !== html) {
+    node.bodyHtml = html;
+    node.querySelector('.card-body').innerHTML = html;
+    node.setAttribute('aria-label', `${card.id} ${card.title}`);
+  }
+  return node;
+}
+
+/* 카드 속: 상위 일 › 번호, 제목, 요약, 머문 카드의 기다림 딱지 · 담당 색 점 · 마감과 남은 날(끝남 종류는 뺌), 진행도 */
+function cardBodyHtml(card) {
+  const parent = ticketById(parentIdOf(card));
+  const owner = card.owner ? person(card.owner) : null;
+  const due = card.due && kindOf(state.data, card.status) !== 'done' ? dueLabel(card.due, localDate()) : null;
+  const held = heldLabel(state.data, card);
+  const total = countOf(card.stepsTotal);
+  const done = countOf(card.stepsDone);
+  const segments = Array.from({ length: total }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('');
+  return `
+    <div class="card-id">${parent ? `<span class="parent">${escapeHtml(parent.title)}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
+    <h3 class="card-title">${escapeHtml(card.title)}</h3>
+    ${card.summary ? `<p class="card-sum">${escapeHtml(card.summary)}</p>` : ''}
+    <div class="card-meta">${held ? `<span class="held">${held}</span>` : ''}${owner ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i>${escapeHtml(owner.name)}</span>` : ''}${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>
+    ${total ? `<div class="bar" aria-hidden="true">${segments}</div>` : ''}`;
+}
+
+/* 칸마다 카드를 순서대로 꽂고 개수를 갱신. 끄는 중에는 자리를 안 바꿈.
+   빠진 카드만 떼고 자리가 다른 카드만 옮김(칸을 통째로 다시 꽂으면 카드가 많을 때 스타일 셈이 큼).
+   칸 목록(번호 · 이름, "없는 칸"이 있나)은 거르기와 상관없이 카드 전부로 정함: 거를 때마다 칸이 생겼다 사라지지 않게 */
+function renderColumns() {
+  cards().forEach(cardNode);
+  const columns = columnsOf();
+  const key = JSON.stringify(columns.map(col => [col.id, col.name]));
+  const rebuild = board.dataset.columns !== key && !isDragging();
+  if (rebuild) {
+    board.dataset.columns = key;
+    buildBoard(columns);
+  }
+  const shown = new Set(visibleCards());
+  for (const col of columns) {
+    const section = sectionOf(col.id);
+    if (!section) continue;
+    const list = section.querySelector('.cards');
+    const inColumn = col.cards.filter(card => shown.has(card));
+    section.querySelector('.count').textContent = inColumn.length;
+    if (isDragging()) continue;
+    const want = inColumn.map(card => cardNodes.get(card.id));
+    const keep = new Set(want);
+    for (const node of [...list.children]) if (!keep.has(node)) node.remove();
+    want.forEach((node, i) => { if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null); });
+  }
+  // 보드에서 빠진 카드(보관, 단계 바뀜)의 노드는 버림
+  const onBoard = new Set(cards().map(card => card.id));
+  for (const [id, node] of cardNodes) if (!onBoard.has(id)) { node.remove(); cardNodes.delete(id); }
+  // 칸을 다시 세웠으면 카드가 다 꽂힌 뒤 열린 댓글 묶음을 그 핀에 다시 붙임
+  if (rebuild) placeThread();
+}
+
+/* 가리키기: 나는 나의 색 테두리 + 옅은 고리, AI 는 역할 색 테두리. 꼬리표는 이름 */
+function renderPresence() {
+  const at = whoIsAt(state.data.pointer);
+  for (const [id, node] of cardNodes) {
+    const who = at.get(id) ?? [];
+    paintPresence([node], node.querySelector('.tags'), id, who, person);
+    if (who[0] === 'me') node.setAttribute('aria-current', 'true'); else node.removeAttribute('aria-current');
+  }
+}
+
+/* 댓글 핀: 처음 말 건 사람 + 댓글 수 + 안 읽음 !. 댓글이 없으면 숨은 댓글 단추 */
+function renderPins() {
+  for (const card of cards()) paintPin(cardNodes.get(card.id), card, { person, unread: unreadOf(card), addable: true });
+}
+
+/* 상위 일로 거르는 줄: 전체 + 상위 일마다 하나. 숫자는 그 아래 카드 수 */
+function renderGroups() {
+  const all = cards();
+  const counts = new Map();
+  for (const card of all) counts.set(parentIdOf(card), (counts.get(parentIdOf(card)) ?? 0) + 1);
+  const parents = state.data.tickets.filter(ticket => counts.has(ticket.id));
+  if (state.group && !parents.some(parent => parent.id === state.group)) state.group = null;
+  const chip = (id, label, count) =>
+    `<button class="group${state.group === id ? ' is-on' : ''}" type="button" data-group="${escapeHtml(id ?? '')}" aria-pressed="${state.group === id}">${escapeHtml(label)}<b>${count}</b></button>`;
+  const html = chip(null, '전체', all.length)
+    + parents.map(parent => chip(parent.id, parent.title, counts.get(parent.id))).join('');
+  const groups = $('#groups');
+  if (groups.lastHtml !== html) { groups.lastHtml = html; groups.innerHTML = html; }
+}
+
+/* ── 서버 읽기 ────────────────────────────────────────── */
+
+/* 보드 한 판 다시 읽기. 끄는 중이거나 반려 이유를 묻는 중이면 끝난 뒤로 미룸 */
+async function reloadBoard() {
+  if (isDragging() || state.reject) { state.reloadWaiting = true; return; }
+  state.reloadWaiting = false;
+  let data;
+  try {
+    data = await api.getBoard();
+  } catch (error) {
+    if (!state.data) board.innerHTML = `<p class="board-note">${escapeHtml(error.message)}</p>`;
+    else showError(error);
+    return;
+  }
+  if (isDragging() || state.reject) { state.reloadWaiting = true; return; }
+  const first = !state.data;
+  state.data = data;
+  render();
+  // AI 가 방금 고친 카드를 한 번 깜빡임
+  for (const id of state.flash) replay(cardNodes.get(id), 'is-flash');
+  state.flash.clear();
+  if (first) scrollToMine();
+}
+
+const scheduleReload = api.batchReads(reloadBoard);
+
+/* ── 누르기: 가리키기 · 댓글 묶음 ─────────────────────── */
+
+/* 카드를 누르면 내가 보는 카드로 삼고 서버에 알림 */
+function select(id) {
+  if (!pointTo(state.data, id)) return;
+  renderPresence();
+  topbar.render();
+}
+
+board.addEventListener('click', event => {
+  const node = event.target.closest('.card');
+  if (!node) return;
+  if (event.target.closest('.pin')) {
+    closeReject(false);
+    toggleThread(node.dataset.id);
+  } else {
+    select(node.dataset.id);
+  }
+});
+/* 두 번 누르기(키보드는 고른 카드에서 Enter 한 번 더): 티켓 상세로 감 */
+board.addEventListener('dblclick', event => {
+  const node = event.target.closest('.card');
+  if (node && !event.target.closest('.pin')) location.href = api.detailUrl(node.dataset.id);
+});
+board.addEventListener('keydown', event => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.classList.contains('card')) {
+    event.preventDefault();
+    const id = event.target.dataset.id;
+    if (event.key === 'Enter' && state.data.pointer?.me?.ticket === id) location.href = api.detailUrl(id);
+    else select(id);
+  }
+});
+
+/* ── 옮기기 ───────────────────────────────────────────── */
+
+/* 끌 때: 커서 아래 칸(맨 위 막대 위나 보드 밖, "없는 칸"이면 없음), 빈 틀은 커서 높이에 맞는 카드 앞, 가장자리면 옆 칸으로 밂 */
+function columnAt(x, y) {
+  const area = board.getBoundingClientRect();
+  const top = Math.max(area.top, $('#topbar').getBoundingClientRect().bottom);
+  if (y < top || y > area.bottom || x < area.left || x > area.right) return null;
+  return [...board.querySelectorAll('.column:not(.is-lost)')].find(col => {
+    const r = col.getBoundingClientRect();
+    return x >= r.left - 6 && x <= r.right + 6;
+  }) || null;
+}
+function placeSlot(column, drag) {
+  if (!column) return;
+  const list = column.querySelector('.cards');
+  const before = [...list.querySelectorAll('.card:not(.is-lifted)')].find(node => {
+    const r = node.getBoundingClientRect();
+    return drag.y < r.top + r.height / 2;
+  });
+  if (before) {
+    if (drag.slot.nextElementSibling !== before) list.insertBefore(drag.slot, before);
+  } else if (list.lastElementChild !== drag.slot) {
+    list.append(drag.slot);
+  }
+}
+function scrollEdge(drag) {
+  const r = board.getBoundingClientRect();
+  const zone = 48;
+  let step = 0;
+  if (drag.x < r.left + zone) step = -Math.ceil((r.left + zone - drag.x) / 3);
+  else if (drag.x > r.right - zone) step = Math.ceil((drag.x - (r.right - zone)) / 3);
+  const before = board.scrollLeft;
+  board.scrollLeft += step;
+  return board.scrollLeft !== before;
+}
+
+/* 놓인 자리를 상태 · 순서로 바꿔 보냄. 사람 확인 종류 → 하는 중 종류(반려)는 먼저 이유를 물음 */
+function onDrop({ id, target, prevId, nextId }) {
+  const card = ticketById(id);
+  const status = target.dataset.status;
+  if (!card) return;
+  if (card.status === status) {
+    const column = visibleCards().filter(other => other.status === status);
+    const at = column.findIndex(other => other.id === id);
+    if ((column[at - 1]?.id ?? null) === prevId && (column[at + 1]?.id ?? null) === nextId) return;
+  }
+  const order = orderBetween(ticketById(prevId)?.order, ticketById(nextId)?.order);
+  const move = { id, from: { status: card.status, order: card.order }, to: { status, order } };
+  Object.assign(card, { status, order: order ?? card.order });
+  render();
+  const isReject = kindOf(state.data, move.from.status) === 'review' && kindOf(state.data, status) === 'doing';
+  if (isReject && state.data.notices?.rejectReason !== 'off') openReject(move);
+  else sendMove(move);
+}
+
+/* 서버에 보냄. 오류면 카드를 제자리로 돌리고 서버의 말을 보임 */
+async function sendMove(move, reason) {
+  try {
+    const result = await api.moveTicket(move.id, { status: move.to.status, order: move.to.order, reason });
+    const card = ticketById(move.id);
+    if (card && result?.ticket) Object.assign(card, result.ticket);
+    render();
+  } catch (error) {
+    const card = ticketById(move.id);
+    if (card) Object.assign(card, move.from);
+    render();
+    showError(error);
+  }
+}
+
+/* 되돌리는 이유 창: 한 줄을 적어야 되돌리기가 눌림. 그만두면 카드를 제자리로 */
+function openReject(move) {
+  closeThread();
+  state.reject = move;
+  const card = ticketById(move.id);
+  rejectPop.querySelector('.id').textContent = card.id;
+  rejectPop.querySelector('.title').textContent = card.title;
+  const input = $('#reject-text');
+  input.value = '';
+  growInput(input);
+  rejectPop.querySelector('.send').disabled = true;
+  rejectPop.hidden = false;
+  placeReject();
+  input.focus({ preventScroll: true });
+}
+const placeReject = () => { if (state.reject) placePop(rejectPop, cardNodes.get(state.reject.id).getBoundingClientRect(), 'start'); };
+
+function closeReject(send) {
+  const move = state.reject;
+  if (!move) return;
+  state.reject = null;
+  rejectPop.hidden = true;
+  const reason = $('#reject-text').value.trim();
+  if (send && reason) {
+    sendMove(move, reason);
+  } else {
+    const card = ticketById(move.id);
+    if (card) Object.assign(card, move.from);
+    render();
+  }
+  if (state.reloadWaiting) scheduleReload();
+}
+
+$('#reject-form').addEventListener('submit', event => {
+  event.preventDefault();
+  closeReject(true);
+});
+$('#reject-text').addEventListener('input', event => {
+  growInput(event.target);
+  rejectPop.querySelector('.send').disabled = !event.target.value.trim();
+});
+submitOnEnter($('#reject-text'), $('#reject-form'));
+rejectPop.querySelector('[data-close]').addEventListener('click', () => closeReject(false));
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !isDragging()) closeReject(false); });
+document.addEventListener('pointerdown', event => { if (!rejectPop.hidden && !rejectPop.contains(event.target)) closeReject(false); });
+
+/* ── 거르기 · 맨 위 막대의 칩 ─────────────────────────── */
+
+$('#groups').addEventListener('click', event => {
+  const button = event.target.closest('.group');
+  if (!button) return;
+  state.group = button.dataset.group || null;
+  closeThread();
+  render();
+});
+
+/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 칸 차례로), 핀에 빨간 고리 */
+function nextUnread() {
+  const ids = columnsOf().flatMap(col => col.cards)
+    .filter(card => card.unread > 0).map(card => card.id);
+  if (!ids.length) return;
+  const next = ids[(ids.indexOf(state.data.pointer?.me?.ticket) + 1) % ids.length];
+  if (state.group && parentIdOf(ticketById(next)) !== state.group) { state.group = null; render(); }
+  select(next);
+  revealCard(next, true);
+}
+
+function revealCard(id, pingPin) {
+  const node = cardNodes.get(id);
+  if (!node?.isConnected) return;
+  node.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
+  node.focus({ preventScroll: true });
+  if (pingPin) replay(node.querySelector(':scope > .pin'), 'is-ping');
+}
+
+/* 좁은 폭에서 처음 열면 내가 보는 카드의 칸부터 보이게 */
+function scrollToMine() {
+  const column = cardNodes.get(state.data.pointer?.me?.ticket)?.closest('.column');
+  if (column) board.scrollLeft = Math.max(0, column.offsetLeft - 40);
+}
+
+/* 창 자리 따라가기 */
+function repositionPops() {
+  placeThread();
+  placeReject();
+}
+board.addEventListener('scroll', repositionPops, { passive: true });
+window.addEventListener('scroll', placeReject, { passive: true });
+window.addEventListener('resize', placeReject);
+
+/* ── 시작 ─────────────────────────────────────────────── */
+
+const topbar = mountTopbar({
+  board: () => state.data,
+  unread: () => cards().reduce((sum, card) => sum + unreadOf(card), 0),
+  onViewing: id => revealCard(id, false),
+  onUnread: nextUnread,
+  reload: scheduleReload,
+  onEvent: event => {
+    if (event.ticket && isAi(event.by)) state.flash.add(event.ticket);
+    threadEvent(event.ticket);
+  },
+  onPointer: renderPresence,
+});
+setupThread({
+  card: ticketById,
+  people: () => state.data?.people ?? [],
+  board: () => state.data,
+  anchor: id => cardNodes.get(id)?.querySelector(':scope > .pin'),
+  select,
+  changed: () => { renderPins(); topbar.render(); },
+});
+enableDrag(board, {
+  findTarget: columnAt,
+  placeSlot,
+  scrollEdge,
+  onStart: id => { closeThread(); closeReject(false); select(id); },
+  onDrop,
+  onEnd: () => { if (state.reloadWaiting) scheduleReload(); },
+});
+reloadBoard();

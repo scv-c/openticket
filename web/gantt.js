@@ -1,0 +1,381 @@
+/* openticket 일정 화면(보기 전용).
+   GET /api/board 의 티켓 전부를 마일스톤 › epic › feature › task 나무로 펴고(상위는 parent, 단계 차례는 설정의 levels),
+   날짜 판 위에 막대로 그림. 막대는 그 티켓의 start · due(상위도 파일에 적힌 기간 그대로, 하위에서 셈하지 않음).
+   줄을 누르면 가리키기(PUT /api/pointer), 두 번 누르면 상세. 실시간 줄(SSE)이 오면 다시 읽어 그림 */
+import * as api from './api.js';
+import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate } from './model.js';
+import { mountTopbar } from './topbar.js';
+import { setupThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
+import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
+import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion } from './ui.js';
+
+const $ = selector => document.querySelector(selector);
+const scroller = $('#scroller');
+const plot = $('#plot');
+const rowsEl = $('#rows');
+const WEEKDAYS = '일월화수목금토';
+
+/* 날짜 셈: 'YYYY-MM-DD' 는 UTC 자정으로 읽혀 날 번호(1970-01-01 부터)로 셈. 서머타임에도 하루는 하루 */
+const DAY_MS = 86400000;
+const dayNo = date => Date.parse(date) / DAY_MS;
+const dateOf = n => new Date(n * DAY_MS).toISOString().slice(0, 10);
+const weekdayOf = n => new Date(n * DAY_MS).getUTCDay();
+
+/* 화면 상태: 서버가 준 보드 한 판(data) + 이 화면에서만 쓰는 것 */
+const state = {
+  data: null,        // GET /api/board 의 data: {levels, statuses, people, notices, tickets, pointer, listeners, myTurnCount, reportCount, lastSeq}
+  kids: new Map(),   // 상위 번호(맨 위는 null) → 놓는 차례대로 하위 티켓들
+  range: null,       // 보이는 기간 {first: 첫날 번호, days: 날 수, today: 오늘 칸}
+  folded: new Set(), // 접은 상위 일
+  byId: new Map(),   // 번호 → 보관 안 한 티켓(그릴 때마다 새로 만듦)
+};
+
+/* 보드 데이터 읽기 도우미. 보관한 티켓은 일정에서 뺌 */
+const liveTickets = () => (state.data?.tickets ?? []).filter(ticket => !ticket.archivedAt);
+const ticketById = id => state.byId.get(id);
+const person = id => personOf(id, state.data?.people);
+const levelName = id => state.data?.levels.find(level => level.id === id)?.name ?? id;
+const isDone = ticket => kindOf(state.data, ticket.status) === 'done';
+const rowNode = id => rowsEl.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+const pinHost = row => row.querySelector('.span') ?? row.querySelector('.name-box');
+const pinOf = id => { const row = rowNode(id); return row && pinHost(row).querySelector(':scope > .pin'); };
+
+/* ── 셈: 나무 · 기간 · 막대 ─────────────────────────────── */
+
+/* 나무: 상위(parent)로 이음. 같은 상위 아래는 시작 날짜 순(날짜 없으면 뒤), 맨 위는 단계 차례(levels) 순.
+   상위가 없거나 보관됐으면 맨 위로 */
+function buildTree(tickets, levels) {
+  const ids = new Set(tickets.map(ticket => ticket.id));
+  const rank = level => levels.findIndex(item => item.id === level);
+  const byStart = (a, b) => (a.start ?? '9999').localeCompare(b.start ?? '9999') || (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en', { numeric: true });
+  const kids = new Map();
+  for (const ticket of tickets) {
+    const parent = ids.has(ticket.parent) ? ticket.parent : null;
+    if (!kids.has(parent)) kids.set(parent, []);
+    kids.get(parent).push(ticket);
+  }
+  for (const [parent, list] of kids) list.sort(parent ? byStart : (a, b) => rank(a.level) - rank(b.level) || byStart(a, b));
+  return kids;
+}
+
+/* 보이는 기간: 티켓 날짜의 처음 ~ 끝에 앞 2일 · 뒤 4일 여유. 처음 열면 오늘이 보여야 해서 오늘도 담음. 짧아도 2주.
+   날짜 꼴이 아닌 값은 날짜 없음으로 셈(기간이 NaN 이 되어 화면이 멈추지 않게) */
+function rangeOf(tickets, today) {
+  const days = tickets.flatMap(ticket => [isoDate(ticket.start), isoDate(ticket.due)]).filter(Boolean).map(dayNo);
+  const first = Math.min(today, ...days) - 2;
+  const last = Math.max(today, ...days, first + 9) + 4;
+  return { first, days: last - first + 1, today: today - first };
+}
+
+/* 막대: 시작 ~ 마감(한쪽만 있으면 그날 하루). 날짜가 둘 다 없으면(날짜 꼴이 아닌 값도) null.
+   late: 끝나지 않았고(끝남 종류의 칸이 아님) 마감이 오늘보다 앞이면 지난 날 수 */
+function barOf(ticket, today) {
+  const [startOn, dueOn] = [isoDate(ticket.start), isoDate(ticket.due)];
+  const start = startOn ?? dueOn;
+  const due = dueOn ?? startOn;
+  if (!start) return null;
+  const late = !isDone(ticket) && dueOn && dayNo(dueOn) < today ? today - dayNo(dueOn) : 0;
+  return { start, due, late };
+}
+
+/* 나무를 위에서부터 펼친 줄 목록. 접힌 상위 일의 하위는 뺌(all 이면 다 넣음) */
+function treeRows(all = false) {
+  const rows = [];
+  const walk = (parent, depth) => {
+    for (const ticket of state.kids.get(parent) ?? []) {
+      const isGroup = state.kids.has(ticket.id);
+      rows.push({ ticket, depth, isGroup });
+      if (isGroup && (all || !state.folded.has(ticket.id))) walk(ticket.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return rows;
+}
+
+/* 접힌 상위 일 안에 있는 티켓은 가장 바깥의 접힌 상위 줄로 대신 보임 */
+function shownAs(id) {
+  const ticket = ticketById(id);
+  if (!ticket) return null;
+  const chain = [...(ticket.path ?? []), id];
+  return chain.find((ancestor, i) => i < chain.length - 1 && state.folded.has(ancestor)) ?? id;
+}
+
+/* ── 그리기 ───────────────────────────────────────────── */
+
+function render() {
+  if (!state.data) return;
+  const tickets = liveTickets();
+  state.byId = new Map(tickets.map(ticket => [ticket.id, ticket]));
+  state.kids = buildTree(tickets, state.data.levels);
+  const range = rangeOf(tickets, dayNo(localDate()));
+  if (JSON.stringify(range) !== JSON.stringify(state.range)) {
+    state.range = range;
+    buildFrame();
+  }
+  renderRows();
+  topbar.render();
+}
+
+/* 머리(달 · 날짜)와 날짜 바탕. 날짜 칸 수는 보이는 기간에서 정함 */
+function buildFrame() {
+  const { first, days, today } = state.range;
+  const numbers = Array.from({ length: days }, (_, i) => first + i);
+  const isWeekend = n => [0, 6].includes(weekdayOf(n));
+  const first10 = dateOf(first);
+  const last10 = dateOf(first + days - 1);
+  const label = date => (first10.slice(0, 4) === last10.slice(0, 4) ? date.slice(5) : date);
+  $('#chart').style.setProperty('--days', days);
+  $('#range').textContent = `${label(first10)} ~ ${label(last10)}`;
+  $('#days').innerHTML = numbers.map((n, i) =>
+    `<i class="${[isWeekend(n) && 'is-weekend', i === today && 'is-today'].filter(Boolean).join(' ')}"></i>`).join('');
+  const months = [];
+  numbers.forEach((n, i) => {
+    const month = dateOf(n).slice(0, 7);
+    if (months.at(-1)?.month === month) months.at(-1).span += 1;
+    else months.push({ month, from: i, span: 1 });
+  });
+  $('#head-dates').innerHTML =
+    months.map(m => `<div class="month" style="grid-column:${m.from + 1} / span ${m.span}"><span>${Number(m.month.slice(5))}월</span></div>`).join('')
+    + numbers.map((n, i) => {
+      const classes = ['date', isWeekend(n) && 'is-weekend', i === today && 'is-today'].filter(Boolean).join(' ');
+      return `<div class="${classes}" style="grid-column:${i + 1}"><small>${i === today ? '오늘' : WEEKDAYS[weekdayOf(n)]}</small><b>${Number(dateOf(n).slice(8))}</b></div>`;
+    }).join('');
+}
+
+/* 줄을 다시 그림(줄 글이 지난번과 같으면 다시 쓰지 않음: 티켓이 많을 때 통째로 다시 그리는 비용이 큼).
+   초점이 줄 안에 있었으면 같은 자리로 돌려 둠 */
+function renderRows() {
+  const active = document.activeElement;
+  const focusId = rowsEl.contains(active) ? active.closest('.row')?.dataset.id : null;
+  const onFold = active?.classList?.contains('fold');
+  const rows = treeRows();
+  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : '<p class="rows-note">비어 있음</p>');
+  renderPresence();
+  renderPins();
+  placeThread();
+  const row = focusId && rowNode(focusId);
+  if (row) (onFold ? row.querySelector('.fold') : row)?.focus({ preventScroll: true });
+}
+
+/* 막대 옆 글: 끝났으면 끝남 칸의 이름("끝남"), 아니면 진행 · 마감 지남 · 사람 확인 칸의 이름("확인 필요"). 담당 이름은 좁은 창에서만 보임 */
+function noteHtml(ticket, late, owner) {
+  const ownerHtml = owner ? `<span class="note-owner">${escapeHtml(owner.name)}</span>` : '';
+  const name = escapeHtml(statusName(state.data, ticket.status));
+  if (isDone(ticket)) return `<span class="done">${ICON.check}${name}</span>${ownerHtml}`;
+  const ratio = countOf(ticket.stepsTotal) ? `<span>${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}</span>` : '';
+  const lateHtml = late ? `<span class="late">${late}일 지남</span>` : '';
+  const flag = kindOf(state.data, ticket.status) === 'review' ? `<span class="flag">${name}</span>` : '';
+  return ratio + lateHtml + flag + ownerHtml;
+}
+
+/* 줄 하나: 이름 칸(접기 단추 · 단계 · 번호 · 담당 · 제목) + 막대 자리(막대 · 꼬리표 · 옆 글 · 마일스톤 목표).
+   마감 지남의 빨간 빗금은 task 막대에만(상위 막대는 옆 글로만 알림) */
+function rowHtml({ ticket, depth, isGroup }) {
+  const { first, today } = state.range;
+  const folded = state.folded.has(ticket.id);
+  const level = levelName(ticket.level);
+  const owner = ticket.owner ? person(ticket.owner) : null;
+  const bar = barOf(ticket, first + today);
+  const note = noteHtml(ticket, bar?.late ?? 0, owner);
+  const short = shortDate;
+  const dates = bar ? `${short(bar.start)} ~ ${short(bar.due)}` : '날짜 없음';
+  const isGoal = ticket.level === state.data.levels[0]?.id && isoDate(ticket.due);
+
+  let track = `<span class="note no-date"><span>날짜 없음</span>${note}</span>`;
+  if (bar) {
+    const from = dayNo(bar.start) - first;
+    const span = dayNo(bar.due) - dayNo(bar.start) + 1;
+    const over = isGroup ? 0 : bar.late;
+    const length = span + over;
+    const fill = (ticket.stepsTotal ? ticket.stepsDone / ticket.stepsTotal : 0) * span / length * 100;
+    const tail = isGoal
+      ? `<span class="goal" style="--at:${dayNo(ticket.due) - first + 1}">목표 ${short(ticket.due)}<span class="goal-note">${note}</span></span>`
+      : `<span class="note" style="--at:${from + length}">${note}</span>`;
+    track = `
+      <div class="span${isGroup ? ' is-group' : ''}" style="--from:${from};--len:${length}" title="${dates}${countOf(ticket.stepsTotal) ? ` · ${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}` : ''}">
+        <i class="fill${fill >= 99.9 ? ' is-full' : ''}" style="width:${fill}%"></i>
+        ${over ? `<i class="over" style="width:calc(${over} / ${length} * 100% + 1px)"></i>` : ''}
+        <div class="tags"></div>
+      </div>${tail}`;
+  }
+  const fold = isGroup
+    ? `<button class="fold" type="button" aria-label="${escapeHtml(ticket.title)} ${folded ? '펴기' : '접기'}" aria-expanded="${!folded}">${ICON.chevron}</button>`
+    : '';
+  const ownerHtml = owner
+    ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i><span class="owner-name">${escapeHtml(owner.name)}</span></span>`
+    : '';
+  const done = isDone(ticket);
+  const label = `${level} ${ticket.id} ${ticket.title}${owner ? `, ${owner.name}` : ''}, ${dates}${isGoal ? `, 목표 ${short(ticket.due)}` : ''}${done ? `, ${statusName(state.data, ticket.status)}` : ''}`;
+  return `
+    <div class="row${isGroup ? ' is-group' : ''}${folded ? ' is-folded' : ''}${done ? ' is-done' : ''}" data-id="${escapeHtml(ticket.id)}" role="treeitem" tabindex="0"
+         aria-level="${depth + 1}"${isGroup ? ` aria-expanded="${!folded}"` : ''} aria-label="${escapeHtml(label)}" style="--depth:${depth}">
+      <div class="name"><div class="name-box" title="${escapeHtml(`${level} · ${ticket.id} ${ticket.title}${owner ? ` · ${owner.name}` : ''}`)}">
+        ${fold}<div class="name-text"><div class="name-id"><span class="level">${escapeHtml(level)}</span><span class="sep">·</span>${escapeHtml(ticket.id)}${ownerHtml}</div><div class="name-title">${escapeHtml(ticket.title)}</div></div>
+      </div></div>
+      <div class="track">${track}</div>
+    </div>`;
+}
+
+/* 가리키기: 내 테두리 · AI 테두리를 이름 칸과 막대에, 이름 꼬리표는 막대에(막대가 없으면 이름 칸에).
+   접힌 상위 일 안의 티켓은 그 상위 일 줄에 걸림 */
+function renderPresence() {
+  if (!state.data) return;
+  const at = whoIsAt(state.data.pointer, shownAs);
+  for (const row of rowsEl.querySelectorAll('.row')) {
+    const id = row.dataset.id;
+    const who = at.get(id) ?? [];
+    const host = pinHost(row);
+    if (!host.querySelector(':scope > .tags')) host.insertAdjacentHTML('afterbegin', '<div class="tags"></div>');
+    paintPresence(row.querySelectorAll('.name-box, .span'), host.querySelector(':scope > .tags'), id, who, person);
+    if (who[0] === 'me') row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+  }
+}
+
+/* 댓글 핀(보드와 같음): 댓글이 있는 티켓의 막대에. 처음 말 건 사람 + 댓글 수 + 안 읽음 ! */
+function renderPins() {
+  for (const row of rowsEl.querySelectorAll('.row')) {
+    const ticket = ticketById(row.dataset.id);
+    if (ticket) paintPin(pinHost(row), ticket, { person, unread: threadId() === ticket.id ? 0 : ticket.unread || 0 });
+  }
+}
+
+/* ── 서버 읽기 ────────────────────────────────────────── */
+
+async function reloadBoard() {
+  let data;
+  try {
+    data = await api.getBoard();
+  } catch (error) {
+    if (!state.data) rowsEl.innerHTML = `<p class="rows-note">${escapeHtml(error.message)}</p>`;
+    else showError(error);
+    return;
+  }
+  const first = !state.data;
+  state.data = data;
+  render();
+  if (first) scrollToToday('auto');
+}
+
+const scheduleReload = api.batchReads(reloadBoard);
+
+/* ── 누르기 · 글쇠 ────────────────────────────────────── */
+
+/* 줄을 누르면 내가 보는 티켓으로 삼고 서버에 알림 */
+function select(id) {
+  if (!pointTo(state.data, id)) return;
+  renderPresence();
+  topbar.render();
+}
+
+/* 접고 펴기: 줄을 다시 그림(초점은 renderRows 가 돌려 둠). 열린 묶음의 핀이 접혀 사라지면 묶음은 닫힘 */
+function toggleFold(id) {
+  if (state.folded.has(id)) state.folded.delete(id); else state.folded.add(id);
+  renderRows();
+}
+
+/* 누르기: 핀이면 댓글 묶음, 접기 단추면 접고 펴기, 그 밖의 줄 · 막대면 가리키기 */
+rowsEl.addEventListener('click', event => {
+  const row = event.target.closest('.row');
+  if (!row) return;
+  if (event.target.closest('.pin')) toggleThread(row.dataset.id);
+  else if (event.target.closest('.fold')) toggleFold(row.dataset.id);
+  else select(row.dataset.id);
+});
+
+/* 줄을 두 번 누르면 그 티켓의 상세 화면으로 감 */
+rowsEl.addEventListener('dblclick', event => {
+  const row = event.target.closest('.row');
+  if (row && !event.target.closest('.pin, .fold')) location.href = api.detailUrl(row.dataset.id);
+});
+
+/* 글쇠: Enter · Space 가리키기, ← → 접고 펴기, ↑ ↓ 줄 옮기기 */
+rowsEl.addEventListener('keydown', event => {
+  const row = event.target;
+  if (!row.classList?.contains('row')) return;
+  const id = row.dataset.id;
+  const rows = [...rowsEl.querySelectorAll('.row')];
+  const at = rows.indexOf(row);
+  const isGroup = row.classList.contains('is-group');
+  if (event.key === 'Enter' || event.key === ' ') select(id);
+  else if (event.key === 'ArrowDown') rows[at + 1]?.focus();
+  else if (event.key === 'ArrowUp') rows[at - 1]?.focus();
+  else if (event.key === 'ArrowRight' && isGroup && state.folded.has(id)) toggleFold(id);
+  else if (event.key === 'ArrowLeft' && isGroup && !state.folded.has(id)) toggleFold(id);
+  else return;
+  event.preventDefault();
+});
+
+/* 날짜 칸 재기: 이름 칸 폭과 하루 폭(px) */
+function measure() {
+  const nameWidth = $('.head-name').offsetWidth;
+  return { nameWidth, dayWidth: (plot.offsetWidth - nameWidth) / state.range.days };
+}
+
+/* 오늘로: 오늘이 보이는 날짜 중 세 번째 칸에 오게(앞 이틀을 함께 보임) */
+function scrollToToday(behavior) {
+  if (!state.range) return;
+  scroller.scrollTo({ left: Math.max(0, (state.range.today - 2) * measure().dayWidth), behavior });
+}
+$('#to-today').addEventListener('click', () => scrollToToday(reduceMotion ? 'auto' : 'smooth'));
+
+/* 보이게 하기: 접힌 상위 일을 펴고, 막대가 화면 밖이면 옆으로 밀어 앞쪽이 보이게. pingPin 이면 핀에 빨간 고리 */
+function reveal(id, pingPin) {
+  const ticket = ticketById(id);
+  if (!ticket) return;
+  let unfolded = false;
+  for (const ancestor of ticket.path ?? []) if (state.folded.delete(ancestor)) unfolded = true;
+  if (unfolded) renderRows();
+  const row = rowNode(id);
+  if (!row) return;
+  const behavior = reduceMotion ? 'auto' : 'smooth';
+  const span = row.querySelector('.span');
+  if (span) {
+    const { nameWidth, dayWidth } = measure();
+    const view = scroller.getBoundingClientRect();
+    const bar = span.getBoundingClientRect();
+    if (bar.left < view.left + nameWidth || bar.right > view.right) {
+      scroller.scrollTo({ left: Math.max(0, (Number(span.style.getPropertyValue('--from')) - 1) * dayWidth), behavior });
+    }
+  }
+  const box = row.getBoundingClientRect();
+  const topEdge = $('#topbar').getBoundingClientRect().bottom;
+  if (box.top < topEdge || box.bottom > innerHeight) window.scrollBy({ top: box.top - topEdge - 64, behavior });
+  row.focus({ preventScroll: true });
+  if (pingPin) replay(pinOf(id), 'is-ping');
+}
+
+/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 줄로 감(여럿이면 나무 차례대로 돌아가며) */
+function nextUnread() {
+  const ids = treeRows(true).map(row => row.ticket.id).filter(id => ticketById(id)?.unread > 0 && threadId() !== id);
+  if (!ids.length) return;
+  const next = ids[(ids.indexOf(state.data.pointer?.me?.ticket) + 1) % ids.length];
+  select(next);
+  reveal(next, true);
+}
+
+/* 옆으로 밀었는지 표시 · 묶음 창 자리 따라가기 */
+scroller.addEventListener('scroll', () => {
+  scroller.classList.toggle('is-scrolled', scroller.scrollLeft > 0);
+  placeThread();
+}, { passive: true });
+
+/* ── 시작 ─────────────────────────────────────────────── */
+
+const topbar = mountTopbar({
+  board: () => state.data,
+  unread: () => liveTickets().reduce((sum, ticket) => sum + (threadId() === ticket.id ? 0 : ticket.unread || 0), 0),
+  onViewing: id => reveal(id, false),
+  onUnread: nextUnread,
+  reload: scheduleReload,
+  onEvent: event => threadEvent(event.ticket),
+  onPointer: renderPresence,
+});
+setupThread({
+  card: ticketById,
+  people: () => state.data?.people ?? [],
+  board: () => state.data,
+  anchor: pinOf,
+  select,
+  changed: () => { renderPins(); topbar.render(); },
+});
+reloadBoard();
