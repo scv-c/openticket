@@ -1,0 +1,989 @@
+▶ 규칙 · 파일 읽기
+checkLevels 수: 단계는 4~7개여야 함(지금 0개)
+checkLevels 번호: 단계마다 번호(한 낱말)와 이름(글)이 있어야 함
+checkLevels 처음 끝: 단계의 첫째는 milestone, 끝은 task여야 함
+설정 spec: spec은 1 이상의 정수여야 함
+설정 notices: notices.cascadeDates은 ask, notify, off 가운데 하나
+설정 notices 확인 칸: 사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함
+설정 check: check.everyEdits는 0 이상의 정수여야 함(0이면 자동 점검을 끔)
+설정 content: content.maxBytes는 1 이상 64MB 이하의 정수(바이트)여야 함
+설정 wake: wake.debounceMs는 0~60000 의 정수(밀리초)여야 함
+checkStatuses 수: 상태 칸은 3~7개여야 함(지금 0개)
+checkStatuses 번호: 칸 번호는 영어 소문자 한 낱말: Todo
+checkStatuses 이름: 칸 todo의 이름은 한 줄 글
+checkStatuses 종류: 칸 todo의 종류는 todo, doing, review, done 가운데 하나
+checkStatuses 종류 이름: 칸 번호 todo은(는) 종류 이름이라 종류도 todo이어야 함
+checkStatuses 겹침: 칸 번호가 겹침: done
+checkStatuses 끝남 둘: 끝남(done) 칸은 1개여야 함(지금 2개)
+checkStatuses 시작 전 없음: 시작 전(todo) 칸은 1개 이상이어야 함(지금 0개)
+checkStatuses 확인 둘: 사람 확인(review) 칸은 0~1개여야 함(지금 2개)
+checkParent 없는 상위: [invalid_field] 없는 상위 티켓: T-999
+checkParent task 아래: [leaf_level] task 아래에는 티켓을 달 수 없음
+checkParent 단계: [level_not_allowed] feature은(는) feature 아래에 올 수 없음
+ticketToWrite 깨짐: [broken_file] 티켓 파일 모양이 틀려 고쳐 쓸 수 없음: tickets/T-12.md
+ticketToWrite 없음: [not_found] 없는 티켓: T-99
+checkKeys 몸통: [bad_request] 몸통은 JSON 객체여야 함
+checkKeys 칸: [invalid_field] 모르는 칸: x
+checkKeys confirm: [invalid_field] confirm은 알림 종류의 목록: cascadeDates, shrinkOutside, rejectReason, evidenceForReview
+checkTextSize: [too_large] 글이 너무 큼(20바이트): 글 하나는 보드의 한도(10바이트)까지
+updateTicket title: [invalid_field] 제목은 한 줄 글
+updateTicket summary: [invalid_field] 요약은 한 줄 글이나 null
+updateTicket owner: [invalid_field] 없는 참여자: ghost
+updateTicket parent: [invalid_field] 없는 상위 티켓: T-999
+updateTicket start: [invalid_field] 시작은 YYYY-MM-DD 날짜(1970~2200년)나 null
+updateTicket due: [invalid_field] 마감은 YYYY-MM-DD 날짜(1970~2200년)나 null
+updateTicket progress: [invalid_field] 진행은 글이나 null
+updateTicket blocked: [invalid_field] 막힌 점은 글이나 null
+updateTicket overview: [invalid_field] 개요는 {what, why, scope}처럼 칸마다 한 줄 글
+updateTicket steps: [invalid_field] 작업 순서는 {text, done}의 배열
+updateTicket steps: [invalid_field] 작업 순서의 doneAt 은 YYYY-MM-DD 날짜, waitsForDecision 은 true 나 false
+updateTicket checks: [invalid_field] 확인 항목은 {text, verified, images?}의 배열(images는 그림 번호들)
+updateTicket dryRun: [invalid_field] dryRun은 true나 false
+updateTicket archived: [invalid_field] archived는 true나 false
+updateTicket frob: [invalid_field] 모르는 칸: frob
+updateTicket 시작 마감: [invalid_dates] 시작(2026-12-09)이 마감(2026-12-01)보다 늦음
+updateTicket 함께 바뀜: [needs_confirm] 다른 티켓의 날짜도 함께 바뀜: T-10, T-1 마감 12-10 → 12-20 · M-1 마감 12-12 → 12-20
+updateTicket 하위 자름: [needs_confirm] 하위가 기간 밖으로 나가 하위도 맞춰야 함 · 다른 티켓의 날짜도 함께 바뀜: T-12 마감 12-05 → 12-04 · T-13 시작 12-06 → 12-04 · T-13 마감 12-10 → 12-04 · T-1 마감 12-10 → 12-08
+createTicket 단계: [invalid_field] 없는 단계: zzz
+createTicket 제목: [invalid_field] 제목은 한 줄 글
+createTicket 담당: [invalid_field] 없는 참여자: ghost
+moveTicket 상태: [invalid_field] 없는 상태: nowhere
+moveTicket 순서: [invalid_field] 순서는 수
+moveTicket 반려 이유: [reason_required] 반려 이유를 한 줄 적어 주세요
+moveTicket 근거: [needs_confirm] 확인한 것과 못 한 것이 비어 있음
+addComment 명령 밝힘: [bad_request] 명령으로 다는 댓글은 --ask나 --note를 밝혀 주세요
+addComment 빈 글: [invalid_field] 댓글 글이 비었음
+addComment intent: [invalid_field] intent는 ask나 note
+addComment 받는 사람: [invalid_field] 받는 사람은 참여자 번호의 배열: ghost
+addComment 물을 때: [bad_request] 물을 때는 --to로 받는 사람을 밝혀 주세요
+addComment 답글: [invalid_field] 없는 댓글: 99
+answerAsk 없는 물음: [invalid_field] 없는 물음: #99
+answerAsk 빈 답: [invalid_field] 답 글이 비었음
+answerAsk 사람에게 온 물음 아님: [invalid_field] 사람에게 온 물음이 아님: #5
+checkDate: [invalid_field] 시작은 YYYY-MM-DD 날짜(1970~2200년)나 null
+planDates: [invalid_dates] 시작(2026-12-05)이 마감(2026-12-01)보다 늦음
+planDates 하위: [invalid_dates] T-2의 시작이 마감보다 늦어짐
+checkConfirm: [invalid_field] confirm은 알림 종류의 목록: cascadeDates, shrinkOutside, rejectReason, evidenceForReview
+changesText: T-10, T-1 마감 12-10 → 12-11 | T-2 시작 없음 → 12-01
+requireConfirm: [needs_confirm] 하위가 기간 밖으로 나가 하위도 맞춰야 함 · 다른 티켓의 날짜도 함께 바뀜 · 확인한 것과 못 한 것이 비어 있음: T-10 마감 12-10 → 없음
+askDecision 물음: [invalid_field] 물음은 한 줄 글
+askDecision 덧붙임: [invalid_field] 덧붙임은 글이나 null
+askDecision 선택지: [invalid_field] 선택지는 둘 이상의 {key, name, what?, risk?, recommended?}. key는 A~Z 한 글자, 겹치지 않게
+pickDecision 없음: [not_found] T-13에 정하실 것이 없음
+pickDecision 선택지: [invalid_field] 없는 선택지: Z
+changeConfig 알림: [invalid_field] config로 바꾸는 알림은 approveDone 뿐
+changeConfig 옮김 꼴: [invalid_field] moves는 {빠지는 칸: 옮길 칸}
+changeConfig 칸: [invalid_field] 상태 칸은 3~7개여야 함(지금 0개)
+changeConfig 옮길 칸: [invalid_field] 옮길 칸이 없음: todo → nowhere
+checkPeople 사람: 사람 참여자는 me 하나여야 함
+checkPeople kind: 참여자 x의 kind는 human이나 ai
+checkPeople 번호: 참여자 번호가 빔
+checkPeople 이름: 참여자 a의 이름이 빔
+checkPeople 색: 참여자 a의 색은 role-1 ~ role-6 이나 CSS 색
+checkPeople 겹침: 참여자 번호가 겹침: a
+checkPeople AI: AI 역할이 하나는 남아야 함
+checkPeople 넘겨받기: 역할 a을(를) 넘겨받는 역할 b이(가) 없거나 이미 빠짐
+checkPeople 맡기: 역할 a을(를) 맡는 역할 a은(는) 맡긴 데가 없는 다른 AI 역할이어야 함
+changePeople 몸통: [bad_request] 몸통은 JSON 객체여야 함
+changePeople 칸: [invalid_field] 모르는 칸: x
+changePeople action: [bad_request] action은 add, rename, host, remove, harness, about 가운데 하나
+changePeople 번호 꼴: [invalid_field] 역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: A
+changePeople 못 쓰는 번호: [invalid_field] 역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: me
+changePeople 있는 역할: [invalid_field] 이미 있는 역할: plan
+changePeople 이름: [invalid_field] 참여자 design의 이름은 12자 안의 한 줄 글
+changePeople 역할 정의: [invalid_field] 역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): Bad/Path
+changePeople 하는 일: [invalid_field] 하는 일은 60자 안의 한 줄 글
+changePeople 없는 역할: [not_found] 없는 역할: zz
+changePeople 뺀 역할: [invalid_field] 이미 뺀 역할: legal
+changePeople 마지막: [invalid_field] 마지막 AI 역할은 뺄 수 없음
+changePeople 맡고 있음: [invalid_field] plan은(는) 다른 역할을 맡고 있음: web. 먼저 people host 로 옮겨 주세요
+changePeople 넘겨받을 역할 없음: [invalid_field] 넘겨받을 역할을 --to 로 밝혀 주세요
+changePeople 맡을 역할: [invalid_field] 역할 web을(를) 맡는 역할 web은(는) 맡긴 데가 없는 다른 AI 역할이어야 함
+changePeople 넘겨받을 역할: [invalid_field] 역할 web을(를) 넘겨받는 역할 zz이(가) 없거나 이미 빠짐
+역할 줄 토막: 역할 정의 researcher-agent | 하는 일: 화면 | openticket file: plan 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people | openticket file: plan 의 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people | openticket file: plan 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people
+importTickets 빈: [bad_request] 초안은 티켓 칸의 배열: [{ref, level, title, parent, status, …}]
+importTickets ref: [invalid_field] 초안이 틀려 아무것도 만들지 않음: 1째 초안(T-1) ref는 초안끼리 겹치지 않는 이름 한 줄(번호 모양은 안 됨): T-1 · 2째 초안(ref 없음) ref는 초안끼리 겹치지 않는 이름 한 줄(번호 모양은 안 됨): undefined
+importTickets 상위 차례: [invalid_field] 초안이 틀려 아무것도 만들지 않음: 1째 초안(a) 상위 b는 이 초안보다 앞줄에 둬야 함
+importTickets 상위 초안: [invalid_field] 초안이 틀려 아무것도 만들지 않음: 1째 초안(a) 없는 단계: zzz · 2째 초안(b) 상위 a 초안이 틀려 함께 못 만듦
+importTickets 상태: [invalid_field] 초안이 틀려 아무것도 만들지 않음: 1째 초안(a) 없는 상태: nowhere
+importTickets 끝난 때: [invalid_field] 초안이 틀려 아무것도 만들지 않음: 1째 초안(a) 끝난 때는 YYYY-MM-DD 날짜나 시각
+toWebp 그림 아님: [unsupported_type] 그림이 아님: PNG나 WebP만 받음
+toWebp JPEG: [unsupported_type] JPEG 그림은 WebP로 바꾸지 못함: PNG나 WebP로 보내 주세요
+toWebp GIF: [unsupported_type] GIF 그림은 WebP로 바꾸지 못함: PNG나 WebP로 보내 주세요
+toWebp WebP 한도: [too_large] WebP 그림이 한도 1KB를 넘음(3KB): PNG로 보내면 줄여서 붙임
+toWebp 줄여도: [too_large] 그림이 한도 1KB 안에 들지 않음: 400×400로 줄여도 326KB
+addImage WebP 아님: [unsupported_type] 보드에는 WebP 그림만 둠: openticket webp로 바꿔 주세요
+addImage 한도: [too_large] 그림이 한도 1MB를 넘음(1MB)
+addImage 이름: [invalid_field] 그림 이름은 한 줄 글
+addImage 기본 이름: 그림 1
+convertImages: T-12 1 [not_found] 그림 파일이 없음: images/T-12/1.png | T-12 2 [invalid_field] 그림 주소 모양이 틀림: /images/x.png | T-12 3 [unsupported_type] GIF 그림은 WebP로 바꾸지 못함: PNG나 WebP로 보내 주세요 | T-13 1 [broken_file] 티켓 파일 모양이 틀려 고쳐 쓸 수 없음
+decodePng 머리: [unsupported_type] PNG를 읽지 못함: 머리가 틀림
+decodePng 크기: [too_large] 그림이 너무 큼: 6000×6000(2500만 화소까지)
+decodePng 깨짐: [unsupported_type] PNG를 읽지 못함: 그림 데이터가 깨짐
+decodePng 모자람: [unsupported_type] PNG를 읽지 못함: 그림 데이터가 모자람
+decodePng 팔레트: [unsupported_type] PNG를 읽지 못함: 팔레트 밖의 색
+decodePng 거르기: [unsupported_type] PNG를 읽지 못함: 모르는 거르기 9
+encodeWebp: [RangeError] WebP는 한 변이 1 ~ 16384: 0×1
+parseTicket 맨 위: [broken_file] tickets/T-1.md 1째 줄: 맨 위가 ---가 아님
+parseTicket 닫는 줄: [broken_file] tickets/T-1.md 1째 줄: 머리를 닫는 ---가 없음
+parseTicket 칸 모양: [broken_file] tickets/T-1.md 2째 줄: `칸: 값` 모양이 아님
+parseTicket 물려받는 이름: [broken_file] tickets/T-1.md 2째 줄: constructor 는 칸 이름으로 쓸 수 없음(객체가 물려받는 이름)
+parseTicket 번호: [broken_file] tickets/T-1.md 2째 줄: id 는 티켓 번호(M-1, T-12 꼴)
+parseTicket 낱말: [broken_file] tickets/T-1.md 2째 줄: level 는 빈칸 · 꺾쇠 · 따옴표 없는 한 낱말
+parseTicket 한 줄 글: [broken_file] tickets/T-1.md 2째 줄: title 는 한 줄 글
+parseTicket 수: [broken_file] tickets/T-1.md 2째 줄: order 는 수
+parseTicket 날짜: [broken_file] tickets/T-1.md 2째 줄: start 는 YYYY-MM-DD 날짜(1970~2200년)
+parseTicket 시각: [broken_file] tickets/T-1.md 2째 줄: createdAt 는 시각(2026-12-03T11:02:10+09:00 꼴)
+parseTicket 글: [broken_file] tickets/T-1.md 2째 줄: summary 는 글
+parseTicket 개요: [broken_file] tickets/T-1.md 7째 줄: `- what: 글` 모양이 아님
+parseTicket 작업 순서: [broken_file] tickets/T-1.md 7째 줄: `- [ ] 글` 모양이 아님
+parseTicket 작업 순서 꼬리: [broken_file] tickets/T-1.md 7째 줄: doneAt 는 YYYY-MM-DD 날짜(1970~2200년)
+parseTicket 작업 순서 기다림: [broken_file] tickets/T-1.md 7째 줄: waitsForDecision 는 true 나 false
+parseTicket 확인: [broken_file] tickets/T-1.md 7째 줄: `- [x] 글` 모양이 아님
+parseTicket 확인 그림: [broken_file] tickets/T-1.md 7째 줄: images 는 그림 번호(1 이상의 정수) 목록
+parseTicket 정하실 것: [broken_file] tickets/T-1.md 7째 줄: `- 글` 모양이 아님
+parseTicket 선택지: [broken_file] tickets/T-1.md 8째 줄: `- (A) 이름` 모양이 아님
+parseTicket 선택지 꼬리: [broken_file] tickets/T-1.md 8째 줄: recommended 는 true 나 false
+parseTicket 고른 것: [broken_file] tickets/T-1.md 7째 줄: picked 는 선택지 한 글자
+parseTicket 그림 줄: [broken_file] tickets/T-1.md 7째 줄: `- ![이름](../images/T-1/1.webp)` 모양이 아님
+parseTicket 그림 주소: [broken_file] tickets/T-1.md 7째 줄: 그림 주소는 ../images/<티켓 번호>/<n>.webp 꼴
+parseTicket 그림 번호: [broken_file] tickets/T-1.md 7째 줄: n 은 1 이상의 정수
+parseTicket 그림 꼬리: [broken_file] tickets/T-1.md 7째 줄: at 는 시각(2026-12-03T11:02:10+09:00 꼴)
+parseComments 첫 줄: [broken_file] tickets/T-1.comments.md 1째 줄: 댓글이 `### <n> <by> <at>` 줄로 시작하지 않음
+parseComments 꼬리: [broken_file] tickets/T-1.comments.md 1째 줄: 댓글이 `### <n> <by> <at>` 줄로 시작하지 않음
+parseComments 번호: [broken_file] tickets/T-1.comments.md 1째 줄: n 는 1 이상의 정수
+parseComments 누가: [broken_file] tickets/T-1.comments.md 1째 줄: by 는 빈칸 · 꺾쇠 · 따옴표 없는 한 낱말
+parseComments 때: [broken_file] tickets/T-1.comments.md 1째 줄: at 는 시각(2026-12-03T11:02:10+09:00 꼴)
+parseComments intent: [broken_file] tickets/T-1.comments.md 1째 줄: intent 는 ask 나 note
+parseComments to: [broken_file] tickets/T-1.comments.md 1째 줄: to 는 참여자 번호 목록
+parseComments replyTo: [broken_file] tickets/T-1.comments.md 1째 줄: replyTo 는 1 이상의 정수
+parseComments 차례: [broken_file] tickets/T-1.comments.md 3째 줄: 댓글 번호가 앞 댓글보다 크지 않음(#2 다음에 #1)
+checkBoard: 
+  - config.json: wake 칸을 기본값으로 읽음: wake.debounceMs는 0~60000 의 정수(밀리초)여야 함 [invalid_field]
+  - config.json: 모르는 언어: zh-Hans. 영어로 보여요 [invalid_field]
+  - events.jsonl: 3째 줄: JSON 이 아님 [broken_file]
+  - images/T-12/7.webp: 2MB: 한도 1MB를 넘음 [too_large]
+  - images/T-12/8.webp: WebP가 아님(그림 아님): 어느 티켓에도 없는 파일이라 지워도 됨 [unsupported_type]
+  - images/T-12/9.png: WebP가 아님(png): 어느 티켓에도 없는 파일이라 지워도 됨 [unsupported_type]
+  - images/T-13/1.png: WebP가 아님(png): openticket webp --all로 한 번에 바꿈 [unsupported_type]
+  - images/T-13/2.gif: WebP가 아님(gif): PNG나 WebP로 다시 붙여 주세요 [unsupported_type]
+  - images/T-13/3.webp: 그림 3의 파일이 없음 [not_found]
+  - tickets/T-1.md: 상위를 따라 올라가면 제자리로 돌아옴 [invalid_field]
+  - tickets/T-1.md: epic은(는) feature 아래에 올 수 없음 [level_not_allowed]
+  - tickets/T-10.md: 상위를 따라 올라가면 제자리로 돌아옴 [invalid_field]
+  - tickets/T-11.md: 상위 T-8의 기간(2026-11-30 ~ 2026-12-08) 밖(2026-11-01 ~ 2026-12-08) [invalid_dates]
+  - tickets/T-11.md: 없는 참여자: ghost [invalid_field]
+  - tickets/T-13.md: 없는 단계: zzz [invalid_field]
+  - tickets/T-13.md: zzz은(는) feature 아래에 올 수 없음 [level_not_allowed]
+  - tickets/T-14.md: 없는 상태: nowhere [invalid_field]
+  - tickets/T-15.md: 시작(2026-13-01)이 마감(2026-12-04)보다 늦음 [invalid_dates]
+  - tickets/T-15.md: 시작은 YYYY-MM-DD 날짜(1970~2200년)나 null [invalid_field]
+  - tickets/T-20.md: 4째 줄의 모양이 틀림 [broken_file]
+  - tickets/T-21.md: 2째 줄: 맨 위가 ---가 아님 [broken_file]
+  - tickets/T-30.md: 심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음) [broken_file]
+  - tickets/T-9.md: 시작(2026-12-02)이 마감(2026-12-01)보다 늦음 [invalid_dates]
+요청의 답: T-14:review 다시 봐 주세요 | T-15:review 반려 | T-9:review 승인
+turnFileLine: openticket file: 파일에 있던 댓글 2건(T-12:c5 · T-14:c2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-12 · openticket show T-14
+actorOf: [bad_request] 없는 참여자: ghost
+깨운 줄: 
+  openticket #1 ticket.created T-12 me@browser :: 나: task "새 일" 만듦 · 상위 T-10. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11, T-13 시작 없음 → 12-06. 함께 줄어듦: T-13 마감 12-10 → 12-08
+  openticket #2 ticket.created T-12 me@browser :: 나: task "새 일" 만듦
+  openticket #3 ticket.updated T-12 me@browser :: 나: 로그인 화면 기획 제목 · 요약 · 담당 · 상위 · 개요 · 작업 순서 · 확인한 것 · 진행 · 막힌 점 · 그림 · mystery 고침. 함께 줄어듦: T-13 마감 12-10 → 12-08
+  openticket #4 ticket.rescheduled T-12 me@browser :: 나: 로그인 화면 기획 시작 12-01 → 12-02, 마감 없음 → 12-09. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11, T-13 시작 없음 → 12-06
+  openticket #5 ticket.archived T-12 me@browser :: 나: 로그인 화면 기획 보관함
+  openticket #6 ticket.unarchived T-12 me@browser :: 나: 로그인 화면 기획 보관에서 꺼냄
+  openticket #7 image.added T-12 me@browser :: 나: 로그인 화면 기획 그림 2 붙임: 오류 화면
+  openticket #8 decision.asked T-12 me@browser :: 나: 로그인 화면 기획 정하실 것 올림: 로그인 방식 (A · B)
+  openticket #9 decision.picked T-12 me@browser :: 나: 로그인 화면 기획 정하실 것 A 고름: 이메일 링크
+  openticket #10 ticket.moved T-12 me@browser :: 나: 로그인 화면 기획 할 일 → 진행 중
+  openticket #11 ticket.assigned T-12 me@browser :: 나: 로그인 화면 기획 담당 없음 → 웹 개발자
+  openticket #12 ticket.reordered T-12 me@browser :: 나: 로그인 화면 기획 칸 안 순서 바꿈
+  openticket #13 ticket.approved T-12 me@browser :: 나: 로그인 화면 기획 승인(확인 필요 → 끝남)
+  openticket #14 ticket.approved T-12 -@server :: 로그인 화면 기획 자동으로 끝남
+  openticket #15 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려(확인 필요 → 진행 중): "다시"
+  openticket #16 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려(확인 필요 → 진행 중)
+  openticket #17 comment.added T-12 plan@cli :: 기획자 → 나, 웹 개발자: "이 정도면?" (ask: 물음, 답을 기다림)
+  openticket #18 comment.added T-12 me@browser :: 나: "좋아요" (note: 알림)
+  openticket #19 comment.added T-12 plan@cli :: 나 → 기획자: "네" (note: 알림, 기획자 옮겨 적음)
+  openticket #20 comment.added T-12 me@browser :: 나 → 기획자: "옮겨 적은 물음" (ask: 물음, 답을 기다림, 웹 개발자 옮겨 적음)
+  openticket #21 file.changed T-12 me@browser :: 파일을 직접 고침: tickets/T-12.md. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11, T-13 시작 없음 → 12-06
+  openticket #22 file.changed T-12 me@browser :: 파일을 직접 고침: tickets/T-12.md
+  openticket #23 delivery.failed - -@server :: #17 을(를) llm 로 보내지 못함: 종료 코드 1
+  openticket #24 board.checked - -@server :: 보드 점검: 앞서 알린 문제가 모두 풀림
+  openticket #25 board.checked - -@server :: 보드 점검: 문제 3건. tickets/T-12.md 없는 상태: x · config.json xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… 외 1건 · 자세히: openticket doctor
+  openticket #26 board.checked - -@server :: 보드 점검: 문제 1건. tickets/T-12.md 없는 상태: x · 자세히: openticket doctor
+  openticket #27 config.changed - me@browser :: 나: 설정 바꿈: 확인 방식 ask → notify, 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 진행 중 · 확인 필요 · 끝남
+  openticket #28 config.changed - me@browser :: 나: 설정 바꿈: 참여자 이름 웹 개발자 → 화면 담당(web), 맡김 화면 담당(web) → 기획자, 역할 정의 서버 개발자(server) → backend-agent, 하는 일 바꿈 서버 개발자(server), 뺌 법무(legal) → 기획자, 더함 디자인(design)
+  openticket #29 config.changed - me@browser :: 나: 설정 바꿈: 참여자 맡김 풂 화면 담당(web), 역할 정의 바꿈 서버 개발자(server), 하는 일 지움 서버 개발자(server), 다시 더함 법무(legal)
+  openticket #30 config.changed - me@browser :: 나: 설정 바꿈: 참여자 역할 정의 지움 서버 개발자(server), 하는 일 다시 저장 기획자(plan)
+  openticket #31 config.changed - me@browser :: 나: 설정 바꿈: 참여자 역할 정의 다시 저장 기획자(plan)
+  openticket #32 - T-12 me@browser :: 나: 로그인 화면 기획
+  openticket #33 decision.asked T-12 me@browser :: 기록의 모양이 틀려 내용을 옮기지 못함
+▶ 서버
+뜰 때:
+  config.json: check 칸을 기본값으로 읽음: 객체여야 함
+  config.json: wake 칸을 기본값으로 읽음: wake.debounceMs는 0~60000 의 정수(밀리초)여야 함
+  깨진 파일: tickets/T-50.md 1째 줄
+  깨진 기록 줄 2개(events.jsonl 1 · 2째 줄): 전달과 셈에서 뺌 · 자세히: openticket doctor
+  openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 0건 · 댓글 3건은 사람의 말로 전하지 않음(보기는 그대로)
+없는 주소: 404 [not_found] 없는 주소: GET /api/nope
+JSON 아님: 400 [bad_request] 몸통이 JSON이 아님
+그림 종류: 415 [unsupported_type] 그림은 Content-Type: image/*로 보내 주세요
+Via: 400 [bad_request] X-Openticket-Via는 preview, browser, cli 가운데 하나
+Session: 400 [bad_request] X-Openticket-Session 에 받는 곳의 이름(llm · api)은 못 씀: llm
+없는 참여자: 400 [bad_request] 없는 참여자: ghost
+세션 없이 기다리기: 400 [bad_request] 세션 번호가 없음(CLAUDE_CODE_SESSION_ID)
+since: 400 [bad_request] since는 차례 번호
+요청 state: 400 [bad_request] state는 waiting이나 done
+본 차례: 400 [invalid_field] 본 차례 번호 seq는 정수
+읽은 댓글: 400 [invalid_field] 읽은 댓글 번호 n은 정수
+참여자 모름: 400 [bad_request] 세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요
+참여자 모름 쓰기: 400 [bad_request] 세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요
+없는 티켓: 404 [not_found] 없는 티켓: T-99
+다른 사이트: 400 [bad_request] 이 컴퓨터의 화면과 명령에서 온 요청만 받음
+다른 출처의 요청: 400 [bad_request] 이 컴퓨터의 화면과 명령에서 온 요청만 받음
+없는 화면 파일: 404 화면 파일 없음: /nope.js
+화면 파일 주소: 404 [not_found] 없는 화면 파일
+없는 그림: 404 [not_found] 없는 그림
+그림 주소: 404 [not_found] 없는 그림
+설정 쓰기: 400 [invalid_field] config.json 의 check 칸이 틀려 설정을 쓰지 않음(먼저 그 칸을 고쳐 주세요): 객체여야 함
+뺀 역할로 듣기: 409 [role_removed] 뺀 역할로는 들을 수 없음: legal. 넘겨받은 역할 plan 로 들어 주세요
+새 판: 503 [spec_too_new] 보드 폴더가 이 서버보다 새 판(99)이라 읽기만 됨
+허락 없음: openticket: config.local.json 의 보내기(llm: "cat >/dev/null; echo 안 됨 >&2; exit 3")는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1
+허락 없음(api): openticket: config.local.json 의 보내기(api: "http://127.0.0.1:<port>/x")는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1
+허락: openticket: config.local.json 의 보내기를 씀(llm: "cat >/dev/null; echo 안 됨 >&2; exit 3")
+llm 빔: llmCommand가 비어 있음
+api 빔: apiUrl이 비어 있음
+보내지 못함:
+  openticket: 받는 곳(llm)에 #41 을 보내지 못함: 종료 코드 3: 안 됨
+  기록: openticket #42 delivery.failed T-12 -@browser :: #41 을(를) llm 로 보내지 못함: 종료 코드 3: 안 됨
+▶ init --sample --no-skill --no-preview --no-hook
+보드 폴더를 만듦: <tmp>/app/openticket (시연용 티켓 포함)
+▶ new task
+! openticket: new <level> <title> (bad_request)
+= 2
+▶ set T-12
+! openticket: 고칠 칸이 없음: --title, --summary, --owner, --parent, --start, --due, --archived 또는 --from (bad_request)
+= 2
+▶ step T-12 frob
+! openticket: step <id> add <글> | done <n> | undo <n> (bad_request)
+= 2
+▶ step T-12 add
+! openticket: step <id> add <글> (bad_request)
+= 2
+▶ check T-12
+! openticket: check <id> <글> [--image <n>] [--unverified] (bad_request)
+= 2
+▶ ask T-12
+! openticket: ask <id> --from <JSON 파일 또는 ->: {ask, note, options: [{key, name, what, risk, recommended}]} (bad_request)
+= 2
+▶ decide T-12
+! openticket: decide <id> <key> (bad_request)
+= 2
+▶ answer T-12
+! openticket: answer <id> <물음 댓글 번호> <사람의 답> (bad_request)
+= 2
+▶ attach T-12
+! openticket: attach <id> <그림 파일> [--name <이름>] (bad_request)
+= 2
+▶ comment T-12 x --ask --note
+! openticket: --ask 와 --note 가운데 하나만 (bad_request)
+= 2
+▶ people frob x
+! openticket: people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>] (bad_request)
+= 2
+▶ people host plan
+! openticket: people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>] (bad_request)
+= 2
+▶ config extra
+! openticket: config [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->] (bad_request)
+= 2
+▶ serve --port x
+! openticket: --port 는 수: x (bad_request)
+= 2
+▶ survey --max 0
+! openticket: --max 는 1 이상의 정수: 0 (bad_request)
+= 2
+▶ survey --since x
+! openticket: --since 는 YYYY-MM-DD: x (bad_request)
+= 2
+▶ import
+! openticket: import --from <JSON 파일 또는 -> [--dry-run]: [{ref, level, title, parent, status, owner, start, due, summary, steps, overview, doneAt}] (bad_request)
+= 2
+▶ webp
+! openticket: webp <그림 파일>... 또는 webp --all (bad_request)
+= 2
+▶ hook x
+! openticket: hook prompt (bad_request)
+= 2
+▶ draw board --format x
+! openticket: --format 은 html, md, text 가운데 하나 (bad_request)
+= 2
+▶ draw x --format text
+! openticket: draw 는 board, ticket <id>, turn, gantt 가운데 하나: x (bad_request)
+= 2
+▶ draw ticket --format text
+! openticket: draw ticket <id> (bad_request)
+= 2
+▶ draw ticket T-99 --format text
+! openticket: 없는 티켓: T-99 (not_found)
+= 1
+▶ point
+! openticket: 서버가 꺼져 있음: openticket serve (server_down)
+= 1
+▶ wait --as plan
+! openticket: 서버가 꺼져 있음: openticket serve 로 띄운 뒤 다시 걸어 주세요 (server_down)
+= 1
+▶ show T-12 --board <tmp>/nowhere
+! openticket: 보드 폴더가 아님: <tmp>/nowhere (openticket init) (not_found)
+= 1
+▶ attach T-12 <tmp>/inputs/none.png
+! openticket: 파일을 읽지 못함: <tmp>/inputs/none.png (ENOENT) (not_found)
+= 1
+▶ move T-12 review
+T-12 → 확인 필요
+▶ set T-12 --due 2026-12-20
+T-12 고침: 로그인 화면 기획 · 함께 바뀜: T-10, T-1 마감 12-10 → 12-20, M-1 마감 12-12 → 12-20
+▶ import --from <tmp>/inputs/drafts.json --dry-run
+들여올 것 1장, 아직 안 만듦: task 1
+- T-10 로그인 만들기 · 이미 있음
+  - T-16 task 알림 문구 · 할 일 · ? ~ 2026-12-12 · ref a
+함께 바뀌는 기존 티켓: T-1, T-10 마감 12-10 → 12-12
+▶ draw ticket T-15 --format text
+로그인 만들기 › T-15 · task · 확인 필요  [보는 중: 서버 개발자]
+서버 로그인 API
+담당 서버 개발자 · 11-29 ~ 12-04 (내일) · 작업 순서 5/5
+요약: 토큰 발급과 갱신, 시험 통과
+
+작업 순서 5/5
+  [x] 1. 로그인 요청 받기  12-02
+  [x] 2. 토큰 발급  12-02
+  [x] 3. 토큰 갱신  12-02
+  [x] 4. 잘못된 요청의 오류  12-02
+  [x] 5. 시험 쓰기  12-02
+막힌 점: 없음
+
+확인한 것
+  [x] 토큰 발급과 갱신 시험 통과
+  [x] 잘못된 요청은 400 과 오류 코드로 답함
+  [x] 만료된 토큰으로 부르면 401 로 막힘
+못 한 것
+  없음
+
+아직 댓글이 없어요
+▶ draw ticket T-15 --format html
+<div class="ot-draw" data-what="ticket" data-spec="1"><style>
+.ot-draw { --ot-bg: #F2F3F5; --ot-surface: #FFFFFF; --ot-lane: #E7E9EE; --ot-text: #1B1E23; --ot-muted: #5A616C; --ot-line: #DADDE3; --ot-alert: #C42B2A; --ot-on-role: #FFFFFF; --ot-me: #2356D8; --ot-role-1: #17804B; --ot-role-2: #A83280; --ot-role-3: #0A7088; --ot-role-4: #A65B00; --ot-role-5: #5E6E00; --ot-role-6: #6A4FC8; font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color: var(--ot-text); background: var(--ot-bg); padding: 16px; border-radius: 12px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .ot-draw { --ot-bg: #111317; --ot-surface: #1A1D22; --ot-lane: #15181D; --ot-text: #E7E9EC; --ot-muted: #A2A8B2; --ot-line: #2F343C; --ot-alert: #F0565A; --ot-on-role: #0F1115; --ot-me: #6C9BFF; --ot-role-1: #45C384; --ot-role-2: #E585C6; --ot-role-3: #4CC3DA; --ot-role-4: #E8A64A; --ot-role-5: #B4C443; --ot-role-6: #A895F5; } }
+.ot-draw * { box-sizing: border-box; }
+.ot-draw h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.ot-draw .muted { color: var(--ot-muted); }
+.ot-draw .lanes { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.ot-draw .lane { flex: 1 0 200px; background: var(--ot-lane); border: 1px solid var(--ot-line); border-radius: 12px; }
+.ot-draw .lane-head { padding: 10px 12px; border-bottom: 1px solid var(--ot-line); font-weight: 700; }
+.ot-draw .lane-head b { margin-left: 6px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .cards { display: grid; gap: 14px; padding: 16px 10px 12px; }
+.ot-draw .card, .ot-draw .box { position: relative; padding: 10px 12px 11px; border: 1px solid var(--ot-line); border-radius: 10px; background: var(--ot-surface); }
+.ot-draw .box { border-radius: 12px; margin-top: 14px; }
+.ot-draw .is-mine { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 5px color-mix(in srgb, var(--ot-me) 18%, transparent); }
+.ot-draw .is-watched { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch); }
+.ot-draw .is-mine.is-watched { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 4px var(--ot-bg), 0 0 0 6px var(--watch); }
+.ot-draw .tags { position: absolute; top: -10px; left: 10px; display: flex; gap: 4px; }
+.ot-draw .tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--tag); color: var(--ot-on-role); font-size: 12px; font-weight: 650; line-height: 20px; white-space: nowrap; }
+.ot-draw .pin { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px;
+  border: 1px solid var(--ot-line); border-radius: 13px; background: var(--ot-surface); box-shadow: 0 1px 3px rgba(15,18,24,.16); font-size: 12px; font-weight: 650; }
+.ot-draw .who { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--who); color: var(--ot-on-role); font-size: 10.5px; font-weight: 700; }
+.ot-draw .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ot-alert); color: var(--ot-on-role); font-size: 11px; font-weight: 800; line-height: 1; }
+.ot-draw .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--ot-surface); }
+.ot-draw .card-id { font-size: 12px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .card-id .parent { font-weight: 500; }
+.ot-draw .sep { margin: 0 5px; }
+.ot-draw .title { margin: 1px 0 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.ot-draw .sum { margin: 4px 0 0; color: var(--ot-muted); }
+.ot-draw .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; font-size: 13px; color: var(--ot-muted); white-space: nowrap; }
+.ot-draw .owner { display: inline-flex; align-items: center; gap: 5px; color: var(--ot-text); font-weight: 600; }
+.ot-draw .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--owner); }
+.ot-draw .late { color: var(--ot-alert); font-weight: 600; }
+.ot-draw .ratio { margin-left: auto; }
+.ot-draw .bar { display: flex; gap: 3px; margin-top: 6px; }
+.ot-draw .bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); }
+.ot-draw .bar i.on { background: var(--ot-muted); }
+.ot-draw .empty { color: var(--ot-muted); font-size: 13px; padding: 2px 2px 4px; }
+.ot-draw h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.ot-draw h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.ot-draw .chip { display: inline-block; height: 16px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 14px; color: var(--ot-muted); }
+.ot-draw ul { list-style: none; margin: 0; padding: 0; }
+.ot-draw li { padding: 3px 0; }
+.ot-draw .is-done { color: var(--ot-muted); text-decoration: line-through; }
+.ot-draw .is-pending { border-color: color-mix(in srgb, var(--ot-text) 55%, var(--ot-line)); }
+.ot-draw .option { padding: 6px 8px; margin-top: 6px; border: 1px solid var(--ot-line); border-radius: 9px; }
+.ot-draw .option.is-picked { border-color: var(--ot-text); }
+.ot-draw .rec { margin-left: 6px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 5px; font-size: 12px; font-weight: 650; color: var(--ot-muted); }
+.ot-draw .comment { padding: 8px 0; border-top: 1px solid var(--ot-line); }
+.ot-draw .comment-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ot-muted); }
+.ot-draw .comment-head b { color: var(--ot-text); font-weight: 600; }
+.ot-draw .rows { display: grid; gap: 10px; }
+.ot-draw .gantt { display: grid; grid-template-columns: minmax(140px, 38%) 1fr; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-surface); overflow: hidden; }
+.ot-draw .g-name, .ot-draw .g-track { min-height: 34px; border-top: 1px solid var(--ot-line); }
+.ot-draw .g-name { padding: 7px 10px; font-size: 13px; border-right: 1px solid var(--ot-line); }
+.ot-draw .g-name.is-parent { font-weight: 700; }
+.ot-draw .g-name.is-done { opacity: .5; text-decoration: line-through; }
+.ot-draw .g-head { font-size: 12px; color: var(--ot-muted); padding: 6px 10px; border-top: 0; }
+.ot-draw .g-track { position: relative; }
+.ot-draw .g-bar { position: absolute; top: 9px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ot-text) 22%, var(--ot-surface)); }
+.ot-draw .g-bar.is-done { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-muted) 40%, transparent) 0 2px, transparent 2px 6px); border: 1px dashed var(--ot-muted); }
+.ot-draw .g-late { position: absolute; top: 9px; height: 16px; border: 1px solid var(--ot-alert); border-radius: 6px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-alert) 35%, transparent) 0 2px, transparent 2px 5px); }
+.ot-draw .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ot-me); }
+.ot-draw .g-target { position: absolute; top: 9px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+</style><div class="card is-watched" style="--watch: var(--ot-role-1)"><div class="tags"><span class="tag" style="--tag: var(--ot-role-1)">서버 개발자</span></div><div class="card-id"><span class="parent">로그인 만들기</span><span class="sep">›</span>T-15</div> <span class="chip">task</span> <span class="chip">확인 필요</span><h1>서버 로그인 API</h1><p class="sum">토큰 발급과 갱신, 시험 통과</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-1)"></span>서버 개발자</span><span>11-29 ~ 12-04</span><span>12-04 · 내일</span><span class="ratio">5/5</span></div><div class="bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div><section class="box"><h3>작업 순서 5/5</h3><ul><li class="is-done">1. 로그인 요청 받기</li><li class="is-done">2. 토큰 발급</li><li class="is-done">3. 토큰 갱신</li><li class="is-done">4. 잘못된 요청의 오류</li><li class="is-done">5. 시험 쓰기</li></ul></section><section class="box"><h3>진행</h3><div>없음</div><h3 style="margin-top:10px">막힌 점</h3><div>없음</div></section><section class="box"><h3>확인한 것</h3><ul><li>토큰 발급과 갱신 시험 통과</li><li>잘못된 요청은 400 과 오류 코드로 답함</li><li>만료된 토큰으로 부르면 401 로 막힘</li></ul><h3 style="margin-top:10px">못 한 것</h3><ul><li class="muted">없음</li></ul></section><section class="box"><h3>댓글</h3><div class="empty">아직 댓글이 없어요</div></section></div>
+▶ draw turn --format md
+**내 차례 · 나** · 5건
+
+| 할 일 | 티켓 | 보낸 사람 | 물음 |
+|---|---|---|---|
+| 답하기 | T-14 약관 검토 | 법무 | 동의 문구 초안은 언제 받을 수 있나요? |
+| 승인 | T-15 서버 로그인 API | 서버 개발자 | 토큰 발급과 갱신, 시험 통과 |
+| 고르기 | T-12 로그인 화면 기획 | 기획자 | 로그인 방식<br>(A) 이메일 링크 추천 · (B) 비밀번호 · (C) 소셜 로그인 |
+| 답하기 | T-12 로그인 화면 기획 | 기획자 | 오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요 |
+| 승인 | T-12 로그인 화면 기획 | 나 | 첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중 |
+▶ draw turn --format html
+<div class="ot-draw" data-what="turn" data-spec="1"><style>
+.ot-draw { --ot-bg: #F2F3F5; --ot-surface: #FFFFFF; --ot-lane: #E7E9EE; --ot-text: #1B1E23; --ot-muted: #5A616C; --ot-line: #DADDE3; --ot-alert: #C42B2A; --ot-on-role: #FFFFFF; --ot-me: #2356D8; --ot-role-1: #17804B; --ot-role-2: #A83280; --ot-role-3: #0A7088; --ot-role-4: #A65B00; --ot-role-5: #5E6E00; --ot-role-6: #6A4FC8; font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color: var(--ot-text); background: var(--ot-bg); padding: 16px; border-radius: 12px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .ot-draw { --ot-bg: #111317; --ot-surface: #1A1D22; --ot-lane: #15181D; --ot-text: #E7E9EC; --ot-muted: #A2A8B2; --ot-line: #2F343C; --ot-alert: #F0565A; --ot-on-role: #0F1115; --ot-me: #6C9BFF; --ot-role-1: #45C384; --ot-role-2: #E585C6; --ot-role-3: #4CC3DA; --ot-role-4: #E8A64A; --ot-role-5: #B4C443; --ot-role-6: #A895F5; } }
+.ot-draw * { box-sizing: border-box; }
+.ot-draw h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.ot-draw .muted { color: var(--ot-muted); }
+.ot-draw .lanes { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.ot-draw .lane { flex: 1 0 200px; background: var(--ot-lane); border: 1px solid var(--ot-line); border-radius: 12px; }
+.ot-draw .lane-head { padding: 10px 12px; border-bottom: 1px solid var(--ot-line); font-weight: 700; }
+.ot-draw .lane-head b { margin-left: 6px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .cards { display: grid; gap: 14px; padding: 16px 10px 12px; }
+.ot-draw .card, .ot-draw .box { position: relative; padding: 10px 12px 11px; border: 1px solid var(--ot-line); border-radius: 10px; background: var(--ot-surface); }
+.ot-draw .box { border-radius: 12px; margin-top: 14px; }
+.ot-draw .is-mine { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 5px color-mix(in srgb, var(--ot-me) 18%, transparent); }
+.ot-draw .is-watched { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch); }
+.ot-draw .is-mine.is-watched { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 4px var(--ot-bg), 0 0 0 6px var(--watch); }
+.ot-draw .tags { position: absolute; top: -10px; left: 10px; display: flex; gap: 4px; }
+.ot-draw .tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--tag); color: var(--ot-on-role); font-size: 12px; font-weight: 650; line-height: 20px; white-space: nowrap; }
+.ot-draw .pin { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px;
+  border: 1px solid var(--ot-line); border-radius: 13px; background: var(--ot-surface); box-shadow: 0 1px 3px rgba(15,18,24,.16); font-size: 12px; font-weight: 650; }
+.ot-draw .who { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--who); color: var(--ot-on-role); font-size: 10.5px; font-weight: 700; }
+.ot-draw .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ot-alert); color: var(--ot-on-role); font-size: 11px; font-weight: 800; line-height: 1; }
+.ot-draw .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--ot-surface); }
+.ot-draw .card-id { font-size: 12px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .card-id .parent { font-weight: 500; }
+.ot-draw .sep { margin: 0 5px; }
+.ot-draw .title { margin: 1px 0 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.ot-draw .sum { margin: 4px 0 0; color: var(--ot-muted); }
+.ot-draw .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; font-size: 13px; color: var(--ot-muted); white-space: nowrap; }
+.ot-draw .owner { display: inline-flex; align-items: center; gap: 5px; color: var(--ot-text); font-weight: 600; }
+.ot-draw .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--owner); }
+.ot-draw .late { color: var(--ot-alert); font-weight: 600; }
+.ot-draw .ratio { margin-left: auto; }
+.ot-draw .bar { display: flex; gap: 3px; margin-top: 6px; }
+.ot-draw .bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); }
+.ot-draw .bar i.on { background: var(--ot-muted); }
+.ot-draw .empty { color: var(--ot-muted); font-size: 13px; padding: 2px 2px 4px; }
+.ot-draw h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.ot-draw h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.ot-draw .chip { display: inline-block; height: 16px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 14px; color: var(--ot-muted); }
+.ot-draw ul { list-style: none; margin: 0; padding: 0; }
+.ot-draw li { padding: 3px 0; }
+.ot-draw .is-done { color: var(--ot-muted); text-decoration: line-through; }
+.ot-draw .is-pending { border-color: color-mix(in srgb, var(--ot-text) 55%, var(--ot-line)); }
+.ot-draw .option { padding: 6px 8px; margin-top: 6px; border: 1px solid var(--ot-line); border-radius: 9px; }
+.ot-draw .option.is-picked { border-color: var(--ot-text); }
+.ot-draw .rec { margin-left: 6px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 5px; font-size: 12px; font-weight: 650; color: var(--ot-muted); }
+.ot-draw .comment { padding: 8px 0; border-top: 1px solid var(--ot-line); }
+.ot-draw .comment-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ot-muted); }
+.ot-draw .comment-head b { color: var(--ot-text); font-weight: 600; }
+.ot-draw .rows { display: grid; gap: 10px; }
+.ot-draw .gantt { display: grid; grid-template-columns: minmax(140px, 38%) 1fr; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-surface); overflow: hidden; }
+.ot-draw .g-name, .ot-draw .g-track { min-height: 34px; border-top: 1px solid var(--ot-line); }
+.ot-draw .g-name { padding: 7px 10px; font-size: 13px; border-right: 1px solid var(--ot-line); }
+.ot-draw .g-name.is-parent { font-weight: 700; }
+.ot-draw .g-name.is-done { opacity: .5; text-decoration: line-through; }
+.ot-draw .g-head { font-size: 12px; color: var(--ot-muted); padding: 6px 10px; border-top: 0; }
+.ot-draw .g-track { position: relative; }
+.ot-draw .g-bar { position: absolute; top: 9px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ot-text) 22%, var(--ot-surface)); }
+.ot-draw .g-bar.is-done { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-muted) 40%, transparent) 0 2px, transparent 2px 6px); border: 1px dashed var(--ot-muted); }
+.ot-draw .g-late { position: absolute; top: 9px; height: 16px; border: 1px solid var(--ot-alert); border-radius: 6px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-alert) 35%, transparent) 0 2px, transparent 2px 5px); }
+.ot-draw .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ot-me); }
+.ot-draw .g-target { position: absolute; top: 9px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+</style><h2>내 차례 · 나 · 5건</h2><div class="rows"><div class="card is-pending"><div class="comment-head"><span class="chip">답하기</span><span class="who" style="--who: var(--ot-role-4)">법</span><b>법무</b> · T-14 약관 검토</div><div class="title">동의 문구 초안은 언제 받을 수 있나요?</div><div class="meta">답해 주세요</div></div><div class="card is-pending"><div class="comment-head"><span class="chip">승인</span><span class="who" style="--who: var(--ot-role-1)">서</span><b>서버 개발자</b> · T-15 서버 로그인 API</div><div class="title">토큰 발급과 갱신, 시험 통과</div><div class="meta">확인한 것 3 · 못 한 것 0 · 그림 0</div><div class="meta">승인하거나 되돌려 주세요</div></div><div class="card is-pending"><div class="comment-head"><span class="chip">고르기</span><span class="who" style="--who: var(--ot-role-2)">기</span><b>기획자</b> · T-12 로그인 화면 기획</div><div class="title">로그인 방식</div><div class="option"><b>A</b> 이메일 링크<span class="rec">추천</span></div><div class="option"><b>B</b> 비밀번호</div><div class="option"><b>C</b> 소셜 로그인</div><div class="meta">골라 주세요</div></div><div class="card is-pending"><div class="comment-head"><span class="chip">답하기</span><span class="who" style="--who: var(--ot-role-2)">기</span><b>기획자</b> · T-12 로그인 화면 기획</div><div class="title">오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요</div><div class="meta">답해 주세요</div></div><div class="card is-pending"><div class="comment-head"><span class="chip">승인</span><span class="who" style="--who: var(--ot-me)">나</span><b>나</b> · T-12 로그인 화면 기획</div><div class="title">첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중</div><div class="meta">확인한 것 1 · 못 한 것 1 · 그림 0</div><div class="meta">승인하거나 되돌려 주세요</div></div></div></div>
+▶ draw gantt --format md
+**일정** · 11-28 ~ 12-23 · 오늘 12-03
+
+| 일 | 담당 | 시작 | 마감 | 표시 |
+|---|---|---|---|---|
+| M-1 1차 공개 |  | 11-28 | 12-20 |  |
+| · T-9 결제 화면 문구 | 기획자 | 11-28 | 11-30 | 끝남 |
+| · T-1 회원 기능 |  | 11-29 | 12-20 |  |
+| · · T-10 로그인 만들기 |  | 11-29 | 12-20 |  |
+| · · · T-15 서버 로그인 API | 서버 개발자 | 11-29 | 12-04 |  |
+| · · · T-12 로그인 화면 기획 | 기획자 | 12-01 | 12-20 |  |
+| · · · T-13 로그인 화면 구현 | 웹 개발자 | 12-06 | 12-10 |  |
+| · · T-8 가입 고치기 |  | 11-30 | 12-08 |  |
+| · · · T-14 약관 검토 | 법무 | 11-30 | 12-02 | **1일 지남** |
+| · · · T-11 가입 흐름 정리 | 기획자 | 12-02 | 12-08 |  |
+▶ draw gantt --format html
+<div class="ot-draw" data-what="gantt" data-spec="1"><style>
+.ot-draw { --ot-bg: #F2F3F5; --ot-surface: #FFFFFF; --ot-lane: #E7E9EE; --ot-text: #1B1E23; --ot-muted: #5A616C; --ot-line: #DADDE3; --ot-alert: #C42B2A; --ot-on-role: #FFFFFF; --ot-me: #2356D8; --ot-role-1: #17804B; --ot-role-2: #A83280; --ot-role-3: #0A7088; --ot-role-4: #A65B00; --ot-role-5: #5E6E00; --ot-role-6: #6A4FC8; font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color: var(--ot-text); background: var(--ot-bg); padding: 16px; border-radius: 12px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .ot-draw { --ot-bg: #111317; --ot-surface: #1A1D22; --ot-lane: #15181D; --ot-text: #E7E9EC; --ot-muted: #A2A8B2; --ot-line: #2F343C; --ot-alert: #F0565A; --ot-on-role: #0F1115; --ot-me: #6C9BFF; --ot-role-1: #45C384; --ot-role-2: #E585C6; --ot-role-3: #4CC3DA; --ot-role-4: #E8A64A; --ot-role-5: #B4C443; --ot-role-6: #A895F5; } }
+.ot-draw * { box-sizing: border-box; }
+.ot-draw h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.ot-draw .muted { color: var(--ot-muted); }
+.ot-draw .lanes { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.ot-draw .lane { flex: 1 0 200px; background: var(--ot-lane); border: 1px solid var(--ot-line); border-radius: 12px; }
+.ot-draw .lane-head { padding: 10px 12px; border-bottom: 1px solid var(--ot-line); font-weight: 700; }
+.ot-draw .lane-head b { margin-left: 6px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .cards { display: grid; gap: 14px; padding: 16px 10px 12px; }
+.ot-draw .card, .ot-draw .box { position: relative; padding: 10px 12px 11px; border: 1px solid var(--ot-line); border-radius: 10px; background: var(--ot-surface); }
+.ot-draw .box { border-radius: 12px; margin-top: 14px; }
+.ot-draw .is-mine { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 5px color-mix(in srgb, var(--ot-me) 18%, transparent); }
+.ot-draw .is-watched { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch); }
+.ot-draw .is-mine.is-watched { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 4px var(--ot-bg), 0 0 0 6px var(--watch); }
+.ot-draw .tags { position: absolute; top: -10px; left: 10px; display: flex; gap: 4px; }
+.ot-draw .tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--tag); color: var(--ot-on-role); font-size: 12px; font-weight: 650; line-height: 20px; white-space: nowrap; }
+.ot-draw .pin { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px;
+  border: 1px solid var(--ot-line); border-radius: 13px; background: var(--ot-surface); box-shadow: 0 1px 3px rgba(15,18,24,.16); font-size: 12px; font-weight: 650; }
+.ot-draw .who { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--who); color: var(--ot-on-role); font-size: 10.5px; font-weight: 700; }
+.ot-draw .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ot-alert); color: var(--ot-on-role); font-size: 11px; font-weight: 800; line-height: 1; }
+.ot-draw .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--ot-surface); }
+.ot-draw .card-id { font-size: 12px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .card-id .parent { font-weight: 500; }
+.ot-draw .sep { margin: 0 5px; }
+.ot-draw .title { margin: 1px 0 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.ot-draw .sum { margin: 4px 0 0; color: var(--ot-muted); }
+.ot-draw .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; font-size: 13px; color: var(--ot-muted); white-space: nowrap; }
+.ot-draw .owner { display: inline-flex; align-items: center; gap: 5px; color: var(--ot-text); font-weight: 600; }
+.ot-draw .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--owner); }
+.ot-draw .late { color: var(--ot-alert); font-weight: 600; }
+.ot-draw .ratio { margin-left: auto; }
+.ot-draw .bar { display: flex; gap: 3px; margin-top: 6px; }
+.ot-draw .bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); }
+.ot-draw .bar i.on { background: var(--ot-muted); }
+.ot-draw .empty { color: var(--ot-muted); font-size: 13px; padding: 2px 2px 4px; }
+.ot-draw h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.ot-draw h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.ot-draw .chip { display: inline-block; height: 16px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 14px; color: var(--ot-muted); }
+.ot-draw ul { list-style: none; margin: 0; padding: 0; }
+.ot-draw li { padding: 3px 0; }
+.ot-draw .is-done { color: var(--ot-muted); text-decoration: line-through; }
+.ot-draw .is-pending { border-color: color-mix(in srgb, var(--ot-text) 55%, var(--ot-line)); }
+.ot-draw .option { padding: 6px 8px; margin-top: 6px; border: 1px solid var(--ot-line); border-radius: 9px; }
+.ot-draw .option.is-picked { border-color: var(--ot-text); }
+.ot-draw .rec { margin-left: 6px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 5px; font-size: 12px; font-weight: 650; color: var(--ot-muted); }
+.ot-draw .comment { padding: 8px 0; border-top: 1px solid var(--ot-line); }
+.ot-draw .comment-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ot-muted); }
+.ot-draw .comment-head b { color: var(--ot-text); font-weight: 600; }
+.ot-draw .rows { display: grid; gap: 10px; }
+.ot-draw .gantt { display: grid; grid-template-columns: minmax(140px, 38%) 1fr; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-surface); overflow: hidden; }
+.ot-draw .g-name, .ot-draw .g-track { min-height: 34px; border-top: 1px solid var(--ot-line); }
+.ot-draw .g-name { padding: 7px 10px; font-size: 13px; border-right: 1px solid var(--ot-line); }
+.ot-draw .g-name.is-parent { font-weight: 700; }
+.ot-draw .g-name.is-done { opacity: .5; text-decoration: line-through; }
+.ot-draw .g-head { font-size: 12px; color: var(--ot-muted); padding: 6px 10px; border-top: 0; }
+.ot-draw .g-track { position: relative; }
+.ot-draw .g-bar { position: absolute; top: 9px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ot-text) 22%, var(--ot-surface)); }
+.ot-draw .g-bar.is-done { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-muted) 40%, transparent) 0 2px, transparent 2px 6px); border: 1px dashed var(--ot-muted); }
+.ot-draw .g-late { position: absolute; top: 9px; height: 16px; border: 1px solid var(--ot-alert); border-radius: 6px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-alert) 35%, transparent) 0 2px, transparent 2px 5px); }
+.ot-draw .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ot-me); }
+.ot-draw .g-target { position: absolute; top: 9px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+</style><h2>일정 · 11-28 ~ 12-23</h2><div class="gantt"><div class="g-name g-head">일</div><div class="g-track g-head">11-28 · 오늘 12-03 · 12-23</div><div class="g-name is-parent" style="padding-left: 10px"><span class="muted">M-1</span> 1차 공개</div><div class="g-track"><span class="g-bar" style="left: 0.00%; width: calc(88.46% - 0.00%)"></span><span class="g-target" style="left: calc(88.46% + 4px)">◆ 목표 12-20</span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name is-done" style="padding-left: 22px"><span class="muted">T-9</span> 결제 화면 문구</div><div class="g-track"><span class="g-bar is-done" style="left: 0.00%; width: calc(11.54% - 0.00%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name is-parent" style="padding-left: 22px"><span class="muted">T-1</span> 회원 기능</div><div class="g-track"><span class="g-bar" style="left: 3.85%; width: calc(88.46% - 3.85%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name is-parent" style="padding-left: 34px"><span class="muted">T-10</span> 로그인 만들기</div><div class="g-track"><span class="g-bar" style="left: 3.85%; width: calc(88.46% - 3.85%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name" style="padding-left: 46px"><span class="muted">T-15</span> 서버 로그인 API</div><div class="g-track"><span class="g-bar" style="left: 3.85%; width: calc(26.92% - 3.85%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name" style="padding-left: 46px"><span class="muted">T-12</span> 로그인 화면 기획</div><div class="g-track"><span class="g-bar" style="left: 11.54%; width: calc(88.46% - 11.54%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name" style="padding-left: 46px"><span class="muted">T-13</span> 로그인 화면 구현</div><div class="g-track"><span class="g-bar" style="left: 30.77%; width: calc(50.00% - 30.77%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name is-parent" style="padding-left: 34px"><span class="muted">T-8</span> 가입 고치기</div><div class="g-track"><span class="g-bar" style="left: 7.69%; width: calc(42.31% - 7.69%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name" style="padding-left: 46px"><span class="muted">T-14</span> 약관 검토 <span class="late">1일 지남</span></div><div class="g-track"><span class="g-bar" style="left: 7.69%; width: calc(19.23% - 7.69%)"></span><span class="g-late" style="left: 19.23%; width: calc(23.08% - 19.23%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div><div class="g-name" style="padding-left: 46px"><span class="muted">T-11</span> 가입 흐름 정리</div><div class="g-track"><span class="g-bar" style="left: 15.38%; width: calc(42.31% - 15.38%)"></span><span class="g-today" style="left: calc(19.23% + 1.92% - 1px)"></span></div></div></div>
+▶ draw board --format html
+<div class="ot-draw" data-what="board" data-spec="1"><style>
+.ot-draw { --ot-bg: #F2F3F5; --ot-surface: #FFFFFF; --ot-lane: #E7E9EE; --ot-text: #1B1E23; --ot-muted: #5A616C; --ot-line: #DADDE3; --ot-alert: #C42B2A; --ot-on-role: #FFFFFF; --ot-me: #2356D8; --ot-role-1: #17804B; --ot-role-2: #A83280; --ot-role-3: #0A7088; --ot-role-4: #A65B00; --ot-role-5: #5E6E00; --ot-role-6: #6A4FC8; font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color: var(--ot-text); background: var(--ot-bg); padding: 16px; border-radius: 12px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .ot-draw { --ot-bg: #111317; --ot-surface: #1A1D22; --ot-lane: #15181D; --ot-text: #E7E9EC; --ot-muted: #A2A8B2; --ot-line: #2F343C; --ot-alert: #F0565A; --ot-on-role: #0F1115; --ot-me: #6C9BFF; --ot-role-1: #45C384; --ot-role-2: #E585C6; --ot-role-3: #4CC3DA; --ot-role-4: #E8A64A; --ot-role-5: #B4C443; --ot-role-6: #A895F5; } }
+.ot-draw * { box-sizing: border-box; }
+.ot-draw h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.ot-draw .muted { color: var(--ot-muted); }
+.ot-draw .lanes { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.ot-draw .lane { flex: 1 0 200px; background: var(--ot-lane); border: 1px solid var(--ot-line); border-radius: 12px; }
+.ot-draw .lane-head { padding: 10px 12px; border-bottom: 1px solid var(--ot-line); font-weight: 700; }
+.ot-draw .lane-head b { margin-left: 6px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .cards { display: grid; gap: 14px; padding: 16px 10px 12px; }
+.ot-draw .card, .ot-draw .box { position: relative; padding: 10px 12px 11px; border: 1px solid var(--ot-line); border-radius: 10px; background: var(--ot-surface); }
+.ot-draw .box { border-radius: 12px; margin-top: 14px; }
+.ot-draw .is-mine { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 5px color-mix(in srgb, var(--ot-me) 18%, transparent); }
+.ot-draw .is-watched { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch); }
+.ot-draw .is-mine.is-watched { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 4px var(--ot-bg), 0 0 0 6px var(--watch); }
+.ot-draw .tags { position: absolute; top: -10px; left: 10px; display: flex; gap: 4px; }
+.ot-draw .tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--tag); color: var(--ot-on-role); font-size: 12px; font-weight: 650; line-height: 20px; white-space: nowrap; }
+.ot-draw .pin { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px;
+  border: 1px solid var(--ot-line); border-radius: 13px; background: var(--ot-surface); box-shadow: 0 1px 3px rgba(15,18,24,.16); font-size: 12px; font-weight: 650; }
+.ot-draw .who { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--who); color: var(--ot-on-role); font-size: 10.5px; font-weight: 700; }
+.ot-draw .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ot-alert); color: var(--ot-on-role); font-size: 11px; font-weight: 800; line-height: 1; }
+.ot-draw .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--ot-surface); }
+.ot-draw .card-id { font-size: 12px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .card-id .parent { font-weight: 500; }
+.ot-draw .sep { margin: 0 5px; }
+.ot-draw .title { margin: 1px 0 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.ot-draw .sum { margin: 4px 0 0; color: var(--ot-muted); }
+.ot-draw .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; font-size: 13px; color: var(--ot-muted); white-space: nowrap; }
+.ot-draw .owner { display: inline-flex; align-items: center; gap: 5px; color: var(--ot-text); font-weight: 600; }
+.ot-draw .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--owner); }
+.ot-draw .late { color: var(--ot-alert); font-weight: 600; }
+.ot-draw .ratio { margin-left: auto; }
+.ot-draw .bar { display: flex; gap: 3px; margin-top: 6px; }
+.ot-draw .bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); }
+.ot-draw .bar i.on { background: var(--ot-muted); }
+.ot-draw .empty { color: var(--ot-muted); font-size: 13px; padding: 2px 2px 4px; }
+.ot-draw h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.ot-draw h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.ot-draw .chip { display: inline-block; height: 16px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 14px; color: var(--ot-muted); }
+.ot-draw ul { list-style: none; margin: 0; padding: 0; }
+.ot-draw li { padding: 3px 0; }
+.ot-draw .is-done { color: var(--ot-muted); text-decoration: line-through; }
+.ot-draw .is-pending { border-color: color-mix(in srgb, var(--ot-text) 55%, var(--ot-line)); }
+.ot-draw .option { padding: 6px 8px; margin-top: 6px; border: 1px solid var(--ot-line); border-radius: 9px; }
+.ot-draw .option.is-picked { border-color: var(--ot-text); }
+.ot-draw .rec { margin-left: 6px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 5px; font-size: 12px; font-weight: 650; color: var(--ot-muted); }
+.ot-draw .comment { padding: 8px 0; border-top: 1px solid var(--ot-line); }
+.ot-draw .comment-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ot-muted); }
+.ot-draw .comment-head b { color: var(--ot-text); font-weight: 600; }
+.ot-draw .rows { display: grid; gap: 10px; }
+.ot-draw .gantt { display: grid; grid-template-columns: minmax(140px, 38%) 1fr; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-surface); overflow: hidden; }
+.ot-draw .g-name, .ot-draw .g-track { min-height: 34px; border-top: 1px solid var(--ot-line); }
+.ot-draw .g-name { padding: 7px 10px; font-size: 13px; border-right: 1px solid var(--ot-line); }
+.ot-draw .g-name.is-parent { font-weight: 700; }
+.ot-draw .g-name.is-done { opacity: .5; text-decoration: line-through; }
+.ot-draw .g-head { font-size: 12px; color: var(--ot-muted); padding: 6px 10px; border-top: 0; }
+.ot-draw .g-track { position: relative; }
+.ot-draw .g-bar { position: absolute; top: 9px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ot-text) 22%, var(--ot-surface)); }
+.ot-draw .g-bar.is-done { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-muted) 40%, transparent) 0 2px, transparent 2px 6px); border: 1px dashed var(--ot-muted); }
+.ot-draw .g-late { position: absolute; top: 9px; height: 16px; border: 1px solid var(--ot-alert); border-radius: 6px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-alert) 35%, transparent) 0 2px, transparent 2px 5px); }
+.ot-draw .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ot-me); }
+.ot-draw .g-target { position: absolute; top: 9px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+</style><h2>보드</h2><div class="lanes"><section class="lane"><div class="lane-head">할 일<b>2</b></div><div class="cards"><div class="card "><div class="card-id"><span class="parent">로그인 만들기</span><span class="sep">›</span>T-13</div><div class="title">로그인 화면 구현</div><p class="sum">T-12 기획이 끝나면 시작</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-3)"></span>웹 개발자</span><span>12-10 · 7일 남음</span><span class="ratio">0/4</span></div><div class="bar"><i></i><i></i><i></i><i></i></div></div><div class="card "><span class="pin"><span class="who" style="--who: var(--ot-role-4)">법</span>1<span class="mark">!</span></span><div class="card-id"><span class="parent">가입 고치기</span><span class="sep">›</span>T-14</div><div class="title">약관 검토</div><p class="sum">동의 문구 초안을 기다리는 중</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-4)"></span>법무</span><span class="late">12-02 · 1일 지남</span><span class="ratio">0/3</span></div><div class="bar"><i></i><i></i><i></i></div></div></div></section><section class="lane"><div class="lane-head">진행 중<b>1</b></div><div class="cards"><div class="card "><div class="card-id"><span class="parent">가입 고치기</span><span class="sep">›</span>T-11</div><div class="title">가입 흐름 정리</div><p class="sum">약관 동의를 첫 단계로 옮길지 보는 중</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-2)"></span>기획자</span><span>12-08 · 5일 남음</span><span class="ratio">3/4</span></div><div class="bar"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div></div></div></section><section class="lane"><div class="lane-head">확인 필요<b>2</b></div><div class="cards"><div class="card is-watched" style="--watch: var(--ot-role-1)"><div class="tags"><span class="tag" style="--tag: var(--ot-role-1)">서버 개발자</span></div><div class="card-id"><span class="parent">로그인 만들기</span><span class="sep">›</span>T-15</div><div class="title">서버 로그인 API</div><p class="sum">토큰 발급과 갱신, 시험 통과</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-1)"></span>서버 개발자</span><span>12-04 · 내일</span><span class="ratio">5/5</span></div><div class="bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div><div class="card is-mine"><div class="tags"><span class="tag" style="--tag: var(--ot-me)">나</span></div><span class="pin"><span class="who" style="--who: var(--ot-role-2)">기</span>2<span class="mark">!</span></span><div class="card-id"><span class="parent">로그인 만들기</span><span class="sep">›</span>T-12</div><div class="title">로그인 화면 기획</div><p class="sum">첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-2)"></span>기획자</span><span>12-20 · 17일 남음</span><span class="ratio">2/5</span></div><div class="bar"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div></div></section><section class="lane"><div class="lane-head">끝남<b>1</b></div><div class="cards"><div class="card "><div class="card-id"><span class="parent">1차 공개</span><span class="sep">›</span>T-9</div><div class="title">결제 화면 문구</div><p class="sum">결제 버튼과 실패 안내 문구 확정</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-2)"></span>기획자</span><span class="ratio">3/3</span></div><div class="bar"><i class="on"></i><i class="on"></i><i class="on"></i></div></div></div></section></div></div>
+▶ turn --as web
+지금은 내 차례가 없어요
+▶ draw turn --format text --as legal
+내 차례 · 법무
+  지금은 내 차례가 없어요
+▶ move T-13 done --as web --confirm evidenceForReview
+T-13 → 확인 필요. 사람의 승인을 기다림
+▶ config --approve-done notify
+설정 바꿈: 확인 방식 ask → notify
+확인 필요에 있던 2장을 끝남으로, 새로 끝난 일로 알림: T-13, T-15
+물음이 남아 머묾 1장: T-12(고르기 T-12:decision, 답하기 T-12:c4)
+▶ move T-12 done --as plan --confirm evidenceForReview
+T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4
+▶ move T-11 done --as plan --confirm evidenceForReview
+T-11 → 끝남(자동). 확인한 것 0건 · 그림 0장
+▶ people add helper 도우미 --host plan --as plan
+더함: 도우미(helper, 자리 5). 기획자(plan) 대화가 대신 받아요
+▶ people host helper --none --as plan
+맡김 풂: 도우미(helper)는 자기 대화로 받아요
+▶ people harness helper helper-agent --as plan
+바꿈: 도우미(helper)의 역할 정의 → helper-agent. 새로 듣는 대화부터 이 정의를 읽어요
+▶ people harness helper --none --as plan
+지움: 도우미(helper)의 역할 정의
+▶ people about helper 문서를 맡음 --as plan
+바꿈: 도우미(helper)의 하는 일
+▶ people about helper --none --as plan
+지움: 도우미(helper)의 하는 일
+▶ people remove helper --to plan --as plan
+뺌: 도우미(helper). 넘겨받음: 기획자
+▶ people add helper 도우미 --as plan
+더함: 도우미(helper, 자리 5). 이 역할로 듣는 대화가 받아요
+▶ config --from <tmp>/inputs/narrow.json
+! openticket: 빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"} (invalid_field)
+= 1
+▶ config
+시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것
+상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)
+끝난 일의 확인: notify(자동으로 끝내고 보고)
+▶ people
+나(me) 사람
+기획자(plan) 자리 2 · 대화 없음 · 쌓인 글 2건
+웹 개발자(web) 자리 3 · 대화 없음
+서버 개발자(server) 자리 1 · 대화 없음
+법무(legal) 자리 4 · 대화 없음
+도우미(helper) 자리 5 · 듣는 중
+▶ events --since 40
+(기록 없음)
+▶ draw gantt --format text
+일정 · 11-28 ~ 12-23
+                             11-28     오늘 12-03
+M-1 1차 공개                 ==============================================  목표 12-20
+  T-9 결제 화면 문구         //////    |
+  T-1 회원 기능                ============================================
+    T-10 로그인 만들기         ============================================
+      T-15 서버 로그인 API     ////////////
+      T-12 로그인 화면 기획        ========================================
+      T-13 로그인 화면 구현            |     //////////
+    T-8 가입 고치기              ==================
+      T-14 약관 검토             ======!!  1일 지남
+      T-11 가입 흐름 정리            //////////////
+▶ init --sample --no-skill --no-preview --no-hook
+보드 폴더를 만듦: <tmp>/files/openticket (시연용 티켓 포함)
+▶ turn
+승인 T-15:review server: 토큰 발급과 갱신, 시험 통과
+고르기 T-12:decision plan: 로그인 방식
+답하기 T-12:c4 plan: 오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요
+openticket file: 파일에 있던 댓글 1건(T-12:c9) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-12
+▶ show T-12
+T-12 로그인 화면 기획
+task · 진행 중 · 담당 plan · 상위 M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05
+요약: 첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중 (plan)
+what: 로그인할 때 보는 화면을 처음부터 끝까지 그림. 오류와 빈 화면 포함
+why: T-13 구현에 들어가기 전에 흐름과 문구를 먼저 맞추려고
+scope: 그림과 화면 문구까지. 실제 구현은 T-13에서
+작업 순서 2/5
+  1. [x] 로그인 첫 화면 그리기
+  2. [x] 오류 안내 화면 그리기
+  3. [ ] 고른 로그인 방식대로 남은 화면 그리기
+  4. [ ] 오류 문구와 빈 화면 문구 다듬기
+  5. [ ] T-13 구현에 넘길 화면 정리
+진행: 첫 화면과 오류 안내 두 장을 그림
+막힌 점: 로그인 방식 결정을 기다림
+확인
+  [x] 360px 폭에서 첫 화면이 스크롤 없이 다 보임
+  [ ] 메일이 늦게 올 때 다시 보내기를 몇 초 뒤에 띄울지
+정하실 것: 로그인 방식 (A) 이메일 링크 (B) 비밀번호 (C) 소셜 로그인 · 고르기 기다림
+#1 plan → me (알림) 2026-12-02T16:20:00+09:00
+  나머지 세 장은 로그인 방식이 정해져야 그릴 수 있어요
+#4 plan → me (물음) 2026-12-03T10:25:00+09:00
+  오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요
+#9 legal → me (물음) 2026-12-03T10:00:00+09:00
+  파일에서 온 물음
+openticket file: 이 가운데 파일에 있던 댓글 1건(#9) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님
+▶ events --since 0
+openticket #1 comment.added T-12 me@browser :: 나 → 기획자: "파일에서 온 글" (note: 알림)
+openticket #2 comment.added T-12 me@browser :: 나 → 기획자: "파일에서 온 글" (note: 알림)
+openticket file: 이 가운데 파일에 있던 기록 2건(#1 · #2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님
+▶ people
+나(me) 사람
+기획자(plan) 자리 2 · 대화 없음 · 파일에 있던 글 2건
+웹 개발자(web) 자리 3 · 대화 없음
+서버 개발자(server) 자리 1 · 대화 없음
+법무(legal) 자리 4 · 대화 없음
+▶ draw turn --format text
+내 차례 · 나 · 3건
+  승인    T-15 서버 로그인 API   서버 개발자  "토큰 발급과 갱신, 시험 통과"
+     확인한 것 3 · 못 한 것 0 · 그림 0
+  고르기  T-12 로그인 화면 기획  기획자       "로그인 방식"
+     (A) 이메일 링크 추천 · (B) 비밀번호 · (C) 소셜 로그인
+  답하기  T-12 로그인 화면 기획  기획자       "오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요"
+openticket file: 파일에 있던 댓글 1건(T-12:c9) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-12
+▶ draw ticket T-12 --format text
+로그인 만들기 › T-12 · task · 진행 중  [보는 중: 나]
+로그인 화면 기획
+담당 기획자 · 12-01 ~ 12-05 (2일 남음) · 작업 순서 2/5 · [댓글 3, 안 읽음 2]
+요약: 첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중
+
+정하실 것: 로그인 방식 · 고르기 기다림
+  남은 화면 세 장과 T-13 구현이 이걸 기다려요
+  (A) 이메일 링크  추천  메일로 온 링크를 누르면 들어옴. 비밀번호가 없음 / 걸림: 메일이 늦거나 스팸함에 빠지면 못 들어옴
+  (B) 비밀번호           이메일과 비밀번호로 들어옴. 누구나 익숙함 / 걸림: 비밀번호 찾기 화면까지 더 그려야 함
+  (C) 소셜 로그인        구글이나 깃허브 계정으로 바로 들어옴 / 걸림: 설치하는 곳마다 앱 등록을 따로 해야 함
+
+작업 순서 2/5
+  [x] 1. 로그인 첫 화면 그리기  12-02
+  [x] 2. 오류 안내 화면 그리기  12-03
+  [ ] 3. 고른 로그인 방식대로 남은 화면 그리기
+  [ ] 4. 오류 문구와 빈 화면 문구 다듬기
+  [ ] 5. T-13 구현에 넘길 화면 정리
+
+진행: 첫 화면과 오류 안내 두 장을 그림
+막힌 점: 로그인 방식 결정을 기다림
+
+확인한 것
+  [x] 360px 폭에서 첫 화면이 스크롤 없이 다 보임
+못 한 것
+  [ ] 메일이 늦게 올 때 다시 보내기를 몇 초 뒤에 띄울지
+
+댓글 3
+  #1 기획자 → 나 · 알림 · 12-02 16:20
+     나머지 세 장은 로그인 방식이 정해져야 그릴 수 있어요
+  #4 기획자 → 나 · 물음 · 12-03 10:25  [안 읽음]
+     오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요
+  #9 법무 → 나 · 물음 · 12-03 10:00  [안 읽음]  [파일에 있던 글]
+     파일에서 온 물음
+▶ draw ticket T-12 --format html
+<div class="ot-draw" data-what="ticket" data-spec="1"><style>
+.ot-draw { --ot-bg: #F2F3F5; --ot-surface: #FFFFFF; --ot-lane: #E7E9EE; --ot-text: #1B1E23; --ot-muted: #5A616C; --ot-line: #DADDE3; --ot-alert: #C42B2A; --ot-on-role: #FFFFFF; --ot-me: #2356D8; --ot-role-1: #17804B; --ot-role-2: #A83280; --ot-role-3: #0A7088; --ot-role-4: #A65B00; --ot-role-5: #5E6E00; --ot-role-6: #6A4FC8; font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color: var(--ot-text); background: var(--ot-bg); padding: 16px; border-radius: 12px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .ot-draw { --ot-bg: #111317; --ot-surface: #1A1D22; --ot-lane: #15181D; --ot-text: #E7E9EC; --ot-muted: #A2A8B2; --ot-line: #2F343C; --ot-alert: #F0565A; --ot-on-role: #0F1115; --ot-me: #6C9BFF; --ot-role-1: #45C384; --ot-role-2: #E585C6; --ot-role-3: #4CC3DA; --ot-role-4: #E8A64A; --ot-role-5: #B4C443; --ot-role-6: #A895F5; } }
+.ot-draw * { box-sizing: border-box; }
+.ot-draw h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.ot-draw .muted { color: var(--ot-muted); }
+.ot-draw .lanes { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.ot-draw .lane { flex: 1 0 200px; background: var(--ot-lane); border: 1px solid var(--ot-line); border-radius: 12px; }
+.ot-draw .lane-head { padding: 10px 12px; border-bottom: 1px solid var(--ot-line); font-weight: 700; }
+.ot-draw .lane-head b { margin-left: 6px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .cards { display: grid; gap: 14px; padding: 16px 10px 12px; }
+.ot-draw .card, .ot-draw .box { position: relative; padding: 10px 12px 11px; border: 1px solid var(--ot-line); border-radius: 10px; background: var(--ot-surface); }
+.ot-draw .box { border-radius: 12px; margin-top: 14px; }
+.ot-draw .is-mine { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 5px color-mix(in srgb, var(--ot-me) 18%, transparent); }
+.ot-draw .is-watched { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch); }
+.ot-draw .is-mine.is-watched { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 4px var(--ot-bg), 0 0 0 6px var(--watch); }
+.ot-draw .tags { position: absolute; top: -10px; left: 10px; display: flex; gap: 4px; }
+.ot-draw .tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--tag); color: var(--ot-on-role); font-size: 12px; font-weight: 650; line-height: 20px; white-space: nowrap; }
+.ot-draw .pin { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px;
+  border: 1px solid var(--ot-line); border-radius: 13px; background: var(--ot-surface); box-shadow: 0 1px 3px rgba(15,18,24,.16); font-size: 12px; font-weight: 650; }
+.ot-draw .who { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--who); color: var(--ot-on-role); font-size: 10.5px; font-weight: 700; }
+.ot-draw .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ot-alert); color: var(--ot-on-role); font-size: 11px; font-weight: 800; line-height: 1; }
+.ot-draw .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--ot-surface); }
+.ot-draw .card-id { font-size: 12px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .card-id .parent { font-weight: 500; }
+.ot-draw .sep { margin: 0 5px; }
+.ot-draw .title { margin: 1px 0 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.ot-draw .sum { margin: 4px 0 0; color: var(--ot-muted); }
+.ot-draw .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; font-size: 13px; color: var(--ot-muted); white-space: nowrap; }
+.ot-draw .owner { display: inline-flex; align-items: center; gap: 5px; color: var(--ot-text); font-weight: 600; }
+.ot-draw .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--owner); }
+.ot-draw .late { color: var(--ot-alert); font-weight: 600; }
+.ot-draw .ratio { margin-left: auto; }
+.ot-draw .bar { display: flex; gap: 3px; margin-top: 6px; }
+.ot-draw .bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); }
+.ot-draw .bar i.on { background: var(--ot-muted); }
+.ot-draw .empty { color: var(--ot-muted); font-size: 13px; padding: 2px 2px 4px; }
+.ot-draw h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.ot-draw h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.ot-draw .chip { display: inline-block; height: 16px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 14px; color: var(--ot-muted); }
+.ot-draw ul { list-style: none; margin: 0; padding: 0; }
+.ot-draw li { padding: 3px 0; }
+.ot-draw .is-done { color: var(--ot-muted); text-decoration: line-through; }
+.ot-draw .is-pending { border-color: color-mix(in srgb, var(--ot-text) 55%, var(--ot-line)); }
+.ot-draw .option { padding: 6px 8px; margin-top: 6px; border: 1px solid var(--ot-line); border-radius: 9px; }
+.ot-draw .option.is-picked { border-color: var(--ot-text); }
+.ot-draw .rec { margin-left: 6px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 5px; font-size: 12px; font-weight: 650; color: var(--ot-muted); }
+.ot-draw .comment { padding: 8px 0; border-top: 1px solid var(--ot-line); }
+.ot-draw .comment-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ot-muted); }
+.ot-draw .comment-head b { color: var(--ot-text); font-weight: 600; }
+.ot-draw .rows { display: grid; gap: 10px; }
+.ot-draw .gantt { display: grid; grid-template-columns: minmax(140px, 38%) 1fr; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-surface); overflow: hidden; }
+.ot-draw .g-name, .ot-draw .g-track { min-height: 34px; border-top: 1px solid var(--ot-line); }
+.ot-draw .g-name { padding: 7px 10px; font-size: 13px; border-right: 1px solid var(--ot-line); }
+.ot-draw .g-name.is-parent { font-weight: 700; }
+.ot-draw .g-name.is-done { opacity: .5; text-decoration: line-through; }
+.ot-draw .g-head { font-size: 12px; color: var(--ot-muted); padding: 6px 10px; border-top: 0; }
+.ot-draw .g-track { position: relative; }
+.ot-draw .g-bar { position: absolute; top: 9px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ot-text) 22%, var(--ot-surface)); }
+.ot-draw .g-bar.is-done { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-muted) 40%, transparent) 0 2px, transparent 2px 6px); border: 1px dashed var(--ot-muted); }
+.ot-draw .g-late { position: absolute; top: 9px; height: 16px; border: 1px solid var(--ot-alert); border-radius: 6px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-alert) 35%, transparent) 0 2px, transparent 2px 5px); }
+.ot-draw .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ot-me); }
+.ot-draw .g-target { position: absolute; top: 9px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+</style><div class="card is-mine"><div class="tags"><span class="tag" style="--tag: var(--ot-me)">나</span></div><span class="pin"><span class="who" style="--who: var(--ot-role-2)">기</span>3<span class="mark">!</span></span><div class="card-id"><span class="parent">로그인 만들기</span><span class="sep">›</span>T-12</div> <span class="chip">task</span> <span class="chip">진행 중</span><h1>로그인 화면 기획</h1><p class="sum">첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-2)"></span>기획자</span><span>12-01 ~ 12-05</span><span>12-05 · 2일 남음</span><span class="ratio">2/5</span></div><div class="bar"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div><section class="box is-pending"><h3>정하실 것</h3><div class="title">로그인 방식</div><p class="sum">남은 화면 세 장과 T-13 구현이 이걸 기다려요</p><div class="option"><b>A</b> 이메일 링크<span class="rec">추천</span><div class="sum">메일로 온 링크를 누르면 들어옴. 비밀번호가 없음</div><div class="sum">걸림: 메일이 늦거나 스팸함에 빠지면 못 들어옴</div></div><div class="option"><b>B</b> 비밀번호<div class="sum">이메일과 비밀번호로 들어옴. 누구나 익숙함</div><div class="sum">걸림: 비밀번호 찾기 화면까지 더 그려야 함</div></div><div class="option"><b>C</b> 소셜 로그인<div class="sum">구글이나 깃허브 계정으로 바로 들어옴</div><div class="sum">걸림: 설치하는 곳마다 앱 등록을 따로 해야 함</div></div></section><section class="box"><h3>작업 순서 2/5</h3><ul><li class="is-done">1. 로그인 첫 화면 그리기</li><li class="is-done">2. 오류 안내 화면 그리기</li><li class="">3. 고른 로그인 방식대로 남은 화면 그리기</li><li class="">4. 오류 문구와 빈 화면 문구 다듬기</li><li class="">5. T-13 구현에 넘길 화면 정리</li></ul></section><section class="box"><h3>진행</h3><div>첫 화면과 오류 안내 두 장을 그림</div><h3 style="margin-top:10px">막힌 점</h3><div>로그인 방식 결정을 기다림</div></section><section class="box"><h3>확인한 것</h3><ul><li>360px 폭에서 첫 화면이 스크롤 없이 다 보임</li></ul><h3 style="margin-top:10px">못 한 것</h3><ul><li>메일이 늦게 올 때 다시 보내기를 몇 초 뒤에 띄울지</li></ul></section><section class="box"><h3>댓글 3</h3><div class="comment"><div class="comment-head"><span class="who" style="--who: var(--ot-role-2)">기</span><b>기획자</b> → 나 · 알림 · 12-02 16:20</div><div>나머지 세 장은 로그인 방식이 정해져야 그릴 수 있어요</div></div><div class="comment"><div class="comment-head"><span class="who" style="--who: var(--ot-role-2)">기</span><b>기획자</b> → 나 · 물음 · 12-03 10:25 <span class="mark">!</span></div><div>오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요</div></div><div class="comment"><div class="comment-head"><span class="who" style="--who: var(--ot-role-4)">법</span><b>법무</b> → 나 · 물음 · 12-03 10:00 <span class="mark">!</span> <span class="chip">파일에 있던 글</span></div><div>파일에서 온 물음</div></div></section></div>
+▶ draw turn --format md
+**내 차례 · 나** · 3건
+
+| 할 일 | 티켓 | 보낸 사람 | 물음 |
+|---|---|---|---|
+| 승인 | T-15 서버 로그인 API | 서버 개발자 | 토큰 발급과 갱신, 시험 통과 |
+| 고르기 | T-12 로그인 화면 기획 | 기획자 | 로그인 방식<br>(A) 이메일 링크 추천 · (B) 비밀번호 · (C) 소셜 로그인 |
+| 답하기 | T-12 로그인 화면 기획 | 기획자 | 오류 문구를 그림 3에 넣었어요. 말투만 봐 주세요 |
+
+openticket file: 파일에 있던 댓글 1건(T-12:c9) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-12
+▶ hook prompt
+Open ticket: 이 프로젝트는 openticket/ 보드에 일을 남김. 쓰는 법은 openticket 스킬
+규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 사람 확인 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음
+지금: 사람이 보는 티켓 T-12 로그인 화면 기획(25분 전) · 진행 중 T-11 plan, T-12 plan · 사람 차례 3건 · 파일에 있던 글 4건(전하지 않음)
+▶ comment T-12 버튼 글도요 --ask --to plan
+T-12 댓글 #10
+▶ wait --as plan
+openticket #3 comment.added T-12 me@cli :: 나 → 기획자: "버튼 글도요" (ask: 물음, 답을 기다림)
+openticket file: 파일에 있던 기록 2건(#1 · #2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 0
+openticket wait: 1건 · 마지막 #3 · 다시 걸기: openticket wait
+▶ serve --port 0
+openticket 서버: http://127.0.0.1:<port> (보드 <tmp>/files/openticket)
+▶ init --sample --no-skill --no-preview --no-hook
+보드 폴더를 만듦: <tmp>/hooks/openticket (시연용 티켓 포함)
+▶ config --approve-done notify
+설정 바꿈: 확인 방식 ask → notify
+확인 필요에 있던 1장을 끝남으로, 새로 끝난 일로 알림: T-15
+▶ move T-11 done --as plan --confirm evidenceForReview
+T-11 → 끝남(자동). 확인한 것 0건 · 그림 0장
+▶ people harness plan planner-agent --as plan
+바꿈: 기획자(plan)의 역할 정의 → planner-agent. 새로 듣는 대화부터 이 정의를 읽어요
+▶ people about plan 기획을 맡음 --as plan
+바꿈: 기획자(plan)의 하는 일
+▶ comment T-13 이것도 봐 주세요 --note --to web
+T-13 댓글 #1
+▶ comment T-14 약관 봐 주세요 --ask --to legal
+T-14 댓글 #2
+▶ hook prompt
+Open ticket: 이 프로젝트는 openticket/ 보드에 일을 남김. 쓰는 법은 openticket 스킬
+규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 사람 확인 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음
+역할: 기획자(plan) · 역할 정의 planner-agent · 하는 일: 기획을 맡음
+지금: 사람이 보는 티켓 T-12 로그인 화면 기획(4시간 전) · plan 진행 중 T-12 · 사람 차례 2건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-11) · 쌓인 글 웹 개발자 1건(쉬는 중), 법무 1건(대화 없음)
+▶ hook prompt
+Open ticket: 이 프로젝트는 openticket/ 보드에 일을 남김. 쓰는 법은 openticket 스킬
+규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 사람 확인 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음
+openticket file: web 의 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people
+지금: 사람이 보는 티켓 T-12 로그인 화면 기획(5일 전) · web 진행 중 없음 · 사람 차례 2건 · web 차례 0건 · 새로 끝난 일 2건(T-15, T-11) · 쌓인 글 웹 개발자 1건(쉬는 중), 법무 1건(대화 없음)
+▶ init
+보드 폴더를 만듦: <tmp>/care/openticket
+스킬을 깖: <tmp>/care/.claude/skills/openticket
+미리보기 설정을 더함: <tmp>/care/.claude/launch.json (openticket)
+훅을 더함: <tmp>/care/.claude/settings.json (UserPromptSubmit)
+이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요
+다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요
+다음(직접): <command> serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요
+▶ doctor
+보드 점검: 문제 5건 (티켓 0장 · 그림 0장 · 한도 1MB)
+- .gitignore: run/ · config.local.json 줄이 없음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음 [invalid_field]
+- .gitignore: 되돌리는 줄 !run/origin.jsonl 이 있음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음 [invalid_field]
+- .gitignore: git 이 이미 따라가는 파일 openticket/config.local.json: .gitignore 줄로는 빠지지 않음(git rm --cached 로 빼 주세요) [invalid_field]
+- .claude/skills/openticket: 이 도구가 까는 것과 다름(고치지 않음): 다른 파일 SKILL.md [invalid_field]
+- .claude/launch.json: 이 도구가 까는 것과 다름(고치지 않음): 인자 ["x"] · 더 적힌 칸 extra [invalid_field]
+▶ init
+보드 폴더가 이미 있어 그대로 둠: <tmp>/care/openticket
+스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): <tmp>/care/.claude/skills/openticket · 다른 파일 SKILL.md
+미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): <tmp>/care/.claude/launch.json · 인자 ["x"] · 더 적힌 칸 extra
+훅을 더함: <tmp>/care/.claude/settings.json (UserPromptSubmit)
+▶ init
+보드 폴더가 이미 있어 그대로 둠: <tmp>/care/openticket
+스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): <tmp>/care/.claude/skills/openticket · 다른 파일 SKILL.md
+미리보기 설정을 못 더함: <tmp>/care/.claude/launch.json 가 JSON 이 아님(직접 고쳐 주세요)
+훅을 못 더함: <tmp>/care/.claude/settings.json 가 JSON 이 아니거나 hooks 모양이 다름(직접 고쳐 주세요)
+▶ init --sample --no-skill --no-preview --no-hook
+보드 폴더를 만듦: <tmp>/pics/openticket (시연용 티켓 포함)
+▶ attach T-12 <tmp>/inputs/wide.png --name 넓은 그림
+T-12 그림 1 붙임: 넓은 그림 (/images/T-12/1.webp) · WebP 8KB · 한도 20KB 에 맞춰 가로 세로를 1/2 로 줄임
+▶ webp <tmp>/inputs/wide.png
+<tmp>/inputs/wide.png → <tmp>/inputs/wide.webp (PNG 47KB → WebP 8KB, 한도 20KB 에 맞춰 가로 세로를 1/2 로 줄임)
+▶ webp <tmp>/inputs/wide.webp
+<tmp>/inputs/wide.webp: 이미 WebP (8KB)
+▶ webp --all
+바꿀 그림 없음: 보드의 그림이 모두 WebP
+▶ doctor
+보드 점검: 문제 2건 (티켓 10장 · 그림 3장 · 한도 20KB)
+- images/T-13/1.png: WebP가 아님(png): openticket webp --all로 한 번에 바꿈 [unsupported_type]
+- images/T-13/2.gif: WebP가 아님(gif): PNG나 WebP로 다시 붙여 주세요 [unsupported_type]
+▶ webp --all
+WebP 로 바꿈 1장 · 못 바꿈 1장
+T-13 그림 1: images/T-13/1.png → images/T-13/1.webp (1KB)
+T-13 그림 2: 못 바꿈, GIF 그림은 WebP로 바꾸지 못함: PNG나 WebP로 보내 주세요 [unsupported_type]
+▶ survey --max 12
+openticket survey · repo · <tmp>/repo
+읽기만 함: 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀
+
+== 프로젝트 ==
+맨 위 파일 2: new.txt, README.md
+docs/ 파일 4 · md 4
+
+== 문서 0/5 · README 먼저, 그다음 최근에 고친 차례 ==
+
+== git · 커밋 4, 합치기 커밋 빼고 · 2026-10-05 ~ 2026-11-11 · 지금 브랜치 main ==
+최근 커밋 4: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목
+줄인 것, --max 12: 문서 제목 줄 5, 주 4, 문서 5, 끝의 10줄
+▶ survey
+openticket survey · plain · <tmp>/plain
+읽기만 함: 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀
+
+== 프로젝트 ==
+맨 위 파일 1: README.md
+
+== 문서 1/1 · README 먼저, 그다음 최근에 고친 차례 ==
+README.md · 2026-12-03 고침
+  제목: 옛 앱
+  - [ ] 남은 일
+
+== git: 저장소가 아님 ==
