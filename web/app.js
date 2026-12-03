@@ -10,8 +10,8 @@ import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThr
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { startTour, shouldAutoStart } from './tour.js';
 import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
-import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderPhrase, tourSteps, shownName } from './model.js';
-import { bootLang, setBoardLang, applyText } from './i18n.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, placeOf, tourSteps, shownName } from './model.js';
+import { bootLang, setBoardLang, applyText, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const board = $('#board');
@@ -69,14 +69,16 @@ function renderStart() {
   if (start.hidden) return;
   const box = start.firstElementChild;
   if ((state.data.listeners ?? []).some(isAwake)) {
-    setHtml(box, '<p>아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.</p>');
+    setHtml(box, `<p>${escapeHtml(t('board.start.listening'))}</p>`);
     return;
   }
+  const project = placeOf(state.data)?.project;
+  const startLine = copyLineHtml(t('connect.startLine'));
   setHtml(box, `
-    <p>아직 카드가 없어요. 시작하는 길은 둘이에요.</p>
-    <p><b>AI와 함께:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.</p>
-    ${copyLineHtml('openticket 보드 띄우고 듣기 시작해')}
-    <p><b>직접:</b> 보드 설정에서 역할을 더하면, 그 역할이 일을 받게 하는 법까지 이어서 보여 줘요. <a class="start-go" href="${escapeHtml(api.withSession('settings.html'))}">보드 설정 열기</a></p>`);
+    <p>${escapeHtml(t('board.start.lead'))}</p>
+    <p><b>${escapeHtml(t('board.start.ai'))}</b> ${escapeHtml(t(project ? 'board.start.ai.sayFolder' : 'board.start.ai.say', { project }))}</p>
+    ${startLine}
+    <p><b>${escapeHtml(t('board.start.self'))}</b> ${escapeHtml(t('board.start.self.text'))} <a class="start-go" href="${escapeHtml(api.withSession('settings.html'))}">${escapeHtml(t('settings.open'))}</a></p>`);
 }
 
 /* 카드 노드: 번호마다 하나를 두고, 글이 바뀐 때만 속을 다시 씀(꼬리표 · 핀 · 초점 유지) */
@@ -112,7 +114,7 @@ function cardBodyHtml(card) {
     <div class="card-id">${parent ? `<span class="parent">${escapeHtml(shownName(parent.title))}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
     <h3 class="card-title">${escapeHtml(card.title)}</h3>
     ${card.summary ? `<p class="card-sum">${escapeHtml(card.summary)}</p>` : ''}
-    <div class="card-meta">${held ? `<span class="held">${held}</span>` : ''}${owner ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i>${escapeHtml(owner.name)}</span>` : ''}${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>
+    <div class="card-meta">${held ? `<span class="held">${escapeHtml(held)}</span>` : ''}${owner ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i>${escapeHtml(owner.name)}</span>` : ''}${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>
     ${total ? `<div class="bar" aria-hidden="true">${segments}</div>` : ''}`;
 }
 
@@ -172,7 +174,7 @@ function renderGroups() {
   if (state.group && !parents.some(parent => parent.id === state.group)) state.group = null;
   const chip = (id, label, count) =>
     `<button class="group${state.group === id ? ' is-on' : ''}" type="button" data-group="${escapeHtml(id ?? '')}" aria-pressed="${state.group === id}">${escapeHtml(label)}<b>${count}</b></button>`;
-  const html = chip(null, '전체', all.length)
+  const html = chip(null, t('board.groups.all'), all.length)
     + parents.map(parent => chip(parent.id, parent.title, counts.get(parent.id))).join('');
   const groups = $('#groups');
   if (groups.lastHtml !== html) { groups.lastHtml = html; groups.innerHTML = html; }

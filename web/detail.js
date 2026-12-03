@@ -4,7 +4,7 @@
    고치면 서버에 보내고, 실시간 줄(SSE)이 오면 넷을 다시 읽음.
    쪽은 셋으로 나눠 그림: 이 파일(머리 · 하위 · 제목 · 날짜 고치기), detail-work.js(일), detail-talk.js(댓글 · 기록) */
 import * as api from './api.js';
-import { statusName, kindOf, localDate, dueLabel, personOf, subjectParticle, timeLabel, shortDate, countOf, levelNameOf, ownEntry } from './model.js';
+import { statusName, kindOf, localDate, dueLabel, personOf, timeLabel, shortDate, countOf, levelNameOf, ownEntry } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { whoIsAt, paintPresence, pinHtml, pinLabel } from './marks.js';
 import { sendWithConfirm } from './confirm.js';
@@ -12,7 +12,7 @@ import { escapeHtml, setHtml, showError, replay, reduceMotion, safely } from './
 import { setupWork } from './detail-work.js';
 import { setupTalk } from './detail-talk.js';
 import { openQuestions } from './composer.js';
-import { bootLang, setBoardLang } from './i18n.js';
+import { bootLang, setBoardLang, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const id = new URLSearchParams(location.search).get('id');
@@ -44,7 +44,7 @@ const isTask = () => state.ticket.level === 'task';
 const isDone = ticket => kindOf(state.board, ticket.status) === 'done';
 const ownerAi = () => { const owner = state.ticket.owner; return owner && person(owner).kind === 'ai' ? person(owner) : null; };
 const avatar = (who, extra = '', small = false) => `<span class="avatar${small ? ' is-small' : ''}" style="--who:${escapeHtml(person(who).color)}">${escapeHtml(person(who).short)}${extra}</span>`;
-const ownerTag = who => (who ? `<span class="owner" style="--owner:${escapeHtml(person(who).color)}"><i></i>${escapeHtml(person(who).name)}</span>` : '<span>담당 없음</span>');
+const ownerTag = who => (who ? `<span class="owner" style="--owner:${escapeHtml(person(who).color)}"><i></i>${escapeHtml(person(who).name)}</span>` : `<span>${escapeHtml(t('detail.owner.none'))}</span>`);
 const barHtml = (done, total) => (countOf(total) ? `<span class="bar" aria-hidden="true">${Array.from({ length: countOf(total) }, (_, i) => `<i${i < countOf(done) ? ' class="on"' : ''}></i>`).join('')}</span>` : '');
 
 /* ── 읽기 ─────────────────────────────────────────────── */
@@ -56,7 +56,7 @@ async function load() {
       api.getBoard(), api.getTicket(id), api.getEvents(id).catch(() => []), openQuestions(id).catch(() => []),
     ]);
   } catch (error) {
-    if (!state.ticket) showNote(error.code === 'not_found' ? `없는 티켓이에요: ${id}` : error.message);
+    if (!state.ticket) showNote(error.code === 'not_found' ? t('detail.notFound', { id }) : error.message);
     else showError(error);
     return;
   }
@@ -84,23 +84,24 @@ function render() {
 
 /* 티켓 머리: 길 · 제목 · 상태 · 요약 · 한눈 칸 · 댓글 핀 */
 function renderHead() {
-  const t = state.ticket;
+  const ticket = state.ticket;
   fitCrumb();
   if (state.editing !== 'title') {
-    setHtml($('#ticket-title'), `<button class="title-edit" type="button" data-edit="title" title="눌러서 제목 고치기">${escapeHtml(t.title)}</button>`);
+    setHtml($('#ticket-title'), `<button class="title-edit" type="button" data-edit="title" title="${escapeHtml(t('detail.title.edit'))}">${escapeHtml(ticket.title)}</button>`);
   }
-  setHtml($('#state'), `${ownEntry(KIND_ICON, kindOf(state.board, t.status)) ?? ''}${escapeHtml(statusName(state.board, t.status))}`);
+  setHtml($('#state'), `${ownEntry(KIND_ICON, kindOf(state.board, ticket.status)) ?? ''}${escapeHtml(statusName(state.board, ticket.status))}`);
   const summary = $('#summary');
-  summary.textContent = t.summary || '요약 없음';
-  summary.classList.toggle('is-empty', !t.summary);
-  $('#summary-by').hidden = !t.summaryBy;
-  if (t.summaryBy) {
-    const name = person(t.summaryBy).name;
-    setHtml($('#summary-by'), `${avatar(t.summaryBy, '', true)}${escapeHtml(name)}${subjectParticle(name)} 쓴 요약${t.summaryAt ? ` · ${escapeHtml(timeLabel(t.summaryAt))}` : ''}`);
+  summary.textContent = ticket.summary || t('detail.summary.none');
+  summary.classList.toggle('is-empty', !ticket.summary);
+  $('#summary-by').hidden = !ticket.summaryBy;
+  if (ticket.summaryBy) {
+    const name = person(ticket.summaryBy).name;
+    const by = ticket.summaryAt ? t('detail.summary.byTime', { name, time: timeLabel(ticket.summaryAt) }) : t('detail.summary.by', { name });
+    setHtml($('#summary-by'), `${avatar(ticket.summaryBy, '', true)}${escapeHtml(by)}`);
   }
   if (state.editing !== 'start' && state.editing !== 'due') setHtml($('#facts'), factsHtml());
 
-  const comments = t.comments ?? [];
+  const comments = ticket.comments ?? [];
   const pin = $('#head-pin');
   pin.hidden = !comments.length;
   if (!comments.length) return;
@@ -112,35 +113,35 @@ function renderHead() {
 
 /* 한눈 칸: task 는 담당 · 시작 · 마감 · 진행, 그 위는 기간과 하위 합계, 마일스톤은 목표 날짜. 날짜는 눌러서 고침 */
 function factsHtml() {
-  const t = state.ticket;
-  const fact = (label, html, extra = '') => `<div${extra}><dt>${label}</dt><dd${extra.includes('wide') ? ' class="progress"' : ''}>${html}</dd></div>`;
-  const facts = [fact('담당', ownerTag(t.owner))];
-  if (t.level === 'milestone') facts.push(fact('목표 날짜', dateHtml('due')));
-  else if (isTask()) facts.push(fact('시작', dateHtml('start')), fact('마감', dateHtml('due')));
-  else facts.push(fact('기간', `${dateHtml('start')}<span class="soft">~</span>${dateHtml('due')}`));
+  const ticket = state.ticket;
+  const fact = (label, html, extra = '') => `<div${extra}><dt>${escapeHtml(t(label))}</dt><dd${extra.includes('wide') ? ' class="progress"' : ''}>${html}</dd></div>`;
+  const facts = [fact('word.field.owner', ownerTag(ticket.owner))];
+  if (ticket.level === 'milestone') facts.push(fact('detail.fact.target', dateHtml('due')));
+  else if (isTask()) facts.push(fact('word.field.start', dateHtml('start')), fact('word.field.due', dateHtml('due')));
+  else facts.push(fact('detail.fact.period', `${dateHtml('start')}<span class="soft">~</span>${dateHtml('due')}`));
 
   if (isTask()) {
-    facts.push(`<div><dt>진행</dt><dd class="progress"><span>${countOf(t.stepsDone)}/${countOf(t.stepsTotal)}</span>${barHtml(t.stepsDone, t.stepsTotal)}</dd></div>`);
+    facts.push(`<div><dt>${escapeHtml(t('detail.fact.progress'))}</dt><dd class="progress"><span>${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}</span>${barHtml(ticket.stepsDone, ticket.stepsTotal)}</dd></div>`);
   } else {
     const kids = childCards();
-    const finished = kids.filter(isDone).length;
-    facts.push(fact('진행', `<span>하위 ${finished}/${kids.length} 끝남 · 단계 ${countOf(t.stepsDone)}/${countOf(t.stepsTotal)}</span>${barHtml(t.stepsDone, t.stepsTotal)}`, ' class="wide"'));
+    const children = t('detail.fact.children', { done: kids.filter(isDone).length, total: kids.length, stepsDone: countOf(ticket.stepsDone), stepsTotal: countOf(ticket.stepsTotal) });
+    facts.push(fact('detail.fact.progress', `<span>${escapeHtml(children)}</span>${barHtml(ticket.stepsDone, ticket.stepsTotal)}`, ' class="wide"'));
   }
-  const milestone = (t.path ?? []).map(cardOf).find(card => card?.level === 'milestone');
-  if (milestone) facts.push(fact('마일스톤', `<a href="${escapeHtml(api.detailUrl(milestone.id))}">${escapeHtml(milestone.title)}</a>${milestone.due ? `<span class="soft">${shortDate(milestone.due)}</span>` : ''}`));
-  facts.push(fact('만든 날', `${shortDate(t.createdAt)}${t.createdBy ? `<span class="soft">${escapeHtml(person(t.createdBy).name)}</span>` : ''}`));
+  const milestone = (ticket.path ?? []).map(cardOf).find(card => card?.level === 'milestone');
+  if (milestone) facts.push(fact('detail.fact.milestone', `<a href="${escapeHtml(api.detailUrl(milestone.id))}">${escapeHtml(milestone.title)}</a>${milestone.due ? `<span class="soft">${escapeHtml(shortDate(milestone.due))}</span>` : ''}`));
+  facts.push(fact('detail.fact.created', `${escapeHtml(shortDate(ticket.createdAt))}${ticket.createdBy ? `<span class="soft">${escapeHtml(person(ticket.createdBy).name)}</span>` : ''}`));
   return facts.join('');
 }
 
 /* 날짜 단추: 마감에는 남은 날을 붙임(끝난 일은 빼고, 지나면 알림 빨강) */
+const DATE_LABEL = { start: 'detail.date.start', due: 'detail.date.due' };
 function dateHtml(field) {
-  const t = state.ticket;
-  const value = t[field];
-  const label = field === 'start' ? '시작' : '마감';
+  const ticket = state.ticket;
+  const value = ticket[field];
   let left = '';
-  const due = field === 'due' && value && !isDone(t) ? dueLabel(value, localDate()) : null;
-  if (due) left = `<span class="soft${due.late ? ' late' : ''}">${escapeHtml(due.text.split(' · ')[1])}</span>`;
-  return `<button class="date-edit" type="button" data-edit="${field}" aria-label="${label} ${value ? shortDate(value) : '없음'}, 눌러서 고치기">${shortDate(value)}</button>${left}`;
+  const due = field === 'due' && value && !isDone(ticket) ? dueLabel(value, localDate()) : null;
+  if (due) left = `<span class="soft${due.late ? ' late' : ''}">${escapeHtml(due.when)}</span>`;
+  return `<button class="date-edit" type="button" data-edit="${field}" aria-label="${escapeHtml(t(DATE_LABEL[field], { date: shortDate(value) }))}">${escapeHtml(shortDate(value))}</button>${left}`;
 }
 
 /* 길: 위 단계부터 바로 위 상위까지 링크 + 번호와 단계 표시. 넘치면 앞 마디부터 "…" 하나로 접음 */
@@ -179,8 +180,8 @@ function renderChildren() {
   if (isTask()) return;
   const kids = childCards();
   $('#children-count').textContent = kids.length;
-  if (state.editing !== 'child') setHtml($('#children'), kids.length ? kids.map(card => `<li>${childHtml(card)}</li>`).join('') : '<li><p class="empty-line">하위 일이 없어요</p></li>');
-  setHtml($('#add-row'), addableLevels().map(level => `<button class="add-child" type="button" data-add="${escapeHtml(level.id)}">${ICON_PLUS}${escapeHtml(levelName(level.id))} 더하기</button>`).join(''));
+  if (state.editing !== 'child') setHtml($('#children'), kids.length ? kids.map(card => `<li>${childHtml(card)}</li>`).join('') : `<li><p class="empty-line">${escapeHtml(t('detail.children.empty'))}</p></li>`);
+  setHtml($('#add-row'), addableLevels().map(level => `<button class="add-child" type="button" data-add="${escapeHtml(level.id)}">${ICON_PLUS}${escapeHtml(t('detail.child.add', { level: levelName(level.id) }))}</button>`).join(''));
 }
 
 /* 하위 한 줄: 번호 · 제목 · 핀(task) 또는 단계 딱지 / 상태 · 담당 · 마감 · 진행 / 막대 */
@@ -192,9 +193,11 @@ function childHtml(card) {
   if (card.level !== 'task') corner = `<span class="level">${escapeHtml(levelName(card.level))}</span>`;
   else if (card.commentCount) {
     const who = person(card.firstCommentBy ?? card.lastCommentBy);
-    corner = `<span class="pin" role="img" style="--who:${escapeHtml(who.color)}" aria-label="${pinLabel(card.commentCount, card.unread)}">${pinHtml(who, card.commentCount, card.unread)}</span>`;
+    corner = `<span class="pin" role="img" style="--who:${escapeHtml(who.color)}" aria-label="${escapeHtml(pinLabel(card.commentCount, card.unread))}">${pinHtml(who, card.commentCount, card.unread)}</span>`;
   }
-  const lead = card.level === 'task' ? `<span class="child-state">${escapeHtml(statusName(state.board, card.status))}</span>` : `<span class="child-state">하위 ${card.children?.length ?? 0}개</span>`;
+  const lead = card.level === 'task'
+    ? `<span class="child-state">${escapeHtml(statusName(state.board, card.status))}</span>`
+    : `<span class="child-state">${escapeHtml(t('detail.child.count', { n: card.children?.length ?? 0 }))}</span>`;
   return `<a class="child" href="${escapeHtml(api.detailUrl(card.id))}">
     <span class="child-id">${escapeHtml(card.id)}</span><span class="child-title">${escapeHtml(card.title)}</span>${corner}
     <span class="child-meta">${lead}${ownerTag(card.owner)}${dueText}${ratio}</span>
@@ -208,14 +211,14 @@ function childHtml(card) {
 function startEdit(field, button) {
   if (state.editing) return;
   state.editing = field;
-  const t = state.ticket;
+  const ticket = state.ticket;
   const input = document.createElement('input');
   if (field === 'title') {
-    Object.assign(input, { type: 'text', className: 'title-input', value: t.title });
-    input.setAttribute('aria-label', '제목');
+    Object.assign(input, { type: 'text', className: 'title-input', value: ticket.title });
+    input.setAttribute('aria-label', t('word.field.title'));
   } else {
-    Object.assign(input, { type: 'date', className: 'date-input', value: t[field] ?? '' });
-    input.setAttribute('aria-label', field === 'start' ? '시작 날짜' : '마감 날짜');
+    Object.assign(input, { type: 'date', className: 'date-input', value: ticket[field] ?? '' });
+    input.setAttribute('aria-label', t(field === 'start' ? 'detail.date.startInput' : 'detail.date.dueInput'));
   }
   button.replaceWith(input);
   // 손으로 바꾼 자리라 다음 그리기에서 같은 글이어도 다시 씀(그만두면 단추로 돌아옴)
@@ -227,7 +230,7 @@ function startEdit(field, button) {
     if (done) return;
     done = true;
     state.editing = null;
-    if (value === null || value === (t[field] ?? '') || (field === 'title' && !value)) { render(); return; }
+    if (value === null || value === (ticket[field] ?? '') || (field === 'title' && !value)) { render(); return; }
     if (field === 'title') saveFields({ title: value });
     else saveFields({ [field]: value || null });
   };
@@ -270,7 +273,8 @@ $('#add-row').addEventListener('click', event => {
   const name = levelName(level);
   state.editing = 'child';
   const item = document.createElement('li');
-  item.innerHTML = `<div class="child"><span class="child-id">새 ${escapeHtml(name)}</span><input class="child-input" type="text" placeholder="새 ${escapeHtml(name)} 제목" aria-label="새 ${escapeHtml(name)} 제목"><span></span></div>`;
+  item.innerHTML = `<div class="child"><span class="child-id">${escapeHtml(t('detail.child.new', { level: name }))}</span>`
+    + `<input class="child-input" type="text" placeholder="${escapeHtml(t('detail.child.newTitle', { level: name }))}" aria-label="${escapeHtml(t('detail.child.newTitle', { level: name }))}"><span></span></div>`;
   $('#children').querySelector('.empty-line')?.closest('li').remove();
   $('#children').append(item);
   const input = item.querySelector('input');
@@ -342,7 +346,7 @@ const topbar = mountTopbar({
   onPointer: renderPresence,
 });
 if (!id) {
-  showNote('번호가 없어요. 보드에서 카드를 두 번 누르면 열려요');
+  showNote(t('detail.noId'));
 } else {
   load();
   api.putPointer(id).catch(showError);

@@ -2,10 +2,13 @@
    send(confirm) 를 한 번 보내 409 needs_confirm 이 오면 경고 팝업을 띄우고,
    계속을 누르면 confirm: [kinds…] 를 붙여 다시 보냄. 그만두면 null */
 import { escapeHtml } from './ui.js';
-import { shortDate } from './model.js';
+import { shortDate, ownEntry } from './model.js';
+import { t } from './i18n.js';
 
-const FIELD = { start: '시작', due: '끝' };
-const day = shortDate;
+/* 바뀌는 날짜 칸의 이름(서버가 주는 start · due). 모르는 칸은 칸 이름 그대로 */
+const FIELD = { start: 'confirm.field.start', due: 'confirm.field.due' };
+const fieldName = field => { const key = ownEntry(FIELD, field); return key ? t(key) : field; };
+const day = date => escapeHtml(shortDate(date));
 
 /**
  * 보내 보고, 서버가 확인을 물으면(needs_confirm: 날짜가 상위 · 하위로 번짐) 경고 팝업을 띄워 고른 대로 다시 보냄.
@@ -35,23 +38,23 @@ export function askConfirm({ kinds, changes, ancestors, titleOf, message }) {
   const uppers = changes.filter(change => ancestors.includes(change.id));
   const lowers = changes.filter(change => !ancestors.includes(change.id));
   const count = list => new Set(list.map(change => change.id)).size;
-  const fields = list => [...new Set(list.map(change => FIELD[change.field] ?? change.field))].join(' · ');
+  const fields = list => [...new Set(list.map(change => fieldName(change.field)))].join(t('word.sep'));
   const lines = list => `<ul class="confirm-list">${list.map(change => `
       <li><span class="confirm-id">${escapeHtml(change.id)}</span><span class="confirm-title">${escapeHtml(titleOf(change.id))}</span>
-        <span class="confirm-dates">${escapeHtml(FIELD[change.field] ?? change.field)} ${day(change.from)} → <b>${day(change.to)}</b></span></li>`).join('')}</ul>`;
+        <span class="confirm-dates">${escapeHtml(fieldName(change.field))} ${day(change.from)} → <b>${day(change.to)}</b></span></li>`).join('')}</ul>`;
 
-  let head = message || '바꾸기 전에 확인해 주세요';
+  let head = message || t('confirm.head');
   let body = '';
-  let yesLabel = '계속';
+  let yesLabel = t('confirm.yes');
   if (kinds.includes('shrinkOutside')) {
-    head = `하위 ${count(lowers)}개의 날짜도 맞출까요?`;
-    body = `<p class="confirm-note">상위 기간 밖으로 나가는 하위를 기간 안으로 자름</p>${lines(lowers)}`;
-    if (uppers.length) body += `<p class="confirm-note">상위 ${count(uppers)}개도 따라 바뀜</p>${lines(uppers)}`;
-    yesLabel = '하위도 맞춤';
+    head = t('confirm.shrink.head', { n: count(lowers) });
+    body = `<p class="confirm-note">${escapeHtml(t('confirm.shrink.note'))}</p>${lines(lowers)}`;
+    if (uppers.length) body += `<p class="confirm-note">${escapeHtml(t('confirm.shrink.uppers', { n: count(uppers) }))}</p>${lines(uppers)}`;
+    yesLabel = t('confirm.shrink.yes');
   } else if (kinds.includes('cascadeDates')) {
-    head = `상위 ${count(uppers)}개의 ${fields(uppers)} 날짜가 바뀌어요`;
+    head = t('confirm.cascade.head', { n: count(uppers), fields: fields(uppers) });
     body = lines(uppers);
-    if (lowers.length) body += `<p class="confirm-note">하위 ${count(lowers)}개도 바뀜</p>${lines(lowers)}`;
+    if (lowers.length) body += `<p class="confirm-note">${escapeHtml(t('confirm.cascade.lowers', { n: count(lowers) }))}</p>${lines(lowers)}`;
   }
 
   const dialog = document.createElement('dialog');
@@ -61,8 +64,8 @@ export function askConfirm({ kinds, changes, ancestors, titleOf, message }) {
     <h2 class="confirm-head" id="confirm-head">${escapeHtml(head)}</h2>
     ${body}
     <div class="confirm-actions">
-      <button class="confirm-btn" type="button" value="no">그만둠</button>
-      <button class="confirm-btn is-primary" type="button" value="yes" autofocus>${yesLabel}</button>
+      <button class="confirm-btn" type="button" value="no">${escapeHtml(t('confirm.no'))}</button>
+      <button class="confirm-btn is-primary" type="button" value="yes" autofocus>${escapeHtml(yesLabel)}</button>
     </div>`;
   document.body.append(dialog);
   dialog.showModal();

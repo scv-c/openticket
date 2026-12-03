@@ -2,16 +2,12 @@
    위에서부터 AI 역할마다 대화 자리(담당별 구역 머리와 같은 글. 자기 대화도 맡은 대화도 깨어 있지 않으면 '연결하는 법 ›')
    → 지금 상태의 글(듣는 대화 없음이면 연결하는 한 줄과 복사) → 역할 더하기 한 줄 */
 import * as api from './api.js';
-import { personOf, listenChip, seatOf, seatText, howtoOf, folderPhrase } from './model.js';
+import { personOf, listenChip, seatOf, seatText, howtoOf, placeOf } from './model.js';
 import { escapeHtml, ICON, copyLineHtml, setHtml } from './ui.js';
+import { t, applyText } from './i18n.js';
 
-const LISTEN_LINE = 'openticket 보드 띄우고 듣기 시작해';
-const STATE_TEXT = {
-  listening: '화면에서 하신 일은 그 일을 맡은 역할의 대화가 받아요.',
-  llm: '듣는 대화가 없는 역할의 일은 config.local.json에 정해 둔 명령으로 보내요. 서버를 허락해 띄웠을 때만 이렇게 보내요.',
-  api: '듣는 대화가 없는 역할의 일은 config.local.json에 정해 둔 주소로 보내요. 서버를 허락해 띄웠을 때만 이렇게 보내요.',
-};
-const ADD_ROLE = "역할은 AI에게 '디자인 맡을 역할 더해 줘'처럼 말하거나 보드 설정에서 더해요. 더한 역할은 그 역할로 들을 대화를 열거나 지금 대화가 대신 받게 해야 일을 받아요.";
+/* 지금 상태의 글(적는 중은 듣는 중과 같음) */
+const STATE_TEXT = { listening: 'connect.state.listening', writing: 'connect.state.listening', llm: 'connect.state.llm', api: 'connect.state.api' };
 
 /**
  * 대화 자리 한 줄(점 + 글 + 쌓인 글): 담당별 구역 머리와 연결 창이 같이 씀.
@@ -24,7 +20,7 @@ const ADD_ROLE = "역할은 AI에게 '디자인 맡을 역할 더해 줘'처럼 
 export function seatHtml(seat, role, person) {
   const dot = seat.now === 'writing' ? `<span class="listen-dot" style="--dot:${escapeHtml(person(seat.host ?? role).color)}"></span>`
     : seat.now === 'listening' ? '<span class="listen-dot"></span>' : '<span class="rest-dot"></span>';
-  return `${dot}<span>${escapeHtml(seatText(seat, person))}${seat.waiting ? `<span class="waiting"> · 쌓인 글 ${seat.waiting}건</span>` : ''}</span>`;
+  return `${dot}<span>${escapeHtml(seatText(seat, person))}${seat.waiting ? `<span class="waiting"> · ${escapeHtml(t('count.queued', { n: seat.waiting }))}</span>` : ''}</span>`;
 }
 
 /**
@@ -36,15 +32,17 @@ export function seatHtml(seat, role, person) {
  * @returns {{render: () => void}} render 는 창이 열려 있을 때 다시 그림(듣는 대화 · 연결이 바뀌면)
  */
 export function mountConnect(chip, { board, live }) {
+  // 창의 틀: 고정 글은 열쇠 칸(언어가 바뀌면 applyText 가 함께 바꿈)
   const pop = document.createElement('section');
   pop.className = 'pop connect-pop';
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', 'AI 연결');
+  pop.dataset.tAria = 'connect.title';
   pop.hidden = true;
   pop.innerHTML = `
-    <div class="pop-head"><span class="title">AI 연결</span>
-      <button class="icon-btn" type="button" data-close aria-label="닫기">${ICON.close}</button></div>
+    <div class="pop-head"><span class="title" data-t="connect.title"></span>
+      <button class="icon-btn" type="button" data-close data-t-aria="ui.close">${ICON.close}</button></div>
     <div class="connect-body"></div>`;
+  applyText(pop);
   document.body.append(pop);
   const body = pop.querySelector('.connect-body');
   const person = id => personOf(id, board()?.people);
@@ -59,7 +57,7 @@ export function mountConnect(chip, { board, live }) {
       const seat = seatOf({ role: role.id, people: data.people, listeners, waiting: data.waiting });
       const { line, host } = howtoOf({ role: role.id, people: data.people, listeners });
       const how = seat.awake || !(line || host) ? ''
-        : `<a class="connect-how" href="${escapeHtml(`${api.withSession('people.html')}#how-${encodeURIComponent(role.id)}`)}">연결하는 법 ›</a>`;
+        : `<a class="connect-how" href="${escapeHtml(`${api.withSession('people.html')}#how-${encodeURIComponent(role.id)}`)}">${escapeHtml(t('connect.howto'))}</a>`;
       return `<li class="connect-role"><span class="connect-name" style="--who:${escapeHtml(p.color)}"><i></i>${escapeHtml(p.name)}</span>
         <span class="connect-seat">${seatHtml(seat, role.id, person)}</span>${how}</li>`;
     }).join('')}</ul>`;
@@ -67,20 +65,21 @@ export function mountConnect(chip, { board, live }) {
 
   /* 상태의 글: 끊김 · 듣는 대화 없음(연결하는 한 줄) · 듣는 대화 있음 · 명령 · 주소. 폴더 이름은 보드 답의 자리(옛 서버면 빠짐) */
   function stateHtml(state, data) {
-    const folder = escapeHtml(folderPhrase(data));
-    if (state === 'offline') return `<p>서버와 이어지지 않았어요. 오래 그대로면 AI에게 '보드 띄워'라고 하거나 ${folder}서버를 다시 띄우세요.</p>`;
+    const project = placeOf(data)?.project;
+    if (state === 'offline') return `<p>${escapeHtml(t(project ? 'connect.offline.folder' : 'connect.offline', { project }))}</p>`;
     if (state === 'none') {
-      return `<p>지금 이 보드를 듣는 AI 대화가 없어요. 화면에서 하신 일은 쌓여 있다가 대화가 연결되면 그때 가요.</p>
-        <p>연결하려면 ${folder}Claude Code를 열고 이 한 줄을 말하세요.</p>${copyLineHtml(LISTEN_LINE)}`;
+      const startLine = copyLineHtml(t('connect.startLine'));
+      return `<p>${escapeHtml(t('connect.none'))}</p>
+        <p>${escapeHtml(t(project ? 'connect.none.sayFolder' : 'connect.none.say', { project }))}</p>${startLine}`;
     }
-    return `<p>${STATE_TEXT[state === 'writing' ? 'listening' : state]}</p>`;
+    return `<p>${escapeHtml(t(STATE_TEXT[state]))}</p>`;
   }
 
   function render() {
     if (pop.hidden) return;
     const data = board();
     const { state } = listenChip({ live: live(), listeners: data?.listeners ?? [], person, delivery: data?.delivery });
-    setHtml(body, `${rolesHtml(data)}<div class="connect-state">${stateHtml(state, data)}</div><p class="connect-add">${ADD_ROLE}</p>`);
+    setHtml(body, `${rolesHtml(data)}<div class="connect-state">${stateHtml(state, data)}</div><p class="connect-add">${escapeHtml(t('connect.addRole'))}</p>`);
   }
 
   /* 창 열기 · 닫기: 칩 아래 8px, 칩의 오른쪽 끝에 맞추고 화면 밖으로 안 나가게. 키보드로 열면 창 안으로 초점, 닫으면 칩으로 */

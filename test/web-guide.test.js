@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, GUIDE_TITLE, placeOf, folderPhrase, personOf } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, personOf } from '../web/model.js';
 import { boardOf } from '../src/core/cards.js';
 import { aboutOf } from '../src/core/people.js';
 import { ctx, sampleBoard } from './helpers.js';
@@ -145,7 +145,7 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   const cards = { tickets: [task('T-1', 'todo')], listeners: [] };
   assert.deepEqual(keys(cards), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
   assert.deepEqual(tourSteps(cards).map((s) => s.title), ['카드와 칸', '댓글', '내 차례', 'AI 연결', '담당별', '보드 설정']);
-  const guide = task('T-2', 'doing', { title: GUIDE_TITLE });
+  const guide = task('T-2', 'doing', { title: guideTitle() });
   assert.deepEqual(tourSteps({ ...cards, tickets: [...cards.tickets, guide] }).at(-1), {
     key: 'guide', ticket: 'T-2', title: '처음 해 보기', text: "이 카드의 다섯 단계를 AI와 한 단계씩 해 봐요. 대화창에 '처음 해 보기 하자'라고 하면 이어서 해요.",
   });
@@ -169,5 +169,4 @@ test('보드 자리: 옛 서버(칸이 없음)는 없음. 꼴이 다른 값은 �
   assert.deepEqual(placeOf(where), { project: 'my-project', folder: 'my-project/openticket', path: '/Users/me/my-project/openticket' });
   for (const board of [{}, null, { place: null }, { place: { project: 'my-project' } }, { place: { board: 3 } }]) assert.equal(placeOf(board), null);
   assert.deepEqual(placeOf({ place: { board: 'openticket' } }), { project: '', folder: 'openticket', path: '' });
-  assert.deepEqual([folderPhrase(where), folderPhrase(where, '의'), folderPhrase({}), folderPhrase({ place: { board: 'openticket' } })], ['my-project 폴더에서 ', 'my-project 폴더의 ', '', '']);
 });

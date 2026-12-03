@@ -19,7 +19,7 @@ test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 날짜 · 때', ()
   assert.equal(isoDate('2026-12-05'), '2026-12-05');
   assert.equal(isoDate('2026-12-03T09:00:00+09:00'), '2026-12-03T09:00:00+09:00');
   assert.deepEqual([shortDate('2026-12-05'), shortDate('2026-12-03T09:00:00.000Z'), shortDate(null)], ['12-05', '12-03', '없음']);
-  assert.deepEqual(dueLabel('2026-12-05', '2026-12-03'), { text: '12-05 · 2일 남음', late: false });
+  assert.deepEqual(dueLabel('2026-12-05', '2026-12-03'), { text: '12-05 · 2일 남음', when: '2일 남음', late: false });
   assert.equal(timeLabel('2026-12-03T08:30:00+09:00', NOW), '30분 전');
   for (const value of ODD) {
     assert.equal(isoDate(value), null);
@@ -37,7 +37,7 @@ test('화면이 날짜 칸을 달력으로 봄: 13월 · 2월 30일처럼 달력
     assert.equal(dueLabel(value, '2026-12-03'), null, value);
   }
   assert.equal(isoDate('2024-02-29'), '2024-02-29');
-  assert.deepEqual(dueLabel('2028-02-29', '2028-02-27'), { text: '02-29 · 2일 남음', late: false });
+  assert.deepEqual(dueLabel('2028-02-29', '2028-02-27'), { text: '02-29 · 2일 남음', when: '2일 남음', late: false });
 });
 
 test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 개수 · 번호', () => {
