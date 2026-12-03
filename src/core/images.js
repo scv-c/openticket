@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { OtError, fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { decodePng } from './png.js';
@@ -60,10 +61,10 @@ function halve({ width, height, pixels, icc }) {
 export function toWebp(bytes, maxBytes) {
   const type = imageType(bytes);
   if (type === 'webp') {
-    if (bytes.length > maxBytes) fail('too_large', `WebP 그림이 한도 ${sizeText(maxBytes)}를 넘음(${sizeText(bytes.length)}): PNG로 보내면 줄여서 붙임`, { bytes: bytes.length, maxBytes });
+    if (bytes.length > maxBytes) fail('too_large', t('image.webpTooLarge', { max: sizeText(maxBytes), size: sizeText(bytes.length) }), { bytes: bytes.length, maxBytes });
     return { bytes, from: 'webp', scale: 1 };
   }
-  if (type !== 'png') fail('unsupported_type', type ? `${TYPE_NAMES[type]} 그림은 WebP로 바꾸지 못함: PNG나 WebP로 보내 주세요` : '그림이 아님: PNG나 WebP만 받음');
+  if (type !== 'png') fail('unsupported_type', type ? t('image.unsupported', { type: TYPE_NAMES[type] }) : t('image.notImage'));
   let image = decodePng(bytes);
   let scale = 1;
   while (image.width > MAX_SIDE || image.height > MAX_SIDE) (image = halve(image), scale /= 2);
@@ -71,7 +72,7 @@ export function toWebp(bytes, maxBytes) {
     const webp = encodeWebp(image);
     if (webp.length <= maxBytes) return { bytes: webp, from: 'png', scale };
     if (Math.max(image.width, image.height) / 2 < MIN_SIDE) {
-      fail('too_large', `그림이 한도 ${sizeText(maxBytes)} 안에 들지 않음: ${image.width}×${image.height}로 줄여도 ${sizeText(webp.length)}`, { bytes: webp.length, maxBytes });
+      fail('too_large', t('image.wontFit', { max: sizeText(maxBytes), width: image.width, height: image.height, size: sizeText(webp.length) }), { bytes: webp.length, maxBytes });
     }
     image = halve(image);
     scale /= 2;
@@ -88,12 +89,12 @@ export function toWebp(bytes, maxBytes) {
  */
 export function addImage(state, id, { name, bytes }, ctx) {
   const ticket = ticketToWrite(state, id);
-  if (imageType(bytes) !== 'webp') fail('unsupported_type', '보드에는 WebP 그림만 둠: openticket webp로 바꿔 주세요');
+  if (imageType(bytes) !== 'webp') fail('unsupported_type', t('image.onlyWebp'));
   const max = state.config.content.maxBytes;
-  if (bytes.length > max) fail('too_large', `그림이 한도 ${sizeText(max)}를 넘음(${sizeText(bytes.length)})`, { bytes: bytes.length, maxBytes: max });
+  if (bytes.length > max) fail('too_large', t('image.tooLarge', { max: sizeText(max), size: sizeText(bytes.length) }), { bytes: bytes.length, maxBytes: max });
   const n = Math.max(0, ...ticket.images.map((image) => image.n ?? 0)) + 1;
-  if (name != null && name !== '' && !isLine(name)) bad('name', '그림 이름은 한 줄 글');
-  const image = { n, name: name?.trim() || `그림 ${n}`, url: `/images/${id}/${n}.webp`, by: ctx.by, at: ctx.at };
+  if (name != null && name !== '' && !isLine(name)) bad('name', t('image.name'));
+  const image = { n, name: name?.trim() || t('word.imageRef', { n }), url: `/images/${id}/${n}.webp`, by: ctx.by, at: ctx.at };
   const event = makeEvent(state, ctx, { type: 'image.added', ticket: id, data: { n, name: image.name, url: image.url }, roles: [ticket.owner] });
   return { image, tickets: [{ ...ticket, images: [...ticket.images, image] }], events: [event], uploads: [{ ticket: id, file: `${n}.webp`, bytes }] };
 }
@@ -120,9 +121,9 @@ export async function convertImages(state, ctx, read, convert = toWebp) {
         continue;
       }
       try {
-        if (state.broken[ticket.id]) fail('broken_file', '티켓 파일 모양이 틀려 고쳐 쓸 수 없음');
-        const [, dir, base] = image.url.match(OLD_URL) ?? fail('invalid_field', `그림 주소 모양이 틀림: ${image.url}`);
-        const bytes = (await read(image.url)) ?? fail('not_found', `그림 파일이 없음: ${image.url.slice(1)}`);
+        if (state.broken[ticket.id]) fail('broken_file', t('image.ticketBroken'));
+        const [, dir, base] = image.url.match(OLD_URL) ?? fail('invalid_field', t('image.badUrl', { url: image.url }));
+        const bytes = (await read(image.url)) ?? fail('not_found', t('image.fileMissing', { path: image.url.slice(1) }));
         const result = await convert(bytes, state.config.content.maxBytes);
         const url = `/images/${dir}/${base}.webp`;
         plan.uploads.push({ ticket: dir, file: `${base}.webp`, bytes: result.bytes });

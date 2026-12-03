@@ -11,7 +11,6 @@ import { LANGS, fill, langOf, setLang, t } from '../src/i18n.js';
 import en from '../src/i18n/en.js';
 import ko from '../src/i18n/ko.js';
 import { checkBoard } from '../src/core/doctor.js';
-import { toward } from '../src/core/statuses.js';
 import { checkConfig } from '../src/core/tickets.js';
 import { startServer } from '../src/server/server.js';
 import { sampleBoard } from './helpers.js';
@@ -26,8 +25,9 @@ const PACKS = { ko, en };
 const SLOT = /\{([A-Za-z][A-Za-z0-9]*)(?::([^{}]+))?\}/g;
 // 글 하나의 꼴들(수에 따라 갈리는 글은 { one, other } 의 값마다)
 const forms = (value) => (typeof value === 'string' ? [value] : Object.values(value));
-const slots = (value) => [...new Set(forms(value).flatMap((text) => [...text.matchAll(SLOT)].map((m) => m[1])))].toSorted();
-const mods = (value) => forms(value).flatMap((text) => [...text.matchAll(SLOT)].map((m) => m[2]).filter(Boolean));
+// 값을 내는 자리표 이름(조사만 다는 ~ 꾸밈의 자리는 그 언어의 문법이라 견주지 않음)과 꾸밈(~ 는 떼고)
+const slots = (value) => [...new Set(forms(value).flatMap((text) => [...text.matchAll(SLOT)].filter((m) => !m[2]?.startsWith('~')).map((m) => m[1])))].toSorted();
+const mods = (value) => forms(value).flatMap((text) => [...text.matchAll(SLOT)].map((m) => m[2]?.replace(/^~/, '')).filter(Boolean));
 // 열쇠 이름: 자리.무엇[.경우], 첫 토막(자리)은 서버 · 명령 쪽에 정해 둔 것
 const PLACES = ['word', 'count', 'time', 'due', 'err', 'cli', 'init', 'config', 'people', 'event', 'wait', 'hook', 'draw', 'survey', 'doctor', 'image', 'sample'];
 
@@ -70,6 +70,9 @@ test('값이 끼는 글: 자리표는 이름으로, 값을 안 준 자리표와 
   assert.equal(fill('{name:이/가} 듣는 중', { name: '검수인' }, 'ko'), '검수인이 듣는 중');
   assert.equal(fill('{name:으로/로} 올림', { name: '확인 필요' }, 'ko'), '확인 필요로 올림');
   assert.equal(fill('{name:이/가}', { name: 'x' }, 'en'), 'x');
+  // ~ 꾸밈은 조사만(값과 조사 사이에 다른 글이 낄 때)
+  assert.equal(fill("'{initial}'{initial:~이/가} {names}{last:~과/와}", { initial: '검', names: '검수(review)', last: '검수' }, 'ko'), "'검'이 검수(review)와");
+  assert.equal(fill("'{initial}'{initial:~이/가}", { initial: '기' }, 'en'), "'기'");
   assert.equal(fill('{n}', { n: 0 }, 'ko'), '0');
   const left = { one: '{n} day left', other: '{n} days left' };
   assert.deepEqual([1, 2, 0].map((n) => fill(left, { n }, 'en')), ['1 day left', '2 days left', '0 days left']);
@@ -114,7 +117,7 @@ test('한국어 꾸밈 다섯(rules.mods): 지금의 조사 셈과 같음(끝 �
   const words = ['기획자', '검수인', '서울', '디자인', '디자이너', '법무', 'AI', 'web', 'T-12', '확인 필요', '끝남', '할 일', '완료', ''];
   const { mods: korean } = ko.rules;
   assert.deepEqual(Object.keys(korean), ['이/가', '을/를', '은/는', '과/와', '으로/로']);
-  for (const word of words) assert.equal(word + korean['으로/로'](word), toward(word), word);
+  assert.deepEqual(words.map((word) => korean['으로/로'](word)), ['로', '으로', '로', '으로', '로', '로', '로', '로', '로', '로', '으로', '로', '로', '로']);
   assert.deepEqual(words.map((word) => ['이/가', '을/를', '은/는', '과/와'].map((mod) => korean[mod](word)).join('')), [
     '가를는와', '이을은과', '이을은과', '이을은과', '가를는와', '가를는와', '가를는와', '가를는와', '가를는와', '가를는와', '이을은과', '이을은과', '가를는와', '가를는와',
   ]);

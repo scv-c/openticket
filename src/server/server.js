@@ -38,12 +38,8 @@ const fileLine = (events) => t('wait.fromFile', {
   seqs: `${events.slice(0, 5).map((e) => `#${e.seq}`).join(' · ')}${events.length > 5 ? ' …' : ''}`,
 });
 
-// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣기 시작할 때의 역할 줄과, 역할 줄만 찍고 끝나는 한 번 대기의 맺는 줄
-const TEXT = {
-  role: (text) => `openticket role: ${text}`,
-  hosted: '이 대화가 대신 받음',
-  roleOnly: 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait',
-};
+// 듣기 시작할 때의 역할 줄: 줄머리 'openticket role:' 은 AI 가 알아보는 열쇠라 언어와 상관없이 그대로(뒤의 글만 그 언어)
+const roleLine = (text) => `openticket role: ${text}`;
 
 /**
  * 명령줄에 그대로 쳐서 되는 낱말: 셸이 가르는 글자(빈칸, 따옴표, $, ~ 등)가 들었거나 비었으면 작은따옴표로 감쌈.
@@ -80,7 +76,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 설정의 틀린 칸(기본값으로 읽음)과 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음).
   // 깨진 기록 줄은 한 줄로 묶어(전달과 셈에서 뺌)
   for (const odd of state.configProblems) console.error(printText(`config.json: ${t('config.fieldDefault', odd)}`));
-  for (const broken of Object.values(state.broken)) console.error(printText(`깨진 파일: ${Number.isInteger(broken.line) ? `${broken.path} ${broken.line}째 줄` : broken.message}`));
+  for (const broken of Object.values(state.broken)) {
+    console.error(printText(Number.isInteger(broken.line) ? t('event.brokenFileLine', { path: broken.path, line: broken.line }) : t('event.brokenFile', { why: broken.message })));
+  }
   const brokenLines = state.brokenEvents.map((b) => b.line);
   if (brokenLines.length) console.error(t('event.brokenLines', { n: brokenLines.length, lines: `${brokenLines.slice(0, 5).join(' · ')}${brokenLines.length > 5 ? ' …' : ''}` }));
   await acquireLock(dir);
@@ -169,7 +167,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       waiters.delete(waiter.session);
       clearTimeout(waiter.timer);
       const [command, role, to] = [`openticket ${waiter.mode === 'watch' ? 'watch' : 'wait'}`, idText(waiter.as), idText(handover(waiter.as))];
-      const error = { code: 'role_removed', message: `뺀 역할(${role})이라 끊음 · 다시 걸기: ${command} --as ${to}`, details: { role, to } };
+      const error = { code: 'role_removed', message: t('wait.removed', { role, command, to }), details: { role, to } };
       waiter.res.end(`${JSON.stringify({ ok: false, error })}\n`);
     }
     for (const l of state.listeners.filter((l) => handover(l.as) && l.state !== 'resting')) setListener(l.session, { state: 'resting', since: now() });
@@ -200,7 +198,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     if (notes.length) saveRun('read', state.read);
     if (waiter.mode === 'watch') return waiter.res.write(lines.join('\n') + '\n');
-    if (!waiter.json) lines.push(`openticket wait: ${items.length}건 · 마지막 #${items.at(-1).seq} · 다시 걸기: openticket wait`);
+    if (!waiter.json) lines.push(t('wait.end', { n: items.length, seq: items.at(-1).seq }));
     waiters.delete(waiter.session);
     waiter.res.end(lines.join('\n') + '\n');
     setListener(waiter.session, { state: 'writing', since: now() });
@@ -232,7 +230,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about));
     const notes = people.map((p) => ({ p, ...roleNotes(state, p) }));
     return [
-      ...notes.filter((n) => n.notes.length).map(({ p, notes: tail }) => TEXT.role([`${nameText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, ...tail].filter(Boolean).join(' · '))),
+      ...notes.filter((n) => n.notes.length).map(({ p, notes: tail }) => roleLine([`${nameText(p.name, 12)}(${idText(p.id)})`, p.id !== as && t('wait.hosted'), ...tail].filter(Boolean).join(' · '))),
       ...notes.map(({ p, withheld }) => heldLine(idText(p.id), withheld)).filter(Boolean),
     ];
   };
@@ -242,14 +240,14 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 세션이 이 역할로 처음 걸면(듣는 대화 목록에 이 역할로 든 적이 없으면) 역할 줄을 먼저: 한 번 대기는 역할 줄과 맺는 줄만 찍고 끝남(다시 걸면 안 찍음),
   // 계속 감시는 찍고 이어 감. --json 은 봉투만이라 안 찍음
   function listen(req, res, ctx, mode, query) {
-    if (!ctx.session) fail('bad_request', '세션 번호가 없음(CLAUDE_CODE_SESSION_ID)');
+    if (!ctx.session) fail('bad_request', t('err.wait.session'));
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
     if (handover) {
       const [role, to] = [idText(ctx.as), idText(handover)];
-      fail('role_removed', `뺀 역할로는 들을 수 없음: ${role}. 넘겨받은 역할 ${to} 로 들어 주세요`, { role, to });
+      fail('role_removed', t('err.wait.removed', { role, to }), { role, to });
     }
     const since = query.has('since') ? Number(query.get('since')) : null;
-    if (since !== null && !Number.isInteger(since)) fail('bad_request', 'since는 차례 번호');
+    if (since !== null && !Number.isInteger(since)) fail('bad_request', t('err.wait.since'));
     const old = waiters.get(ctx.session);
     if (old) {
       waiters.delete(ctx.session);
@@ -262,7 +260,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
     if (first.length && mode === 'once') {
-      res.end([...first, TEXT.roleOnly].join('\n') + '\n');
+      res.end([...first, t('wait.roleOnly')].join('\n') + '\n');
       return setListener(ctx.session, { as: ctx.as, mode, state: 'writing', since: ctx.at });
     }
     if (first.length) res.write(first.join('\n') + '\n');
@@ -293,9 +291,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름)
   function context(req) {
     const via = req.headers['x-openticket-via'] || 'browser';
-    if (!VIAS.includes(via)) fail('bad_request', `X-Openticket-Via는 ${VIAS.join(', ')} 가운데 하나`);
+    if (!VIAS.includes(via)) fail('bad_request', t('err.http.via', { vias: VIAS.join(', ') }));
     const session = req.headers['x-openticket-session'] || null;
-    if (session && !isSession(session)) fail('bad_request', `X-Openticket-Session 에 받는 곳의 이름(llm · api)은 못 씀: ${session}`);
+    if (session && !isSession(session)) fail('bad_request', t('err.http.session', { session }));
     const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'] });
     return { via, session, as, by: as, at: now() };
   }
@@ -362,8 +360,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
   // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지
   async function write(req, res, ctx, id, plan, answer, read = readBody) {
-    if (!ctx.as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요');
-    if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 서버보다 새 판(${state.config.spec})이라 읽기만 됨`);
+    if (!ctx.as) fail('bad_request', t('err.http.as'));
+    if (state.config.spec > SPEC) fail('spec_too_new', t('err.http.spec', { spec: state.config.spec }));
     const body = await read(req);
     checkTextSize(body, state.config.content.maxBytes);
     const result = await serial(async () => {
@@ -381,7 +379,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 있는 티켓만: tickets 에 직접 든 번호(물려받은 이름은 티켓이 아님)
-  const ticketOf = (id) => (typeof id === 'string' && Object.hasOwn(state.tickets, id) ? state.tickets[id] : fail('not_found', `없는 티켓: ${id}`));
+  const ticketOf = (id) => (typeof id === 'string' && Object.hasOwn(state.tickets, id) ? state.tickets[id] : fail('not_found', t('err.ticket.missing', { id })));
 
   async function api(req, res, url) {
     const route = `${req.method} ${url.pathname}`;
@@ -401,7 +399,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에서 온 답하기 · 참고에는 댓글과 같은 칸 origin: 'file'
     if (route === 'GET /api/requests' || route === 'GET /api/reports') {
       const [to, want] = [url.searchParams.get('to'), url.searchParams.get('state')];
-      if (want && !['waiting', 'done'].includes(want)) fail('bad_request', 'state는 waiting이나 done');
+      if (want && !['waiting', 'done'].includes(want)) fail('bad_request', t('err.http.state'));
       const list = route === 'GET /api/reports' ? listReports(state) : listRequests(state).map((r) => (fromFileRequest(state, r) ? { ...r, origin: 'file' } : r));
       return ok(res, list.filter((r) => (!to || r.to.includes(to)) && (!want || r.state === want)));
     }
@@ -409,7 +407,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     // 번호가 올라가면 화면 줄에 seen 을 보내 같은 사람의 다른 탭도 칩을 바로 맞춤(기록에는 안 남김, 가리키기와 같음)
     if (route === 'POST /api/reports/read') {
       const { seq } = await readBody(req);
-      if (!Number.isInteger(seq)) fail('invalid_field', '본 차례 번호 seq는 정수', { field: 'seq' });
+      if (!Number.isInteger(seq)) fail('invalid_field', t('err.http.seq'), { field: 'seq' });
       if (seq > (state.seen[viewer] ?? 0)) {
         state.seen[viewer] = seq;
         saveRun('seen', state.seen);
@@ -453,7 +451,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (id && sub === 'read' && req.method === 'POST') {
       ticketOf(id);
       const { n } = await readBody(req);
-      if (!Number.isInteger(n)) fail('invalid_field', '읽은 댓글 번호 n은 정수', { field: 'n' });
+      if (!Number.isInteger(n)) fail('invalid_field', t('err.http.readN'), { field: 'n' });
       const mine = (state.read[viewer] ??= {});
       mine[id] = Math.max(mine[id] ?? 0, n);
       saveRun('read', state.read);
@@ -461,7 +459,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     if (route === 'GET /api/pointer') return ok(res, state.pointer);
     if (route === 'PUT /api/pointer') {
-      if (!ctx.as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요');
+      if (!ctx.as) fail('bad_request', t('err.http.as'));
       const { ticket = null } = await readBody(req);
       if (ticket !== null) ticketOf(ticket);
       point(ctx, ticket);
@@ -476,7 +474,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (route === 'GET /api/stream') return stream(req, res);
     if (route === 'GET /api/wait') return listen(req, res, ctx, 'once', url.searchParams);
     if (route === 'GET /api/watch') return listen(req, res, ctx, 'watch', url.searchParams);
-    fail('not_found', `없는 주소: ${route}`);
+    fail('not_found', t('err.http.route', { route }));
   }
 
   // 이 컴퓨터의 화면과 명령만 받음: 다른 사이트가 브라우저를 시켜 보내는 요청(Origin)과 DNS 다시 묶기(Host)를 막음
@@ -484,7 +482,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     const origin = req.headers.origin;
     if (!hosts.includes(req.headers.host) || (origin && !hosts.some((host) => origin === `http://${host}`))) {
-      fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
+      fail('bad_request', t('err.http.origin'));
     }
   }
 
@@ -495,7 +493,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (!site || site === 'same-origin' || site === 'none') return;
     const page = !pathname.startsWith('/api/') && !pathname.startsWith('/images/');
     if (page && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document') return;
-    fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
+    fail('bad_request', t('err.http.origin'));
   }
 
   const server = http.createServer(async (req, res) => {
@@ -508,7 +506,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       return await servePage(req, res, url.pathname);
     } catch (error) {
       if (!(error instanceof OtError)) console.error(error);
-      const known = error instanceof OtError ? error : new OtError('internal', '서버 안에서 오류가 남');
+      const known = error instanceof OtError ? error : new OtError('internal', t('err.http.internal'));
       if (res.headersSent) return res.end();
       send(res, known.status, { ok: false, error: { code: known.code, message: known.message, details: known.details } });
     }

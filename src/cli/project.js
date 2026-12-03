@@ -26,23 +26,24 @@ function importTree(state, { tickets, created, changes }) {
   const fresh = tickets.filter((t) => refs.has(t.id));
   const lines = [];
   const walk = (parent, depth) => {
-    for (const t of fresh.filter((ticket) => ticket.parent === parent)) {
-      const steps = t.steps.length ? ` · 작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}` : '';
-      const span = t.start || t.due ? ` · ${t.start ?? '?'} ~ ${t.due ?? '?'}` : '';
-      lines.push(`${'  '.repeat(depth)}- ${t.id} ${oneLine(t.level)} ${oneLine(t.title)} · ${oneLine(statusName(state.config, t.status))}${t.owner ? ` · ${idText(t.owner)}` : ''}${span}${steps} · ref ${oneLine(refs.get(t.id))}`);
-      walk(t.id, depth + 1);
+    for (const ticket of fresh.filter((draft) => draft.parent === parent)) {
+      const steps = ticket.steps.length ? ` · ${t('cli.steps', { done: ticket.steps.filter((s) => s.done).length, total: ticket.steps.length })}` : '';
+      const span = ticket.start || ticket.due ? ` · ${ticket.start ?? '?'} ~ ${ticket.due ?? '?'}` : '';
+      lines.push(`${'  '.repeat(depth)}- ${ticket.id} ${oneLine(ticket.level)} ${oneLine(ticket.title)} · ${oneLine(statusName(state.config, ticket.status))}`
+        + `${ticket.owner ? ` · ${idText(ticket.owner)}` : ''}${span}${steps} · ref ${oneLine(refs.get(ticket.id))}`);
+      walk(ticket.id, depth + 1);
     }
   };
   walk(null, 0);
-  for (const id of new Set(fresh.filter((t) => t.parent && !refs.has(t.parent)).map((t) => t.parent))) {
-    lines.push(`- ${id} ${oneLine(state.tickets[id].title)} · 이미 있음`);
+  for (const id of new Set(fresh.filter((ticket) => ticket.parent && !refs.has(ticket.parent)).map((ticket) => ticket.parent))) {
+    lines.push(`- ${t('cli.import.exists', { id, title: oneLine(state.tickets[id].title) })}`);
     walk(id, 1);
   }
-  const levels = state.config.levels.map((l) => [oneLine(l.name), fresh.filter((t) => t.level === l.id).length]).filter(([, n]) => n);
+  const levels = state.config.levels.map((l) => [oneLine(l.name), fresh.filter((ticket) => ticket.level === l.id).length]).filter(([, n]) => n);
   return [
-    `들여올 것 ${fresh.length}장, 아직 안 만듦: ${levels.map(([name, n]) => `${name} ${n}`).join(' · ')}`,
+    t('cli.import.planned', { n: fresh.length, levels: levels.map(([name, n]) => `${name} ${n}`).join(' · ') }),
     ...lines,
-    ...(changes.length ? [`함께 바뀌는 기존 티켓: ${changesText(changes).join(', ')}`] : []),
+    ...(changes.length ? [t('cli.import.alongPlanned', { list: changesText(changes).join(', ') })] : []),
   ].join('\n');
 }
 
@@ -138,23 +139,22 @@ export const PROJECT_COMMANDS = {
     const ongoing = created && !flags.sample && (existsSync(join(project, '.git')) || readdirSync(project).some((name) => /\.md$/i.test(name)));
     // 새 보드(시연 보드 말고)면 맨 끝에 다음 걸음 두 줄: AI 와 함께 · 직접. 같은 터미널에서 그대로 치면 되게, 보드가 이 폴더의 openticket 이 아니면 그 자리(--board)를 넣음
     const next = created && !flags.sample;
-    const where = project === process.cwd() ? '이 폴더' : `${dirname(flags.board)} 폴더`;
     const serve = `${COMMAND} serve${dir === resolve('openticket') ? '' : ` --board ${shellWord(flags.board)}`}`;
     // 이미 있던 항목이 이 도구가 까는 것과 다르면 "그대로 둠" 대신 무엇이 다른지(고치지는 않음)
     const differs = (item) => item.differs?.join(' · ');
     const lines = [
-      created ? `보드 폴더를 만듦: ${dir}${flags.sample ? ' (시연용 티켓 포함)' : ''}` : `보드 폴더가 이미 있어 그대로 둠: ${dir}`,
-      skill && (skill.created ? `스킬을 깖: ${skill.path}` : differs(skill) ? t('init.skillDiffers', { path: skill.path, what: differs(skill) })
-        : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
-      preview && (preview.broken ? `미리보기 설정을 못 더함: ${preview.path} 가 JSON 이 아님(직접 고쳐 주세요)`
-        : preview.created ? `미리보기 설정을 더함: ${preview.path} (openticket)` : differs(preview) ? t('init.previewDiffers', { path: preview.path, what: differs(preview) })
-          : `미리보기 설정이 이미 있어 그대로 둠: ${preview.path} (openticket)`),
-      hook && (hook.broken ? `훅을 못 더함: ${hook.path} 가 JSON 이 아니거나 hooks 모양이 다름(직접 고쳐 주세요)`
-        : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : differs(hook) ? t('init.hookDiffers', { path: hook.path, what: differs(hook) })
-          : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
-      ongoing && "이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요",
-      next && `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요`,
-      next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`,
+      created ? t(flags.sample ? 'init.createdSample' : 'init.created', { dir }) : t('init.exists', { dir }),
+      skill && (skill.created ? t('init.skill', { path: skill.path }) : differs(skill) ? t('init.skillDiffers', { path: skill.path, what: differs(skill) })
+        : t('init.skillKept', { path: skill.path })),
+      preview && (preview.broken ? t('init.previewBroken', { path: preview.path })
+        : preview.created ? t('init.preview', { path: preview.path }) : differs(preview) ? t('init.previewDiffers', { path: preview.path, what: differs(preview) })
+          : t('init.previewKept', { path: preview.path })),
+      hook && (hook.broken ? t('init.hookBroken', { path: hook.path })
+        : hook.created ? t('init.hook', { path: hook.path }) : differs(hook) ? t('init.hookDiffers', { path: hook.path, what: differs(hook) })
+          : t('init.hookKept', { path: hook.path })),
+      ongoing && t('init.ongoing'),
+      next && (project === process.cwd() ? t('init.nextAiHere') : t('init.nextAiThere', { dir: dirname(flags.board) })),
+      next && t('init.nextDirect', { command: serve }),
     ];
     return { data: { dir, created, skill, preview, hook, ongoing }, text: lines.filter(Boolean).join('\n') };
   },
@@ -170,14 +170,14 @@ export const PROJECT_COMMANDS = {
   async survey(args, flags) {
     const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
     const max = flags.max === undefined ? 400 : Number(flags.max);
-    if (!Number.isInteger(max) || max < 1) fail('bad_request', `--max 는 1 이상의 정수: ${flags.max}`);
-    if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', `--since 는 YYYY-MM-DD: ${flags.since}`);
+    if (!Number.isInteger(max) || max < 1) fail('bad_request', t('err.cli.max', { max: flags.max }));
+    if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', t('err.cli.since', { since: flags.since }));
     return survey(board ? dirname(board) : process.cwd(), { board: board ? basename(board) : 'openticket', since: flags.since, max });
   },
 
   // 초안 여러 장을 한 번에(규칙은 new · set 과 같음). --dry-run 은 쓰지 않고 나무만 보여 줌
   async import(args, flags) {
-    if (flags.from === undefined) fail('bad_request', 'import --from <JSON 파일 또는 -> [--dry-run]: [{ref, level, title, parent, status, owner, start, due, summary, steps, overview, doneAt}]');
+    if (flags.from === undefined) fail('bad_request', t('cli.usage.import'));
     const drafts = readJsonArg(flags.from);
     if (flags['dry-run']) {
       return readDirect(await connect(flags), flags, (state, as) => {
@@ -190,9 +190,9 @@ export const PROJECT_COMMANDS = {
     return {
       data: result,
       text: [
-        `들여옴 ${result.created.length}장 · 기록에 imported 로 남고 아무도 깨우지 않음`,
+        t('cli.import.done', { n: result.created.length }),
         ...result.created.map(({ ref, id }) => `${ref} → ${id}`),
-        ...(result.changes.length ? [`함께 바뀐 기존 티켓: ${changesText(result.changes).join(', ')}`] : []),
+        ...(result.changes.length ? [t('cli.import.along', { list: changesText(result.changes).join(', ') })] : []),
       ].join('\n'),
     };
   },
@@ -210,11 +210,11 @@ export const PROJECT_COMMANDS = {
     // 서버의 점검이 보지 않는 것: 보드 폴더의 .gitignore, 프로젝트의 .claude/ 항목이 이 도구가 까는 것과 같은지(고치지 않음)
     data = { ...data, problems: [...data.problems, ...(await projectProblems(conn.dir))] };
     const { problems } = data;
-    const summary = `티켓 ${data.tickets}장 · 그림 ${data.images}장 · 한도 ${sizeText(data.maxBytes)}`;
+    const summary = t('doctor.summary', { tickets: data.tickets, images: data.images, max: sizeText(data.maxBytes) });
     return {
       data,
-      text: problems.length ? [`보드 점검: 문제 ${problems.length}건 (${summary})`, ...problems.map((p) => `- ${problemLine(p)}`)].join('\n')
-        : `보드 점검: 문제 없음 (${summary})`,
+      text: problems.length ? [t('doctor.problems', { n: problems.length, summary }), ...problems.map((p) => `- ${problemLine(p)}`)].join('\n')
+        : t('doctor.clean', { summary }),
     };
   },
 
@@ -225,12 +225,14 @@ export const PROJECT_COMMANDS = {
       const result = await write(flags, 'POST', '/api/images/webp', {},
         (state, ctx) => convertImages(state, ctx, (url) => readImageFile(state.dir, url)), (state, r) => ({ converted: r.converted, failed: r.failed }));
       const lines = [
-        ...result.converted.map((c) => `${c.ticket} 그림 ${c.n}: ${c.from.slice(1)} → ${c.to.slice(1)} (${sizeText(c.bytes)}${c.scale ? `, 가로 세로 1/${1 / c.scale} 로 줄임` : ''})`),
-        ...result.failed.map((f) => `${f.ticket} 그림 ${f.n}: 못 바꿈, ${f.message} [${f.code}]`),
+        ...result.converted.map((c) => t(c.scale ? 'cli.webp.convertedShrunk' : 'cli.webp.converted', {
+          ticket: c.ticket, n: c.n, from: c.from.slice(1), to: c.to.slice(1), size: sizeText(c.bytes), k: c.scale && 1 / c.scale,
+        })),
+        ...result.failed.map((f) => t('cli.webp.failed', { ticket: f.ticket, n: f.n, message: f.message, code: f.code })),
       ];
-      return { data: result, text: lines.length ? `WebP 로 바꿈 ${result.converted.length}장 · 못 바꿈 ${result.failed.length}장\n${lines.join('\n')}` : '바꿀 그림 없음: 보드의 그림이 모두 WebP' };
+      return { data: result, text: lines.length ? `${t('cli.webp.summary', { converted: result.converted.length, failed: result.failed.length })}\n${lines.join('\n')}` : t('cli.webp.none') };
     }
-    if (!files.length) fail('bad_request', 'webp <그림 파일>... 또는 webp --all');
+    if (!files.length) fail('bad_request', t('cli.usage.webp'));
     const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
     const { maxBytes } = (board ? await readConfig(board) : DEFAULT_CONFIG).content;
     const done = files.map((file) => {
@@ -246,8 +248,10 @@ export const PROJECT_COMMANDS = {
       writeFileSync(out, webp.bytes);
       return { file, out, from: webp.from, before: bytes.length, bytes: webp.bytes.length, ...(webp.scale < 1 && { scale: webp.scale }) };
     });
-    const line = (d) => (d.from === 'webp' ? `${d.file}: 이미 WebP (${sizeText(d.bytes)})`
-      : `${d.file} → ${d.out} (PNG ${sizeText(d.before)} → WebP ${sizeText(d.bytes)}${d.scale ? `, 한도 ${sizeText(maxBytes)} 에 맞춰 가로 세로를 1/${1 / d.scale} 로 줄임` : ''})`);
+    const line = (d) => (d.from === 'webp' ? t('cli.webp.already', { file: d.file, size: sizeText(d.bytes) })
+      : t(d.scale ? 'cli.webp.fileShrunk' : 'cli.webp.file', {
+        file: d.file, out: d.out, before: sizeText(d.before), after: sizeText(d.bytes), max: sizeText(maxBytes), k: d.scale && 1 / d.scale,
+      }));
     return { data: done, text: done.map(line).join('\n') };
   },
 };

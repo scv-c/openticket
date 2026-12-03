@@ -21,14 +21,13 @@ const clip = (text, size) => (typeof text === 'string' ? lineText(text, size) : 
 // 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자). 규칙 줄은 정해진 글만(보드 설정의 글을 싣지 않음)
 const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
 
-// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣는 역할의 역할 줄. "역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구"
-const TEXT = {
-  role: (who, notes) => `역할: ${who} · ${notes}`,
-};
+// 듣는 역할의 역할 줄 한도: "역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구"
 const ROLE_LINE = 120;
+// 사람이 본 지 얼마나: 분 · 시간 · 날
 const ago = (at) => {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60_000));
-  return minutes < 60 ? `${minutes}분 전` : minutes < 2880 ? `${Math.round(minutes / 60)}시간 전` : `${Math.round(minutes / 1440)}일 전`;
+  return minutes < 60 ? t('time.minutesAgo', { n: minutes })
+    : minutes < 2880 ? t('time.hoursAgo', { n: Math.round(minutes / 60) }) : t('time.daysAgo', { n: Math.round(minutes / 1440) });
 };
 
 // 훅 입력(표준 입력의 JSON: session_id, prompt 등). 사람이 터미널에서 치면 안 기다리고, 못 읽으면 빈 것
@@ -47,7 +46,7 @@ function piledText(state) {
   return Object.entries(waitingOf(state)).filter(([, n]) => n).flatMap(([role, n]) => {
     const talks = [role, hostOf(state.config, role)].filter(Boolean).map((id) => talkOf(state, id, at));
     if (talks.some((talk) => talk === 'listening' || talk === 'writing')) return [];
-    return [`${nameText(personOf(state.config, role)?.name ?? idText(role), 12)} ${n}건(${talks.includes('resting') ? '쉬는 중' : '대화 없음'})`];
+    return [t(talks.includes('resting') ? 'hook.piledResting' : 'hook.piledNone', { name: nameText(personOf(state.config, role)?.name ?? idText(role), 12), n })];
   }).join(', ');
 }
 
@@ -80,23 +79,24 @@ export async function promptText(flags = {}) {
   const fromFile = fileEventsOf(state).length + all.filter((r) => r.state === 'waiting' && fromFileRequest(state, r)).length;
   const reports = unseenReports(state, 'me');
   const piled = piledText(state);
+  const turn = { n: myTurn(requests, 'me').length, role, m: role && myTurn(requests, [role, ...rolesHeardBy(config, role)]).length };
   const now = [
-    seen && `사람이 보는 티켓 ${seen.id} ${nameText(typeof seen.title === 'string' ? seen.title : '', 20)}(${ago(state.pointer.me.at)})`,
-    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${idText(t.owner)}`)).join(', '), 60) || '없음'}`.trim(),
-    `사람 차례 ${myTurn(requests, 'me').length}건${role ? ` · ${role} 차례 ${myTurn(requests, [role, ...rolesHeardBy(config, role)]).length}건` : ''}`,
-    reports.length && `새로 끝난 일 ${reports.length}건(${clip(reports.map((r) => r.ticket).join(', '), 30)})`,
-    piled && `쌓인 글 ${clip(piled, 60)}`,
+    seen && t('hook.seen', { id: seen.id, title: nameText(typeof seen.title === 'string' ? seen.title : '', 20), ago: ago(state.pointer.me.at) }),
+    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((ticket) => (role ? ticket.id : `${ticket.id} ${idText(ticket.owner)}`)).join(', '), 60) || t('word.none')}`.trim(),
+    t(role ? 'hook.turnRole' : 'hook.turn', turn),
+    reports.length && t('hook.reports', { n: reports.length, tickets: clip(reports.map((r) => r.ticket).join(', '), 30) }),
+    piled && t('hook.piled', { piled: clip(piled, 60) }),
     fromFile && t('hook.fromFile', { n: fromFile }),
   ];
   // 역할 줄의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes). 싣지 않은 칸이 있으면 그 아래 openticket file: 한 줄(빠진 칸만 말함)
   const person = role ? personOf(config, role) : null;
   const { notes, withheld } = person?.kind === 'ai' && !person.handover ? roleNotes(state, person) : { notes: [], withheld: [] };
   return printText([
-    `Open ticket: 이 프로젝트는 ${lineText(basename(dir))}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
+    t('hook.head', { board: lineText(basename(dir)) }),
     firstOf(config, 'review') ? t('hook.ruleReview') : t('hook.ruleDone'),
-    notes.length && clip(TEXT.role(`${nameText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
+    notes.length && clip(t('hook.role', { who: `${nameText(person.name, 12)}(${idText(role)})`, notes: notes.join(' · ') }), ROLE_LINE),
     heldLine(idText(role), withheld),
-    `지금: ${now.filter(Boolean).join(' · ')}`,
+    t('hook.now', { items: now.filter(Boolean).join(' · ') }),
   ].filter(Boolean).join('\n'));
 }
 

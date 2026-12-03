@@ -3,6 +3,7 @@ import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fail } from '../core/errors.js';
 import { MAX_IMAGE } from '../core/images.js';
+import { t } from '../i18n.js';
 import { isPort, readImageFile } from '../store/board.js';
 
 // HTTP 의 그릇: 답 보내기, 몸통 읽기, 빈 포트 찾기, 화면 파일(web/)과 보드 그림 내보내기
@@ -38,26 +39,26 @@ export async function readBody(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) fail('too_large', '몸통이 너무 큼');
+    if (size > MAX_BODY) fail('too_large', t('err.http.bodySize'));
     chunks.push(chunk);
   }
   if (!chunks.length) return {};
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
-    fail('bad_request', '몸통이 JSON이 아님');
+    fail('bad_request', t('err.http.bodyJson'));
   }
 }
 
 // 그림 바이트(Content-Type: image/*, 10MB 안). 넘치면 다 읽기 전에 끊음
 export async function readImage(req) {
-  if (!/^image\//.test(req.headers['content-type'] ?? '')) fail('unsupported_type', '그림은 Content-Type: image/*로 보내 주세요');
-  if (Number(req.headers['content-length']) > MAX_IMAGE) fail('too_large', '그림은 10MB까지');
+  if (!/^image\//.test(req.headers['content-type'] ?? '')) fail('unsupported_type', t('err.http.imageType'));
+  if (Number(req.headers['content-length']) > MAX_IMAGE) fail('too_large', t('err.http.imageSize'));
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_IMAGE) fail('too_large', '그림은 10MB까지');
+    if (size > MAX_IMAGE) fail('too_large', t('err.http.imageSize'));
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -71,7 +72,7 @@ export async function readImage(req) {
  *   다른 오류면 그 오류를 던짐
  */
 export async function listenFrom(server, first) {
-  if (!isPort(first)) fail('bad_request', `포트는 0~65535 의 정수: ${JSON.stringify(first)}`);
+  if (!isPort(first)) fail('bad_request', t('err.http.port', { port: JSON.stringify(first) }));
   for (let port = first; ; port++) {
     try {
       await new Promise((resolve, reject) => {
@@ -87,8 +88,8 @@ export async function listenFrom(server, first) {
 
 // 보드의 images/ 안 그림만. 링크 · 보통 파일이 아닌 것은 따라가거나 읽지 않고 없는 그림으로(store 의 readImageFile)
 export async function serveImage(res, dir, pathname) {
-  const [, file] = pathname.match(/^\/images\/[MT]-\d+\/(\d+\.(?:png|jpe?g|webp|gif))$/) ?? fail('not_found', '없는 그림');
-  const data = (await readImageFile(dir, pathname).catch(() => null)) ?? fail('not_found', '없는 그림');
+  const [, file] = pathname.match(/^\/images\/[MT]-\d+\/(\d+\.(?:png|jpe?g|webp|gif))$/) ?? fail('not_found', t('err.http.image'));
+  const data = (await readImageFile(dir, pathname).catch(() => null)) ?? fail('not_found', t('err.http.image'));
   res.writeHead(200, { 'content-type': TYPES[extname(file)], 'x-content-type-options': 'nosniff', ...SAME_ORIGIN }).end(data);
 }
 
@@ -98,10 +99,10 @@ export async function servePage(req, res, pathname) {
   try {
     file = join(WEB, decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
   } catch {
-    fail('not_found', '없는 화면 파일');
+    fail('not_found', t('err.http.page'));
   }
   const info = file.startsWith(WEB) ? await stat(file).catch(() => null) : null;
-  if (!info?.isFile()) return res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...PAGE_HEADERS }).end(`화면 파일 없음: ${pathname}\n`);
+  if (!info?.isFile()) return res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...PAGE_HEADERS }).end(`${t('err.http.noPage', { path: pathname })}\n`);
   const type = TYPES[extname(file)] ?? 'application/octet-stream';
   if (!file.startsWith(FONTS)) return res.writeHead(200, { 'content-type': type, ...PAGE_HEADERS }).end(await readFile(file));
   const etag = `W/"${info.size}-${Math.trunc(info.mtimeMs)}"`;

@@ -8,27 +8,31 @@ import { OtError } from '../core/errors.js';
 import { isStamp, isTicketId } from '../core/forms.js';
 import { commentMark, eventMark, lockMark, ownerMark } from '../core/origin.js';
 import { cleanPeople } from '../core/people.js';
-import { DEFAULT_STATUSES, firstOf } from '../core/statuses.js';
+import { defaultStatuses, firstOf } from '../core/statuses.js';
 import { CONFIG_CHECKS, NOTICE_VALUES } from '../core/tickets.js';
-import { t } from '../i18n.js';
+import { langOf, t } from '../i18n.js';
 import { formatComment, formatTicket, parseComments, parseTicket } from './ticket-file.js';
 
 // 보드 폴더(규격 Ⅱ-1): config.json, config.local.json, events.jsonl, tickets/, images/, run/
 // 설정 파일에 없는 칸은 이 값으로 읽음. statuses: 상태 칸(기본 넷), notices.approveDone: 끝난 일의 확인 방식(값이 없는 옛 보드는 ask, 지금 동작 그대로)
 // check.everyEdits: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(0 이면 끔). content.maxBytes: 그림 · 티켓 · 댓글 파일 하나의 한도(1MB)
-// 기본 이름(마일스톤 · 나 · 옛 역할 넷)의 정본은 언어 파일이고, 아직 늘 한국어 이름으로 읽고 적음
-export const DEFAULT_CONFIG = {
-  spec: 1,
+// 기본 이름(칸 넷 · 마일스톤 · 나 · 옛 역할 넷)의 정본은 언어 파일: 그 보드의 언어로 읽음(언어 칸이 없는 보드는 한국어).
+// DEFAULT_CONFIG 는 한국어 이름, 새 보드(init)도 아직 늘 한국어 이름으로 적음
+export const namedDefaults = (lang) => ({
   levels: [
-    { id: 'milestone', name: t('word.level.milestone', {}, 'ko') }, { id: 'epic', name: 'epic' },
+    { id: 'milestone', name: t('word.level.milestone', {}, lang) }, { id: 'epic', name: 'epic' },
     { id: 'feature', name: 'feature' }, { id: 'task', name: 'task' },
   ],
-  statuses: DEFAULT_STATUSES,
+  statuses: defaultStatuses(lang),
   people: [
-    { id: 'me', name: t('config.person.me', {}, 'ko'), kind: 'human' }, { id: 'plan', name: t('config.role.plan', {}, 'ko'), kind: 'ai' },
-    { id: 'web', name: t('config.role.web', {}, 'ko'), kind: 'ai' }, { id: 'server', name: t('config.role.server', {}, 'ko'), kind: 'ai' },
-    { id: 'legal', name: t('config.role.legal', {}, 'ko'), kind: 'ai' },
+    { id: 'me', name: t('config.person.me', {}, lang), kind: 'human' }, { id: 'plan', name: t('config.role.plan', {}, lang), kind: 'ai' },
+    { id: 'web', name: t('config.role.web', {}, lang), kind: 'ai' }, { id: 'server', name: t('config.role.server', {}, lang), kind: 'ai' },
+    { id: 'legal', name: t('config.role.legal', {}, lang), kind: 'ai' },
   ],
+});
+export const DEFAULT_CONFIG = {
+  spec: 1,
+  ...namedDefaults('ko'),
   notices: { cascadeDates: 'ask', shrinkOutside: 'ask', rejectReason: 'ask', evidenceForReview: 'ask', approveDone: 'ask' },
   wake: { debounceMs: 3000 },
   check: { everyEdits: 10 },
@@ -70,7 +74,7 @@ export async function insideBoard(dir, path) {
   const leaf = await lstat(path).catch(() => null);
   if (real && (real === root || real.startsWith(root + sep)) && !leaf?.isSymbolicLink()) return path;
   const shown = relativePath(dir, path).split(sep).join('/');
-  throw new OtError('broken_file', `심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): ${shown}`, { path: shown });
+  throw new OtError('broken_file', t('err.file.link', { path: shown }), { path: shown });
 }
 
 // 보드 폴더의 JSON(설정, run/ 의 것) 읽기: 보통 파일만(이름 붙은 파이프 같은 것은 읽지 않고 깨진 파일로). 없으면 fallback
@@ -82,7 +86,7 @@ async function readJson(dir, path, fallback) {
     return JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') return fallback;
-    throw new OtError('broken_file', `JSON 모양이 틀림: ${path}`, { path });
+    throw new OtError('broken_file', t('err.file.json', { path }), { path });
   }
 }
 
@@ -281,20 +285,22 @@ export const removeRun = async (dir, name) => rm(await insideBoard(dir, join(dir
 export async function readConfigFile(dir) {
   const path = join(dir, 'config.json');
   const file = await readJson(dir, path, {});
-  if (!isObject(file)) throw new OtError('broken_file', `JSON 모양이 틀림: ${path}`, { path });
+  if (!isObject(file)) throw new OtError('broken_file', t('err.file.json', { path }), { path });
   const problems = [];
   const odd = (field, problem) => problems.push({ field, problem });
   for (const group of ['notices', 'wake', 'check', 'content']) if (file[group] !== undefined && !isObject(file[group])) odd(group, t('config.notObject'));
+  // 없는 칸 · 틀린 칸의 기본값: 이름이 든 칸(단계 · 상태 칸 · 참여자)은 그 보드의 언어로
+  const defaults = { ...DEFAULT_CONFIG, ...namedDefaults(langOf(file)) };
   const config = {
-    ...DEFAULT_CONFIG, ...file,
-    ...Object.fromEntries(['notices', 'wake', 'check', 'content'].map((group) => [group, { ...DEFAULT_CONFIG[group], ...(isObject(file[group]) ? file[group] : {}) }])),
+    ...defaults, ...file,
+    ...Object.fromEntries(['notices', 'wake', 'check', 'content'].map((group) => [group, { ...defaults[group], ...(isObject(file[group]) ? file[group] : {}) }])),
   };
   config.people = cleanPeople(config.people);
   for (const [field, check] of Object.entries(CONFIG_CHECKS)) {
     const problem = check(config);
     if (!problem) continue;
     odd(field, problem);
-    config[field] = field !== 'notices' ? structuredClone(DEFAULT_CONFIG[field])
+    config[field] = field !== 'notices' ? structuredClone(defaults[field])
       : Object.fromEntries(Object.entries(config.notices).map(([kind, value]) => [kind, NOTICE_VALUES[kind]?.includes(value) === false ? DEFAULT_CONFIG.notices[kind] : value]));
     if (field === 'notices' && config.notices.approveDone === 'ask' && !firstOf(config, 'review')) config.notices.approveDone = 'notify';
   }
@@ -336,7 +342,7 @@ function runTables(raw, lastSeq) {
  *   pointer, listeners, cursors, read, seen, received(run/ 의 같은 이름 파일)}
  */
 export async function loadBoard(dir) {
-  if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', `보드 폴더가 아님: ${dir} (openticket init)`);
+  if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', t('err.board.missing', { dir }));
   const { config, problems } = await readConfigFile(dir);
   // config.local.json 의 port 가 0~65535 의 정수가 아니면 기본 포트로 읽음. 객체가 아니면 기본값
   const file = await readJson(dir, join(dir, 'config.local.json'), {});
@@ -399,7 +405,7 @@ export async function reloadFile(state, name) {
       delete state.tickets[id];
     } else {
       const ticket = parseTicket(text, relative);
-      if (ticket.id !== id) throw new OtError('broken_file', `${relative}: 파일 이름과 id가 다름(${ticket.id})`, { path: relative, line: 2 });
+      if (ticket.id !== id) throw new OtError('broken_file', t('err.file.idMismatch', { path: relative, id: ticket.id }), { path: relative, line: 2 });
       if (ticket.parent === id) throw new OtError('broken_file', t('err.file.selfParent', { path: relative }), { path: relative });
       state.tickets[id] = ticket;
     }
@@ -408,7 +414,7 @@ export async function reloadFile(state, name) {
     return { id, path: relative };
   } catch (error) {
     // 꼴이 틀린 것 말고 읽다가 난 다른 오류도 그 파일만 깨진 파일로(까닭에 경로와 오류 글)
-    const failure = error.code === 'broken_file' ? error : new OtError('broken_file', `${relative}: 읽지 못함(${error.message})`, { path: relative });
+    const failure = error.code === 'broken_file' ? error : new OtError('broken_file', t('err.file.unreadable', { path: relative, why: error.message }), { path: relative });
     state.broken[id] = { ...failure.details, message: failure.message };
     return { id, path: relative, error: failure };
   }
@@ -570,7 +576,7 @@ export async function acquireLock(dir, waitMs = 10_000) {
       if (mark !== lockMark(key, holder) || !isAlive(holder)) {
         await rm(path, { force: true });
       } else if (Date.now() > deadline) {
-        throw new OtError('locked', `다른 곳(pid ${holder})이 보드에 쓰는 중`, { pid: holder });
+        throw new OtError('locked', t('err.board.locked', { pid: holder }), { pid: holder });
       } else {
         await sleep(50);
       }

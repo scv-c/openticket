@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { pendingAsks } from './requests.js';
@@ -23,15 +24,15 @@ const shapeOf = (statuses) => statuses.map((s) => `${s.id}:${s.kind}`).join(' ')
 export function changeConfig(state, input, ctx) {
   checkKeys(input, ['statuses', 'notices', 'moves']);
   const { statuses, notices = {}, moves = {} } = input;
-  if (!isObject(notices) || Object.keys(notices).some((key) => key !== 'approveDone')) bad('notices', 'config로 바꾸는 알림은 approveDone 뿐');
-  if (!isObject(moves) || !Object.values(moves).every((to) => typeof to === 'string')) bad('moves', 'moves는 {빠지는 칸: 옮길 칸}');
+  if (!isObject(notices) || Object.keys(notices).some((key) => key !== 'approveDone')) bad('notices', t('err.config.notices'));
+  if (!isObject(moves) || !Object.values(moves).every((to) => typeof to === 'string')) bad('moves', t('err.config.moves'));
   const before = state.config;
   // 칸 한 장의 칸 차례를 id, name, kind 로 맞추고 이름의 앞뒤 빈칸을 뺌(같은 칸을 다시 보내면 바뀐 것 없음)
   const tidy = ({ id, name, kind, ...rest }) => ({ id, name: typeof name === 'string' ? name.trim() : name, kind, ...rest });
   const config = { ...before, ...(statuses !== undefined && { statuses: Array.isArray(statuses) ? statuses.map((s) => (isObject(s) ? tidy(s) : s)) : statuses }), notices: { ...before.notices, ...notices } };
   const problem = checkConfig(config);
   if (problem) fail('invalid_field', problem, { field: statuses !== undefined ? 'statuses' : 'notices' });
-  for (const [from, to] of Object.entries(moves)) if (!statusOf(config, to)) bad('moves', `옮길 칸이 없음: ${from} → ${to}`);
+  for (const [from, to] of Object.entries(moves)) if (!statusOf(config, to)) bad('moves', t('err.config.moveTarget', { from, to }));
 
   const [wasMode, mode] = [approveMode(before), approveMode(config)];
   const changed = {
@@ -59,7 +60,7 @@ export function changeConfig(state, input, ctx) {
   }
   if (missing.size) {
     const [first] = missing;
-    fail('invalid_field', `빠지는 칸의 티켓을 옮길 곳이 없음: ${[...missing].join(', ')}. moves로 {"${first}": "<칸 번호>"}`, { field: 'moves', statuses: [...missing] });
+    fail('invalid_field', t('err.config.noTarget', { list: [...missing].join(', '), first }), { field: 'moves', statuses: [...missing] });
   }
 
   // 사람의 승인에서 자동으로: 사람 확인 칸에서 기다리던 일을 끝냄(물음이 남은 것은 머묾)

@@ -8,7 +8,8 @@ import { drawHtml } from './draw-html.js';
 
 // 대화창에 그릴 재료(규격 Ⅴ-4): 무엇(board, ticket, turn, gantt)마다 한 모델을 만들고, 모양(html, md, text)마다 그림.
 // 생김새는 화면과 같은 표시: 가리키는 참여자의 꼬리표, 안 읽은 댓글, 담당, 상위 일 › 번호
-export const KIND_NAMES = { choose: '고르기', approve: '승인', answer: '답하기', fyi: '참고' };
+// 요청 종류의 이름(화면과 같은 낱말)
+export const KIND_NAMES = { choose: 'word.kind.choose', approve: 'word.kind.approve', answer: 'word.kind.answer', fyi: 'word.kind.fyi' };
 const DAY = 86_400_000;
 // 일정을 그리는 기간의 한도(날): 넘으면 잘라 그리고 알림 줄(터무니없이 긴 기간이 수 MB 의 글이 되지 않게)
 const GANTT_DAYS = 366;
@@ -23,7 +24,7 @@ const addDays = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().
  */
 export function dueLabel(due, today) {
   const days = daysBetween(today, due);
-  const when = days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 남음`;
+  const when = days < 0 ? t('due.late', { n: -days }) : days === 0 ? t('due.today') : days === 1 ? t('due.tomorrow') : t('due.left', { n: days });
   return { text: `${due.slice(5)} · ${when}`, late: days < 0 };
 }
 
@@ -57,11 +58,11 @@ function model(state, { what, id, viewer, today }) {
     const tasks = cards.filter((c) => c.level === 'task');
     const columns = state.config.statuses.map(({ id: status, name: title }) => ({ status, name: lineText(title), cards: tasks.filter((c) => c.status === status) }));
     const lost = tasks.filter((c) => !statusOf(state.config, c.status));
-    return { title: '보드', columns: [...columns, ...(lost.length ? [{ status: null, name: '없는 칸', cards: lost }] : [])] };
+    return { title: t('draw.board'), columns: [...columns, ...(lost.length ? [{ status: null, name: t('draw.lostColumn'), cards: lost }] : [])] };
   }
   if (what === 'ticket') {
     if (!/^[MT]-\d+$/.test(id ?? '')) fail('bad_request', 'draw ticket <id>');
-    const ticket = state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`);
+    const ticket = state.tickets[id] ?? fail('not_found', t('err.ticket.missing', { id }));
     const card = cardModel(state, toCards(state, viewer, Boolean(ticket.archivedAt)).find((c) => c.id === id), viewer, today);
     const full = toFull(state, ticket, viewer);
     const read = state.read[viewer]?.[id] ?? 0;
@@ -82,7 +83,7 @@ function model(state, { what, id, viewer, today }) {
       return { ...r, ask: oneLine(r.ask), title: oneLine(ticket?.title ?? r.ticket), byPerson: { id: r.by, name: name(r.by) }, options: r.kind === 'choose' ? ticket?.decision?.options ?? [] : [], card };
     };
     return {
-      title: `내 차례 · ${name(viewer)}`, who: name(viewer),
+      title: t('draw.turnTitle', { name: name(viewer) }), who: name(viewer),
       items: myTurn(requests, viewer).map(item),
       fyi: requests.filter((r) => r.kind === 'fyi' && r.state === 'waiting').map(item),
       fileLine: turnFileLine(skipped),
@@ -109,9 +110,9 @@ function model(state, { what, id, viewer, today }) {
     const to = all > GANTT_DAYS ? [addDays(from, GANTT_DAYS - 1), last].sort()[0] : last;
     const days = daysBetween(from, to) + 1;
     const clipped = all > GANTT_DAYS ? t('draw.ganttClipped', { from, to, days, allFrom: first, allTo: last, all }) : null;
-    return { title: '일정', from, to, days, today, rows, clipped };
+    return { title: t('draw.gantt'), from, to, days, today, rows, clipped };
   }
-  fail('bad_request', `draw 는 board, ticket <id>, turn, gantt 가운데 하나: ${what ?? '(없음)'}`);
+  fail('bad_request', t('err.draw.what', { what: what ?? t('cli.missing') }));
 }
 
 // 터미널 칸 폭: 한글 · 한자 · 전각은 두 칸
@@ -141,53 +142,61 @@ function columns(rows, limits = []) {
 const bar = (done, total) => (total ? `${'#'.repeat(done)}${'-'.repeat(total - done)} ${done}/${total}` : '');
 // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 토막
 export const fileMark = () => t('draw.fromFile');
-const tagsText = (tags) => tags.map((p) => `[보는 중: ${p.name}]`).join(' ');
-const pinText = (pin) => (pin ? `[댓글 ${pin.count}${pin.unread ? `, 안 읽음 ${pin.unread}` : ''}]` : '');
+const tagsText = (tags) => tags.map((p) => t('draw.watching', { name: p.name })).join(' ');
+const pinText = (pin) => (!pin ? '' : pin.unread ? t('draw.pinUnread', { n: pin.count, unread: pin.unread }) : t('draw.pin', { n: pin.count }));
 const parentId = (c) => (c.parentTitle ? `${c.parentTitle} › ${c.id}` : c.id);
 const md = (text) => oneLine(String(text ?? '')).replace(/\|/g, '\\|');
 
 const TEXT = {
   board(m) {
-    const rows = m.columns.flatMap((col) => col.cards.map((c) => [parentId(c), c.title, c.owner?.name ?? '담당 없음', c.dueLabel?.text ?? '', bar(c.stepsDone, c.stepsTotal), [pinText(c.pin), tagsText(c.tags)].filter(Boolean).join(' ')]));
+    const rows = m.columns.flatMap((col) => col.cards.map((c) => [parentId(c), c.title, c.owner?.name ?? t('cli.noOwner'), c.dueLabel?.text ?? '', bar(c.stepsDone, c.stepsTotal), [pinText(c.pin), tagsText(c.tags)].filter(Boolean).join(' ')]));
     const lines = columns(rows, [24, 22, 12]);
     let i = 0;
-    return [m.title, ...m.columns.flatMap((col) => [`== ${col.name} ${col.cards.length} ==`, ...(col.cards.length ? col.cards.map(() => `  ${lines[i++]}`) : ['  비어 있음'])])].join('\n');
+    return [m.title, ...m.columns.flatMap((col) => [`== ${col.name} ${col.cards.length} ==`, ...(col.cards.length ? col.cards.map(() => `  ${lines[i++]}`) : [`  ${t('draw.empty')}`])])].join('\n');
   },
-  ticket({ ticket: t }) {
+  ticket({ ticket }) {
     const out = [
-      `${parentId(t)} · ${t.levelName} · ${t.statusName}${t.archivedAt ? ' · 보관함' : ''}  ${tagsText(t.tags)}`.trimEnd(),
-      t.title,
-      [`담당 ${t.owner?.name ?? '없음'}`, t.start || t.due ? `${t.start?.slice(5) ?? '?'} ~ ${t.due?.slice(5) ?? '?'}${t.dueLabel ? ` (${t.dueLabel.text.split(' · ')[1]})` : ''}` : null,
-        t.stepsTotal ? `작업 순서 ${t.stepsDone}/${t.stepsTotal}` : null, pinText(t.pin) || null].filter(Boolean).join(' · '),
+      `${parentId(ticket)} · ${ticket.levelName} · ${ticket.statusName}${ticket.archivedAt ? ` · ${t('draw.archived')}` : ''}  ${tagsText(ticket.tags)}`.trimEnd(),
+      ticket.title,
+      [t('draw.owner', { name: ticket.owner?.name ?? t('word.none') }),
+        ticket.start || ticket.due ? `${ticket.start?.slice(5) ?? '?'} ~ ${ticket.due?.slice(5) ?? '?'}${ticket.dueLabel ? ` (${ticket.dueLabel.text.split(' · ')[1]})` : ''}` : null,
+        ticket.stepsTotal ? t('cli.steps', { done: ticket.stepsDone, total: ticket.stepsTotal }) : null, pinText(ticket.pin) || null].filter(Boolean).join(' · '),
     ];
-    if (t.summary) out.push(`요약: ${t.summary}`);
-    if (t.decision) {
-      const d = t.decision;
-      out.push('', `정하실 것: ${oneLine(d.ask)}${d.picked ? ` → ${d.picked} 고름` : ' · 고르기 기다림'}`, ...(d.note ? [`  ${oneLine(d.note)}`] : []));
-      out.push(...columns(d.options.map((o) => [`  (${o.key}) ${oneLine(o.name)}`, o.recommended ? '추천' : '', [o.what, o.risk && `걸림: ${o.risk}`].filter(Boolean).map(oneLine).join(' / ')]), [24, 4]));
+    if (ticket.summary) out.push(t('draw.summary', { summary: ticket.summary }));
+    if (ticket.decision) {
+      const d = ticket.decision;
+      out.push('', d.picked ? t('draw.decisionPicked', { ask: oneLine(d.ask), key: d.picked }) : t('draw.decisionWaiting', { ask: oneLine(d.ask) }), ...(d.note ? [`  ${oneLine(d.note)}`] : []));
+      out.push(...columns(d.options.map((o) => [`  (${o.key}) ${oneLine(o.name)}`, o.recommended ? t('draw.recommended') : '',
+        [o.what, o.risk && t('draw.risk', { risk: o.risk })].filter(Boolean).map(oneLine).join(' / ')]), [24, 4]));
     }
-    if (t.steps.length) out.push('', `작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}`, ...t.steps.map((s, i) => `  [${s.done ? 'x' : ' '}] ${i + 1}. ${oneLine(s.text)}${s.doneAt ? `  ${s.doneAt.slice(5)}` : ''}`));
+    if (ticket.steps.length) {
+      out.push('', t('cli.steps', { done: ticket.steps.filter((s) => s.done).length, total: ticket.steps.length }),
+        ...ticket.steps.map((s, i) => `  [${s.done ? 'x' : ' '}] ${i + 1}. ${oneLine(s.text)}${s.doneAt ? `  ${s.doneAt.slice(5)}` : ''}`));
+    }
     const indented = (label, text) => blockText(text).split('\n').map((line, i) => (i ? `  ${line}` : `${label}${line}`));
-    if (t.progress) out.push('', ...indented('진행: ', t.progress));
-    out.push(...indented('막힌 점: ', t.blocked ?? '없음'));
-    const checks = (verified) => t.checks.filter((c) => c.verified === verified).map((c) => `  [${verified ? 'x' : ' '}] ${oneLine(c.text)}${c.images.length ? `  (그림 ${c.images.join(', ')})` : ''}`);
-    if (t.checks.length) out.push('', '확인한 것', ...(checks(true).length ? checks(true) : ['  없음']), '못 한 것', ...(checks(false).length ? checks(false) : ['  없음']));
-    if (t.images.length) out.push(`그림: ${t.images.map((image) => `${image.n} ${oneLine(image.name)}`).join(', ')}`);
-    if (t.children.length) out.push(`하위: ${t.children.join(', ')}`);
-    out.push('', t.comments.length ? `댓글 ${t.comments.length}` : '아직 댓글이 없어요');
-    for (const c of t.comments) {
-      out.push(`  #${c.n} ${c.byName}${c.toNames.length ? ` → ${c.toNames.join(', ')}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${c.at.slice(5, 16).replace('T', ' ')}${c.unread ? '  [안 읽음]' : ''}${c.origin === 'file' ? `  [${fileMark()}]` : ''}`,
-        ...blockText(c.text).split('\n').map((line) => `     ${line}`));
+    if (ticket.progress) out.push('', ...indented(t('cli.progressLabel'), ticket.progress));
+    out.push(...indented(t('cli.blockedLabel'), ticket.blocked ?? t('word.none')));
+    const checks = (verified) => ticket.checks.filter((c) => c.verified === verified)
+      .map((c) => `  [${verified ? 'x' : ' '}] ${oneLine(c.text)}${c.images.length ? `  ${t('draw.checkImages', { list: c.images.join(', ') })}` : ''}`);
+    const none = [`  ${t('word.none')}`];
+    if (ticket.checks.length) out.push('', t('word.field.checks'), ...(checks(true).length ? checks(true) : none), t('draw.unverified'), ...(checks(false).length ? checks(false) : none));
+    if (ticket.images.length) out.push(t('cli.images', { list: ticket.images.map((image) => `${image.n} ${oneLine(image.name)}`).join(', ') }));
+    if (ticket.children.length) out.push(t('cli.children', { list: ticket.children.join(', ') }));
+    out.push('', ticket.comments.length ? t('draw.comments', { n: ticket.comments.length }) : t('draw.noComments'));
+    for (const c of ticket.comments) {
+      out.push(`  #${c.n} ${c.byName}${c.toNames.length ? ` → ${c.toNames.join(', ')}` : ''} · ${t(c.intent === 'ask' ? 'cli.comment.ask' : 'cli.comment.note')} · ${c.at.slice(5, 16).replace('T', ' ')}`
+        + `${c.unread ? `  ${t('draw.unreadMark')}` : ''}${c.origin === 'file' ? `  [${fileMark()}]` : ''}`, ...blockText(c.text).split('\n').map((line) => `     ${line}`));
     }
     return out.join('\n');
   },
   turn(m) {
-    if (!m.items.length) return [`${m.title}\n  지금은 내 차례가 없어요${m.fyi.length ? `\n참고 ${m.fyi.length}건` : ''}`, m.fileLine].filter(Boolean).join('\n');
-    const rows = m.items.map((r) => [KIND_NAMES[r.kind], `${r.ticket} ${r.title}`, r.byPerson.name, `"${r.ask}"`]);
-    const extra = (r) => (r.kind === 'choose' ? `     ${r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ' 추천' : ''}`).join(' · ')}`
-      : r.kind === 'approve' && r.card ? `     확인한 것 ${r.card.checksVerified} · 못 한 것 ${r.card.checksTotal - r.card.checksVerified} · 그림 ${r.card.imageCount}` : null);
+    if (!m.items.length) return [`${m.title}\n  ${t('cli.turnEmpty')}${m.fyi.length ? `\n${t('draw.fyi', { n: m.fyi.length })}` : ''}`, m.fileLine].filter(Boolean).join('\n');
+    const rows = m.items.map((r) => [t(KIND_NAMES[r.kind]), `${r.ticket} ${r.title}`, r.byPerson.name, `"${r.ask}"`]);
+    const extra = (r) => (r.kind === 'choose' ? `     ${r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ` ${t('draw.recommended')}` : ''}`).join(' · ')}`
+      : r.kind === 'approve' && r.card ? `     ${t('draw.evidence', { verified: r.card.checksVerified, open: r.card.checksTotal - r.card.checksVerified, images: r.card.imageCount })}` : null);
     const lines = columns(rows, [6, 24, 12]);
-    return [`${m.title} · ${m.items.length}건`, ...m.items.flatMap((r, i) => [`  ${lines[i]}`, extra(r)].filter(Boolean)), ...(m.fyi.length ? [`참고 ${m.fyi.length}건(할 일 없음)`] : []), ...(m.fileLine ? [m.fileLine] : [])].join('\n');
+    return [t('draw.turnCount', { title: m.title, n: m.items.length }), ...m.items.flatMap((r, i) => [`  ${lines[i]}`, extra(r)].filter(Boolean)),
+      ...(m.fyi.length ? [t('draw.fyiIdle', { n: m.fyi.length })] : []), ...(m.fileLine ? [m.fileLine] : [])].join('\n');
   },
   gantt(m) {
     // 하루 = 두 칸. = 기간, / 끝난 일, ! 마감 지남, | 오늘
@@ -201,8 +210,9 @@ const TEXT = {
       if (r.late && day > r.due && day <= m.today) return '!!';
       return i === todayAt ? '| ' : '  ';
     }).join('');
-    const axis = `${' '.repeat(size)}  ${m.from.slice(5)}${' '.repeat(Math.max(1, todayAt * 2 - 5))}오늘 ${m.today.slice(5)}`;
-    const rows = m.rows.map((r) => `${fit(label(r), size)}  ${line(r).trimEnd()}${r.level === 'milestone' && r.due ? `  목표 ${r.due.slice(5)}` : ''}${r.late ? `  ${dueLabel(r.due, m.today).text.split(' · ')[1]}` : ''}`);
+    const axis = `${' '.repeat(size)}  ${m.from.slice(5)}${' '.repeat(Math.max(1, todayAt * 2 - 5))}${t('draw.today', { date: m.today.slice(5) })}`;
+    const rows = m.rows.map((r) => `${fit(label(r), size)}  ${line(r).trimEnd()}${r.level === 'milestone' && r.due ? `  ${t('draw.target', { date: r.due.slice(5) })}` : ''}`
+      + `${r.late ? `  ${dueLabel(r.due, m.today).text.split(' · ')[1]}` : ''}`);
     return [`${m.title} · ${m.from.slice(5)} ~ ${m.to.slice(5)}`, ...(m.clipped ? [m.clipped] : []), axis, ...rows].join('\n');
   },
 };
@@ -211,20 +221,23 @@ const MD = {
   board(m) {
     const rows = m.columns.flatMap((col) => col.cards.map((c) => `| ${col.name} | ${md(parentId(c))} | **${md(c.title)}** | ${md(c.owner?.name ?? '')} | ${md(c.dueLabel?.text ?? '')} | ${c.stepsTotal ? `${c.stepsDone}/${c.stepsTotal}` : ''} | ${md([pinText(c.pin), tagsText(c.tags)].filter(Boolean).join(' '))} |`));
     const empty = m.columns.filter((col) => !col.cards.length).map((col) => col.name);
-    return ['| 칸 | 상위 › 번호 | 제목 | 담당 | 마감 | 진행 | 표시 |', '|---|---|---|---|---|---|---|', ...rows, ...(empty.length ? ['', `비어 있음: ${empty.join(', ')}`] : [])].join('\n');
+    return [t('draw.md.boardHead'), '|---|---|---|---|---|---|---|', ...rows, ...(empty.length ? ['', t('draw.emptyColumns', { list: empty.join(', ') })] : [])].join('\n');
   },
   ticket(m) {
     return ['```text', TEXT.ticket(m), '```'].join('\n');
   },
   turn(m) {
     const file = m.fileLine ? ['', m.fileLine] : [];
-    if (!m.items.length) return [`**${md(m.title)}**: 지금은 내 차례가 없어요`, ...file].join('\n');
-    const rows = m.items.map((r) => `| ${KIND_NAMES[r.kind]} | ${r.ticket} ${md(r.title)} | ${md(r.byPerson.name)} | ${md(r.ask)}${r.kind === 'choose' ? `<br>${md(r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ' 추천' : ''}`).join(' · '))}` : ''} |`);
-    return [`**${md(m.title)}** · ${m.items.length}건`, '', '| 할 일 | 티켓 | 보낸 사람 | 물음 |', '|---|---|---|---|', ...rows, ...(m.fyi.length ? ['', `참고 ${m.fyi.length}건(할 일 없음)`] : []), ...file].join('\n');
+    if (!m.items.length) return [t('draw.md.turnEmpty', { title: md(m.title) }), ...file].join('\n');
+    const options = (r) => md(r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ` ${t('draw.recommended')}` : ''}`).join(' · '));
+    const rows = m.items.map((r) => `| ${t(KIND_NAMES[r.kind])} | ${r.ticket} ${md(r.title)} | ${md(r.byPerson.name)} | ${md(r.ask)}${r.kind === 'choose' ? `<br>${options(r)}` : ''} |`);
+    return [t('draw.md.turnCount', { title: md(m.title), n: m.items.length }), '', t('draw.md.turnHead'), '|---|---|---|---|', ...rows,
+      ...(m.fyi.length ? ['', t('draw.fyiIdle', { n: m.fyi.length })] : []), ...file].join('\n');
   },
   gantt(m) {
     const rows = m.rows.map((r) => `| ${'· '.repeat(r.depth)}${r.id} ${md(r.title)} | ${md(r.owner?.name ?? '')} | ${r.start?.slice(5) ?? ''} | ${r.due?.slice(5) ?? ''} | ${r.done ? md(r.statusName) : r.late ? `**${dueLabel(r.due, m.today).text.split(' · ')[1]}**` : ''} |`);
-    return [`**${m.title}** · ${m.from.slice(5)} ~ ${m.to.slice(5)} · 오늘 ${m.today.slice(5)}`, ...(m.clipped ? ['', m.clipped] : []), '', '| 일 | 담당 | 시작 | 마감 | 표시 |', '|---|---|---|---|---|', ...rows].join('\n');
+    return [t('draw.md.ganttTitle', { title: m.title, from: m.from.slice(5), to: m.to.slice(5), today: m.today.slice(5) }), ...(m.clipped ? ['', m.clipped] : []), '',
+      t('draw.md.ganttHead'), '|---|---|---|---|---|', ...rows].join('\n');
   },
 };
 
@@ -240,7 +253,7 @@ const MD = {
  * @returns {{what: string, format: string, title: string, body: string}}
  */
 export function draw(state, { what, id, format, viewer, today }) {
-  if (!['html', 'md', 'text'].includes(format)) fail('bad_request', '--format 은 html, md, text 가운데 하나');
+  if (!['html', 'md', 'text'].includes(format)) fail('bad_request', t('err.draw.format'));
   const m = model(state, { what, id, viewer, today });
   const body = format === 'html' ? drawHtml(what, m, state.config.people) : format === 'md' ? MD[what](m) : TEXT[what](m);
   return { what, format, title: m.title, body };

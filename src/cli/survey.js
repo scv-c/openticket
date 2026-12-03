@@ -19,7 +19,7 @@ const clip = (text, size = Infinity) => {
   return line.length > size ? `${line.slice(0, size - 1)}…` : line;
 };
 // 목록을 size 개로 자르고 남은 수를 끝에 한 칸으로
-const cap = (list, size) => (list.length > size ? [...list.slice(0, size), `… 외 ${list.length - size}`] : list);
+const cap = (list, size) => (list.length > size ? [...list.slice(0, size), t('survey.more', { n: list.length - size })] : list);
 
 // git 은 읽기 전용으로만(ls-files, log, branch, tag, status). 잠금 파일도 안 만들게 --no-optional-locks,
 // 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 받은 프로젝트의 설정에 적힌 명령이 돌지 않게 fsmonitor · 훅 자리 · 서명 확인을 끄고
@@ -118,7 +118,7 @@ function outline(text) {
   // 제목이 많으면 앞 넷과 뒤 넷(결정 기록처럼 최근 것이 끝에 쌓이는 문서도 보이게)
   const half = LIMIT.headings / 2;
   return {
-    headings: headings.length > LIMIT.headings ? [...headings.slice(0, half), `…${headings.length - LIMIT.headings}개…`, ...headings.slice(-half)] : headings,
+    headings: headings.length > LIMIT.headings ? [...headings.slice(0, half), t('survey.moreHeadings', { n: headings.length - LIMIT.headings }), ...headings.slice(-half)] : headings,
     tasks: cap(tasks, LIMIT.tasks),
   };
 }
@@ -171,7 +171,8 @@ function readGit(root, since, board) {
   });
   const weeks = new Map();
   const touched = new Map();
-  const topOf = (path) => (path.includes('/') ? path.split('/')[0] : '맨 위');
+  const top = t('survey.top');
+  const topOf = (path) => (path.includes('/') ? path.split('/')[0] : top);
   commits.forEach((c, i) => {
     const week = weeks.get(monday(c.date)) ?? { week: monday(c.date), commits: 0, areas: new Map() };
     const tops = {};
@@ -179,7 +180,7 @@ function readGit(root, since, board) {
       tops[topOf(path)] = (tops[topOf(path)] ?? 0) + 1;
       if (!touched.has(path)) touched.set(path, c.at);
     }
-    c.area = Object.entries(tops).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '맨 위';
+    c.area = Object.entries(tops).sort((a, b) => b[1] - a[1])[0]?.[0] ?? top;
     for (const name of new Set([...Object.keys(tops), c.area])) {
       const area = week.areas.get(name) ?? { name, commits: 0, subjects: [] };
       if (tops[name]) area.commits++;
@@ -217,34 +218,35 @@ function readGit(root, since, board) {
 
 // 사람과 AI 가 읽는 글
 function render(m) {
-  const out = [`openticket survey · ${m.name} · ${m.root}`, '읽기만 함: 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀', '', '== 프로젝트 =='];
-  out.push(`맨 위 파일 ${m.top.length}${m.top.length ? `: ${cap(m.top, 20).map((name) => clip(name)).join(', ')}` : ''}`);
-  for (const f of m.folders) out.push(`${clip(f.name)}/ 파일 ${f.files} · ${f.exts.map(([ext, n]) => `${clip(ext)} ${n}`).join(', ')}`);
-  if (m.capped) out.push(`파일이 ${LIMIT.files}개를 넘어 세다 멈춤`);
-  if (m.traces.length) out.push(`다른 탐색 도구가 남긴 것, 읽지 않음: ${m.traces.join(', ')}`);
+  const out = [`openticket survey · ${m.name} · ${m.root}`, t('survey.readOnly'), '', t('survey.project')];
+  out.push(m.top.length ? t('survey.topFiles', { n: m.top.length, list: cap(m.top, 20).map((name) => clip(name)).join(', ') }) : t('survey.noTopFiles', { n: 0 }));
+  for (const f of m.folders) out.push(t('survey.folder', { name: clip(f.name), files: f.files, exts: f.exts.map(([ext, n]) => `${clip(ext)} ${n}`).join(', ') }));
+  if (m.capped) out.push(t('survey.capped', { max: LIMIT.files }));
+  if (m.traces.length) out.push(t('survey.traces', { list: m.traces.join(', ') }));
 
-  out.push('', `== 문서 ${m.docs.length}/${m.docsTotal} · README 먼저, 그다음 최근에 고친 차례 ==`);
+  out.push('', t('survey.docs', { n: m.docs.length, total: m.docsTotal }));
   for (const d of m.docs) {
-    out.push(`${clip(d.path)} · ${d.modified} 고침`);
-    if (d.headings.length) out.push(`  제목: ${d.headings.join(' / ')}`);
+    out.push(t('survey.doc', { path: clip(d.path), date: d.modified }));
+    if (d.headings.length) out.push(`  ${t('survey.headings', { list: d.headings.join(' / ') })}`);
     out.push(...d.tasks.map((task) => `  ${task}`));
   }
 
   const g = m.git;
   if (m.gitUnreadable) return [...out, '', t('survey.gitUnreadable')];
   if (m.gitSkipped.length) return [...out, '', t('survey.gitSkipped', { names: clip(m.gitSkipped.slice(0, 3).join(' · '), 120) })];
-  if (!g) return [...out, '', '== git: 저장소가 아님 =='];
-  out.push('', `== git · 커밋 ${g.commits}, 합치기 커밋 빼고 · ${g.first ?? '-'} ~ ${g.last ?? '-'}${g.since ? ` · ${g.since} 부터` : ''} · 지금 브랜치 ${g.branch ?? '-'} ==`);
-  out.push(`최근 커밋 ${g.recent.length}: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목`, ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${clip(c.area)} · ${c.subject}`));
-  out.push(`주마다: 커밋 수 · 폴더별로 그 폴더를 고친 커밋 수. 그 아래는 최근 ${LIMIT.recent}개보다 앞선 커밋: 가장 많이 고친 폴더 · 날짜 · 제목`);
+  if (!g) return [...out, '', t('survey.noGit')];
+  const head = { n: g.commits, first: g.first ?? '-', last: g.last ?? '-', since: g.since, branch: g.branch ?? '-' };
+  out.push('', t(g.since ? 'survey.gitSince' : 'survey.git', head));
+  out.push(t('survey.recent', { n: g.recent.length }), ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${clip(c.area)} · ${c.subject}`));
+  out.push(t('survey.weeksHead', { recent: LIMIT.recent }));
   for (const w of g.weeks) {
-    out.push(`${w.week} 주 · 커밋 ${w.commits} · ${w.areas.filter((a) => a.commits).map((a) => `${clip(a.name)} ${a.commits}`).join(', ')}`);
+    out.push(t('survey.week', { week: w.week, n: w.commits, areas: w.areas.filter((a) => a.commits).map((a) => `${clip(a.name)} ${a.commits}`).join(', ') }));
     for (const a of w.areas) out.push(...a.subjects.map((subject) => `  ${clip(a.name)} · ${subject}`));
   }
-  if (g.older) out.push(`그 전 ${g.older.weeks}주 · 커밋 ${g.older.commits}`);
-  out.push(`안 합친 브랜치 ${g.branchesTotal}`, ...g.branches.map((b) => `  ${clip(b.name)} · ${clip(b.date)} · ${b.subject}`));
-  out.push(`꼬리표 ${g.tags.length}${g.tags.length ? `: ${g.tags.map((t) => `${clip(t.name)} ${clip(t.date)}`).join(', ')}` : ''}`);
-  out.push(`커밋 안 한 변경 ${g.changesTotal}`, ...g.changes.map((line) => `  ${clip(line)}`));
+  if (g.older) out.push(t('survey.older', { weeks: g.older.weeks, n: g.older.commits }));
+  out.push(t('survey.branches', { n: g.branchesTotal }), ...g.branches.map((b) => `  ${clip(b.name)} · ${clip(b.date)} · ${b.subject}`));
+  out.push(g.tags.length ? t('survey.tags', { n: g.tags.length, list: g.tags.map((tag) => `${clip(tag.name)} ${clip(tag.date)}`).join(', ') }) : t('survey.noTags', { n: 0 }));
+  out.push(t('survey.changes', { n: g.changesTotal }), ...g.changes.map((line) => `  ${clip(line)}`));
   return out;
 }
 
@@ -252,31 +254,32 @@ function render(m) {
 // → 오래된 주를 "그 전 N주" 한 줄로 → 오래 안 고친 문서. 할 일 줄과 최근 커밋 · 커밋 안 한 변경은 끝까지 남김. 줄인 것은 끝에 한 줄로
 function fit(m, max) {
   if (render(m).length <= max) return render(m);
+  // 줄인 것마다의 이름(언어 묶음의 열쇠)과 줄이는 한 걸음
   const steps = [
-    ['문서 제목 줄', () => m.docs.findLast((d) => d.headings.length)?.headings.splice(0).length],
-    ['주마다의 커밋 제목', () => {
+    ['survey.cut.headings', () => m.docs.findLast((d) => d.headings.length)?.headings.splice(0).length],
+    ['survey.cut.subjects', () => {
       const week = m.git?.weeks.findLast((w) => w.areas.some((a) => a.subjects.length));
       week?.areas.forEach((a) => a.subjects.splice(0));
       return Boolean(week);
     }],
-    ['주', () => {
+    ['survey.cut.weeks', () => {
       const week = m.git?.weeks.pop();
       if (week) m.git.older = { weeks: (m.git.older?.weeks ?? 0) + 1, commits: (m.git.older?.commits ?? 0) + week.commits };
       return Boolean(week);
     }],
-    ['문서', () => m.docs.pop()],
+    ['survey.cut.docs', () => m.docs.pop()],
   ];
-  for (const [name, cut] of steps) {
+  for (const [key, cut] of steps) {
     let n = 0;
     while (render(m).length > max - 1 && cut()) n++;
-    if (n) m.trimmed.push(`${name} ${n}`);
+    if (n) m.trimmed.push(t(key, { n }));
   }
   let lines = render(m);
   if (lines.length > max - 1) {
-    m.trimmed.push(`끝의 ${lines.length - (max - 1)}줄`);
+    m.trimmed.push(t('survey.cut.tail', { n: lines.length - (max - 1) }));
     lines = lines.slice(0, max - 1);
   }
-  return [...lines, `줄인 것, --max ${max}: ${m.trimmed.join(', ')}`];
+  return [...lines, t('survey.trimmed', { max, list: m.trimmed.join(', ') })];
 }
 
 /**

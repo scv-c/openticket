@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { OtError, fail } from './errors.js';
 import { findStatus, kindOf } from './statuses.js';
 import { bad, checkKeys, createTicket, endOrder, isLine, updateTicket } from './tickets.js';
@@ -11,7 +12,7 @@ const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/;
 function doneStamp(value, ctx) {
   if (value == null) return ctx.at;
   if (typeof value === 'string' && STAMP.test(value)) return value;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) bad('doneAt', '끝난 때는 YYYY-MM-DD 날짜나 시각');
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) bad('doneAt', t('err.import.doneAt'));
   return `${value}T00:00:00${ctx.at.slice(19)}`;
 }
 
@@ -26,7 +27,7 @@ function doneStamp(value, ctx) {
  *   tickets 는 쓸 티켓(새것과 날짜가 함께 바뀐 기존 것), changes 는 기존 티켓의 날짜 바뀜
  */
 export function importTickets(state, drafts, ctx) {
-  if (!Array.isArray(drafts) || !drafts.length) fail('bad_request', '초안은 티켓 칸의 배열: [{ref, level, title, parent, status, …}]');
+  if (!Array.isArray(drafts) || !drafts.length) fail('bad_request', t('err.import.notList'));
   const work = { ...state, tickets: { ...state.tickets }, events: [...state.events] };
   const ids = {};
   const events = [];
@@ -35,11 +36,11 @@ export function importTickets(state, drafts, ctx) {
     try {
       checkKeys(draft, DRAFT_KEYS);
       const { ref, parent = null, status: wanted, summary, steps, overview, doneAt, ...base } = draft;
-      if (!isLine(ref) || /^[MT]-\d+$/.test(ref) || drafts.findIndex((d) => d?.ref === ref) !== i) bad('ref', `ref는 초안끼리 겹치지 않는 이름 한 줄(번호 모양은 안 됨): ${ref}`);
+      if (!isLine(ref) || /^[MT]-\d+$/.test(ref) || drafts.findIndex((d) => d?.ref === ref) !== i) bad('ref', t('err.import.ref', { ref }));
       const at = parent == null ? -1 : drafts.findIndex((d) => d?.ref === parent);
-      if (at >= i) bad('parent', `상위 ${parent}는 이 초안보다 앞줄에 둬야 함`);
-      if (at >= 0 && !ids[parent]) bad('parent', `상위 ${parent} 초안이 틀려 함께 못 만듦`);
-      const status = wanted === undefined ? null : findStatus(state.config, wanted) ?? bad('status', `없는 상태: ${wanted}`);
+      if (at >= i) bad('parent', t('err.import.parentOrder', { parent }));
+      if (at >= 0 && !ids[parent]) bad('parent', t('err.import.parentBroken', { parent }));
+      const status = wanted === undefined ? null : findStatus(state.config, wanted) ?? bad('status', t('err.status.missing', { status: wanted }));
 
       const made = createTicket(work, { ...base, parent: ids[parent] ?? parent }, ctx);
       const done = kindOf(state.config, status) === 'done' ? doneStamp(doneAt ?? made.ticket.due, ctx) : null;
@@ -61,8 +62,8 @@ export function importTickets(state, drafts, ctx) {
     }
   });
   if (errors.length) {
-    const list = errors.map((e) => `${e.line}째 초안(${e.ref ?? 'ref 없음'}) ${e.message}`).join(' · ');
-    fail(errors[0].code, `초안이 틀려 아무것도 만들지 않음: ${list}`, { errors });
+    const list = errors.map((e) => t('err.import.line', { line: e.line, ref: e.ref ?? t('err.import.noRef'), message: e.message })).join(' · ');
+    fail(errors[0].code, t('err.import.failed', { list }), { errors });
   }
   // doneAt 이 없는 끝난 일은 날짜 셈이 다 끝난 뒤의 마감으로(뒤에 온 하위가 상위의 마감을 채우므로)
   for (const draft of drafts) {

@@ -1,15 +1,16 @@
 import { t } from '../i18n.js';
 import { fail } from './errors.js';
-import { DATE_NAMES, changesText, monthDay } from './dates.js';
+import { changesText, spanText } from './dates.js';
 import { isTicketId } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
 import { idText, lineText, nameText, oneLine } from './text.js';
 import { firstOf, statusName } from './statuses.js';
 
+// 고친 칸의 이름(깨운 줄): 화면과 같은 낱말(word.field.*)
 const FIELD_NAMES = {
-  title: '제목', summary: '요약', owner: '담당', parent: '상위', overview: '개요', steps: '작업 순서', checks: '확인한 것', progress: '진행', blocked: '막힌 점',
-  images: '그림',
+  title: 'word.field.title', summary: 'word.field.summary', owner: 'word.field.owner', parent: 'word.field.parent', overview: 'word.field.overview',
+  steps: 'word.field.steps', checks: 'word.field.checks', progress: 'word.field.progress', blocked: 'word.field.blocked', images: 'word.field.images',
 };
 
 // 사람이 했을 때의 깨움 등급(규격 Ⅳ-4 표). 표에 없는 종류는 안 깨움
@@ -64,7 +65,7 @@ export function talkOf(state, role, at) {
  */
 export function actorOf(state, { via, session, as }) {
   const id = via !== 'cli' ? 'me' : as || state.listeners.find((l) => l.session === session)?.as || (session ? null : 'me');
-  if (id && !state.config.people.some((p) => p.id === id)) fail('bad_request', `없는 참여자: ${id}`);
+  if (id && !state.config.people.some((p) => p.id === id)) fail('bad_request', t('err.person.missing', { id }));
   return id;
 }
 
@@ -197,16 +198,6 @@ export function startSeq(events, session, cursor, since) {
   return first ? first.seq - 1 : (events.at(-1)?.seq ?? 0);
 }
 
-// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 참여자 바뀜의 역할 정의 · 하는 일 토막, 글로 못 옮긴 기록 한 줄
-const TEXT = {
-  harnessSet: (who, name) => `역할 정의 ${who} → ${name}`,
-  harnessChanged: (who) => `역할 정의 바꿈 ${who}`,
-  harnessCleared: (who) => `역할 정의 지움 ${who}`,
-  aboutSet: (who) => `하는 일 바꿈 ${who}`,
-  aboutCleared: (who) => `하는 일 지움 ${who}`,
-  unreadable: '기록의 모양이 틀려 내용을 옮기지 못함',
-};
-
 // 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂 · 역할 정의 · 하는 일.
 // 역할 정의는 이름 꼴(harnessOf)일 때만 그 이름을 찍고, 아니면(손으로 적은 기록 등) 바뀌었다고만. 이름은 줄에 싣는 꼴(nameText)로 12자까지
 function peopleChanges([before, after]) {
@@ -214,15 +205,15 @@ function peopleChanges([before, after]) {
   return after.flatMap((p) => {
     const old = before.find((b) => b.id === p.id);
     const who = `${nameText(p.name, 12)}(${idText(p.id)})`;
-    if (!old) return [`더함 ${who}`];
-    if (!old.handover && p.handover) return [`뺌 ${who} → ${nameOf(p.handover)}`];
+    if (!old) return [t('event.person.added', { who })];
+    if (!old.handover && p.handover) return [t('event.person.removed', { who, to: nameOf(p.handover) })];
     return [
-      old.handover && !p.handover && `다시 더함 ${who}`,
-      old.name !== p.name && `이름 ${nameText(old.name, 12)} → ${who}`,
-      (old.host ?? null) !== (p.host ?? null) && (p.host ? `맡김 ${who} → ${nameOf(p.host)}` : `맡김 풂 ${who}`),
-      (old.harness ?? null) !== (p.harness ?? null) && (!p.harness ? TEXT.harnessCleared(who)
-        : harnessOf(p.harness) ? TEXT.harnessSet(who, harnessOf(p.harness)) : TEXT.harnessChanged(who)),
-      (old.about ?? null) !== (p.about ?? null) && (p.about ? TEXT.aboutSet(who) : TEXT.aboutCleared(who)),
+      old.handover && !p.handover && t('event.person.restored', { who }),
+      old.name !== p.name && t('event.person.renamed', { old: nameText(old.name, 12), who }),
+      (old.host ?? null) !== (p.host ?? null) && (p.host ? t('event.person.hosted', { who, host: nameOf(p.host) }) : t('event.person.unhosted', { who })),
+      (old.harness ?? null) !== (p.harness ?? null) && (!p.harness ? t('event.person.harnessCleared', { who })
+        : harnessOf(p.harness) ? t('event.person.harnessSet', { who, name: harnessOf(p.harness) }) : t('event.person.harnessChanged', { who })),
+      (old.about ?? null) !== (p.about ?? null) && (p.about ? t('event.person.aboutSet', { who }) : t('event.person.aboutCleared', { who })),
     ].filter(Boolean);
   });
 }
@@ -246,7 +237,7 @@ const head = (event) => {
   return `openticket #${seq} ${type} ${isTicketId(event?.ticket) ? event.ticket : '-'} ${idText(event?.by)}@${via}`;
 };
 // 기록 한 줄의 모양이 틀려(손으로 적은 줄 등) 글로 못 옮길 때의 맨 줄: 다섯 토막 + 고정된 글
-const plainLine = (event) => `${head(event)} :: ${TEXT.unreadable}`;
+const plainLine = (event) => `${head(event)} :: ${t('event.unreadable')}`;
 
 /**
  * 기다리는 명령이 찍는 한 줄(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글. 모양이 틀려 글로 못 옮기는 기록도 맨 줄 하나로(던지지 않음)
@@ -266,58 +257,65 @@ export function eventLine(event, state) {
 // 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 모르는 번호는 번호 꼴이 아니면 -.
 // 지금 설정 · 티켓 파일에서 가져오는 이름 · 칸 이름(12자) · 제목(40자)은 줄에 싣는 꼴(nameText): 그 글로 사람의 말 꼴을 지어내지 못하게
 function fullLine(event, state) {
-  const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? '없음' : idText(id)), 12);
+  const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? t('word.none') : idText(id)), 12);
   const title = nameText(state.tickets[event.ticket]?.title ?? event.ticket, 40);
   const d = event.data ?? {};
   // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
   const column = (id) => nameText(statusName(state.config, id), 12);
   const first = (kind) => column(firstOf(state.config, kind));
   // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자.
-  // 끝 괄호는 영어 열쇠 ask · note 로 시작(AI 는 이 낱말로 물음과 알림을 가름, 뒤의 글은 읽는 글)
+  // 끝 괄호는 영어 열쇠 ask · note 로 시작(AI 는 이 낱말로 물음과 알림을 가름, 뒤의 글은 읽는 글. 어느 언어의 글이든 이 낱말로 시작: test/i18n.test.js)
   const said = () => {
     const to = d.to?.length ? ` → ${d.to.map(name).join(', ')}` : '';
-    const written = d.writtenBy ? `, ${name(d.writtenBy)} 옮겨 적음` : '';
-    return `${name(d.by ?? event.by)}${to}: "${d.text}" (${d.intent === 'ask' ? 'ask: 물음, 답을 기다림' : 'note: 알림'}${written})`;
+    const tail = d.writtenBy ? t(d.intent === 'ask' ? 'event.said.askWritten' : 'event.said.noteWritten', { writer: name(d.writtenBy) })
+      : t(d.intent === 'ask' ? 'event.said.ask' : 'event.said.note');
+    return `${name(d.by ?? event.by)}${to}: "${d.text}" (${tail})`;
   };
   // 함께 바뀐 날짜: "함께 늘어남: T-10, T-1 마감 12-10 → 12-11"(규격 Ⅴ-3 의 예)
   const along = () => {
     const grown = (d.changes ?? []).filter((c) => c.from === null || (c.field === 'due' ? c.to > c.from : c.to < c.from));
     const shrunk = (d.changes ?? []).filter((c) => !grown.includes(c));
-    return [['늘어남', grown], ['줄어듦', shrunk]].filter(([, list]) => list.length).map(([verb, list]) => `. 함께 ${verb}: ${changesText(list).join(', ')}`).join('');
+    return [['event.along.grown', grown], ['event.along.shrunk', shrunk]].filter(([, list]) => list.length)
+      .map(([key, list]) => `. ${t(key, { list: changesText(list).join(', ') })}`).join('');
   };
   // 종류 · 칸 이름은 표에 직접 든 것만 찾음(기록 파일의 이름이 물려받는 이름이어도 그 이름 그대로)
   const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : null);
+  const field = (f) => (own(FIELD_NAMES, f) ? t(FIELD_NAMES[f]) : f);
   const texts = {
-    'ticket.created': () => `${d.level} "${d.title}" 만듦${d.parent ? ` · 상위 ${d.parent}` : ''}${along()}`,
-    'ticket.updated': () => `${title} ${(d.fields ?? []).map((f) => own(FIELD_NAMES, f) ?? f).join(' · ')} 고침${along()}`,
-    'ticket.rescheduled': () => `${title} ${['start', 'due'].filter((f) => d[f]).map((f) => `${DATE_NAMES[f]} ${monthDay(d[f][0])} → ${monthDay(d[f][1])}`).join(', ')}${along()}`,
-    'ticket.archived': () => `${title} 보관함`,
-    'ticket.unarchived': () => `${title} 보관에서 꺼냄`,
-    'image.added': () => `${title} 그림 ${d.n} 붙임: ${d.name}`,
-    'decision.asked': () => `${title} 정하실 것 올림: ${d.ask} (${(d.keys ?? []).join(' · ')})`,
-    'decision.picked': () => `${title} 정하실 것 ${d.key} 고름: ${d.name}`,
+    'ticket.created': () => `${t(d.parent ? 'event.createdUnder' : 'event.created', { level: d.level, title: d.title, parent: d.parent })}${along()}`,
+    'ticket.updated': () => `${t('event.updated', { title, fields: (d.fields ?? []).map(field).join(' · ') })}${along()}`,
+    'ticket.rescheduled': () => `${title} ${['start', 'due'].filter((f) => d[f]).map((f) => spanText(f, d[f][0], d[f][1])).join(', ')}${along()}`,
+    'ticket.archived': () => t('event.archived', { title }),
+    'ticket.unarchived': () => t('event.unarchived', { title }),
+    'image.added': () => t('event.imageAdded', { title, n: d.n, name: d.name }),
+    'decision.asked': () => t('event.decisionAsked', { title, ask: d.ask, keys: (d.keys ?? []).join(' · ') }),
+    'decision.picked': () => t('event.decisionPicked', { title, key: d.key, name: d.name }),
     'ticket.moved': () => `${title} ${column(d.from)} → ${column(d.to)}`,
-    'ticket.assigned': () => `${title} 담당 ${name(d.from)} → ${name(d.to)}`,
-    'ticket.reordered': () => `${title} 칸 안 순서 바꿈`,
-    'ticket.approved': () => `${title} 승인(${first('review')} → ${first('done')})`,
-    'ticket.rejected': () => `${title} 반려(${d.from ? column(d.from) : first('review')} → ${d.to ? column(d.to) : first('doing')})${d.reason ? `: "${d.reason}"` : ''}`,
-    'config.changed': () => `설정 바꿈: ${[
-      d.approveDone && `확인 방식 ${d.approveDone.join(' → ')}`,
-      d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => nameText(s.name, 12)).join(' · ')).join(' → ')}`,
-      d.people && `참여자 ${[...peopleChanges(d.people), ...keptText(d)].join(', ')}`,
-    ].filter(Boolean).join(', ')}`,
+    'ticket.assigned': () => t('event.assigned', { title, from: name(d.from), to: name(d.to) }),
+    'ticket.reordered': () => t('event.reordered', { title }),
+    'ticket.approved': () => t('event.approved', { title, from: first('review'), to: first('done') }),
+    'ticket.rejected': () => t(d.reason ? 'event.rejectedWhy' : 'event.rejected', {
+      title, from: d.from ? column(d.from) : first('review'), to: d.to ? column(d.to) : first('doing'), reason: d.reason,
+    }),
+    'config.changed': () => t('event.configChanged', {
+      changes: [
+        d.approveDone && t('event.config.approveDone', { modes: d.approveDone.join(' → ') }),
+        d.statuses && t('event.config.statuses', { columns: d.statuses.map((list) => list.map((s) => nameText(s.name, 12)).join(' · ')).join(' → ') }),
+        d.people && t('event.config.people', { changes: [...peopleChanges(d.people), ...keptText(d)].join(', ') }),
+      ].filter(Boolean).join(', '),
+    }),
   };
   // 보드 점검: 문제 수와 앞의 두 건(한 건은 자리와 글을 합쳐 80자까지). 0건은 앞서 알린 문제가 다 풀렸다는 알림
   const checked = () => {
-    if (!d.count) return '보드 점검: 앞서 알린 문제가 모두 풀림';
+    if (!d.count) return t('event.checkedClear');
     const shown = (d.problems ?? []).slice(0, 2).map((p) => lineText(`${p?.path} ${p?.message}`, 80));
-    const more = d.count > shown.length ? ` 외 ${d.count - shown.length}건` : '';
-    return `보드 점검: 문제 ${d.count}건. ${shown.join(' · ')}${more} · 자세히: openticket doctor`;
+    const values = { n: d.count, problems: shown.join(' · '), more: d.count - shown.length };
+    return t(d.count > shown.length ? 'event.checkedMore' : 'event.checked', values);
   };
   const text = event.type === 'comment.added' ? said()
-    : event.type === 'ticket.approved' && d.auto ? `${title} 자동으로 끝남`
-    : event.type === 'file.changed' ? `파일을 직접 고침: ${d.path}${along()}`
-    : event.type === 'delivery.failed' ? `#${d.seq} 을(를) ${d.to} 로 보내지 못함: ${d.message}`
+    : event.type === 'ticket.approved' && d.auto ? t('event.autoDone', { title })
+    : event.type === 'file.changed' ? `${t('event.fileChanged', { path: d.path })}${along()}`
+    : event.type === 'delivery.failed' ? t('event.deliveryFailed', { seq: d.seq, to: d.to, message: d.message })
     : event.type === 'board.checked' ? checked()
     : `${name(event.by)}: ${own(texts, event.type)?.() ?? title}`;
   return oneLine(`${head(event)} :: ${text}`);
