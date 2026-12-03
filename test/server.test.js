@@ -324,6 +324,19 @@ test('글 하나는 보드의 한도(content.maxBytes)까지: 넘는 글이 든 
   }
 });
 
+test('기록에 종류가 물려받는 이름(__proto__)인 줄이 있어도 기다리기는 그 줄을 찍고 맺는 줄로 끝남', async () => {
+  const { dir: board } = await sampleBoard();
+  const event = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: '__proto__', ticket: 'T-12', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', data: {} };
+  await writeFile(join(board, 'events.jsonl'), `${JSON.stringify(event)}\n`);
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const lines = await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text();
+    assert.match(lines, /^openticket #1 __proto__ T-12 me@browser :: 나: 로그인 화면 기획\n(.*\n)*openticket wait: \d+건 · 마지막 #\d+ · 다시 걸기: openticket wait\n$/);
+  } finally {
+    await own.close();
+  }
+});
+
 // 읽음 표시(run/read.json): 참여자 번호와 기록의 티켓 칸이 그 표의 열쇠
 test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여자의 칸에만 적고, 티켓 번호 꼴이 아닌 기록은 건너뜀. 다른 객체는 그대로', async () => {
   const { dir: board } = await sampleBoard();
