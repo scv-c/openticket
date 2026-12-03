@@ -55,14 +55,40 @@ function writeValue(value) {
   return misread ? JSON.stringify(value) : value;
 }
 
-// 목록 한 줄: `- <글> <꼬리>`. 꼬리는 줄 끝의 JSON 객체 하나(없어도 됨)
+// 목록 한 줄: `- <글> <꼬리>`. 꼬리는 줄 끝의 JSON 객체 하나(없어도 됨).
+// 꼬리가 될 수 있는 것은 끝의 } 와 짝인 { 부터뿐이라, 뒤에서 한 번 훑어 그 자리를 찾고 JSON 으로 한 번만 읽어 봄(글 길이에 비례)
 function readItem(line) {
   const body = line.slice(2);
-  for (let at = body.indexOf(' {'); at >= 0; at = body.indexOf(' {', at + 1)) {
-    const tail = readValue(body.slice(at + 1));
-    if (tail && typeof tail === 'object' && !Array.isArray(tail)) return { text: body.slice(0, at), tail };
+  const at = tailStart(body);
+  const tail = at > 0 && body[at - 1] === ' ' ? readValue(body.slice(at)) : null;
+  return tail && typeof tail === 'object' && !Array.isArray(tail) ? { text: body.slice(0, at - 1), tail } : { text: body, tail: {} };
+}
+
+// 끝의 }(뒤의 JSON 빈칸은 건너뜀)와 짝인 { 의 자리, 없으면 -1. 따옴표 안의 괄호는 안 셈(앞에 역슬래시가 홀수 개면 글자인 따옴표)
+function tailStart(text) {
+  let end = text.length;
+  while (end > 0 && ' \t\r\n'.includes(text[end - 1])) end--;
+  if (text[end - 1] !== '}') return -1;
+  let depth = 0;
+  let quoted = false;
+  for (let i = end - 1; i >= 0; i--) {
+    if (text[i] === '"') {
+      let slashes = 0;
+      while (text[i - 1 - slashes] === '\\') slashes++;
+      if (slashes % 2 === 0) quoted = !quoted;
+    } else if (!quoted && text[i] === '}') depth++;
+    else if (!quoted && text[i] === '{' && --depth === 0) return i;
   }
-  return { text: body, tail: {} };
+  return -1;
+}
+
+// 그림 줄의 글 `![이름](../images/…)` → [이름, 주소]: 이름은 가장 뒤의 ](../images/ 앞까지, 주소는 끝의 ) 앞까지(/images/ 뒤 한 글자 이상).
+// 줄바꿈 글자(\r 등)가 든 줄은 모양이 틀린 줄. 맞지 않으면 null
+function imageParts(text) {
+  if (!text.startsWith('![') || !text.endsWith(')') || /[\r\n\p{Zl}\p{Zp}]/u.test(text)) return null;
+  let at = text.lastIndexOf('](../images/');
+  if (at === text.length - 13) at = text.lastIndexOf('](../images/', at - 1);
+  return at >= 2 ? [text.slice(2, at), text.slice(at + 4, -1)] : null;
 }
 
 function writeItem(text, tail) {
@@ -113,11 +139,11 @@ const READ = {
   },
   images: (items, broken) => items.map(({ line, i }) => {
     const { text, tail } = readItem(line);
-    const match = text.match(/^!\[(.*)\]\(\.\.(\/images\/.+)\)$/) ?? broken(i, '`- ![이름](../images/T-1/1.webp)` 모양이 아님');
-    if (!IMAGE_URL.test(match[2])) broken(i, '그림 주소는 ../images/<티켓 번호>/<n>.webp 꼴');
+    const [name, url] = imageParts(text) ?? broken(i, '`- ![이름](../images/T-1/1.webp)` 모양이 아님');
+    if (!IMAGE_URL.test(url)) broken(i, '그림 주소는 ../images/<티켓 번호>/<n>.webp 꼴');
     const problem = isCount(tail.n) ? formProblem(tail, IMAGE) : 'n 은 1 이상의 정수';
     if (problem) broken(i, problem);
-    return { ...tail, name: match[1], url: match[2] };
+    return { ...tail, name, url };
   }),
 };
 
@@ -206,7 +232,10 @@ export function formatTicket(ticket) {
   const before = unknown.filter((s) => s.name === null).flatMap((s) => s.lines);
   const after = unknown.filter((s) => s.name !== null).flatMap((s) => [`## ${s.name}`, ...s.lines]);
   const text = ['---', ...head, '---', ...before, ...body, ...after].join('\n');
-  return text.replace(/\n+$/, '') + '\n';
+  // 끝의 빈 줄은 떼고 줄바꿈 하나로(끝에서 한 번 훑음)
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '\n') end--;
+  return `${text.slice(0, end)}\n`;
 }
 
 /**
@@ -238,7 +267,7 @@ export function parseComments(text, path) {
       throw new OtError('broken_file', `${path} ${i + 1}째 줄: 댓글이 \`### <n> <by> <at>\` 줄로 시작하지 않음`, { path, line: i + 1 });
     }
   });
-  for (const comment of comments) comment.text = comment.text.join('\n').replace(/\s+$/, '');
+  for (const comment of comments) comment.text = comment.text.join('\n').trimEnd();
   return comments;
 }
 

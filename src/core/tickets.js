@@ -1,7 +1,7 @@
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { checkConfirm, checkDate, planDates, requireConfirm } from './dates.js';
-import { isDay } from './forms.js';
+import { isDay, isTicketId } from './forms.js';
 import { checkPeople } from './people.js';
 import { addressedTo, pendingAsks } from './requests.js';
 import { APPROVE_MODES, approveMode, checkStatuses, findStatus, firstOf, kindOf } from './statuses.js';
@@ -43,6 +43,7 @@ export function checkConfig(config) {
 
 /**
  * 단계 차례 검사: 마일스톤은 상위 없음, task 아래 금지, task 는 어느 단계 아래나, 나머지는 바로 아래 단계만.
+ * 상위는 tickets 에 직접 든 번호만(물려받는 이름이나 번호가 아닌 값은 없는 상위).
  * @param {object} state 보드 한 판
  * @param {string} level 달 티켓의 단계
  * @param {string|null} parentId 상위 번호. null 이면 볼 것 없음
@@ -50,7 +51,8 @@ export function checkConfig(config) {
  */
 export function checkParent(state, level, parentId) {
   if (parentId == null) return;
-  const parent = state.tickets[parentId] ?? fail('invalid_field', `없는 상위 티켓: ${parentId}`, { field: 'parent' });
+  const parent = isTicketId(parentId) && Object.hasOwn(state.tickets, parentId) ? state.tickets[parentId]
+    : fail('invalid_field', `없는 상위 티켓: ${parentId}`, { field: 'parent' });
   if (parent.level === 'task') fail('leaf_level', 'task 아래에는 티켓을 달 수 없음', { parent: parentId });
   const ids = state.config.levels.map((l) => l.id);
   if (level !== 'task' && ids.indexOf(level) !== ids.indexOf(parent.level) + 1) {
@@ -142,6 +144,22 @@ export function checkKeys(input, allowed) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', '몸통은 JSON 객체여야 함');
   for (const key of Object.keys(input)) if (!allowed.includes(key) && key !== 'confirm') bad(key, `모르는 칸: ${key}`);
   return checkConfirm(input.confirm);
+}
+
+/**
+ * 쓰기 몸통의 글 값은 하나하나 보드의 한도(content.maxBytes) 안: 글 하나가 파일 하나의 한도를 넘지 않게.
+ * 객체 · 배열은 깊이와 상관없이 안까지 봄(그림 바이트는 건너뜀).
+ * @param {*} body 요청 몸통(JSON), 또는 그림 바이트가 든 것
+ * @param {number} maxBytes 보드의 한도(바이트)
+ * @returns {void} 넘는 글이 있으면 too_large 를 던짐
+ */
+export function checkTextSize(body, maxBytes) {
+  const values = [body];
+  for (const value of values) {
+    const bytes = typeof value === 'string' ? Buffer.byteLength(value) : 0;
+    if (bytes > maxBytes) fail('too_large', `글이 너무 큼(${bytes}바이트): 글 하나는 보드의 한도(${maxBytes}바이트)까지`, { bytes, maxBytes });
+    if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) for (const inner of Object.values(value)) values.push(inner);
+  }
 }
 
 /**

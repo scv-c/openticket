@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, execSync } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
@@ -108,6 +108,36 @@ test('규칙 줄 · 지금 줄의 칸 이름은 12자까지(설정의 긴 이름
   assert.doesNotMatch(out, /규칙 줄 한가운데/);
   assert.match(out, /끝나면 근거를 채워 아주 긴 칸 이름이 …로 올림/);
   assert.match(out, /^지금: .*아주 긴 칸 이름이 … T-/m);
+});
+
+const installed = (project, input) => execSync(HOOK_COMMAND, { cwd: '/', input, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_SESSION_ID: '' } });
+const statusesWith = (doing) => [
+  { id: 'todo', name: '할 일', kind: 'todo' }, { id: 'doing', name: doing, kind: 'doing' },
+  { id: 'review', name: '확인 필요', kind: 'review' }, { id: 'done', name: '끝남', kind: 'done' },
+];
+
+test('보드 설정이 서버가 받지 않는 모양이면(칸 이름이 글이 아님 등) 아무것도 안 찍음. init 이 까는 훅 명령도 같음', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith([`${'x'.repeat(100)}\n둘째 줄`]) }));
+  assert.deepEqual([hook(project, '{}'), installed(project, '{}')], ['', '']);
+});
+
+test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참여자 이름 · 듣는 대화의 역할에 든 줄바꿈도 지금 줄 안에', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  const people = config.people.map((p) => (p.id === 'legal' ? { ...p, name: '법무\n둘째' } : p));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith('A\r둘째'), people }));
+  const owed = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, for: ['legal'], wake: 'now', data: { n: 9, text: 'x', intent: 'ask', to: ['legal'] } };
+  await writeFile(join(dir, 'events.jsonl'), `${JSON.stringify(owed)}\n`);
+  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan\n둘째', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  for (const out of [hook(project, '{"session_id":"S1"}'), installed(project, '{"session_id":"S1"}')]) {
+    assert.equal(out.trim().split('\n').length, 3, out);
+    assert.ok(out.length <= 400 && !out.includes('\r'), out);
+    assert.match(out, /^지금: .* · plan 둘째 A 둘째 없음 · .* · 쌓인 글 법무 둘째 1건\(대화 없음\)$/m);
+  }
 });
 
 test('대화를 막지 않음: 입력이 JSON 이 아니어도 글은 찍고, 보드 설정이 깨지면 아무것도 안 찍고 종료 0', async () => {

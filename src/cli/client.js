@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { OtError, fail } from '../core/errors.js';
-import { SPEC, updateTicket } from '../core/tickets.js';
+import { SPEC, checkTextSize, updateTicket } from '../core/tickets.js';
 import { actorOf } from '../core/events.js';
 import { toFull } from '../core/cards.js';
 import { imageType } from '../core/images.js';
@@ -29,15 +29,19 @@ export function readInput(file) {
  * 보드 폴더와 떠 있는 서버 찾기: --board, 아니면 지금 폴더에서 위로. 보드가 없으면 not_found.
  * @param {{board?: string}} flags 명령의 옵션
  * @returns {Promise<{dir: string, base: string|null}>} base 는 서버의 주소(http://127.0.0.1:<port>). run/server.json 이 없거나
- *   그 pid 가 죽었으면 null(파일을 직접 읽고 씀)
+ *   그 pid 가 죽었거나, 그 포트의 서버가 이 보드의 서버가 아니면(표가 다름) null(파일을 직접 읽고 씀)
  */
 export async function connect(flags) {
   const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
   if (!dir) fail('not_found', '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요');
   const server = await readRun(dir, 'server', null);
-  // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로
+  // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로.
+  // 그 포트에서 듣는 서버가 뜰 때 만든 표(GET /api/health)가 파일의 표와 같을 때만 이 보드의 서버로(다른 보드의 서버를 가리키는 파일이면 직접 읽고 씀)
   const port = Number.isInteger(server?.port) && server.port > 0 && server.port < 65536 ? server.port : null;
-  return { dir, base: port && isAlive(server.pid) ? `http://127.0.0.1:${port}` : null };
+  const token = typeof server?.token === 'string' ? server.token : '';
+  const base = port && token && isAlive(server.pid) ? `http://127.0.0.1:${port}` : null;
+  const health = base && await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2000) }).then((res) => res.json()).catch(() => null);
+  return { dir, base: health?.data?.token === token ? base : null };
 }
 
 const headers = (flags) => ({
@@ -87,7 +91,7 @@ export async function readDirect(conn, flags, pick) {
  * @param {object} flags 명령의 옵션(--board, --as)
  * @param {string} method 서버가 있을 때의 HTTP 방법
  * @param {string} path 서버가 있을 때의 주소
- * @param {object|Buffer} body 서버가 있을 때의 몸통
+ * @param {object|Buffer} body 서버가 있을 때의 몸통. 없을 때도 글 하나의 한도(content.maxBytes)는 이것으로 봄
  * @param {(state: object, ctx: object) => object|Promise<object>} plan 서버가 없을 때 core 로 셈해 commit 에 넘길 것
  *   (파일을 읽는 일도 있어 기다림)
  * @param {(state: object, result: object, viewer: string) => *} answer 서버가 없을 때 서버의 답과 같은 모양을 만듦
@@ -106,6 +110,7 @@ export async function write(flags, method, path, body, plan, answer) {
     state.local = gate.local;
     if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(gate.notice);
     if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 도구보다 새 판(${state.config.spec})이라 읽기만 됨`);
+    checkTextSize(body, state.config.content.maxBytes);
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
     const stamped = await commit(state, result);
     // 서버가 없을 때도 llm · api 앞의 것은 보냄(사람이 터미널에서 친 것). 끝날 때까지 기다리고 실패는 기록에

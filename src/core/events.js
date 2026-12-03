@@ -1,6 +1,7 @@
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
 import { activeRole, firstAi, hostOf, receivingRoles } from './people.js';
+import { oneLine } from './requests.js';
 import { firstOf, statusName } from './statuses.js';
 
 const FIELD_NAMES = {
@@ -223,9 +224,11 @@ export function eventLine(event, state) {
     const shrunk = (d.changes ?? []).filter((c) => !grown.includes(c));
     return [['늘어남', grown], ['줄어듦', shrunk]].filter(([, list]) => list.length).map(([verb, list]) => `. 함께 ${verb}: ${changesText(list).join(', ')}`).join('');
   };
+  // 종류 · 칸 이름은 표에 직접 든 것만 찾음(기록 파일의 이름이 물려받는 이름이어도 그 이름 그대로)
+  const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : null);
   const texts = {
     'ticket.created': () => `${d.level} "${d.title}" 만듦${d.parent ? ` · 상위 ${d.parent}` : ''}${along()}`,
-    'ticket.updated': () => `${title} ${(d.fields ?? []).map((f) => FIELD_NAMES[f] ?? f).join(' · ')} 고침${along()}`,
+    'ticket.updated': () => `${title} ${(d.fields ?? []).map((f) => own(FIELD_NAMES, f) ?? f).join(' · ')} 고침${along()}`,
     'ticket.rescheduled': () => `${title} ${['start', 'due'].filter((f) => d[f]).map((f) => `${DATE_NAMES[f]} ${monthDay(d[f][0])} → ${monthDay(d[f][1])}`).join(', ')}${along()}`,
     'ticket.archived': () => `${title} 보관함`,
     'ticket.unarchived': () => `${title} 보관에서 꺼냄`,
@@ -255,7 +258,7 @@ export function eventLine(event, state) {
     : event.type === 'file.changed' ? `파일을 직접 고침: ${d.path}${along()}`
     : event.type === 'delivery.failed' ? `#${d.seq} 을(를) ${d.to} 로 보내지 못함: ${d.message}`
     : event.type === 'board.checked' ? checked()
-    : `${name(event.by)}: ${texts[event.type]?.() ?? title}`;
+    : `${name(event.by)}: ${own(texts, event.type)?.() ?? title}`;
   const head = `openticket #${event.seq} ${event.type} ${event.ticket ?? '-'} ${event.by ?? '-'}@${event.via}`;
-  return `${head} :: ${text}`.replace(/\s*\n\s*/g, ' ');
+  return oneLine(`${head} :: ${text}`);
 }

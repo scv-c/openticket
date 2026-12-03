@@ -35,7 +35,7 @@
 
 ## Ⅱ. 폴더와 파일 구조
 ### 1. 보드 폴더 (`<프로젝트>/openticket/`, 모양은 Ⅰ의 그림)
-- `run/` 안: `server.json`(떠 있는 서버의 pid, 포트), `write.lock`(쓰는 곳 하나), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`(Ⅳ-5)
+- `run/` 안: `server.json`(떠 있는 서버의 pid, 포트, 서버가 뜰 때 만든 표 `token`), `write.lock`(쓰는 곳 하나), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`(Ⅳ-5)
 - `init` 이 보드 폴더 안 `.gitignore` 에 `run/` 과 `config.local.json` 을 적음. 프로젝트 맨 위 `.gitignore` 는 안 건드림. 도구는 git 을 부르지 않고 커밋은 사람이 함
 - 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
 - `tickets/` 를 사람이나 AI 가 직접 고치면 서버가 폴더 감시로 알아채고 다시 읽음. 모양이 틀리면 마지막 성한 판을 쓰고 화면에 오류
@@ -96,7 +96,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - 설정 검사: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색 모양, 맡기기 · 넘김의 상대, 빠지지 않은 AI 역할 하나 이상. 번호 · 이름의 모양(영어 소문자 2~16자와 못 쓰는 번호, 12자 안의 한 줄)은 `people` 로 더하거나 바꿀 때만 봄(손으로 적은 옛 번호가 있어도 보드가 그대로 뜨게)
   - 참여자는 명령 `people`(Ⅴ-2)로만 바꿈. `config --from` 의 `people` 은 모르는 칸(`invalid_field`)
 - `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
-- `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1)
+- `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1). 쓰기 요청에 든 글 하나도 이 한도까지(넘으면 `too_large`, 서버 없이 쓰는 명령도 같음)
 - 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
 - `config.local.json`(git 뺌): `{ "defaultSession": null, "defaultMode": "session", "llmCommand": null, "apiUrl": null, "port": 4519 }`. 포트를 쓰고 있으면 다음 빈 포트, 실제 값은 `run/server.json`. `port` 는 0~65535 의 정수(아니면 기본값 4519 로 읽음)이고, 서버는 늘 `127.0.0.1` 에서만 들음
 - `defaultMode`: `session`(듣는 세션에 알림), `llm`(`llmCommand` 를 실행하고 봉투 JSON 을 표준 입력으로), `api`(`apiUrl` 로 봉투 JSON 을 POST). 비밀값 칸은 두지 않음
@@ -277,11 +277,13 @@ summaryAt: 2026-12-03T10:40:00+09:00
 ### 1. 화면 ↔ 서버 (HTTP, `http://127.0.0.1:<port>`, 이 컴퓨터 안에서만)
 - 머리글: `X-Openticket-Via`(`preview`, `browser`, `cli`), `X-Openticket-Session`(세션 번호. `llm` · `api` 는 받는 곳의 이름이라 못 씀: `bad_request`), `X-Openticket-As`(참여자, 명령만). 화면은 자기 주소에 `?session=<번호>` 가 있으면 `preview`, 없으면 `browser` 로 보냄. 그 주소는 `openticket url` 이 세션 번호를 붙여 찍음(미리보기 설정의 주소에는 경로와 물음표를 못 붙여, 미리보기 창을 연 뒤 이 주소로 옮김)
 - 이 컴퓨터의 화면과 명령만 받음: `Host` 가 `127.0.0.1:<port>` · `localhost:<port>` 가 아니거나 `Origin` 이 그 둘이 아닌 요청은 `bad_request`(다른 사이트가 브라우저를 시켜 보내는 요청과 DNS 다시 묶기를 막음)
+  - 브라우저가 붙이는 `Sec-Fetch-Site` 가 `same-origin` · `none` 이 아닌 요청도 `bad_request`(다른 출처의 페이지가 그림 · object · 틀로 시킨 것. 있는 티켓 · 그림이든 없는 것이든 같은 답). 화면 파일을 여는 맨 위 이동(`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`)만 받음. 이 머리글이 없는 요청(명령)은 `Host` 와 `Origin` 만 봄
+  - 모든 답에 `Cross-Origin-Resource-Policy: same-origin`(이 머리글을 모르는 브라우저에서도 다른 출처의 페이지가 답을 불러 쓰지 못하게)
 - 답: 성공 `{"ok": true, "data": …}`, 실패 `{"ok": false, "error": {code, message, details}}`(Ⅴ-5). 배열 칸(`steps`, `checks`)은 통째로 바꾸고, 고친 뒤 티켓 전체를 돌려줌
 
 | 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |
 |---|---|---|
-| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid}` · `{spec, levels, statuses, people, notices, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
+| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
 | `GET /api/tickets/<id>` | 티켓 한 장 | → 티켓(Ⅳ-2) |
 | `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?}` → 티켓 |
 | `POST /api/imports` | 들여오기(명령 `import`): 여러 장을 한 번에 | `[초안]` → `{created, changes}` |
@@ -299,7 +301,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `GET /api/requests?to=&state=` · `/api/events?since=&ticket=` | 요청과 "내 차례"(Ⅳ-6) · 기록(티켓 상세의 기록도) | → `[요청]` · `[봉투]` |
 | `GET` · `PUT /api/pointer` | 가리키기 | `{ticket}`(있는 티켓 번호나 null. 아니면 `not_found`) → 가리키기 |
 | `GET /api/stream`, `/api/wait`, `/api/watch` | 화면 실시간 줄(SSE) · 기다리기(명령 전용, Ⅴ-3) | 아래 |
-| `GET /images/<id>/<파일>` · `/` | 그림 보기(보드의 `images/` 안만) · 화면 파일(`web/`). 화면 파일의 모든 답(글꼴, 없는 파일의 404 도)에 `Content-Security-Policy: script-src 'self'; frame-ancestors 'none'` 과 `X-Frame-Options: DENY`(스크립트는 같은 출처의 파일만, 인라인 손잡이도 막힘. 다른 출처의 페이지가 화면을 틀 안에 그리지 못함). 글꼴 묶음(받는 파일이 `web/fonts/` 안)은 `Cache-Control: public, max-age=604800` 과 `ETag`, `If-None-Match` 가 같으면 304. 그 밖의 화면 파일은 캐시 머리 없음 | |
+| `GET /images/<id>/<파일>` · `/` | 그림 보기(보드의 `images/` 안만) · 화면 파일(`web/`). 화면 파일의 모든 답(글꼴, 없는 파일의 404 도)에 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'` 과 `X-Frame-Options: DENY`(스크립트 · 그림 · 글꼴 · 요청은 같은 출처의 것만이라 화면이 바깥 주소로 아무것도 보내지 않음. 인라인 손잡이도 막힘. style 요소는 같은 출처의 파일만, style 속성은 받음. 다른 출처의 페이지가 화면을 틀 안에 그리지 못함). 글꼴 묶음(받는 파일이 `web/fonts/` 안)은 `Cache-Control: public, max-age=604800` 과 `ETag`, `If-None-Match` 가 같으면 304. 그 밖의 화면 파일은 캐시 머리 없음 | |
 
 - `confirm` 은 사람이 받아들인 알림 종류의 목록(`["shrinkOutside", "cascadeDates"]`), `dryRun: true` 는 쓰지 않고 `changes` 만 돌려받기(확인 검사는 그대로 해서 `needs_confirm` 도 옴). `needs_confirm` 의 `details.kinds` 에는 아직 확인이 필요한 종류만 담음. 댓글의 `intent` · `to` 가 빠지면 `note` · `[]`
 - 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠
@@ -318,14 +320,14 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - `/api/wait` · `/api/watch` 는 세션 번호(`X-Openticket-Session`)가 꼭 있어야 하고, Ⅴ-3 의 줄을 글로 보냄(맺는 줄도 서버가 찍음). `?json=1` 이면 봉투 한 줄씩(`application/x-ndjson`), `?since=<n>` 이면 그 번호 다음부터
 
 ### 2. 명령줄 ↔ 서버
-- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 참여자는 `--as` 또는 그 세션이 기다리기에 쓴 `--as`. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데 참여자를 모르면 쓰기 명령은 `bad_request`
+- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 그 포트의 서버가 `GET /api/health` 로 답한 `token` 이 파일의 `token` 과 같을 때만 이 보드의 서버로 봄(아니면 떠 있는 서버가 없는 것으로 보고 파일을 직접 읽고 씀, Ⅴ-5). 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 참여자는 `--as` 또는 그 세션이 기다리기에 쓴 `--as`. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데 참여자를 모르면 쓰기 명령은 `bad_request`
 - 공통 옵션: `--json`, `--as <참여자>`, `--board <폴더>`(기본: 지금 폴더에서 위로 찾음). 쓰기 명령은 모두 `--confirm <알림 종류>` 를 받음(여럿이면 되풀이)
 
 | 명령 | 하는 일 |
 |---|---|
-| `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
-| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 보드가 없으면 아무것도 안 찍고, 늘 종료 0. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
-| `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음 |
+| `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠. 쓸 자리가 심볼릭 링크거나 링크를 다 풀면 프로젝트 밖이면 따라가지 않고 `broken_file` 로 멈춤: Ⅱ-1 의 링크 검사와 같고 뿌리만 프로젝트), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
+| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 보드가 없거나 설정이 서버가 받지 않는 모양이면(Ⅵ-3 의 설정 검사) 아무것도 안 찍고, 늘 종료 0. 보드 폴더의 글(칸 · 참여자 이름, 듣는 대화의 역할, 제목)은 한 줄로 펴서 자름. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
+| `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음. 문서는 프로젝트 안의 진짜 파일만 읽음(심볼릭 링크는 건너뜀) |
 | `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |
 | `doctor` · `webp <그림 파일>... \| --all` | 보드 점검(고치지 않고 알림. 서버가 떠 있으면 서버가 점검) · PNG 를 WebP 로(옆에 같은 이름의 `.webp`. `--all` 은 보드의 옛 그림을 한 번에) |
 | `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves}`. 옵션이 없으면 지금 칸과 확인 방식을 찍음 |
@@ -391,7 +393,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
 | `spec_too_new` | 503 | 1 | 보드 폴더가 서버보다 새 판(읽기만 됨) |
 | `server_down` | 503 | 1 | 서버가 꺼져 있거나 닿지 않음 |
-| `too_large` · `unsupported_type` | 413 · 415 | 1 | 그림이 너무 큼 · 그림이 아님 |
+| `too_large` · `unsupported_type` | 413 · 415 | 1 | 그림이나 글이 너무 큼 · 그림이 아님 |
 | `internal` | 500 | 1 | 서버나 명령 안의 오류 |
 
 ## Ⅵ. 규칙을 지키는 곳
@@ -466,4 +468,5 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
   - 대화창 그림 조각의 `data-spec="1"`(Ⅴ-4)은 조각의 모양 번호라 그대로
 - 판 2 에 더하기만 한 것(판 번호 그대로): 역할 연결. `people[]` 의 `color` 자리 이름 · `host` · `handover`, 봉투의 `for`, `run/received.json`, `POST /api/people`, 보드 답의 `waiting`. 옛 보드는 옮겨 쓰지 않음(`people` 칸이 없으면 옛 다섯, `for` 칸이 없는 옛 기록은 모든 대화의 맥락으로 찍힘)
   - 판을 올리지 않은 까닭: 파일과 JSON 의 모양은 그대로이고, 뜻이 좁아진 것은 `defaultSession`(받을 역할이 없는 일에만) 하나. 옛 도구가 새 보드를 읽어도 모르는 칸을 무시하고 지금 차례로 받을 뿐 깨지지 않음. 옛 화면은 자리 이름(`role-1`)을 색으로 못 그려 그 역할의 색이 빔
-- 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1)
+- 판 2 에 더한 칸(판 번호 그대로): `run/server.json` 과 `GET /api/health` 의 `token`(Ⅴ-2). 이 칸이 생기기 전에 뜬 서버의 파일에는 없어서, 도구를 바꾼 뒤에는 떠 있던 서버를 다시 띄워야 명령이 그 서버를 씀
+- 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1), 상위도 있는 티켓의 번호만(Ⅳ-2. 물려받는 이름이나 번호가 아닌 값은 없는 상위)

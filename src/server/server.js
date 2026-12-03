@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { OtError, fail } from '../core/errors.js';
-import { SPEC, addComment, answerAsk, checkConfig, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
+import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
@@ -18,7 +19,7 @@ import {
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
-import { listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
+import { SAME_ORIGIN, listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
 
 // 화면 ↔ 서버(규격 Ⅴ-1). 127.0.0.1 에만 뜸. 화면 파일은 이 저장소의 web/
 const VIAS = ['preview', 'browser', 'cli'];
@@ -50,6 +51,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const streams = new Set();
   const waiters = new Map();
   const lastSeq = () => state.events.at(-1)?.seq ?? 0;
+  // 뜰 때 만든 표: run/server.json 과 GET /api/health 에 같이 실음. 명령은 둘이 같을 때만 이 서버를 이 보드의 서버로 봄
+  const token = randomUUID();
   const listeners = () => state.listeners.map((l) => ({ ...l, state: listenerState(l, now()) }));
   let port = null;
 
@@ -183,7 +186,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     const cursor = startSeq(state.events, ctx.session, state.cursors[ctx.session]?.seq, since);
     const waiter = { session: ctx.session, as: ctx.as, mode, res, cursor, json: query.get('json') === '1', timer: null };
-    res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
     waiters.set(ctx.session, waiter);
     res.on('close', () => {
@@ -199,7 +202,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
 
   // 화면 실시간 줄(SSE): hello 뒤 Last-Event-ID 다음 이벤트부터 다시 보냄
   function stream(req, res) {
-    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive', ...SAME_ORIGIN });
     res.write(`data: ${JSON.stringify({ kind: 'hello', spec: SPEC, lastSeq: lastSeq() })}\n\n`);
     const last = Number(req.headers['last-event-id']);
     if (req.headers['last-event-id'] && Number.isInteger(last)) {
@@ -268,11 +271,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
-  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게)
+  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지
   async function write(req, res, ctx, id, plan, answer, read = readBody) {
     if (!ctx.as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요');
     if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 서버보다 새 판(${state.config.spec})이라 읽기만 됨`);
     const body = await read(req);
+    checkTextSize(body, state.config.content.maxBytes);
     const result = await serial(async () => {
       const planned = await plan(body);
       const before = lastSeq();
@@ -297,7 +301,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const [, id, sub] = url.pathname.match(/^\/api\/tickets\/([MT]-\d+)(?:\/(move|comments|answer|read|images|decision|decision\/pick))?$/) ?? [];
     const full = (ticket) => toFull(state, ticket, viewer);
 
-    if (route === 'GET /api/health') return ok(res, { spec: SPEC, pid: process.pid });
+    if (route === 'GET /api/health') return ok(res, { spec: SPEC, pid: process.pid, token });
     if (route === 'GET /api/board') return ok(res, { ...boardOf(state, viewer, now()), check });
     // 지금 점검(openticket doctor): 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림도 갈음(고친 뒤 부르면 알림이 지워짐)
     if (route === 'POST /api/checks') {
@@ -393,10 +397,21 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   }
 
+  // 브라우저가 붙이는 Sec-Fetch-Site 가 같은 출처(same-origin) · 사람이 연 것(none)이 아니면 다른 출처의 페이지가 시킨 요청(그림 · object · 틀로 부른 것도)이라
+  // 화면 파일을 여는 맨 위 이동만 받음. 막힌 요청은 무엇이 있든 checkOrigin 과 같은 답. 이 머리글이 없는 요청(명령, 옛 브라우저)은 그대로
+  function checkFetchSite(req, pathname) {
+    const site = req.headers['sec-fetch-site'];
+    if (!site || site === 'same-origin' || site === 'none') return;
+    const page = !pathname.startsWith('/api/') && !pathname.startsWith('/images/');
+    if (page && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document') return;
+    fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
       checkOrigin(req);
       const url = new URL(req.url, 'http://127.0.0.1');
+      checkFetchSite(req, url.pathname);
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (url.pathname.startsWith('/images/')) return await serveImage(res, dir, url.pathname);
       return await servePage(req, res, url.pathname);
@@ -472,7 +487,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     await releaseLock(dir);
     throw error;
   }
-  await writeRun(dir, 'server', { pid: process.pid, port });
+  await writeRun(dir, 'server', { pid: process.pid, port, token });
   // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤
   if (every()) queueCheck().catch(console.error);
 

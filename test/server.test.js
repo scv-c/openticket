@@ -45,6 +45,8 @@ function open(path, headers, until) {
 }
 
 const PLAN = { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-plan', 'x-openticket-as': 'plan' };
+// 화면 파일의 정책: 스크립트 · 그림 · 글꼴 · 요청은 같은 출처의 것만, style 요소는 같은 출처의 파일만 · style 속성은 받음, 틀 안에 안 그려짐
+const PAGE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'";
 
 test('사람이 카드를 옮기면 plan 의 기다리기가 규격 모양의 줄을 찍고 끝남', async () => {
   const waiting = open('/api/wait', PLAN);
@@ -176,7 +178,7 @@ test('화면 파일: 글꼴은 font/woff2 에 한 주 캐시와 ETag, 같은 것
   assert.deepEqual([page.headers.get('content-type'), page.headers.get('cache-control'), page.headers.get('etag')], ['text/javascript; charset=utf-8', null, null]);
   await page.text();
   const index = await fetch(`${base}/`);
-  assert.equal(index.headers.get('content-security-policy'), "script-src 'self'; frame-ancestors 'none'");
+  assert.equal(index.headers.get('content-security-policy'), PAGE_POLICY);
   await index.text();
   assert.deepEqual((await api('GET', '/api/board')).data.delivery, { defaultSession: null, defaultMode: 'session' });
 });
@@ -193,16 +195,16 @@ test('파일을 직접 고쳐도 같은 날짜 셈: 맞닿은 상위가 따라 �
   assert.match(await readFile(join(dir, 'tickets', 'T-8.md'), 'utf8'), /^due: 2026-12-09$/m);
 });
 
-test('화면 파일은 다른 출처의 페이지 틀(frame) 안에 그려지지 않음: frame-ancestors \'none\' 과 X-Frame-Options: DENY. 스크립트 정책은 그대로', async () => {
-  for (const path of ['/', '/detail.html', '/app.js']) {
+test('화면 파일의 정책: 바깥 주소로 그림 · 요청 · 글꼴을 보내지 못함(같은 출처만, style 속성은 받음). 다른 출처의 페이지 틀(frame) 안에 그려지지 않음', async () => {
+  for (const path of ['/', '/detail.html', '/gantt.html', '/people.html', '/app.js']) {
     const page = await fetch(base + path);
-    assert.deepEqual([page.status, page.headers.get('content-security-policy'), page.headers.get('x-frame-options')], [200, "script-src 'self'; frame-ancestors 'none'", 'DENY'], path);
+    assert.deepEqual([page.status, page.headers.get('content-security-policy'), page.headers.get('x-frame-options')], [200, PAGE_POLICY, 'DENY'], path);
     await page.text();
   }
 });
 
 test('화면 파일의 모든 답에 정책 머리글(글꼴 답, 없는 파일의 404 도). 글꼴의 캐시 머리글은 받은 파일이 글꼴 묶음일 때만, 전과 같게', async () => {
-  const POLICY = ["script-src 'self'; frame-ancestors 'none'", 'DENY'];
+  const POLICY = [PAGE_POLICY, 'DENY'];
   const policy = (res) => [res.headers.get('content-security-policy'), res.headers.get('x-frame-options')];
   for (const path of ['/fonts/..%2f/people.html', '/fonts/..%2Fdetail.html']) {
     const page = await fetch(base + path);
@@ -252,6 +254,89 @@ test('듣는 자리는 늘 127.0.0.1: 포트는 0~65535 의 정수만 받음. co
     return (await loadBoard(board)).local.port;
   };
   assert.deepEqual([await portOf({ port: 4803, host: '::1' }), await portOf('4803'), await portOf(-1), await portOf(4803), await portOf(0)], [4519, 4519, 4519, 4803, 0]);
+});
+
+// 머리글을 그대로 보내는 GET(브라우저가 붙이는 Sec-Fetch-* 를 흉내 냄)
+const getRaw = (url, headers = {}) => new Promise((resolve, reject) => {
+  http.get(url, { headers }, (res) => {
+    let body = '';
+    res.setEncoding('latin1');
+    res.on('data', (chunk) => (body += chunk));
+    res.on('end', () => resolve({ status: res.statusCode, body, headers: res.headers }));
+  }).on('error', reject);
+});
+
+test('다른 출처의 페이지가 시킨 요청(Sec-Fetch-Site 가 same-origin · none 이 아님)은 무엇이 있든 같은 bad_request. 화면 파일을 여는 맨 위 이동은 받음', async () => {
+  const { dir: board } = await sampleBoard();
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const url = `http://127.0.0.1:${own.port}`;
+    const png = pngOf(8, 8, () => [10, 20, 30, 255]);
+    await fetch(`${url}/api/tickets/T-12/images?name=x`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png });
+    const targets = ['/api/tickets/T-12', '/api/tickets/T-99', '/images/T-12/1.webp', '/images/T-12/9.webp', '/api/board'];
+    const refused = [];
+    for (const site of ['cross-site', 'same-site']) {
+      for (const path of targets) refused.push(await getRaw(url + path, { 'sec-fetch-site': site, 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' }));
+      refused.push(await getRaw(`${url}/detail.html?id=T-12`, { 'sec-fetch-site': site, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' }));
+      refused.push(await getRaw(`${url}/api/board`, { 'sec-fetch-site': site, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }));
+    }
+    assert.deepEqual(new Set(refused.map((r) => `${r.status} ${r.body}`)).size, 1);
+    assert.equal(refused[0].status, 400);
+    for (const site of ['same-origin', 'none', undefined]) {
+      const headers = site ? { 'sec-fetch-site': site, 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' } : {};
+      const answers = [];
+      for (const path of targets.slice(0, 4)) answers.push((await getRaw(url + path, headers)).status);
+      assert.deepEqual(answers, [200, 404, 200, 404], String(site));
+    }
+    const opened = await getRaw(`${url}/detail.html?id=T-12`, { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' });
+    assert.match(opened.body, /^<!doctype html>/i);
+  } finally {
+    await own.close();
+  }
+});
+
+test('모든 답에 Cross-Origin-Resource-Policy: same-origin(JSON 답과 오류, 그림, 화면 파일과 없는 파일, 실시간 줄)', async () => {
+  const policy = async (path, headers) => (await getRaw(base + path, headers)).headers['cross-origin-resource-policy'];
+  const stream = await new Promise((resolve) => {
+    const req = http.get(`${base}/api/stream`, (res) => {
+      resolve(res.headers['cross-origin-resource-policy']);
+      req.destroy();
+    });
+  });
+  const answers = [stream];
+  for (const path of ['/api/board', '/api/tickets/T-99', '/images/T-12/1.webp', '/images/T-12/99.webp', '/', '/app.js', '/없는-화면.html', '/fonts/LICENSE.txt']) answers.push(await policy(path));
+  assert.deepEqual(answers, Array(9).fill('same-origin'));
+});
+
+test('글 하나는 보드의 한도(content.maxBytes)까지: 넘는 글이 든 쓰기는 too_large 이고 아무것도 안 씀', async () => {
+  const { dir: board } = await sampleBoard();
+  const config = JSON.parse(await readFile(join(board, 'config.json'), 'utf8'));
+  await writeFile(join(board, 'config.json'), JSON.stringify({ ...config, content: { maxBytes: 1000 } }));
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const send = (method, path, body) => fetch(`http://127.0.0.1:${own.port}${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((res) => res.json());
+    const comments = () => readFile(join(board, 'tickets', 'T-12.comments.md'), 'utf8');
+    const before = [await comments(), await readFile(join(board, 'tickets', 'T-12.md'), 'utf8')];
+    assert.equal((await send('POST', '/api/tickets/T-12/comments', { text: '가'.repeat(334), intent: 'note' })).error?.code, 'too_large');
+    assert.equal((await send('PATCH', '/api/tickets/T-12', { steps: [{ text: 'x'.repeat(1001), done: false }] })).error?.code, 'too_large');
+    assert.deepEqual([await comments(), await readFile(join(board, 'tickets', 'T-12.md'), 'utf8')], before);
+    assert.equal((await send('POST', '/api/tickets/T-12/comments', { text: 'x'.repeat(1000), intent: 'note' })).ok, true);
+  } finally {
+    await own.close();
+  }
+});
+
+test('기록에 종류가 물려받는 이름(__proto__)인 줄이 있어도 기다리기는 그 줄을 찍고 맺는 줄로 끝남', async () => {
+  const { dir: board } = await sampleBoard();
+  const event = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: '__proto__', ticket: 'T-12', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', data: {} };
+  await writeFile(join(board, 'events.jsonl'), `${JSON.stringify(event)}\n`);
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const lines = await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text();
+    assert.match(lines, /^openticket #1 __proto__ T-12 me@browser :: 나: 로그인 화면 기획\n(.*\n)*openticket wait: \d+건 · 마지막 #\d+ · 다시 걸기: openticket wait\n$/);
+  } finally {
+    await own.close();
+  }
 });
 
 // 읽음 표시(run/read.json): 참여자 번호와 기록의 티켓 칸이 그 표의 열쇠
