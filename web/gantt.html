@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open ticket 일정</title>
+<title data-t="page.gantt"></title>
+<!-- 글: 이 파일에는 열쇠(data-t · data-t-aria …)만 두고, i18n.js 가 보드의 언어로 채움(언어 묶음 i18n/<언어>.js) -->
 <!-- 아이콘: 탭(옛 브라우저는 ico, 요즘 브라우저는 svg) · 홈 화면 · 설치 정보. scripts/web-icons.js 가 마크 판으로 만듦 -->
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -24,29 +25,29 @@
 
 <!-- 일정 위 줄: 오늘로 가기 · 보이는 기간 · 보기 전용 -->
 <div class="toolbar">
-  <button class="today-btn" id="to-today" type="button">오늘로</button>
+  <button class="today-btn" id="to-today" type="button" data-t="gantt.today"></button>
   <span class="range" id="range"></span>
-  <span class="readonly" title="막대를 끌어 날짜를 바꾸는 건 다음 판에서 돼요">보기 전용</span>
+  <span class="readonly" data-t="gantt.readonly" data-t-title="gantt.readonly.note"></span>
 </div>
 
 <!-- 일정 판: 이름 칸은 왼쪽에 붙고 날짜 쪽만 옆으로 밀림 -->
-<main class="chart" id="chart" aria-label="일정">
+<main class="chart" id="chart" data-t-aria="gantt.label">
   <div class="scroller" id="scroller">
     <div class="plot" id="plot">
       <div class="days" id="days" aria-hidden="true"></div>
       <div class="head" aria-hidden="true">
-        <div class="head-name">티켓</div>
+        <div class="head-name" data-t="gantt.head"></div>
         <div class="head-dates" id="head-dates"></div>
       </div>
-      <div class="rows" id="rows" role="tree" aria-label="티켓과 일정"><p class="rows-note">일정을 읽는 중</p></div>
+      <div class="rows" id="rows" role="tree" data-t-aria="gantt.rows"><p class="rows-note" data-t="gantt.loading"></p></div>
     </div>
   </div>
 </main>
 
 <p class="legend">
-  <span><i class="key-bar"></i>진한 만큼 끝남</span>
-  <span><i class="key-bar key-done"></i>끝난 일</span>
-  <span><i class="key-late"></i>마감 지남</span>
+  <span><i class="key-bar"></i><span data-t="gantt.legend.progress"></span></span>
+  <span><i class="key-bar key-done"></i><span data-t="gantt.legend.done"></span></span>
+  <span><i class="key-late"></i><span data-t="gantt.legend.late"></span></span>
 </p>
 
 <!-- 꼬리말: 자료 자리 한 줄(topbar.js 가 넣음) + 저작권 한 줄(네 화면 같음) -->

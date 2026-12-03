@@ -8,6 +8,7 @@ import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion } from './ui.js';
+import { bootLang, setBoardLang } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const scroller = $('#scroller');
@@ -250,6 +251,7 @@ async function reloadBoard() {
     else showError(error);
     return;
   }
+  setBoardLang(data);
   const first = !state.data;
   state.data = data;
   render();
@@ -361,6 +363,8 @@ scroller.addEventListener('scroll', () => {
 
 /* ── 시작 ─────────────────────────────────────────────── */
 
+// 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
+bootLang();
 const topbar = mountTopbar({
   board: () => state.data,
   unread: () => liveTickets().reduce((sum, ticket) => sum + (threadId() === ticket.id ? 0 : ticket.unread || 0), 0),

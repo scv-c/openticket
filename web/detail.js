@@ -12,6 +12,7 @@ import { escapeHtml, setHtml, showError, replay, reduceMotion } from './ui.js';
 import { setupWork } from './detail-work.js';
 import { setupTalk } from './detail-talk.js';
 import { openQuestions } from './composer.js';
+import { bootLang, setBoardLang } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const id = new URLSearchParams(location.search).get('id');
@@ -60,6 +61,7 @@ async function load() {
     return;
   }
   const freshSummary = state.ticket && state.ticket.summaryAt !== ticket.summaryAt;
+  setBoardLang(board);
   Object.assign(state, { board, ticket, events, questions });
   if (board.pointer?.me?.ticket !== id) board.pointer = { ...board.pointer, me: { ticket: id } };
   render();
@@ -319,6 +321,8 @@ function reveal(node, ping = false) {
 
 function showNote(text) {
   $('#note').hidden = false;
+  // 읽는 중 글의 열쇠를 떼어 둠(언어가 바뀌어도 이 글을 덮지 않게)
+  $('#note').removeAttribute('data-t');
   $('#note').textContent = text;
 }
 
@@ -328,6 +332,8 @@ document.fonts?.ready.then(fitCrumb);
 
 /* ── 시작 ─────────────────────────────────────────────── */
 
+// 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
+bootLang();
 const page = { id, state, person, ownerTag, avatar, isTask, ownerAi, load, scheduleLoad, render };
 const work = setupWork(page);
 const talk = setupTalk({ ...page, linkFigures: work.linkFigures });

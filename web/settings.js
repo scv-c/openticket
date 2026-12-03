@@ -12,6 +12,7 @@ import {
   removeProblem, handoverOf, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem,
 } from './roles.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml } from './ui.js';
+import { bootLang, setBoardLang } from './i18n.js';
 
 const root = document.getElementById('settings');
 const rows = new Map();  // 역할 번호 → 줄 노드(다시 그려도 펼친 판 · 적던 글 · 초점이 남게)
@@ -578,10 +579,14 @@ async function reload() {
     else showError(error);
     return;
   }
+  setBoardLang(data);
   state.data = data;
   render();
 }
 const scheduleReload = api.batchReads(reload);
+
+// 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
+bootLang();
 
 /* 맨 위 막대: 보고 있는 카드 · 안 읽은 댓글은 그 티켓의 상세로. 듣는 대화가 바뀌면 대화 자리를 바로 그리고 쌓인 글 수를 다시 읽음.
    실시간 줄이 끊기면 바꾸는 단추를 막음 */
