@@ -218,11 +218,13 @@ test('바꾸기 전의 참여자가 이미 틀린 설정(손으로 고침, 서�
 });
 
 // 역할의 하는 일(about) · 역할 정의(harness)(규격 Ⅳ-1): 둘 다 선택 칸. 역할 정의는 쓰는 사람의 에이전트 · 스킬 이름만(정의의 글은 안 실음)
-test('역할 정의는 이름 꼴만: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 빼고 받음. 경로 · 점 · 빈칸 · 대문자 · 64자 넘는 이름은 null', () => {
-  const taken = ['researcher-agent', '/researcher-agent', '@researcher-agent', '  team-planner  ', 'figcraft', 'plugin:skill-name', 'a', '2d', 'x'.repeat(64)];
-  assert.deepEqual(taken.map(harnessOf), ['researcher-agent', 'researcher-agent', 'researcher-agent', 'team-planner', 'figcraft', 'plugin:skill-name', 'a', '2d', 'x'.repeat(64)]);
+test('역할 정의는 이름 꼴만: 앞뒤 빈칸과 맨 앞의 @agent- 나 / 나 @ 하나를 빼고 받음. 경로 · 점 · 빈칸 · 대문자 · 64자 넘는 이름은 null', () => {
+  const taken = ['researcher-agent', '/researcher-agent', '@researcher-agent', '  team-planner  ', 'figcraft', 'plugin:skill-name', 'a', '2d', 'x'.repeat(64),
+    '@agent-researcher-agent', ' @agent-team-qa '];
+  assert.deepEqual(taken.map(harnessOf), ['researcher-agent', 'researcher-agent', 'researcher-agent', 'team-planner', 'figcraft', 'plugin:skill-name', 'a', '2d', 'x'.repeat(64),
+    'researcher-agent', 'team-qa']);
   const refused = ['Researcher', '.claude/agents/x.md', 'agents/x', '../x', '~/x', 'x.md', 'a b', 'a--b', '-a', 'a-', 'a:b:c', ':a', 'a:',
-    '//x', '/@x', 'x'.repeat(65), '', '  ', '/', 'é', 'a_b', 'a\nb', 5, {}, ['a'], null];
+    '//x', '/@x', 'x'.repeat(65), '', '  ', '/', 'é', 'a_b', 'a\nb', 5, {}, ['a'], null, '@agent-', '@agent-Upper', '/@agent-x'];
   assert.deepEqual(refused.map(harnessOf), refused.map(() => null));
 });
 

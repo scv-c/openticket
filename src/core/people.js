@@ -34,13 +34,14 @@ const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name
 const HARNESS = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
 
 /**
- * 받은 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺌(부르는 꼴 /researcher-agent 를 붙여 넣어도 되게). 대문자는 고치지 않고 거절.
+ * 받은 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 @agent- 나, / 나 @ 하나를 뺌(부르는 꼴 /researcher-agent · @agent-researcher 를 붙여 넣어도 되게).
+ * 대문자는 고치지 않고 거절.
  * @param {*} value 받은 값
  * @returns {string|null} 꼴에 맞으면 고친 이름, 아니면 null(경로 · 점 · 빈칸 · 대문자 · 64자 넘음 · 글이 아님)
  */
 export function harnessOf(value) {
   if (typeof value !== 'string') return null;
-  const name = value.trim().replace(/^[/@]/, '');
+  const name = value.trim().replace(/^(@agent-|[/@])/, '');
   return name.length <= 64 && HARNESS.test(name) ? name : null;
 }
 
