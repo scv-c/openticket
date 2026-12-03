@@ -86,4 +86,6 @@ test('일정: 기간이 한 해(366일)를 넘으면 오늘 석 달 앞부터 �
   assert.match(at('md'), /\n기간이 길어 2026-09-03 ~ 2027-09-03\(366일\)만 그림/);
   assert.match(at('html'), /<p class="muted">기간이 길어 2026-09-03 ~ 2027-09-03\(366일\)만 그림/);
   assert.doesNotMatch(drawn('gantt', 'text').body, /기간이 길어/);
+  // 티켓이 하나도 없는 보드(모두 깨진 파일이어도)도 그림
+  for (const format of ['text', 'md', 'html']) assert.match(draw({ ...state, tickets: {} }, { what: 'gantt', format, viewer: 'me', today: '2026-12-03' }).body, /일정/);
 });

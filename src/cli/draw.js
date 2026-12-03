@@ -183,7 +183,7 @@ const TEXT = {
   gantt(m) {
     // 하루 = 두 칸. = 기간, / 끝난 일, ! 마감 지남, | 오늘
     const label = (r) => `${'  '.repeat(r.depth)}${r.id} ${r.title}`;
-    const size = Math.min(40, Math.max(...m.rows.map((r) => width(label(r)))));
+    const size = Math.min(40, Math.max(0, ...m.rows.map((r) => width(label(r)))));
     const todayAt = daysBetween(m.from, m.today);
     const line = (r) => Array.from({ length: m.days }, (_, i) => {
       const day = addDays(m.from, i);
