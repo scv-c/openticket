@@ -27,9 +27,29 @@ test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 날짜 · 때', ()
   }
 });
 
+// 꼴은 맞지만 달력에 없는 날(손으로 고친 티켓 파일): 날짜가 아닌 값과 같이 그림(날 수 셈이 NaN 이 되지 않게)
+test('화면이 날짜 칸을 달력으로 봄: 13월 · 2월 30일처럼 달력에 없는 날은 날짜가 아닌 값과 같이', () => {
+  for (const value of ['2026-13-45', '2026-02-30', '2025-02-29', '2026-04-31', '2026-00-10', '2026-12-00', '2026-13-45T09:00:00+09:00']) {
+    assert.equal(isoDate(value), null, value);
+    assert.equal(shortDate(value), '없음', value);
+    assert.equal(dueLabel(value, '2026-12-03'), null, value);
+  }
+  assert.equal(isoDate('2024-02-29'), '2024-02-29');
+  assert.deepEqual(dueLabel('2028-02-29', '2028-02-27'), { text: '02-29 · 2일 남음', late: false });
+});
+
 test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 개수 · 번호', () => {
   assert.deepEqual([countOf(0), countOf(3), countOf('4')], [0, 3, 4]);
   for (const value of ODD) assert.equal(countOf(value), 0);
+});
+
+// 보드 파일의 JSON 값은 글이나 수로 바뀌지 않는 것일 수도 있음(제 칸에 toString · valueOf 가 든 객체 등)
+test('화면이 수 · 때 칸을 꼴을 보고 그림: 글이나 수로 바뀌지 않는 값도 던지지 않고 없는 값으로', () => {
+  for (const value of [JSON.parse('{"toString":1,"valueOf":1}'), JSON.parse('[{"toString":1}]')]) {
+    assert.equal(countOf(value), 0);
+    assert.equal(timeLabel(value, NOW), '');
+    assert.equal(shortDate(value), '없음');
+  }
 });
 
 test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 댓글 한 건 · 핀', () => {

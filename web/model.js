@@ -19,11 +19,24 @@ export const DEFAULT_STATUSES = [
 export const statusesOf = board => (board?.statuses?.length ? board.statuses : DEFAULT_STATUSES);
 export const statusOf = (board, id) => statusesOf(board).find(status => status.id === id) ?? null;
 export const kindOf = (board, id) => statusOf(board, id)?.kind ?? null;
+
+/**
+ * 카드 · 줄마다 되풀이해 그리는 이름(참여자 · 칸 · 단계 이름, 카드 위의 상위 일 제목): 64자(코드 단위)까지
+ * (손으로 고친 보드의 아주 긴 이름이 카드 수만큼 그리는 시간을 터뜨리지 않게).
+ * @param {string} name
+ * @returns {string} 넘으면 앞부분 + …(64 코드 단위 안에서 자르고 대리 쌍은 가르지 않음)
+ */
+const NAME_SHOWN = 64;
+export const shownName = name => (name.length <= NAME_SHOWN ? name : `${Array.from(name.slice(0, NAME_SHOWN)).slice(0, NAME_SHOWN - 1).join('')}…`);
+
 /**
  * 칸 이름: 'check' → '검수'.
- * @returns {string} 설정에 없는 칸이면 칸 번호 그대로
+ * @returns {string} 설정에 없는 칸이면 칸 번호 그대로. 64자를 넘으면 줄임
  */
-export const statusName = (board, id) => statusOf(board, id)?.name ?? id;
+export function statusName(board, id) {
+  const name = statusOf(board, id)?.name;
+  return typeof name === 'string' ? shownName(name) : id;
+}
 /**
  * 그 종류의 첫 칸(왼쪽부터): 승인은 끝남 칸으로, 반려 · 되돌리기는 첫 하는 중 칸으로.
  * @param {'todo'|'doing'|'review'|'done'} kind
@@ -32,6 +45,26 @@ export const statusName = (board, id) => statusOf(board, id)?.name ?? id;
 export const firstOfKind = (board, kind) => statusesOf(board).find(status => status.kind === kind) ?? null;
 /* 끝난 일의 확인 방식(notices.approveDone): ask 사람이 승인 · notify 자동으로 끝내고 보고 · off 자동으로 끝내기만. 없으면 ask */
 const approveMode = board => board?.notices?.approveDone ?? 'ask';
+
+/**
+ * 표 찾기(글 표 · 그릴 함수 표)에 서버가 준 값을 열쇠로 쓸 때: 표에 직접 든 이름만. 보드 파일의 값은 자료라
+ * 모든 객체가 물려받는 이름(__proto__ · constructor 등)이나 글이 아닌 값이 올 수 있음(서버 src/core/events.js 의 own 과 같은 셈)
+ * @param {object} table
+ * @param {*} key
+ * @returns {*} 없으면 null
+ */
+export const ownEntry = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : null);
+
+/**
+ * 단계 이름(설정의 levels): 'milestone' → '마일스톤'. 서버는 단계의 개수와 첫째 · 끝 번호만 보므로 이름이 글이 아닐 수 있음.
+ * @param {object|null} board 보드 답
+ * @param {string} id 단계 번호
+ * @returns {string} 설정에 없거나 이름이 글이 아니면 단계 번호 그대로. 64자를 넘으면 줄임
+ */
+export function levelNameOf(board, id) {
+  const name = board?.levels?.find(level => level?.id === id)?.name;
+  return typeof name === 'string' ? shownName(name) : id;
+}
 
 /**
  * 보드의 칸: 설정의 칸마다 그 칸의 카드.
@@ -64,12 +97,12 @@ export function heldLabel(board, card) {
 
 /**
  * 담당별 구역 머리의 수: 끝남이 아닌 칸마다(설정 차례) 그 칸의 카드 수.
- * @returns {object[]} {...칸, count}. 0건인 칸은 뺌(칸이 많아도 한 줄에 들게)
+ * @returns {object[]} {...칸, count}. 0건인 칸은 뺌(칸이 많아도 한 줄에 들게). 이름은 구역마다 되풀이해 그리므로 statusName(64자까지)
  */
 export function openCounts(board, cards) {
   return statusesOf(board)
     .filter(status => status.kind !== 'done')
-    .map(status => ({ ...status, count: cards.filter(card => card.status === status.id).length }))
+    .map(status => ({ ...status, name: statusName(board, status.id), count: cards.filter(card => card.status === status.id).length }))
     .filter(status => status.count > 0);
 }
 
@@ -155,13 +188,13 @@ export function routeText({ to, people = [], listeners = [], person, preview = n
   const when = listener => (listener?.state === 'listening' ? '바로' : '다음에 들을 때');
   const awake = role => listeners
     .filter(listener => listener.as === role && ['listening', 'writing'].includes(listener.state))
-    .sort((a, b) => Date.parse(b.since) - Date.parse(a.since))[0] ?? null;
+    .sort((a, b) => timeOf(b.since) - timeOf(a.since))[0] ?? null;
   const bySession = (session, place) => {
     const mine = listeners.find(listener => listener.session === session);
     const who = mine ? `${place}의 ${named(mine.as)}` : place;
     return `${who}${subjectParticle(who)} ${when(mine)} 받아요`;
   };
-  const mode = MODE_TEXT[delivery?.defaultMode] ?? null;
+  const mode = ownEntry(MODE_TEXT, delivery?.defaultMode);
   const isAi = id => findPerson(people, id)?.kind === 'ai';
   let role = to && isAi(to) ? activeRole(people, to) : null;
   if (!role) {
@@ -216,11 +249,11 @@ export function listenChip({ live, listeners = [], person, delivery = null }) {
   return { state: 'none', text: '듣는 AI 없음', role: null };
 }
 
-/* 한 역할로 든 대화 가운데 가장 깨어 있는 것: 적는 중 · 듣는 중 · 쉬는 중(가장 최근에 쉰 때) · 대화 없음 */
+/* 한 역할로 든 대화 가운데 가장 깨어 있는 것: 적는 중 · 듣는 중 · 쉬는 중(가장 최근에 쉰 때, 때가 글인 것만) · 대화 없음 */
 function talkOf(listeners, role) {
   const mine = listeners.filter(listener => listener.as === role);
   const now = ['writing', 'listening'].find(name => mine.some(listener => listener.state === name)) ?? (mine.length ? 'resting' : 'none');
-  return { now, since: now === 'resting' ? mine.map(listener => listener.since).filter(Boolean).sort().at(-1) : null };
+  return { now, since: now === 'resting' ? mine.map(listener => listener.since).filter(since => typeof since === 'string' && since).sort().at(-1) : null };
 }
 
 /**
@@ -253,13 +286,20 @@ export const seatText = (seat, person, now = new Date()) => (seat.host
   ? `${person(seat.host).name} 대화가 대신 받음`
   : `${SEAT_TEXT[seat.now]}${seat.since ? ` · ${timeLabel(seat.since, now)}` : ''}`);
 
+/* 한 줄 글에 못 넣는 글자(서버 src/core/people.js 의 UNSAFE 와 같은 목록. 화면은 이 하나를 씀: 복사 줄, 보드 설정의 하는 일 칸 roles.js):
+   조절 문자(줄바꿈 포함), 안 보이는 글자 · 방향을 바꾸는 글자(서식 문자), 짝 없는 대리 · 사용자 정의 글자, 줄 · 문단 나눔, 한글 채움 글자,
+   그 밖에 홀로 안 보이는 글자(결합 글자 이음표 U+034F, 크메르 U+17B4 · U+17B5, 점자 빈칸 U+2800, 모양 고르개 U+FE00~U+FE0E · U+E0100~U+E01EF).
+   그림 글자에 붙는 모양 고르개 U+FE0F 는 받음. 소스에는 글자 번호로만 적음 */
+export const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{034F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{2800}\u{3164}\u{FE00}-\u{FE0E}\u{FFA0}\u{E0100}-\u{E01EF}]/u;
+
 /* 복사할 한 줄(사람이 AI 대화에 그대로 붙이는 글)에 싣는 설정의 값은 서버가 people add 로 받는 꼴만. 설정 파일을 손으로 고친 보드도 있어서.
-   번호: 영어 소문자 2~16자. 이름: 한 줄 12자 안이고, 화면에 보이는 글과 복사되는 글이 같은 것(제어 · 서식 글자처럼 안 보이거나 방향을 바꾸는 글자,
-   줄 · 문단 나눔, 한글 채움 글자, 보통 빈칸이 아닌 빈칸, 앞뒤 빈칸, 겹친 빈칸(화면에서는 하나로 보임)이 없음) */
+   번호: 영어 소문자 2~16자. 이름: 한 줄 12자 안이고, 화면에 보이는 글과 복사되는 글이 같은 것(못 넣는 글자 UNSAFE 와 아직 정해지지 않은 글자,
+   보통 빈칸이 아닌 빈칸, 앞뒤 빈칸, 겹친 빈칸(화면에서는 하나로 보임)이 없음). 12자는 24 코드 단위를 넘지 않아 긴 이름은 펴 보기 전에 거름 */
 const ROLE_ID = /^[a-z]{2,16}$/;
-const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]|[^\S ]| {2}/u;
+const UNSEEN = /\p{Cn}|[^\S ]| {2}/u;
 const isRoleId = id => typeof id === 'string' && ROLE_ID.test(id);
-const isPlainName = name => typeof name === 'string' && name !== '' && name === name.trim() && [...name].length <= 12 && !UNSEEN.test(name);
+const isPlainName = name => typeof name === 'string' && name !== '' && name.length <= 24 && name === name.trim() && [...name].length <= 12
+  && !UNSAFE.test(name) && !UNSEEN.test(name);
 
 /**
  * 새 대화에 넣을 한 줄. 조사는 이름 끝 글자의 받침으로("디자인(design)으로", "디자이너(design)로").
@@ -373,22 +413,26 @@ export function localDate(time = new Date()) {
 
 /* 날짜 둘의 날 수 차이. 날짜만 있는 ISO 는 UTC 자정으로 읽혀 서머타임에도 정확함 */
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+/* 때(ISO 글)의 수: 글이 아니면 NaN(셈에 넣어도 던지지 않게) */
+const timeOf = value => (typeof value === 'string' ? Date.parse(value) : NaN);
 
-/* 서버가 준 날짜 · 때 · 수는 보드 파일에서 온 값이라 꼴이 다를 수 있음: 그 꼴일 때만 그 값으로 그림 */
+/* 서버가 준 날짜 · 때 · 수는 보드 파일에서 온 값이라 꼴이 다를 수 있음: 그 꼴이고 달력에 있는 날일 때만 그 값으로 그림
+   (13월 · 2월 30일은 날짜가 아닌 값과 같이: 날 수 셈이 NaN 이 되거나 다음 달로 넘어가지 않게. 서버의 checkDate 와 같은 셈) */
 const DATE_FORM = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const onCalendar = day => { const time = Date.parse(day); return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day); };
 /**
- * 날짜 · 때가 그 꼴일 때만 그대로.
+ * 날짜 · 때가 그 꼴이고 그 날이 달력에 있을 때만 그대로.
  * @param {*} value 'YYYY-MM-DD' 나 ISO 때('YYYY-MM-DDTHH:MM…')
- * @returns {string|null} 꼴이 맞으면 value, 아니면 null
+ * @returns {string|null} 맞으면 value, 아니면 null
  */
-export const isoDate = value => (typeof value === 'string' && DATE_FORM.test(value) ? value : null);
+export const isoDate = value => (typeof value === 'string' && DATE_FORM.test(value) && onCalendar(value.slice(0, 10)) ? value : null);
 /**
  * 수 칸(개수 · 번호)이 0 이상의 정수일 때만 그 수.
- * @param {*} value
+ * @param {*} value 수나 수 글. 그 밖의 값(객체 등)은 수로 바꾸지 않음
  * @returns {number} 꼴이 다르거나 없으면 0
  */
 export function countOf(value) {
-  const n = Number(value);
+  const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
   return Number.isInteger(n) && n >= 0 ? n : 0;
 }
 
@@ -424,21 +468,27 @@ export function orderBetween(before, after) {
 
 /**
  * 참여자: 이름, 동그라미 한 글자(이름 첫 글자), 색.
+ * 번호는 보드 파일(듣는 대화 · 기록 · 가리키기)에서 온 값일 수 있어 글이 아닐 수 있음: 그런 번호는 이름 '?' 에 보조 글자색
  * @param {string} id 참여자 번호
  * @param {object[]} [people=[]] 보드 답의 참여자. 없는 번호면 그 번호를 이름으로 한 AI 로 셈
- * @returns {object} 참여자에 short(한 글자)와 color(colorOf: CSS 색 값, var(--brand-…) 일 수 있음)를 더한 것
+ * @returns {object} 참여자에 short(한 글자)와 color(colorOf: CSS 색 값, var(--brand-…) 일 수 있음)를 더한 것. name 은 64자까지(넘으면 줄임)
  */
 export function personOf(id, people = []) {
-  const person = people.find(p => p.id === id) ?? { id, name: id ?? '?', kind: 'ai' };
-  return { ...person, short: Array.from(person.name)[0] ?? '?', color: colorOf(id, person.color) };
+  const person = people.find(p => p.id === id) ?? { id, name: typeof id === 'string' ? id : '?', kind: 'ai' };
+  const name = typeof person.name === 'string' ? shownName(person.name) : '?';
+  return { ...person, name, short: initialOf(name), color: colorOf(id, person.color) };
 }
+/* 이름 첫 글자(코드 포인트 하나): 이름 전체를 펴지 않음(아주 긴 이름도 그릴 때마다 길이만큼 일하지 않게) */
+const initialOf = name => (typeof name === 'string' && name ? String.fromCodePoint(name.codePointAt(0)) : '?');
 
 const SLOT = /^role-([1-6])$/;
 const TOKEN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/* 색 값은 64자까지만 봄(손으로 고친 설정의 아주 긴 값). 함수 이름 찾기는 낱말의 첫 글자에서만 시작해 길이에 비례한 시간 */
+const COLOR_MAX = 64;
 const COLOR_FORM = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([^;{}()]*\))$/i;
 const COLOR_FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)$/i;
-const onlyColorFunctions = value => !value.includes('\\') && [...value.matchAll(/([\w-]*)\(/g)].every(([, name]) => COLOR_FUNCTION.test(name));
-const isColor = value => onlyColorFunctions(value) && (globalThis.CSS?.supports?.('color', value) ?? COLOR_FORM.test(value));
+const onlyColorFunctions = value => !value.includes('\\') && [...value.matchAll(/(?<![\w-])([\w-]*)\(/g)].every(([, name]) => COLOR_FUNCTION.test(name));
+const isColor = value => value.length <= COLOR_MAX && onlyColorFunctions(value) && (globalThis.CSS?.supports?.('color', value) ?? COLOR_FORM.test(value));
 /**
  * 참여자 색(설정의 color)을 style 에 넣을 CSS 색 값으로.
  * shortcut: 색 칸도 색 토큰도 없는 역할은 보조 글자색
@@ -446,19 +496,19 @@ const isColor = value => onlyColorFunctions(value) && (globalThis.CSS?.supports?
  * @param {string|undefined} color 색 자리 이름(role-1 ~ role-6)이나 CSS 색 값(#RRGGBB · rgb() · 색 이름 등). 없어도 됨
  * @returns {string} 자리 이름은 var(--brand-role-N), CSS 색 값은 그대로, 색 칸이 없으면 나 · 역할 색 토큰(옛 보드의 네 역할).
  *   역할 색 토큰의 이름은 번호가 CSS 이름 꼴(영문 · 숫자 · _ · -, 64자까지)일 때만 만들고, 아니면 보조 글자색.
- *   그 밖의 알 수 없는 값은 보조 글자색(이름표가 바탕 없는 글자로 남지 않게, style 칸에 다른 선언이 끼지 않게).
+ *   그 밖의 알 수 없는 값(글이 아님, 64자를 넘음 포함)은 보조 글자색(이름표가 바탕 없는 글자로 남지 않게, style 칸에 다른 선언이 끼지 않게).
  *   CSS 색인지는 브라우저에게 물음(CSS.supports). 값 안의 함수는 CSS 색 함수(rgb() · color-mix() 등)만, 이스케이프(\)는 받지 않음.
  *   브라우저가 아니면(시험) #RGB · #RRGGBB 꼴과 rgb() · hsl() 같은 함수 꼴만
  */
 function colorOf(id, color) {
   if (!color) {
     if (id === 'me') return 'var(--brand-me)';
-    return TOKEN_ID.test(id) ? `var(--brand-role-${id}, var(--brand-text-muted))` : 'var(--brand-text-muted)';
+    return typeof id === 'string' && TOKEN_ID.test(id) ? `var(--brand-role-${id}, var(--brand-text-muted))` : 'var(--brand-text-muted)';
   }
-  const value = String(color);
-  const slot = value.match(SLOT);
+  if (typeof color !== 'string') return 'var(--brand-text-muted)';
+  const slot = color.match(SLOT);
   if (slot) return `var(--brand-role-${slot[1]})`;
-  return isColor(value) ? value : 'var(--brand-text-muted)';
+  return isColor(color) ? color : 'var(--brand-text-muted)';
 }
 
 /* 받침에 따라 이 · 가: "기획자가", "검수인이" / 을 · 를: "로그인 방식을" / 은 · 는: "검수인은", "법무는" / 과 · 와: "디자인과", "디자이너와" /
@@ -478,7 +528,7 @@ export const towardParticle = word => mods['으로/로'](word);
  * @returns {string} at 이 때로 읽히지 않으면 ''
  */
 export function timeLabel(at, now = new Date()) {
-  const time = new Date(at);
+  const time = new Date(timeOf(at));
   if (Number.isNaN(time.getTime())) return '';
   const minutes = Math.floor((now - time) / 60000);
   if (minutes < 1) return '방금';

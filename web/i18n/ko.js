@@ -23,6 +23,9 @@ export default {
     'word.status.review': '확인 필요',
     'word.status.done': '끝남',
 
+    // 보드 파일의 값을 그릴 수 없을 때(손으로 고친 보드의 틀린 값): 그 줄 · 칸만 이 글로
+    'value.unreadable': '읽을 수 없음',
+
     // 보드
     'board.groups': '상위 일로 거르기',
     'board.label': '작업 보드',
@@ -68,6 +71,7 @@ export default {
     'gantt.head': '티켓',
     'gantt.rows': '티켓과 일정',
     'gantt.loading': '일정을 읽는 중',
+    'gantt.range.cut': '기간이 길어 {years}년만 보여요',
     'gantt.legend.progress': '진한 만큼 끝남',
     'gantt.legend.done': '끝난 일',
     'gantt.legend.late': '마감 지남',

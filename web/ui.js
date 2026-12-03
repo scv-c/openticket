@@ -1,6 +1,22 @@
-/* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 복사 줄, 움직임 다시 틀기) */
+/* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 한 조각 그리기, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 복사 줄, 움직임 다시 틀기) */
 
 export const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+/**
+ * 한 조각 그리기: 보드의 글은 자료라(남이 만든 보드 폴더의 손으로 고친 값도) 어떤 값이 와도 그 조각만 못 그리고 쪽의 다른 조각은 그려지게.
+ * 던지면 콘솔에 한 줄 남기고 fallback 을 돌려줌(목록이면 그 한 줄의 '읽을 수 없음', 쪽의 조각이면 없음)
+ * @param {() => *} draw 그리기(또는 그릴 HTML 을 만드는 셈)
+ * @param {*} [fallback] 던졌을 때 돌려줄 것
+ * @returns {*} draw 의 답이나 fallback
+ */
+export function safely(draw, fallback) {
+  try {
+    return draw();
+  } catch (error) {
+    console.warn('openticket: 화면 한 조각을 그리지 못함', error);
+    return fallback;
+  }
+}
 
 export const ICON = {
   close: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',

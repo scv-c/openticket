@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, GUIDE_TITLE, placeOf, folderPhrase } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, GUIDE_TITLE, placeOf, folderPhrase, personOf } from '../web/model.js';
 import { boardOf } from '../src/core/cards.js';
+import { aboutOf } from '../src/core/people.js';
 import { ctx, sampleBoard } from './helpers.js';
 
 // 처음 쓰는 사람 이끌기(web/model.js): 맨 위 AI 연결 칩, 담당별의 대화 자리와 '연결하는 법', 보드의 처음 한 번 화면 안내,
@@ -83,6 +84,27 @@ test('새 대화에 넣을 한 줄: 번호 · 이름이 받는 꼴이 아니면 
   assert.deepEqual(howtoOf({ role: 'x;y', people, listeners: awakeAi }), { line: '', host: 'ai' });
   assert.deepEqual(howtoOf({ role: 'design', people, listeners: [] }), { line: '', host: null }, '깨어 있는 다른 대화가 없고 한 줄도 없음');
   assert.deepEqual(howtoOf({ role: 'ai', people: [{ id: 'ai', name: 'AI', kind: 'ai' }], listeners: [] }), { line: 'openticket 보드에서 AI(ai)로 듣기 시작해', host: null });
+});
+
+// 복사 줄과 하는 일 칸(보드 설정)은 못 넣는 글자 목록 하나를 씀: 서버의 하는 일 검사가 거절하는 글자는 복사 줄에도 못 실음
+test('새 대화에 넣을 한 줄: 홀로 안 보이는 글자(결합 글자 이음표 · 크메르 둘 · 점자 빈칸 · 모양 고르개)도 못 넣음. 그림 글자의 U+FE0F 는 받음', () => {
+  for (const code of [0x034f, 0x17b4, 0x17b5, 0x2800, 0xfe00, 0xfe0e, 0xe0100, 0xe01ef]) {
+    const name = `디자${String.fromCodePoint(code)}인`;
+    assert.equal(aboutOf(name), null, `서버가 거절 U+${code.toString(16)}`);
+    assert.equal(listenLine(name, 'design'), '', `U+${code.toString(16)}`);
+  }
+  assert.equal(listenLine('\u{2764}\u{FE0F}디자인', 'design'), 'openticket 보드에서 \u{2764}\u{FE0F}디자인(design)으로 듣기 시작해');
+});
+
+// 듣는 대화 파일(run/listeners.json)을 손으로 고친 보드: 역할 번호 · 때가 글이 아니어도 칩과 대화 자리는 글로
+test('AI 연결 칩 · 대화 자리: 듣는 대화의 역할 번호 · 때가 글이 아니어도 글로(모르는 참여자는 ?)', () => {
+  const odd = JSON.parse('{"toString":1,"valueOf":1}');
+  const people = [{ id: 'me', name: '나', kind: 'human' }, { id: 'ai', name: 'AI', kind: 'ai' }];
+  const who = (id) => personOf(id, people);
+  assert.equal(listenChip({ live: true, listeners: [{ session: 's1', as: 5, state: 'writing', since: odd }], person: who }).text, '?가 적는 중');
+  assert.equal(listenChip({ live: true, listeners: [{ session: 's2', as: odd, state: 'listening', since: 5 }], person: who }).text, '?가 듣는 중');
+  const resting = seatOf({ role: 'ai', people, listeners: [{ session: 's3', as: 'ai', state: 'resting', since: odd }, { session: 's4', as: 'ai', state: 'resting', since: 7 }] });
+  assert.equal(seatText(resting, who, NOW), '쉬는 중');
 });
 
 test('연결하는 법의 대신 받기 단추: 깨어 있는 다른 AI 역할(맡긴 데 없음, 설정 차례로 첫째)', () => {

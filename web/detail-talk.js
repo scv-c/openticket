@@ -1,10 +1,11 @@
 /* 티켓 상세의 말: 댓글(보드 묶음과 같은 조각 thread.js 의 commentHtml) · 댓글 칸(보낼 곳은 composer.js) · 기록.
    detail.js 가 setupTalk(page) 로 부르고, 돌려받은 render 를 쪽을 그릴 때마다 부름 */
 import * as api from './api.js';
-import { statusName, timeLabel, shortDate } from './model.js';
-import { escapeHtml, setHtml, showError, growInput, submitOnEnter } from './ui.js';
+import { statusName, timeLabel, shortDate, ownEntry } from './model.js';
+import { escapeHtml, setHtml, showError, growInput, submitOnEnter, safely } from './ui.js';
 import { commentHtml } from './thread.js';
 import { mountAim } from './composer.js';
+import { t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const FIELD = { title: '제목', summary: '요약', owner: '담당', parent: '상위', steps: '작업 순서', progress: '진행', blocked: '막힌 점', checks: '확인한 것', overview: '개요', start: '시작', due: '마감', archived: '보관', images: '그림' };
@@ -40,14 +41,16 @@ export function setupTalk(page) {
     aim.update({ owner: ownerAi(), questions: state.questions });
   }
 
-  /* 기록: 누가 언제 무엇을 했나. 새것이 위 */
+  /* 기록: 누가 언제 무엇을 했나. 새것이 위. 기록 파일의 줄은 자료라 모양이 틀린 줄(손으로 고친 보드)은 그 줄만 '읽을 수 없음' */
   function renderChanges() {
-    setHtml($('#changes'), [...state.events].reverse().map(event => `
-      <li>${event.by ? avatar(event.by, '', true) : '<span></span>'}<span class="what">${event.by ? `<b>${escapeHtml(person(event.by).name)}</b> ` : ''}${describe(event)}</span><span class="when">${escapeHtml(timeLabel(event.at))}</span></li>`).join(''));
+    const unreadable = `<li><span></span><span class="what">${escapeHtml(t('value.unreadable'))}</span><span class="when"></span></li>`;
+    setHtml($('#changes'), [...state.events].reverse().map(event => safely(() => `
+      <li>${event.by ? avatar(event.by, '', true) : '<span></span>'}<span class="what">${event.by ? `<b>${escapeHtml(person(event.by).name)}</b> ` : ''}${describe(event)}</span><span class="when">${escapeHtml(timeLabel(event.at))}</span></li>`, unreadable)).join(''));
   }
 
   /* 기록 한 줄의 글(요약 · 기록 말투: 개조식). 돌려주는 글은 이스케이프한 HTML.
-     칸 이름은 지금 설정의 것. 서버가 자동으로 끝낸 승인(확인 방식 notify · off)은 누가 없이 "자동으로 끝남" */
+     칸 이름은 지금 설정의 것. 서버가 자동으로 끝낸 승인(확인 방식 notify · off)은 누가 없이 "자동으로 끝남".
+     종류 · 고친 칸 이름은 표에 직접 든 것만 찾음(물려받는 이름이면 그 이름 그대로, 서버의 기다리는 줄과 같음) */
   function describe(event) {
     const d = event.data ?? {};
     const name = who => person(who).name;
@@ -56,7 +59,7 @@ export function setupTalk(page) {
     const others = (d.changes ?? []).map(change => change.id);
     const texts = {
       'ticket.created': () => `만듦${d.parent ? ` · 상위 ${d.parent}` : ''}`,
-      'ticket.updated': () => `${(d.fields ?? []).map(field => FIELD[field] ?? field).join(' · ')} 고침`,
+      'ticket.updated': () => `${(d.fields ?? []).map(field => ownEntry(FIELD, field) ?? field).join(' · ')} 고침`,
       'ticket.moved': () => `${column(d.from)} → ${column(d.to)}`,
       'ticket.assigned': () => `담당 ${name(d.from)} → ${name(d.to)}`,
       'ticket.reordered': () => '칸 안 순서 바꿈',
@@ -71,7 +74,7 @@ export function setupTalk(page) {
       'decision.picked': () => `${d.key} 고름${d.name ? ` · ${d.name}` : ''}`,
       'file.changed': () => '파일을 직접 고침',
     };
-    return linkFigures(escapeHtml(texts[event.type]?.() ?? event.type));
+    return linkFigures(escapeHtml(ownEntry(texts, event.type)?.() ?? event.type));
   }
 
   /* ── 누르기 · 보내기 ── */

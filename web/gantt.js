@@ -3,12 +3,12 @@
    날짜 판 위에 막대로 그림. 막대는 그 티켓의 start · due(상위도 파일에 적힌 기간 그대로, 하위에서 셈하지 않음).
    줄을 누르면 가리키기(PUT /api/pointer), 두 번 누르면 상세. 실시간 줄(SSE)이 오면 다시 읽어 그림 */
 import * as api from './api.js';
-import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate } from './model.js';
+import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate, levelNameOf } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
-import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion } from './ui.js';
-import { bootLang, setBoardLang } from './i18n.js';
+import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion, safely } from './ui.js';
+import { bootLang, setBoardLang, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const scroller = $('#scroller');
@@ -35,7 +35,7 @@ const state = {
 const liveTickets = () => (state.data?.tickets ?? []).filter(ticket => !ticket.archivedAt);
 const ticketById = id => state.byId.get(id);
 const person = id => personOf(id, state.data?.people);
-const levelName = id => state.data?.levels.find(level => level.id === id)?.name ?? id;
+const levelName = id => levelNameOf(state.data, id);
 const isDone = ticket => kindOf(state.data, ticket.status) === 'done';
 const rowNode = id => rowsEl.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
 const pinHost = row => row.querySelector('.span') ?? row.querySelector('.name-box');
@@ -60,12 +60,28 @@ function buildTree(tickets, levels) {
 }
 
 /* 보이는 기간: 티켓 날짜의 처음 ~ 끝에 앞 2일 · 뒤 4일 여유. 처음 열면 오늘이 보여야 해서 오늘도 담음. 짧아도 2주.
-   날짜 꼴이 아닌 값은 날짜 없음으로 셈(기간이 NaN 이 되어 화면이 멈추지 않게) */
+   날짜 꼴이 아니거나 달력에 없는 값은 날짜 없음으로 셈(기간이 NaN 이 되어 화면이 멈추지 않게).
+   날짜 칸은 하루에 하나라 기간이 CUT_YEARS 년을 넘으면(손으로 고친 파일의 아주 넓은 기간) 오늘이 가운데 오게 그만큼만 보임(cut) */
+const CUT_YEARS = 10;
+const MAX_DAYS = Math.ceil(CUT_YEARS * 365.25);
 function rangeOf(tickets, today) {
   const days = tickets.flatMap(ticket => [isoDate(ticket.start), isoDate(ticket.due)]).filter(Boolean).map(dayNo);
-  const first = Math.min(today, ...days) - 2;
-  const last = Math.max(today, ...days, first + 9) + 4;
-  return { first, days: last - first + 1, today: today - first };
+  let first = Math.min(today, ...days) - 2;
+  let last = Math.max(today, ...days, first + 9) + 4;
+  const cut = last - first + 1 > MAX_DAYS;
+  if (cut) {
+    first = Math.min(Math.max(first, today - Math.floor(MAX_DAYS / 2)), last - MAX_DAYS + 1);
+    last = first + MAX_DAYS - 1;
+  }
+  return { first, days: last - first + 1, today: today - first, cut };
+}
+
+/* 잘린 기간 안으로(cut 일 때): 시작 칸 from(0 부터) · 날 수 span · 지남 빗금 over 를 0 ~ days 칸 안으로.
+   기간 밖에 있는 막대는 가까운 끝에 하루짜리로 남음(기간 밖에 일이 있다는 것은 보이게) */
+function clipBar(from, span, over, days) {
+  const start = Math.min(Math.max(from, 0), days - 1);
+  const end = Math.min(Math.max(from + span, start + 1), days);
+  return [start, end - start, Math.max(Math.min(from + span + over, days) - end, 0)];
 }
 
 /* 막대: 시작 ~ 마감(한쪽만 있으면 그날 하루). 날짜가 둘 다 없으면(날짜 꼴이 아닌 값도) null.
@@ -103,30 +119,34 @@ function shownAs(id) {
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
+/* 쪽 그리기: 나무 · 기간과 머리, 줄, 맨 위 막대를 조각마다(보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게) */
 function render() {
   if (!state.data) return;
-  const tickets = liveTickets();
-  state.byId = new Map(tickets.map(ticket => [ticket.id, ticket]));
-  state.kids = buildTree(tickets, state.data.levels);
-  const range = rangeOf(tickets, dayNo(localDate()));
-  if (JSON.stringify(range) !== JSON.stringify(state.range)) {
-    state.range = range;
-    buildFrame();
-  }
-  renderRows();
-  topbar.render();
+  safely(() => {
+    const tickets = liveTickets();
+    state.byId = new Map(tickets.map(ticket => [ticket.id, ticket]));
+    state.kids = buildTree(tickets, state.data.levels);
+    const range = rangeOf(tickets, dayNo(localDate()));
+    if (JSON.stringify(range) !== JSON.stringify(state.range)) {
+      state.range = range;
+      buildFrame();
+    }
+  });
+  safely(renderRows);
+  safely(() => topbar.render());
 }
 
-/* 머리(달 · 날짜)와 날짜 바탕. 날짜 칸 수는 보이는 기간에서 정함 */
+/* 머리(달 · 날짜)와 날짜 바탕. 날짜 칸 수는 보이는 기간에서 정함. 기간을 잘랐으면 기간 글 뒤에 한마디 */
 function buildFrame() {
-  const { first, days, today } = state.range;
+  const { first, days, today, cut } = state.range;
   const numbers = Array.from({ length: days }, (_, i) => first + i);
   const isWeekend = n => [0, 6].includes(weekdayOf(n));
   const first10 = dateOf(first);
   const last10 = dateOf(first + days - 1);
   const label = date => (first10.slice(0, 4) === last10.slice(0, 4) ? date.slice(5) : date);
   $('#chart').style.setProperty('--days', days);
-  $('#range').textContent = `${label(first10)} ~ ${label(last10)}`;
+  $('#range').textContent = `${label(first10)} ~ ${label(last10)}${cut ? ` · ${t('gantt.range.cut', { years: CUT_YEARS })}` : ''}`;
+  $('#range').classList.toggle('is-cut', cut);
   $('#days').innerHTML = numbers.map((n, i) =>
     `<i class="${[isWeekend(n) && 'is-weekend', i === today && 'is-today'].filter(Boolean).join(' ')}"></i>`).join('');
   const months = [];
@@ -184,13 +204,18 @@ function rowHtml({ ticket, depth, isGroup }) {
 
   let track = `<span class="note no-date"><span>날짜 없음</span>${note}</span>`;
   if (bar) {
-    const from = dayNo(bar.start) - first;
-    const span = dayNo(bar.due) - dayNo(bar.start) + 1;
-    const over = isGroup ? 0 : bar.late;
+    let from = dayNo(bar.start) - first;
+    let span = dayNo(bar.due) - dayNo(bar.start) + 1;
+    let over = isGroup ? 0 : bar.late;
+    let goalAt = dayNo(ticket.due) - first + 1;
+    if (state.range.cut) {
+      [from, span, over] = clipBar(from, span, over, state.range.days);
+      goalAt = Math.min(Math.max(goalAt, 1), state.range.days);
+    }
     const length = span + over;
     const fill = (ticket.stepsTotal ? ticket.stepsDone / ticket.stepsTotal : 0) * span / length * 100;
     const tail = isGoal
-      ? `<span class="goal" style="--at:${dayNo(ticket.due) - first + 1}">목표 ${short(ticket.due)}<span class="goal-note">${note}</span></span>`
+      ? `<span class="goal" style="--at:${goalAt}">목표 ${short(ticket.due)}<span class="goal-note">${note}</span></span>`
       : `<span class="note" style="--at:${from + length}">${note}</span>`;
     track = `
       <div class="span${isGroup ? ' is-group' : ''}" style="--from:${from};--len:${length}" title="${dates}${countOf(ticket.stepsTotal) ? ` · ${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}` : ''}">
