@@ -76,7 +76,7 @@ test('칸 바꾸기: 기본과 다른 칸이면 판 2, 이름만 바꾸면 판 �
   board = { ...board, config: { ...board.config, notices: { ...board.config.notices, approveDone: 'notify' } } };
   const noReview = FIVE.filter((s) => s.kind !== 'review');
   const refused = error(() => changeConfig(board, { statuses: noReview }, ctx('me')));
-  assert.deepEqual([refused.code, refused.message, refused.details], ['invalid_field', '빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}', { field: 'moves', statuses: ['review'] }]);
+  assert.deepEqual([refused.code, refused.message, refused.details], ['invalid_field', '빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}', { field: 'moves', reason: 'moves_needed', statuses: ['review'] }]);
   assert.deepEqual(changeConfig(board, { statuses: noReview, moves: { review: 'check' } }, ctx('me')).answer.moved, [{ id: 'T-15', from: 'review', to: 'check' }]);
 });
 
@@ -88,8 +88,9 @@ test('틀린 설정은 거절하고 까닭을 돌려줌: 칸 규칙, 확인 방�
   assert.deepEqual(why({ statuses: FIVE.slice(0, 2) }), ['invalid_field', '상태 칸은 3~7개여야 함(지금 2개)']);
   assert.deepEqual(why({ notices: { approveDone: 'auto' } }), ['invalid_field', 'notices.approveDone은 ask, notify, off 가운데 하나']);
   assert.deepEqual(why({ statuses: FIVE.filter((s) => s.kind !== 'review') }), ['invalid_field', '사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함']);
-  assert.deepEqual(why({ notices: { rejectReason: 'off' } }), ['invalid_field', 'config로 바꾸는 알림은 approveDone 뿐']);
-  assert.deepEqual(why({ levels: [] }), ['invalid_field', '모르는 칸: levels']);
+  assert.deepEqual(why({ notices: { rejectReason: 'notify' } }), ['invalid_field', 'notices.rejectReason은 ask, off 가운데 하나']);
+  assert.deepEqual(why({ levels: [] }), ['invalid_field', '단계는 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 12자 안의 한 줄로 겹치지 않게']);
+  assert.deepEqual(why({ port: 4520 }), ['invalid_field', '모르는 칸: port']);
   assert.deepEqual(why({ statuses: FIVE, moves: { check: 'later' } }), ['invalid_field', '옮길 칸이 없음: check → later']);
   const same = changeConfig(state, { notices: { approveDone: 'ask' }, statuses: DEFAULT_STATUSES }, ctx('me'));
   assert.deepEqual([same.config, same.tickets, same.events, same.answer.changed], [undefined, [], [], {}]);

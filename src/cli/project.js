@@ -7,7 +7,7 @@ import { checkBoard, problemLine } from '../core/doctor.js';
 import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { idText, lineText, oneLine } from '../core/text.js';
-import { t } from '../i18n.js';
+import { LANGS, t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
@@ -124,13 +124,17 @@ export const PROJECT_COMMANDS = {
   // 보드 폴더를 만들고, 그 부모(프로젝트)에 스킬 · 미리보기 설정 · 훅을 깖. 이미 있으면 그대로 둠.
   // 새로 만들 보드 폴더가 링크면 그 끝도 프로젝트 안이어야 함(아니면 아무것도 안 쓰고 멈춤). 이미 있는 보드는 읽기만 해서 보지 않음
   async init(args, flags) {
+    // 새 보드의 언어(--lang): 지원 언어 그대로만. 보드가 이미 있으면 무시하고 그대로 둠(언어를 바꾸는 길은 config --lang)
+    if (flags.lang !== undefined && !Object.hasOwn(LANGS, flags.lang)) {
+      fail('invalid_field', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }), { field: 'lang', reason: 'lang_unknown' });
+    }
     const dir = resolve(flags.board ?? 'openticket');
     const project = dirname(dir);
     if (!existsSync(join(dir, 'config.json'))) {
       mkdirSync(project, { recursive: true });
       await inProject(project, join(dir, 'config.json'));
     }
-    const created = await initBoard(dir);
+    const created = await initBoard(dir, flags.lang ?? null);
     if (created && flags.sample) await writeSample(dir);
     const skill = flags.skill === false ? null : await installSkill(project);
     const preview = flags.preview === false ? null : await installPreview(project, dir, (await loadBoard(dir)).local.port);

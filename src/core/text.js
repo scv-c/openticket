@@ -74,6 +74,13 @@ const QUOTES = /["\u201C-\u201F\u2033\u301D\u301E\uFF02]/g;
 export const nameText = (value, size) => lineText(value, size).replace(QUOTES, "'").replaceAll('(', '\uFF08').replaceAll(')', '\uFF09');
 
 /**
+ * 크기 글(점검 · 그림 · 설정 바꿈의 한도): 1MB 아래는 KB 로 올림, 1MB 부터는 MB 소수 첫째 자리.
+ * @param {number} bytes
+ * @returns {string} '512KB' · '1.5MB'
+ */
+export const sizeText = (bytes) => (bytes >= 1024 * 1024 ? `${+(bytes / (1024 * 1024)).toFixed(1)}MB` : `${Math.ceil(bytes / 1024)}KB`);
+
+/**
  * 줄에 실을 번호(참여자 · 역할): 번호 꼴(forms.js 의 isId)이면 그대로, 아니면 '-'(손으로 고친 설정의 번호가 줄의 다른 토막처럼 읽히지 않게).
  * @param {*} id
  * @returns {string}

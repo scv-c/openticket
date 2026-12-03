@@ -4,7 +4,7 @@ import { changesText, spanText } from './dates.js';
 import { isTicketId } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
-import { idText, lineText, nameText, oneLine } from './text.js';
+import { idText, lineText, nameText, oneLine, sizeText } from './text.js';
 import { firstOf, statusName } from './statuses.js';
 
 // 고친 칸의 이름(깨운 줄): 화면과 같은 낱말(word.field.*)
@@ -226,6 +226,23 @@ function keptText(d) {
   return [t(NOTE_KEYS[d.kept.field], { who: `${nameText(person?.name ?? idText(d.kept.id), 12)}(${idText(d.kept.id)})` })];
 }
 
+// 설정 바꿈(config.changed 의 data, 바꾼 답의 changed)의 토막: 언어 · 단계 이름(바뀐 단계만) · 먼저 묻기 넷 · 깨우기 지연 · 자동 점검 · 한도.
+// 깨운 줄과 명령 config 의 바꾼 줄이 같이 씀. 기록의 값은 줄에 싣는 꼴로(이름은 12자 nameText, 그 밖의 값은 20자 lineText)
+const valueText = (value) => lineText(String(value), 20);
+const twoValues = (pair, show = valueText) => pair.map(show).join(' → ');
+export const langChange = (d) => (Array.isArray(d.lang) ? [t('event.config.lang', { langs: twoValues(d.lang) })] : []);
+export function settingChanges(d) {
+  const levels = ([before, after]) => after.filter((level) => before.some((old) => old.id === level.id && old.name !== level.name))
+    .map((level) => `${nameText(before.find((old) => old.id === level.id).name, 12)} → ${nameText(level.name, 12)}`).join(', ');
+  return [
+    Array.isArray(d.levels) && t('event.config.levels', { changes: levels(d.levels) }),
+    ...['cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview'].map((kind) => Array.isArray(d[kind]) && t('event.config.notice', { kind, values: twoValues(d[kind]) })),
+    Array.isArray(d.debounceMs) && t('event.config.debounce', { values: twoValues(d.debounceMs, (ms) => `${valueText(ms)}ms`) }),
+    Array.isArray(d.everyEdits) && t('event.config.everyEdits', { values: twoValues(d.everyEdits) }),
+    Array.isArray(d.maxBytes) && t('event.config.maxBytes', { values: twoValues(d.maxBytes, (n) => (Number.isInteger(n) ? sizeText(n) : valueText(n))) }),
+  ].filter(Boolean);
+}
+
 // 기록 한 줄의 앞 다섯 토막(규격 Ⅴ-3). 기록 파일의 값을 그대로 찍지 않음(손으로 적은 기록이 머리를 지어내지 못하게):
 // 차례 번호는 1 이상의 정수, 종류는 아는 이름, 티켓은 번호 꼴, 누가는 번호 꼴, 어디서는 정해진 다섯 낱말일 때만 그 값이고 아니면 '-'
 const TYPES = [...Object.keys(WAKE), 'config.changed', 'delivery.failed', 'board.checked'];
@@ -300,9 +317,11 @@ function fullLine(event, state) {
     }),
     'config.changed': () => t('event.configChanged', {
       changes: [
+        ...langChange(d),
         d.approveDone && t('event.config.approveDone', { modes: d.approveDone.join(' → ') }),
         d.statuses && t('event.config.statuses', { columns: d.statuses.map((list) => list.map((s) => nameText(s.name, 12)).join(' · ')).join(' → ') }),
         d.people && t('event.config.people', { changes: [...peopleChanges(d.people), ...keptText(d)].join(', ') }),
+        ...settingChanges(d),
       ].filter(Boolean).join(', '),
     }),
   };

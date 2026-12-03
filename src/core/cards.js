@@ -93,7 +93,8 @@ export function toCards(state, viewer, archived = false) {
 /**
  * 보드 한 판(GET /api/board 의 답, 규격 Ⅴ-1). statuses: 상태 칸(왼쪽부터), reportCount: 이 사람이 아직 안 본 새로 끝난 일 수.
  * delivery: 받는 곳 정하기(규격 Ⅴ-3)의 받을 역할이 없는 일에 쓰는 config.local.json 의 기본 대화 · 기본 방식만(서버가 쓰는 값: 대화 번호가 될 수 없는
- *   기본 대화는 null). 명령 · 주소 · 포트는 화면으로 안 나감.
+ *   기본 대화는 null). 서버의 답에는 뜰 때 붙인 allowed · fileMode · hasLlmCommand · hasApiUrl(참 · 거짓과 정해진 낱말만).
+ *   방식은 session · llm · api 가운데 하나(아니면 session). 명령 · 주소의 글과 포트는 화면으로 안 나감.
  * waiting: 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 글 수(쌓인 글). fromFile: 같은 셈의 파일에 있던 글(사람의 말로 전하지 않음).
  * sample: 시연 보드(init --sample)면 true. place · command: 보드 폴더의 자리({project, board, path})와 이 컴퓨터에서 이 도구를 부르는
  *   명령의 앞부분. 화면이 모르는 것이라 서버가 뜰 때 state 에 붙인 것을 그대로 실음(파일에는 안 적음).
@@ -103,13 +104,17 @@ export function toCards(state, viewer, archived = false) {
  * @param {string} at 지금 시각(듣는 대화의 쉬는 중을 셈)
  * @returns {object} 점검 결과(check)는 서버가 붙임
  */
+const modeWord = (mode) => (['session', 'llm', 'api'].includes(mode) ? mode : 'session');
 export function boardOf(state, viewer, at) {
   return {
     spec: SPEC, levels: state.config.levels, statuses: state.config.statuses, people: state.config.people, notices: state.config.notices, lang: langOf(state.config),
     tickets: toCards(state, viewer), pointer: state.pointer,
     listeners: state.listeners.map((l) => ({ ...l, state: listenerState(l, at) })),
     waiting: waitingOf(state), fromFile: fromFileOf(state),
-    delivery: { defaultSession: isSession(state.local?.defaultSession) ? state.local.defaultSession : null, defaultMode: state.local?.defaultMode ?? 'session' },
+    delivery: {
+      defaultSession: isSession(state.local?.defaultSession) ? state.local.defaultSession : null, defaultMode: modeWord(state.local?.defaultMode),
+      ...(state.delivery && { ...state.delivery, fileMode: modeWord(state.delivery.fileMode) }),
+    },
     myTurnCount: myTurn(listRequests(state), viewer).length, reportCount: unseenReports(state, viewer).length,
     lastSeq: state.events.at(-1)?.seq ?? 0,
     sample: state.config.sample === true, place: state.place, command: state.command,

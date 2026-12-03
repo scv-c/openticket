@@ -6,7 +6,7 @@ import { lineText } from './text.js';
 export const KINDS = ['todo', 'doing', 'review', 'done'];
 export const KIND_LABELS = { todo: 'config.kind.todo', doing: 'config.kind.doing', review: 'config.kind.review', done: 'config.kind.done' };
 // 기본 칸 넷(번호 = 종류). 이름의 정본은 언어 파일: 그 보드의 언어로(언어 칸이 없는 보드는 한국어). DEFAULT_STATUSES 는 한국어 이름
-const DEFAULT_NAMES = { todo: 'word.status.todo', doing: 'word.status.doing', review: 'word.status.review', done: 'word.status.done' };
+export const DEFAULT_NAMES = { todo: 'word.status.todo', doing: 'word.status.doing', review: 'word.status.review', done: 'word.status.done' };
 export const defaultStatuses = (lang) => KINDS.map((kind) => ({ id: kind, name: t(DEFAULT_NAMES[kind], {}, lang), kind }));
 export const DEFAULT_STATUSES = defaultStatuses('ko');
 // 끝난 일의 확인 방식(notices.approveDone): ask 사람이 승인, notify 자동으로 끝내고 보고, off 자동으로 끝내기만

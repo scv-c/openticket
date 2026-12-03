@@ -187,7 +187,8 @@ test('화면 파일: 글꼴은 font/woff2 에 한 주 캐시와 ETag, 같은 것
   const index = await fetch(`${base}/`);
   assert.equal(index.headers.get('content-security-policy'), PAGE_POLICY);
   await index.text();
-  assert.deepEqual((await api('GET', '/api/board')).data.delivery, { defaultSession: null, defaultMode: 'session' });
+  assert.deepEqual((await api('GET', '/api/board')).data.delivery,
+    { defaultSession: null, defaultMode: 'session', allowed: false, fileMode: 'session', hasLlmCommand: false, hasApiUrl: false });
 });
 
 test('파일을 직접 고쳐도 같은 날짜 셈: 맞닿은 상위가 따라 바뀌고 file.changed 의 changes 에', async () => {

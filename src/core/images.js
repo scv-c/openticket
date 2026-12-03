@@ -4,6 +4,7 @@ import { makeEvent } from './events.js';
 import { decodePng } from './png.js';
 import { bad, isLine, ticketToWrite } from './tickets.js';
 import { MAX_SIDE, encodeWebp } from './webp.js';
+import { sizeText } from './text.js';
 
 // 그림(규격 Ⅲ, Ⅴ-1): 보드에는 WebP 만 둠. 받는 것은 10MB 안의 PNG 와 WebP. 종류는 머리글이 아니라 바이트의 첫머리로 가림
 export const MAX_IMAGE = 10 * 1024 * 1024;
@@ -25,7 +26,7 @@ const OLD_URL = /^\/images\/([MT]-\d+)\/(\d+)\.(png|jpe?g|gif)$/i;
  * @returns {'png'|'jpg'|'gif'|'webp'|null} 그림이 아니면 null
  */
 export const imageType = (bytes) => SIGNS.find(([, test]) => test(bytes))?.[0] ?? null;
-export const sizeText = (bytes) => (bytes >= 1024 * 1024 ? `${+(bytes / (1024 * 1024)).toFixed(1)}MB` : `${Math.ceil(bytes / 1024)}KB`);
+export { sizeText };
 
 // 가로 세로를 반으로: 2×2 픽셀의 평균. 투명한 픽셀의 색은 그만큼 덜 셈(가장자리가 검게 번지지 않게)
 function halve({ width, height, pixels, icc }) {

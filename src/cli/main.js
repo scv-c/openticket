@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { basename, extname, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { langOf, setLang, t } from '../i18n.js';
+import { LANGS, langOf, setLang, t } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
-import { eventLine, fromFileOf, talkOf, waitingOf } from '../core/events.js';
+import { eventLine, fromFileOf, langChange, settingChanges, talkOf, waitingOf } from '../core/events.js';
 import { isLocalEvent } from '../core/origin.js';
 import { aboutText, changePeople, harnessText, personOf, rolesHeardBy, slotOf } from '../core/people.js';
 import { KINDS, KIND_LABELS, findStatus, firstOf, kindOf, statusName } from '../core/statuses.js';
@@ -17,7 +18,7 @@ import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js
 import { isStamp, isTicketId } from '../core/forms.js';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { findBoard, loadBoard, readConfig } from '../store/board.js';
+import { findBoard, loadBoard, readConfig, withTooLarge } from '../store/board.js';
 import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
@@ -38,7 +39,9 @@ const OPTIONS = {
   since: { type: 'string' }, ticket: { type: 'string' },
   image: { type: 'string', multiple: true }, unverified: { type: 'boolean' }, name: { type: 'string' },
   all: { type: 'boolean' }, format: { type: 'string' }, 'approve-done': { type: 'string' }, host: { type: 'string' }, none: { type: 'boolean' },
-  'allow-delivery': { type: 'boolean' }, harness: { type: 'string' }, about: { type: 'string' },
+  'allow-delivery': { type: 'boolean' }, harness: { type: 'string' }, about: { type: 'string' }, lang: { type: 'string' },
+  'cascade-dates': { type: 'string' }, 'shrink-outside': { type: 'string' }, 'reject-reason': { type: 'string' }, 'evidence-for-review': { type: 'string' },
+  'debounce-ms': { type: 'string' }, 'every-edits': { type: 'string' }, 'max-bytes': { type: 'string' },
 };
 
 const ticketId = (id) => (/^[MT]-\d+$/.test(id ?? '') ? id : fail('bad_request', t('err.cli.ticketId', { id: id ?? t('cli.missing') })));
@@ -97,19 +100,47 @@ const MODE_NAMES = { ask: 'word.approve.ask', notify: 'word.approve.notify', off
 const columnsText = (statuses) => t('config.columns', { columns: statuses.map((s) => `${lineText(s.name)}(${s.id}, ${t(KIND_LABELS[s.kind])})`).join(' · ') });
 const modeText = (mode) => t('config.mode', { mode, name: t(MODE_NAMES[mode]) });
 
-// 바꾼 결과 글: 무엇이 바뀌었나, 새 칸, 옮긴 티켓, 자동으로 바꾸며 끝낸 일과 머문 일
+// 바꾼 결과 글: 무엇이 바뀌었나(깨운 줄과 같은 토막), 새 칸, 언어를 바꾸며 함께 바꾼 처음 이름, 옮긴 티켓, 자동으로 바꾸며 끝낸 일과 머문 일.
+// 미리 묻기(--dry-run)는 첫 줄만 다르고, 한도를 줄이면 넘는 파일 수
 function configChangedText(a) {
   const { statuses, approveDone } = a.changed;
-  if (!statuses && !approveDone) return [t('config.unchanged'), columnsText(a.statuses), modeText(a.notices.approveDone)].join('\n');
+  if (!Object.keys(a.changed).length) return [t('config.unchanged'), columnsText(a.statuses), modeText(a.notices.approveDone)].join('\n');
   const name = (kind) => lineText(statusName(a, firstOf(a, kind)));
-  const what = [statuses && t('config.changedStatuses'), approveDone && t('event.config.approveDone', { modes: approveDone.join(' → ') })].filter(Boolean).join(', ');
+  // 언어를 바꾸며 함께 바뀐 단계 이름은 토막 대신 처음 이름 줄(renamed)에만
+  const what = [
+    ...langChange(a.changed), statuses && t('config.changedStatuses'), approveDone && t('event.config.approveDone', { modes: approveDone.join(' → ') }),
+    ...settingChanges(a.changed.lang ? { ...a.changed, levels: undefined } : a.changed),
+  ].filter(Boolean).join(', ');
+  const renamed = a.changed.lang ? ['statuses', 'levels', 'people'].flatMap((field) => {
+    const [before, after] = a.changed[field] ?? [[], []];
+    return after.filter((item) => before.some((old) => old.id === item.id && old.name !== item.name)).map((item) => lineText(item.name));
+  }) : [];
   return [
-    t('config.changed', { what }),
+    t(a.dryRun ? 'config.dryRun' : 'config.changed', { what }),
     statuses && columnsText(a.statuses),
+    renamed.length && t('config.renamed', { n: renamed.length, names: renamed.join(' · ') }),
     a.moved.length && t('config.moved', { n: a.moved.length, list: a.moved.map((m) => `${m.id} ${m.from} → ${m.to}`).join(', ') }),
     a.done.length && t(a.notices.approveDone === 'notify' ? 'config.closedNotify' : 'config.closed', { review: name('review'), n: a.done.length, done: name('done'), list: a.done.join(', ') }),
     a.held.length && t('config.held', { n: a.held.length, list: a.held.map((h) => `${h.id}(${h.waiting.map((r) => `${t(KIND_NAMES[r.kind])} ${r.id}`).join(', ')})`).join(' · ') }),
+    Number.isInteger(a.tooLarge) && t('config.tooLarge', { n: a.tooLarge }),
   ].filter(Boolean).join('\n');
+}
+
+// 설정 옵션 → 몸통(규격 Ⅴ-2): [옵션, 묶음, 칸]. 옵션이 --from 의 같은 칸을 이김. 숫자는 글자 그대로의 정수만 수로(아니면 그대로 넘겨 core 가 거절)
+const CONFIG_OPTIONS = [
+  ['lang', null, 'lang'], ['approve-done', 'notices', 'approveDone'], ['cascade-dates', 'notices', 'cascadeDates'], ['shrink-outside', 'notices', 'shrinkOutside'],
+  ['reject-reason', 'notices', 'rejectReason'], ['evidence-for-review', 'notices', 'evidenceForReview'],
+  ['debounce-ms', 'wake', 'debounceMs'], ['every-edits', 'check', 'everyEdits'], ['max-bytes', 'content', 'maxBytes'],
+];
+function configBody(flags) {
+  const body = flags.from === undefined ? {} : { ...readJsonArg(flags.from) };
+  for (const [option, group, field] of CONFIG_OPTIONS) {
+    const value = flags[option];
+    if (value === undefined) continue;
+    if (!group) body[field] = value;
+    else body[group] = { ...body[group], [field]: group === 'notices' || !/^-?\d+$/.test(value) ? value : Number(value) };
+  }
+  return body;
 }
 
 // 역할 글(people): 색 자리, 대화 상태(화면과 같은 낱말)
@@ -185,18 +216,29 @@ const COMMANDS = {
   // 서버가 떠 있으면 서버가 쓰고 화면이 바로 따라옴. 아무 옵션이 없으면 지금 설정을 찍음
   async config(args, flags) {
     if (args.length) fail('bad_request', t('cli.usage.config'));
-    const from = flags.from === undefined ? {} : readJsonArg(flags.from);
-    const body = { ...from, ...(flags['approve-done'] !== undefined && { notices: { ...from.notices, approveDone: flags['approve-done'] } }) };
+    const body = configBody(flags);
     if (!Object.keys(body).length) {
       const conn = await connect(flags);
-      const config = conn.base ? await call(conn, flags, 'GET', '/api/board') : await readConfig(conn.dir);
+      // 서버가 떠 있으면 서버의 설정(보드 답에 설정 쪽의 답을 얹음. 그 주소가 없는 옛 서버면 보드 답만)
+      const config = conn.base ? { ...(await call(conn, flags, 'GET', '/api/board')), ...(await call(conn, flags, 'GET', '/api/config').catch(() => ({}))) } : await readConfig(conn.dir);
+      const { statuses, notices, wake, check, content, levels } = config;
       const sample = config.sample === true;
       return {
-        data: { statuses: config.statuses, notices: config.notices, sample, lang: langOf(config) },
-        text: [sample && t('config.sampleLine'), columnsText(config.statuses), modeText(config.notices.approveDone)].filter(Boolean).join('\n'),
+        data: { statuses, notices, sample, lang: langOf(config), wake, check, content, levels },
+        text: [sample && t('config.sampleLine'), columnsText(statuses), modeText(notices.approveDone)].filter(Boolean).join('\n'),
       };
     }
+    // 미리 보기: 쓰지 않고 바뀔 것만. 서버가 꺼져 있으면 보드를 직접 읽어 같은 셈(잠금 · 들어온 길 표시 없이)
+    if (flags['dry-run']) {
+      const conn = await connect(flags);
+      const dry = { ...body, dryRun: true };
+      const answer = conn.base ? await call(conn, flags, 'PATCH', '/api/config', dry)
+        : (await readDirect(conn, flags, (state, by) => withTooLarge(state, changeConfig(state, dry, { by, via: 'cli', session: session(), at: localStamp(new Date()) })))).answer;
+      return { data: answer, text: configChangedText(answer) };
+    }
     const answer = await write(flags, 'PATCH', '/api/config', body, (state, ctx) => changeConfig(state, body, ctx), (state, r) => r.answer);
+    // 언어를 바꿨으면 쓴 뒤의 글은 새 언어로
+    if (answer.changed.lang) setLang(answer.lang);
     return { data: answer, text: configChangedText(answer) };
   },
 
@@ -429,12 +471,14 @@ const COMMANDS = {
 
 async function main(argv) {
   const { values: flags, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true });
-  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko). 보드를 못 쓰는 까닭(프로젝트 밖으로 풀리는 링크 등)은 명령이 보드를 찾을 때 알림
+  // 글은 찾은 보드의 언어로(설정을 못 읽으면 처음 값 ko). 보드가 아직 없으면(init 전, 보드 밖) --lang 의 언어, 없으면 ko.
+  // 보드를 못 쓰는 까닭(프로젝트 밖으로 풀리는 링크 등)은 명령이 보드를 찾을 때 알림
   let board = null;
   try {
     board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
   } catch {}
-  if (board) setLang(langOf(await readConfig(board).catch(() => ({}))));
+  const found = board && existsSync(join(board, 'config.json'));
+  setLang(found ? langOf(await readConfig(board).catch(() => ({}))) : Object.hasOwn(LANGS, flags.lang) ? flags.lang : 'ko');
   const [command, ...args] = positionals;
   if (flags.help) return console.log(t('cli.usage'));
   const run = COMMANDS[command] ?? fail('bad_request', `${t('err.cli.command', { command: command ?? t('cli.missing') })}\n${t('cli.usage')}`);

@@ -71,7 +71,7 @@ askDecision 덧붙임: [invalid_field] 덧붙임은 글이나 null
 askDecision 선택지: [invalid_field] 선택지는 둘 이상의 {key, name, what?, risk?, recommended?}. key는 A~Z 한 글자, 겹치지 않게
 pickDecision 없음: [not_found] T-13에 정하실 것이 없음
 pickDecision 선택지: [invalid_field] 없는 선택지: Z
-changeConfig 알림: [invalid_field] config로 바꾸는 알림은 approveDone 뿐
+changeConfig 알림: [invalid_field] 모르는 칸: notices.x
 changeConfig 옮김 꼴: [invalid_field] moves는 {빠지는 칸: 옮길 칸}
 changeConfig 칸: [invalid_field] 상태 칸은 3~7개여야 함(지금 0개)
 changeConfig 옮길 칸: [invalid_field] 옮길 칸이 없음: todo → nowhere
