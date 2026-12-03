@@ -35,7 +35,7 @@ export default {
     'event.why.field': '{field} 칸의 꼴이 틀림',
     'event.brokenLines': '깨진 기록 줄 {n}개(events.jsonl {lines}째 줄): 전달과 셈에서 뺌 · 자세히: openticket doctor',
     'err.file.selfParent': '{path}: 상위가 자기 자신',
-    'err.file.commentOrder': '댓글 번호 {n:이/가} 앞 댓글의 번호 {before}보다 크지 않음',
+    'err.file.commentOrder': '댓글 번호가 앞 댓글보다 크지 않음(#{before} 다음에 #{n})',
     'err.board.outside': '보드 폴더({path})가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음. 그 보드를 쓰려면 --board 로 그 자리를 직접 주세요',
     // 들어온 길: 파일에 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않은 기록 · 댓글)을 알리는 줄. 'openticket file:' 은 AI 가 알아보는 열쇠라 옮기지 않음
     'wait.fromFile': 'openticket file: 파일에 있던 기록 {n}건({seqs}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since {since}',

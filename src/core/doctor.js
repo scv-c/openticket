@@ -27,7 +27,11 @@ export function checkBoard(state, files) {
   // 목록 밖의 언어(남이 건넨 보드, 더 새 도구가 적은 값): 보드는 영어로 보이고 값은 그대로. 설정 검사에는 안 넣음(서버가 그대로 뜨게)
   const { lang } = state.config;
   if (lang != null && !matchLang(lang)) add('invalid_field', 'config.json', null, t('doctor.langUnknown', { lang: lineText(lang, 20) }));
-  for (const [id, broken] of Object.entries(state.broken)) add('broken_file', broken.path, id, broken.message ?? `${broken.line}째 줄의 모양이 틀림`);
+  // 깨진 파일의 글이 그 경로로 시작하면 떼어 냄(자리에 이미 실려 경로가 두 번 찍히지 않게)
+  for (const [id, broken] of Object.entries(state.broken)) {
+    const message = broken.message?.startsWith(`${broken.path} `) ? broken.message.slice(broken.path.length + 1) : broken.message;
+    add('broken_file', broken.path, id, message ?? `${broken.line}째 줄의 모양이 틀림`);
+  }
 
   // 티켓: 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일
   const levels = state.config.levels.map((level) => level.id);

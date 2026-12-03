@@ -257,7 +257,7 @@ test('댓글 번호가 앞 댓글보다 크지 않은 댓글 파일은 깨진 �
   assert.deepEqual(requests.map((r) => [r.ask, fromFileRequest(state, r)]), [['같은 번호의 다른 물음', true], ['사람의 물음', false]]);
   appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 2 me ${AT} {"intent":"ask","to":["ai"]}\n같은 번호로 덧붙인 물음\n`);
   assert.doesNotMatch(cli(dir, ['turn', '--as', 'ai']).stdout, /같은 번호로/);
-  assert.match(cli(dir, ['doctor']).stdout, /^- tickets\/T-1\.comments\.md: .*\[broken_file\]$/m);
+  assert.match(cli(dir, ['doctor']).stdout, /^- tickets\/T-1\.comments\.md: 5째 줄: 댓글 번호가 앞 댓글보다 크지 않음\(#2 다음에 #2\) \[broken_file\]$/m);
 });
 
 test('draw turn · draw ticket 도 turn · show 와 같이 가름: 파일에 있던 댓글의 요청은 차례에서 빼고 끝에 한 줄, 댓글에는 토막', async () => {
@@ -322,6 +322,7 @@ test('위로 올라가며 찾은 보드 폴더가 프로젝트 밖을 가리키�
   assert.equal(inGot('comment', 'T-1', '받은 프로젝트에서 쓴 글', '--ask', '--to', 'ai').status, 1);
   assert.equal(readFileSync(join(mine, 'events.jsonl'), 'utf8'), '');
   assert.equal((await run(HOOK, [got], '{}')).stdout, '');
+  assert.deepEqual(['status', 'stdout', 'stderr'].map((key) => inGot('hook', 'prompt')[key]), [0, '', '']);
   // 프로젝트 안을 가리키는 링크, --board 로 직접 준 보드는 그대로
   const inside = await tempDir();
   mkdirSync(join(inside, 'boards'));
