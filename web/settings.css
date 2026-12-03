@@ -107,7 +107,7 @@
 .lang-box > .box-done { grid-column: 1 / -1; margin: 0; }
 
 /* 설정 줄: 이름 14px · 600 + 풀이 · 값 13px(왼쪽), 고르기 · 칩(오른쪽, 560px 아래는 아래로). 줄 사이 선, 위아래 12px.
-   고르기는 빼기 확인 창의 고르기와 같은 입력 칸(.field-input, 높이 36px), 폭만 180px(좁으면 줄 전체) */
+   고르기는 빼기 확인 창의 고르기와 같은 입력 칸(.field-input, 높이 36px), 폭 180px(선택지 글이 더 길면 그만큼, 좁으면 줄 전체) */
 .set-list { margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--brand-line); }
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--brand-line); }
 .set-row:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -115,7 +115,7 @@
 .set-name { margin: 0; font-size: var(--brand-size-body); font-weight: 600; line-height: 1.45; }
 .set-help, .set-value { margin: 2px 0 0; font-size: var(--brand-size-small); line-height: 1.45; overflow-wrap: anywhere; }
 .set-help { color: var(--brand-text-muted); }
-.set-select { width: 180px; cursor: pointer; }
+.set-select { width: auto; min-width: 180px; max-width: 100%; cursor: pointer; }
 .set-select:disabled { cursor: default; opacity: .5; }
 .set-panel { grid-column: 1 / -1; min-width: 0; }
 .set-panel[hidden], .set-select[hidden] { display: none; }
@@ -161,11 +161,11 @@
 .cfg-lead { margin: -6px 0 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .cfg-changed { margin: 0; font-size: var(--brand-size-small); font-weight: 600; }
 .cfg-changed[hidden] { display: none; }
-/* 줄: 이름 칸 · 종류(글, 새 칸은 고르기 96px) · 단추(↑ ↓ 30px, 빼기 칩 32px). 열은 모든 줄이 같이 맞춤(subgrid). 이름 칸 아래 까닭 한 줄 */
+/* 줄: 이름 칸 · 종류(글, 새 칸은 고르기 96px · 글이 길면 그만큼) · 단추(↑ ↓ 30px, 빼기 칩 32px). 열은 모든 줄이 같이 맞춤(subgrid). 이름 칸 아래 까닭 한 줄 */
 .col-list { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
 .col-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 4px; }
 .col-row .field-input { min-width: 0; }
-.col-row > select.field-input { width: 96px; }
+.col-row > select.field-input { width: auto; min-width: 96px; }
 .col-kind { font-size: var(--brand-size-small); color: var(--brand-text-muted); white-space: nowrap; }
 .col-acts { display: flex; align-items: center; gap: 2px; }
 .col-acts .icon-btn:disabled { opacity: .35; cursor: default; }
