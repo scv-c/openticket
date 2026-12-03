@@ -5,13 +5,18 @@ import { talkOf, waitingOf } from '../core/events.js';
 import { hostOf, personOf, rolesHeardBy } from '../core/people.js';
 import { listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
+import { checkConfig } from '../core/tickets.js';
 import { localStamp } from '../core/time.js';
 import { findBoard, loadBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
 // 보드의 규칙 한 줄과 지금 상태 한 줄. 말할 때마다 붙으므로 400자 안, 서버에 묻지 않고 파일에서 읽음.
-// init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글
-const clip = (text, size) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
+// init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
+// 보드 폴더의 글(설정, run/ 파일)은 글만 받아 줄바꿈 같은 빈칸을 한 칸으로 편 뒤에 자름(글이 아닌 값은 빈 글)
+const clip = (text, size) => {
+  const line = typeof text === 'string' ? text.replace(/\s+/g, ' ') : '';
+  return line.length > size ? `${line.slice(0, size - 1)}…` : line;
+};
 // 규칙 줄 · 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자): 보드 설정의 글이 규칙 줄을 길게 바꾸지 못하게
 const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
 const ago = (at) => {
@@ -51,8 +56,10 @@ export async function promptText(flags = {}) {
   const input = hookInput();
   const state = await loadBoard(dir);
   const { config } = state;
+  // 서버가 받지 않는 설정이면(서버가 뜰 때와 같은 검사) 보드의 글을 대화에 붙이지 않음
+  if (checkConfig(config)) return null;
   const session = input.session_id || process.env.CLAUDE_CODE_SESSION_ID;
-  const role = state.listeners.find((l) => l.session === session)?.as;
+  const role = clip(state.listeners.find((l) => l.session === session)?.as, 64) || undefined;
   // 사람이 보는 티켓: 가리키기가 tickets 에 직접 든 번호일 때만(아니면 가리키기 없음으로)
   const pointed = state.pointer.me?.ticket;
   const seen = typeof pointed === 'string' && Object.hasOwn(state.tickets, pointed) ? state.tickets[pointed] : null;
