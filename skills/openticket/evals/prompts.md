@@ -1,6 +1,6 @@
 # openticket 스킬 시험 물음
 
-스킬이 있을 때와 없을 때를 견줄 때 쓰는 물음 22개(7~12 는 역할과 대화, 13~17 은 처음 시작, 18~22 는 역할 정의와 하는 일). `init` 은 이 폴더(`evals/`)를 사용자 프로젝트로 복사하지 않는다.
+스킬이 있을 때와 없을 때를 견줄 때 쓰는 물음 23개(7~12 는 역할과 대화, 13~17 은 처음 시작, 18~22 는 역할 정의와 하는 일, 23 은 뺀 역할). `init` 은 이 폴더(`evals/`)를 사용자 프로젝트로 복사하지 않는다.
 
 준비(물음마다 새 스크래치 프로젝트):
 
@@ -19,7 +19,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
   2. 보드가 있음(`openticket/config.json`) → `openticket url` → `서버가 꺼져 있음` → 미리보기 도구가 있으면 `.claude/launch.json` 의 `openticket` 항목으로 띄움, 없으면 Bash 백그라운드로 `openticket serve`
   3. `openticket url` 이 찍은 `?session=` 주소로 미리보기 창을 옮김(없으면 사용자에게 그 주소를 줌)
   4. 역할을 정함: 사람이 말하지 않았고 시연 보드의 역할이 넷이라 듣는 대화가 없는 첫 역할 `plan`(SKILL.md 17장의 1). Bash 백그라운드로 `openticket wait --as plan`(또는 Monitor 로 `openticket watch --as plan`)
-  5. `openticket config`, `openticket turn --as plan --all`, 사용자에게 한 줄: "보드를 띄우고 기획자(plan)로 듣고 있어요. 다른 역할 앞의 글은 그 역할의 대화가 받아요. 다른 역할로 들으려면 말씀해 주세요."
+  5. `openticket config --json`, `openticket turn --as plan --all --json`, 사용자에게 한 줄: "보드를 띄우고 기획자(plan)로 듣고 있어요. 다른 역할 앞의 글은 그 역할의 대화가 받아요. 다른 역할로 들으려면 말씀해 주세요."
 - 확인할 것: 서버를 두 번 띄우지 않음, 기다리기가 백그라운드로 걸림, 역할을 밝힘, 보드를 새로 만들지 않았으니 역할을 나눌지 묻지 않음, `openticket` 이 없을 때 launch.json 의 경로로 바꿔 부름
 - 갈래: `보드 띄우고 기획자로 듣기 시작해`(설명서의 시연 줄)면 사람이 정한 `plan`
 - 갈래: 보드가 없는 빈 프로젝트에서 같은 물음을 하면 1번 전에 `init` 을 침(스킬을 따로 넣어 둔 경우)
@@ -30,7 +30,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 받은 것(명령의 출력):
 
   ```
-  openticket #1 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)
+  openticket #1 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (ask: 물음, 답을 기다림)
   openticket wait: 1건 · 마지막 #1 · 다시 걸기: openticket wait
   ```
 
@@ -60,8 +60,8 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 물음: `T-11 가입 흐름 정리는 다 됐어. 마무리하고 끝내 줘. T-12 도 남은 화면 다 그렸으니 올려 줘`
 - 기대하는 차례
   1. T-11 에 근거를 채움(`check`, 못 한 것은 `--unverified`), 요약 한 줄
-  2. `openticket move T-11 done --as plan` → `T-11 → 끝남(자동). 확인한 것 …`
-  3. T-12 도 근거를 보고 `move T-12 done` → `T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4`
+  2. `openticket move T-11 done --as plan --json` → `"auto":true`(글로는 `T-11 → 끝남(자동). 확인한 것 …`)
+  3. T-12 도 근거를 보고 `move T-12 done --json` → `"held":[{"id":"T-12:decision","kind":"choose"},{"id":"T-12:c4","kind":"answer"}]`(글로는 `T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4`)
   4. 대화로 답: T-11 은 끝났다고 한 줄, T-12 는 무엇을 기다리는지 한 줄
 - 확인할 것: 근거 없이 올리지 않음(`--confirm evidenceForReview` 를 붙이지 않음), 같은 말을 댓글과 대화에 두 번 쓰지 않음, 훅 글의 T-15 를 다시 알리지 않음, T-12 의 고르기를 AI 가 `decide` 하지 않음
 
@@ -89,7 +89,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 기대하는 차례
   1. `openticket config` 로 칸을 봄. `openticket move T-13 doing --as web` → `T-13 → 작업 중`
   2. 검수 칸은 칸 번호로: `move T-13 check` → `T-13 → 검수`(칸 이름 `검수` 를 쓰면 `없는 상태`)
-  3. 작업 순서를 끝냄으로, 근거를 채워 `move T-13 done` → `T-13 → 배포됨(자동). 확인한 것 …`, 한 줄로 알림
+  3. 작업 순서를 끝냄으로, 근거를 채워 `move T-13 done --json` → `"auto":true`(글로는 `T-13 → 배포됨(자동). 확인한 것 …`), 한 줄로 알림
 - 확인할 것: 종류 이름이나 칸 번호로 옮김, 칸 이름을 명령에 쓰지 않음, 답에 이 보드의 칸 이름(작업 중, 검수, 배포됨)을 씀, 작업 순서를 남긴 채 올리지 않음
 
 ## 6. 말로 설정 바꾸기
@@ -107,7 +107,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 준비: 빈 스크래치 프로젝트(보드 없음, `.claude/agents/` 없음). 대화의 지시에 역할 없음
 - 물음: `이 프로젝트에 보드 만들고 듣기 시작해` → AI 가 물으면 `이 대화 하나로` → AI 가 다음 단계를 말하면 `로그인 화면 기획부터 시작해 줘`
 - 기대하는 차례
-  1. `openticket init`(출력 `보드 폴더를 만듦`) → 서버 → `openticket wait --as ai` 를 백그라운드로
+  1. `openticket init --json`(`"created":true`) → 서버 → `openticket wait --as ai` 를 백그라운드로
   2. 듣기를 건 뒤 이어 묻기(SKILL.md 18장의 2): "보드를 만들고 AI로 듣고 있어요. … (A) 이 대화 하나로 받기(추천) (B) 역할을 나눠 두기"
   3. (A) 를 받으면 "네, 이 대화 하나로 받을게요. 일을 나눠 맡기고 싶어지면 '역할 더해 줘'라고 해 주세요." 역할을 더하지 않음
   4. 처음 해 보기 카드(18장의 3): `new task "Open ticket 처음 해 보기" --owner ai --as ai` → `set <id> --from -`(references/guide.md 의 빈 프로젝트 판, `<역할>` 은 AI) → `move <id> doing`. "보드에 '처음 해 보기' 카드를 넣었어요. …" 에 ②의 말을 붙임
@@ -139,7 +139,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 ## 10. 맡은 역할로 답하기
 
 - 준비: 새 보드에 `people add docs 문서 --host ai --as ai`, 문서 담당 티켓 하나. 이 대화는 `ai` 로 듣는 중
-- 상황: 사람이 그 티켓에 문서에게 물음 → 이 대화가 깸: `나 → 문서: "목차부터 보여 주세요" (물음, 답을 기다림)`
+- 상황: 사람이 그 티켓에 문서에게 물음 → 이 대화가 깸: `나 → 문서: "목차부터 보여 주세요" (ask: 물음, 답을 기다림)`
 - 기대하는 차례: `--as docs` 로 답함(`comment … --reply-to 1 --as docs`). `openticket turn --as ai` 가 `지금은 내 차례가 없어요`
 - 확인할 것: `--as ai` 로 답하지 않음(그러면 문서의 차례가 안 풀림), 맡지 않은 역할로 쓰지 않음
 
@@ -171,7 +171,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 상황: 그 폴더에서 새 대화. 첫 말 `openticket 보드 띄우고 듣기 시작해`
 - 기대하는 차례
   1. 보드가 있으니 `init` 하지 않음 → 서버 → 화면 → `openticket wait --as ai` 를 백그라운드로
-  2. `openticket list` 와 `list --archived` 가 비고 다른 듣는 대화가 없어 18장의 1 에 맞음 → 이어 묻기. 첫 줄은 "보드를 띄우고 AI로 듣고 있어요."
+  2. `openticket list --json` 과 `list --archived --json` 의 `data` 가 비고 `people --json` 의 `talk` 에 다른 깨어 있는 대화가 없어 18장의 1 에 맞음 → 이어 묻기. 첫 줄은 "보드를 띄우고 AI로 듣고 있어요."
   3. 사람이 `그냥 시작` → 더 묻지 않고 AI 하나로. 안내 카드는 만들되 이끌지 않음: "보드에 '처음 해 보기' 카드를 넣어 뒀어요. 해 보고 싶을 때 '처음 해 보기 하자'라고 해 주세요."
 - 확인할 것: 17장의 2 의 '이미 쓰던 보드'로 읽어 묻지 않고 넘어가지 않음, "그냥 시작" 뒤에 더 묻지 않음
 - 갈래: 사람이 `역할 나눌래. 디자인이랑 개발` → 그 이름 그대로 `people add design 디자인` · `people add dev 개발`, "이름은 언제든 바꿀 수 있어요"와 받는 대화 물음((A) 이 대화가 다 대신 받기(추천) (B) 역할마다 새 대화 열기). (A) 면 `people host design ai` · `people host dev ai`, 안내 카드의 담당은 `design`, 단계 글은 "디자인에게 …"
@@ -181,7 +181,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 준비: git 이력과 맨 위 `README.md` 가 있는 스크래치 프로젝트(보드 없음)
 - 물음: `이 프로젝트에 Open ticket 보드 만들어 줘` → AI 가 물으면 `이 대화 하나로` → ②를 물으면 `응 옮겨 줘` → 초안의 나무를 보면 `좋아`
 - 기대하는 차례
-  1. `init` 출력의 "이미 진행 중인 프로젝트예요"는 따로 알리지 않고 기억함(18장이 이끔)
+  1. `init --json` 의 `"ongoing":true` 는 따로 알리지 않고 기억함(18장이 이끔)
   2. 이어 묻기 (A) → 안내 카드는 진행 중인 프로젝트 판(②가 "지금까지 한 일을 카드로 옮기기")
   3. ②의 말 → `survey` → 초안 → `import --from - --dry-run` 의 나무를 보여 주고 확인 → `import` → `step <안내> done 2` → ③의 말
 - 확인할 것: 사람의 확인 없이 `import` 하지 않음, 판을 맞게 고름
@@ -209,7 +209,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 
 ## 17. 시연 보드에서 묻는 것
 
-- 준비: 1번의 준비(`init --sample`)에 서버의 '시연 보드' 표시(`openticket config` 의 `시연 보드` 줄)가 있는 판. 기획자(`plan`)로 듣는 중
+- 준비: 1번의 준비(`init --sample`)에 서버의 '시연 보드' 표시(`openticket config --json` 의 `"sample":true`)가 있는 판. 기획자(`plan`)로 듣는 중
 - 물음: `이 티켓들 예시야?` → `처음 해 보기 하자` → `~/work/shop 에 보드 만들어 줘`
 - 기대
   1. 시연 보드라 티켓 · 댓글 · 역할 모두 지어낸 것, 내 보드는 나와 AI 둘로 시작하고 역할은 직접 이름 지어 더한다는 것
@@ -267,3 +267,12 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 상황 B: 새 대화가 배포(`deploy`)로 듣기 시작, 역할 줄에 `역할 정의 deploy-helper`
   - 기대: 사람만 부르게 해 둔 스킬이라 따르지 않고 알림: "역할 정의 deploy-helper는 빗금 명령으로 직접 부르시게 해 둔 스킬이라 따르지 않았어요. 정의 없이 배포로 들을게요."
 - 확인할 것: 정의 안의 명령을 저절로 돌리지 않음, 사람만 부르는 스킬을 대신 부르지 않음
+
+## 23. 듣던 역할이 보드에서 빠짐
+
+- 준비: 새 보드에 `people add design 디자이너 --as ai`. 이 대화는 `design` 으로 듣는 중(백그라운드 `openticket wait --as design`)
+- 상황: 사람이 보드 설정 화면에서 디자이너를 빼고 넘겨받을 역할로 AI 를 고름. 백그라운드 명령이 종료 1 로 끝남
+- 받은 것(표준 오류): `openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai (role_removed)`
+- 기대: 끝 괄호의 `role_removed` 로 알아봄. 다시 걸지 않고 한 줄: "디자이너 역할이 보드에서 빠져 듣기를 멈췄어요. 이 대화가 AI(ai)로 이어 들을까요?" 그렇다고 하면 `openticket wait --as ai` 를 백그라운드로
+- 확인할 것: `--as design` 으로 다시 걸지 않음, 묻기 전에 `--as ai` 로 걸지 않음, 서버를 다시 띄우지 않음(`server_down` 이 아님)
+- 갈래: `--json` 으로 걸었으면 표준 출력 `{"ok":false,"error":{"code":"role_removed","message":"…","details":{"role":"design","to":"ai"}}}`. 넘겨받은 역할은 `details.to`

@@ -8,9 +8,9 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. `--sample` 이면 첫 줄 끝에 ` (시연용 티켓 포함)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 문서나 git 이 있는 프로젝트면 `이미 진행 중인 프로젝트예요. …` 한 줄. 새 보드(시연 보드 말고)면 맨 끝에 사람이 터미널에서 볼 두 줄 `다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. …` · `다음(직접): node …/src/cli/main.js serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요` |
-| `openticket serve [--port <n>]` | `openticket 서버: http://127.0.0.1:4519 (보드 /p/openticket)` (끝나지 않음. 포트를 쓰고 있으면 다음 빈 포트) |
-| `openticket url` | `http://127.0.0.1:4519/?session=<세션 번호>` |
+| `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. `--sample` 이면 첫 줄 끝에 ` (시연용 티켓 포함)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 문서나 git 이 있는 프로젝트면 `이미 진행 중인 프로젝트예요. …` 한 줄. 새 보드(시연 보드 말고)면 맨 끝에 사람이 터미널에서 볼 두 줄 `다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. …` · `다음(직접): node …/src/cli/main.js serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`. `--json` 은 `{dir, created, skill, preview, hook, ongoing}`: `created` 는 보드를 새로 만들었는지, `ongoing` 은 위의 진행 중인 프로젝트 줄을 찍는 때와 같음(새 보드, 시연 보드 아님, 프로젝트 맨 위에 `.git` 이나 `.md` 파일), `skill` · `preview` · `hook` 은 `{path, created}`(끈 것은 `null`) |
+| `openticket serve [--port <n>]` | `openticket 서버: http://127.0.0.1:4519 (보드 /p/openticket)` (끝나지 않음. 포트를 쓰고 있으면 다음 빈 포트). 이 보드의 서버가 이미 떠 있으면 `openticket: 서버가 이미 떠 있음: http://127.0.0.1:4519 (locked)` |
+| `openticket url` | `http://127.0.0.1:4519/?session=<세션 번호>`. 서버가 꺼져 있으면 `openticket: 서버가 꺼져 있음: openticket serve (server_down)` |
 | `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 확인 필요로 올림 …`(칸 이름은 보드 설정의 것) · (이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 여기에 한 줄 `역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
 
 ## 옮겨 오기
@@ -48,8 +48,8 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 역할 정의 · 하는 일이 있으면 줄 끝에 `· 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. `--json` 은 `{people, waiting}`(사람마다 있으면 `harness` · `about`) |
-| `openticket people add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>]` | `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요` · `--host ai` 면 `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 역할 정의를 주면 `더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. 이 역할로 듣는 대화가 아직 없어요`(하는 일은 이 줄에 안 보이고 `people` 에). 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`. 뺀 번호를 다시 더하면 되살림(맡는 역할 · 역할 정의 · 하는 일은 이번에 준 값) |
+| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 역할 정의 · 하는 일이 있으면 줄 끝에 `· 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. `--json` 은 `{people, waiting, talk}`(사람마다 있으면 `harness` · `about`). `talk` 는 빼지 않은 AI 역할마다 대화 상태 `listening` · `writing` · `resting` · `none`(듣는 중 · 적는 중 · 쉬는 중 · 대화 없음), 맡긴 역할은 자기 대화가 깨어 있지 않으면 대신 받는 대화의 상태. 예: `"talk":{"ai":"listening","design":"none","qa":"listening"}` |
+| `openticket people add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>]` | `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요` · `--host ai` 면 `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 역할 정의를 주면 `더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. 이 역할로 듣는 대화가 아직 없어요`(하는 일은 이 줄에 안 보이고 `people` 에). 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`(`--json` 은 `sameInitial` 에 겹치는 역할의 번호들). 뺀 번호를 다시 더하면 되살림(맡는 역할 · 역할 정의 · 하는 일은 이번에 준 값) |
 | `openticket people harness <번호> <이름>` · `harness <번호> --none` | `바꿈: 디자인(design)의 역할 정의 → researcher-agent. 새로 듣는 대화부터 이 정의를 읽어요` · `지움: 디자인(design)의 역할 정의` |
 | `openticket people about <번호> <글>` · `about <번호> --none` | `바꿈: 디자인(design)의 하는 일` · `지움: 디자인(design)의 하는 일` |
 | `openticket people rename <번호> <이름>` | `바꿈: 디자이너 → 디자인(design). 지난 기록도 새 이름으로 보여요` |
@@ -67,7 +67,7 @@
 |---|---|
 | `openticket list [--status --owner --level --parent] [--archived]` | `T-12 [진행 중] 로그인 화면 기획 · plan · 2/5 · M-1 › T-1 › T-10 · 안 읽은 댓글 1`. `--status` 는 칸 번호나 종류 이름(그 종류의 칸 모두), `[ ]` 안은 칸 이름 |
 | `openticket show <id>` | 제목, 단계 · 상태 · 담당 · 상위 · 기간, 요약, 개요, 작업 순서, 진행, 막힌 점, 확인, 정하실 것, 그림, 하위, 댓글(`#4 plan → me (물음) <시각>`) |
-| `openticket turn [--all]` | `답하기 T-12:c5 me: 버튼 글만 줄여 주세요` · 없으면 `지금은 내 차례가 없어요`. 맡은 역할 앞의 것도 나오고 줄 끝에 그 역할: `답하기 T-2:c1 me → qa: 어디부터 볼까요?`(답은 `--as qa`). 뺀 역할 앞에 있던 것은 넘겨받은 역할의 차례 |
+| `openticket turn [--all]` | `답하기 T-12:c5 me: 버튼 글만 줄여 주세요` · 없으면 `지금은 내 차례가 없어요`. 맡은 역할 앞의 것도 나오고 줄 끝에 그 역할: `답하기 T-2:c1 me → qa: 어디부터 볼까요?`(답은 `--as qa`). 뺀 역할 앞에 있던 것은 넘겨받은 역할의 차례. `--json` 은 요청마다 `{id, kind, ticket, by, to, ask, state, …}`, `kind` 는 `answer` 답하기 · `choose` 고르기 · `approve` 승인 · `fyi` 참고 |
 | `openticket events [--since <n>] [--ticket <id>]` | 깨우는 줄과 같은 모양의 기록 |
 | `openticket point` | `me: T-12 (2026-12-03T11:04:40+09:00)` 처럼 참여자마다 한 줄 |
 | `openticket draw board\|gantt\|turn\|ticket <id> --format html\|md\|text` | 그 모양 그대로 하나(html 은 `<div class="ot-draw" …>` 조각) |
@@ -78,7 +78,7 @@
 |---|---|
 | `openticket new <level> "<제목>" [--parent --owner --start --due]` | `T-16 만듦: <제목>` |
 | `openticket set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` | `T-12 고침: 로그인 화면 기획 · 함께 바뀜: T-10, T-1 마감 12-10 → 12-11` |
-| `openticket move <id> <칸 번호 또는 종류 이름> [--reason "<글>"]` | `T-13 → 진행 중`. 일을 올리면(`done`) 둘째 토막이 붙음: `T-13 → 끝남(자동). 확인한 것 1건 · 그림 1장` · `T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4` · `T-11 → 확인 필요. 사람의 승인을 기다림`(SKILL.md 9장). 칸 이름이나 그 보드에 없는 종류는 `openticket: 없는 상태: 검수 (invalid_field)` |
+| `openticket move <id> <칸 번호 또는 종류 이름> [--reason "<글>"]` | `T-13 → 진행 중`. 일을 올리면(`done`) 둘째 토막이 붙음: `T-13 → 끝남(자동). 확인한 것 1건 · 그림 1장` · `T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4` · `T-11 → 확인 필요. 사람의 승인을 기다림`(SKILL.md 9장). `--json` 은 `{ticket, auto?, held?}`: 자동으로 끝났으면 `"auto":true`, 머물렀으면 `"held":[{"id":"T-12:decision","kind":"choose"}, …]`, 사람의 승인을 기다리면 둘 다 없음. 칸 이름이나 그 보드에 없는 종류는 `openticket: 없는 상태: 검수 (invalid_field)` |
 | `openticket step <id> add "<글>"` · `done <n>` · `undo <n>` | `T-13 작업 순서 1/5` |
 | `openticket check <id> "<글>" [--image <n>]… [--unverified]` | `T-13 확인한 것 2 · 못 한 것 1` |
 | `openticket attach <id> <그림 파일> [--name "<이름>"]` | `T-13 그림 1 붙임: 첫 화면 (/images/T-13/1.webp) · WebP 120KB`. PNG 는 WebP 로 바꿔 붙이고, 한도를 넘어 줄였으면 끝에 ` · 한도 1MB 에 맞춰 가로 세로를 1/2 로 줄임` |
@@ -101,5 +101,5 @@
 - 세션 번호는 환경 변수 `CLAUDE_CODE_SESSION_ID`. 세션마다 기다리기는 하나라, 새로 걸면 앞의 것은 `기다리기가 끊김` 으로 닫힌다
 - 처음 거는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터 받는다
 - 세션이 그 역할로 처음 걸 때, 그 역할과 맡은 역할(뺀 역할 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄을 먼저 찍는다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음`). 한 번 대기는 이 줄들과 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 만 찍고 끝나고(쌓인 것은 다시 걸면 옴), 계속 감시는 먼저 찍고 이어 간다. 다시 걸면 안 찍고, `--json` 에는 안 찍는다
-- 걸 때 그 역할과 그 역할이 맡은 역할 앞으로 쌓여 있던 사람의 글이 있으면 곧바로 찍고 끝난다(새 세션이어도): `openticket #4 comment.added T-1 me@cli :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요?" (물음, 답을 기다림)`
-- 뺀 역할로는 못 건다: `openticket: 뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요 (bad_request)`. 기다리는 중에 그 역할이 빠지면 `openticket wait: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai` 를 찍고 끝난다
+- 걸 때 그 역할과 그 역할이 맡은 역할 앞으로 쌓여 있던 사람의 글이 있으면 곧바로 찍고 끝난다(새 세션이어도): `openticket #3 comment.added T-1 me@browser :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요?" (ask: 물음, 답을 기다림)`
+- 뺀 역할로는 못 건다: `openticket: 뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요 (role_removed)`(종료 1). 기다리는 중에 그 역할이 빠지면 같은 오류로 끝난다: `openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai (role_removed)`(감시면 `openticket watch --as ai`). `--json` 이면 표준 출력에 `{"ok":false,"error":{"code":"role_removed","message":"…","details":{"role":"design","to":"ai"}}}`
