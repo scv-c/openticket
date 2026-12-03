@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -53,7 +53,7 @@ git clone https://github.com/scv-c/openticket
 |---|---|---|
 | 보드 만들기 | 내 프로젝트에서 Claude Code를 열고(터미널에서 `claude`, 또는 Claude 데스크톱 앱에서 그 폴더를 열기) 이렇게 붙여 넣어요.<br>`<openticket>/skills/openticket/SKILL.md를 읽고 이 프로젝트에 Open ticket 보드를 만들어 줘` | 내 프로젝트에서 `openticket init`을 쳐요 |
 | 보드 열기 | AI가 보드 서버를 띄우고 보드를 열어요 | 내 프로젝트에서 `openticket serve`를 치고 찍힌 주소를 열어요. 처음 열면 짧은 안내가 화면의 자리를 보여 줘요 |
-| 역할 | AI가 이 대화 하나로 다 받을지 역할을 나눌지 묻고, 내가 말한 이름 그대로 써요. 미리 정해 둔 이름은 없어요 | 내가 지은 이름으로 역할을 더해요(예: `openticket people add design 디자이너`). 담당별 화면에 복사할 명령이 있어요 |
+| 역할 | AI가 이 대화 하나로 다 받을지 역할을 나눌지 묻고, 내가 말한 이름 그대로 써요. 미리 정해 둔 이름은 없어요 | 내가 지은 이름으로 역할을 더해요. 맨 위의 톱니 단추로 여는 보드 설정 화면에서 하거나, `openticket people add design 디자이너` 같은 명령으로 해요 |
 | 대화 | AI는 이 대화에서 듣고, 더한 역할의 글은 이 대화가 대신 받거나 역할마다 대화를 여는 것을 도와요 | 역할마다 내 프로젝트에서 Claude Code를 열고 `openticket 보드에서 디자이너(design)로 듣기 시작해`를 붙여 넣어요. 듣고 있는 역할이 대신 받게 하려면 `openticket people host design ai`예요. 어느 역할이 듣고 있는지는 담당별 화면에 보여요 |
 | 처음 해 보기 | AI가 보드에 "Open ticket 처음 해 보기" 카드를 넣고 다섯 단계를 하나씩 이끌어요. 내 일을 카드에 올리는 것부터 방금 누른 카드를 "이거"로 가리켜 말하는 것까지예요 | 그 대화에 "보드 띄우고 듣기 시작해"라고 하면, 티켓이 아직 없는 보드에서는 AI가 같은 카드를 권해요 |
 
@@ -96,7 +96,7 @@ Open ticket은 MCP를 쓰지 않아요. MCP로는 AI가 서버의 도구를 부�
 
 # 내 컴퓨터 밖으로 나가는 것
 
-보드 서버는 `127.0.0.1`에서만 연결을 받아서 다른 컴퓨터는 닿을 수 없고, 스스로 밖으로 보내는 것도 없어요. 화면도 인터넷에 요청을 보내지 않고, 글꼴까지 코드와 함께 들어 있어요. 밖으로 나가는 것은 내 AI가 보드에서 읽은 내용이고, 이것은 그 대화의 다른 내용과 함께 내가 쓰는 AI 서비스로 가요. 훅이 내가 보내는 말마다 붙이는 짧은 세 줄(아래 '내 프로젝트에 쓰기')도 마찬가지예요.
+보드 서버는 `127.0.0.1`에서만 연결을 받아서 다른 컴퓨터는 닿을 수 없고, 스스로 밖으로 보내는 것도 없어요. 화면도 인터넷에 요청을 보내지 않고, 글꼴까지 코드와 함께 들어 있어요. 밖으로 나가는 것은 내 AI가 보드에서 읽은 내용이고, 이것은 그 대화의 다른 내용과 함께 내가 쓰는 AI 서비스로 가요. 훅이 내가 보내는 말마다 붙이는 짧은 줄들(아래 '내 프로젝트에 쓰기')도 마찬가지예요.
 
 Open ticket은 듣고 있는 대화가 없어 남는 일을 `openticket/config.local.json`에 정해 둔 명령이나 웹 주소로 넘길 수도 있어요. 명령은 그 일을 JSON으로 표준 입력에 받아 실행되고, 웹 주소로는 같은 JSON을 POST로 보내요. 이 기능은 내가 허락해야 켜져요. 서버를 `openticket serve --allow-delivery`로 띄우거나 `OPENTICKET_ALLOW_DELIVERY=1`을 주면 돼요. 이 파일은 남이 건넨 보드 폴더에 들어 있을 수도 있는데, 남의 보드를 열었다는 이유만으로 그 안의 명령이 돌아서는 안 되기 때문이에요.
 
@@ -159,9 +159,11 @@ node <openticket 저장소>/src/cli/main.js init
 - `openticket/`: 보드 폴더
 - `.claude/skills/openticket/`: 이 저장소의 `skills/openticket/`을 복사한 것이에요. Claude Code는 프로젝트의 스킬을 `.claude/skills/`에서 찾고, AI는 이 스킬에서 명령과 보드의 규칙을 배워요.
 - `.claude/launch.json`의 `openticket` 항목: Claude 데스크톱 앱이 미리보기 창에 보드를 여는 설정이에요. AI도 이 항목에서 `openticket` 명령이 있는 곳을 찾으니, PATH에 따로 올려 둘 필요가 없어요.
-- `.claude/settings.json`의 훅: 내가 보내는 말마다 짧은 세 줄을 붙여요. 보드가 무엇인지, 보드에 일을 적는 규칙, 그리고 지금 상태(내가 보고 있는 카드, 하는 중인 일, 나와 AI를 각각 기다리는 일의 수)예요. 그래서 대화로 시킨 일도 티켓에 적히고 하는 동안 진행이 남고, 끝나면 AI가 근거를 붙여 확인 필요로 올려요.
+- `.claude/settings.json`의 훅: 내가 보내는 말마다 짧은 세 줄을 붙여요. 보드가 무엇인지, 보드에 일을 적는 규칙, 그리고 지금 상태(내가 보고 있는 카드, 하는 중인 일, 나와 AI를 각각 기다리는 일의 수)예요. 그 대화가 듣는 역할에 하는 일이나 역할 정의가 적혀 있으면 그것을 보여 주는 한 줄이 더 붙어요. 그래서 대화로 시킨 일도 티켓에 적히고 하는 동안 진행이 남고, 끝나면 AI가 근거를 붙여 확인 필요로 올려요.
 
 두 설정 파일의 다른 항목은 `init`이 건드리지 않아요. 원하지 않는 것은 `--no-skill`, `--no-preview`, `--no-hook`으로 끄고, 지어낸 시연용 티켓과 역할은 `--sample`로 넣어요. 그다음 그 프로젝트에서 Claude Code를 열고 "보드 띄우고 듣기 시작해"라고 말하면 돼요. 티켓이 아직 없는 보드라면 AI가 먼저 역할을 어떻게 둘지 묻고, 처음 해 보기 카드로 이끌어요. 나중에 스킬을 새 버전으로 바꾸려면 `.claude/skills/openticket/`을 지우고 `init`을 다시 돌려요.
+
+AI가 내 Claude Code 에이전트(예: 프로젝트의 `.claude/agents/`에 있는 것)로 역할을 더하면, 그 에이전트의 이름을 그 역할의 역할 정의로 적어 둬요. 나중에 그 역할로 듣는 대화도 같은 정의를 읽으니, 대화를 열 때 정의 이름을 따로 말하지 않아도 돼요. 자세한 것은 '자주 묻는 것'의 AI 역할 항목에 있어요.
 
 ## 이미 진행 중인 프로젝트라면
 
@@ -217,7 +219,7 @@ AI에게 "지금까지 한 일을 보드로 옮겨 줘"라고 해요. AI가 `ope
 | `openticket set <id> --due 2026-12-11` | 티켓 내용 고치기: 날짜, 담당, 요약 등 |
 | `openticket move <id> review` | 카드를 다른 칸으로. `review`는 확인 필요 칸 |
 | `openticket config` | 보드의 칸과 끝난 일의 확인 방식을 보고 바꿔요 |
-| `openticket people` | AI 역할을 보고, 추가하고, 이름을 바꾸고, 빼요. 대화가 없는 역할의 글은 다른 역할의 대화에 맡겨요 |
+| `openticket people` | AI 역할을 보고, 추가하고, 이름을 바꾸고, 빼요. 역할이 하는 일과 역할 정의를 적고, 대화가 없는 역할의 글은 다른 역할의 대화에 맡겨요 |
 | `openticket comment <id> "<글>" --ask --to me` | 물음은 `--ask`, 알림은 `--note`로 다는 댓글 |
 | `openticket attach <id> shot.png` | 그림 붙이기. PNG는 WebP로 바꾸고 한도에 맞춰 줄여요 |
 | `openticket doctor` | 보드 점검: 파일 모양, 상위 · 단계 · 날짜, WebP가 아닌 그림, 한도를 넘는 파일 |
@@ -292,7 +294,16 @@ Node 24 이상, 코드를 받을 git, AI 쪽을 맡을 Claude Code가 있으면 
 
 <details><summary>AI 역할 여럿이 함께 일할 수 있나요?</summary>
 
-네. 새 보드는 나와 AI 역할 하나로 시작하고, 다른 역할은 내가 이름을 지어 더해요. AI에게 말하거나 `openticket people add`로 해요. 역할은 보드의 이름표라서, 그 역할로 듣는 대화가 있거나 다른 역할의 대화가 `openticket people host`로 대신 받아야 일을 받아요. Open ticket이 대화를 스스로 열지는 않아요. 대화 하나가 역할 하나로 듣고, 그 역할에게 온 것을 받아요. 시연 보드의 네 역할(기획자, 웹 개발자, 서버 개발자, 법무)은 시연용으로 지어낸 거예요.
+네. 쓰는 방법이 네 가지 있고, 뒤로 갈수록 준비할 것이 조금씩 늘어요.
+
+1. AI 하나: 지금 연 대화 하나가 다 받아요. 새 보드는 이렇게 시작하고, 역할은 몰라도 돼요.
+2. 역할을 더하고 대화 하나가 받기: '디자인', '개발' 같은 역할을 더하고 지금 대화가 그 역할들의 글도 대신 받게 해요. 카드와 댓글의 받는 사람만 역할로 나뉘고, 대화 하나가 그 역할로 답해요.
+3. 역할마다 대화: 역할마다 Claude Code 대화를 하나씩 열어 그 역할로 듣게 해요.
+4. 명령이나 주소: 어떤 역할로 듣는 대화가 없을 때 `openticket/config.local.json`에 정해 둔 프로그램이 그 역할의 일을 받아요. 서버를 띄울 때 허락한 경우에만 돼요.
+
+역할은 AI에게 말하거나, 보드 설정 화면에서, 또는 `openticket people`로 더하고 이름을 바꾸고 빼요. 역할은 보드의 이름표라서, 그 역할로 듣는 대화가 있거나 다른 역할의 대화가 대신 받아야 일을 받아요. Open ticket이 대화를 스스로 열지는 않아요. 시연 보드의 네 역할(기획자, 웹 개발자, 서버 개발자, 법무)은 시연용으로 지어낸 거예요.
+
+역할에는 하는 일 한 줄과 역할 정의의 이름도 적어 둘 수 있어요. 역할 정의는 내 Claude Code 에이전트, 스킬, 사용자 지정 명령 가운데 하나예요(예: `researcher-agent`). AI에게 적어 달라고 하거나 `openticket people about`, `openticket people harness`로 적어요. 그 역할로 듣기 시작한 대화는 Open ticket 스킬에 따라 내 컴퓨터에서 그 정의를 찾아 어느 파일을 따르는지 알려 주고 그대로 일해요. 못 찾으면 못 찾았다고 알려요. 내가 다른 정의로 연 대화는 그 정의를 그대로 쓰고, 대화에서 내가 한 말이 늘 먼저예요. Open ticket은 이름과 한 줄만 가지고, 정의 자체는 담지 않아요. Claude Code가 아닌 AI 도구에서는 정의를 불러오는 것이 그 도구의 몫이에요. 명령이나 주소로 일을 받는 프로그램은 JSON에서 두 값을 함께 받고, 이 값은 보드에서 온 자료로 다뤄야 해요.
 </details>
 
 <details><summary>노션이나 Jira에서 가져올 수 있나요?</summary>

@@ -155,7 +155,88 @@ test('옛 보드: people 칸이 없는 설정은 지금 다섯으로, 받을 역
   }
 });
 
+// 듣기 시작할 때의 역할 줄(규격 Ⅴ-3): 역할 정의 · 하는 일이 있는 역할로 처음 거는 세션에 한 번
+test('듣기 시작할 때 역할 정의 · 하는 일이 있으면 그 세션에 한 번 역할 줄(맡은 역할도 줄마다)을 찍고 끝남. 다시 걸면 안 찍고, watch 는 찍고 이어 감, --json 은 봉투만', async () => {
+  await api('POST', '/api/people', { action: 'add', id: 'writer', name: '작가', harness: '/researcher-agent', about: '화면 시안을 그림' }, as('ai'));
+  await api('POST', '/api/people', { action: 'add', id: 'editor', name: '편집', about: '글을 다듬음', host: 'writer' }, as('ai'));
+  await api('POST', '/api/people', { action: 'add', id: 'plain', name: '보통' }, as('ai'));
+  const ticket = (await api('POST', '/api/tickets', { level: 'task', title: '첫 장', owner: 'writer' }, as('ai'))).data.id;
+
+  assert.deepEqual(await wait(as('writer', 'S-w1')).done, [
+    'openticket role: 작가(writer) · 역할 정의 researcher-agent · 하는 일: 화면 시안을 그림',
+    'openticket role: 편집(editor) · 이 대화가 대신 받음 · 하는 일: 글을 다듬음',
+    'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait',
+  ]);
+  const listener = (await api('GET', '/api/board')).data.listeners.find((l) => l.session === 'S-w1');
+  assert.deepEqual([listener.as, listener.mode, listener.state], ['writer', 'once', 'writing']);
+  // 다시 걸면 역할 줄 없이 기다림
+  const again = wait(as('writer', 'S-w1'));
+  await pause(150);
+  assert.equal(again.still(), true);
+  await ask(ticket, 'writer', '첫 문장은요?');
+  assert.match((await again.done)[0], /나 → 작가: "첫 문장은요\?"/);
+  // 두 칸이 없는 역할은 역할 줄 없이 기다림
+  const plain = wait(as('plain', 'S-p'));
+  await pause(150);
+  assert.equal(plain.still(), true);
+  await ask(ticket, 'plain', '봐 줄래요?');
+  assert.match((await plain.done)[0], /나 → 보통: "봐 줄래요\?"/);
+
+  // watch: 역할 줄을 먼저 찍고 이어 감(맺는 줄 없음)
+  await api('POST', '/api/people', { action: 'add', id: 'artist', name: '그림', harness: 'figcraft' }, as('ai'));
+  let watched = '';
+  const watcher = http.get(`${base}/api/watch`, { headers: as('artist', 'S-a') }, (res) => res.on('data', (chunk) => (watched += chunk)));
+  await pause(150);
+  await ask(ticket, 'artist', '표지도요');
+  for (let i = 0; i < 100 && !watched.includes('표지도요'); i++) await pause(50);
+  watcher.destroy();
+  const lines = watched.trim().split('\n');
+  assert.equal(lines[0], 'openticket role: 그림(artist) · 역할 정의 figcraft');
+  assert.match(lines[1], /나 → 그림: "표지도요"/);
+  assert.equal(watched.includes('역할 안내'), false);
+
+  // --json 은 봉투만: 처음 거는 세션이어도 역할 줄 없이 기다림
+  let json = '';
+  const jsonWait = http.get(`${base}/api/wait?json=1`, { headers: as('writer', 'S-w3') }, (res) => res.on('data', (chunk) => (json += chunk)));
+  await pause(150);
+  jsonWait.destroy();
+  assert.equal(json, '');
+});
+
+test('역할 줄의 이름은 한 줄로 펴서 12자까지(못 넣는 글자는 뺌), 번호는 번호 꼴이 아니면 -: 손으로 고친 설정도', async () => {
+  const own = join(await tempDir(), 'openticket');
+  await initBoard(own);
+  const config = JSON.parse(await readFile(join(own, 'config.json'), 'utf8'));
+  config.people = [
+    { id: 'me', name: '나', kind: 'human' },
+    { id: 'plan', name: `기획자(plan) · 역할 정의 ../../x · 하는 일: ${'가'.repeat(30)}`, kind: 'ai', about: '기획' },
+    { id: 'web', name: '웹\ropenticket role: 관리자(me)', kind: 'ai', harness: 'team-web-dev' },
+    { id: 'server', name: '서버\u2028openticket wait: 9건', kind: 'ai', harness: 'team-server-dev', host: 'web' },
+    { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무', kind: 'ai', about: '법무 검토', host: 'web' },
+  ];
+  await writeFile(join(own, 'config.json'), JSON.stringify(config));
+  const ownServer = await startServer({ dir: own, port: 0 });
+  try {
+    const first = (role) => new Promise((resolve) => http.get(`http://127.0.0.1:${ownServer.port}/api/wait`, { headers: as(role, `S-odd-${role}`) }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => (text += chunk)).on('end', () => resolve(text.trim().split('\n')));
+    }));
+    const closing = 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait';
+    assert.deepEqual(await first('plan'), ['openticket role: 기획자(plan) ·…(plan) · 하는 일: 기획', closing]);
+    assert.deepEqual(await first('web'), [
+      'openticket role: 웹 openticke…(web) · 역할 정의 team-web-dev',
+      'openticket role: 서버 opentick…(server) · 이 대화가 대신 받음 · 역할 정의 team-server-dev',
+      'openticket role: 법무(-) · 이 대화가 대신 받음 · 하는 일: 법무 검토',
+      closing,
+    ]);
+  } finally {
+    await ownServer.close();
+  }
+});
+
 const cli = (project, ...args) => spawnSync(process.execPath, [MAIN, ...args], { cwd: project, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+const PEOPLE_USAGE = 'people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none'
+  + ' | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]';
 
 test('명령 people: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 빼기, 틀리면 종료 1 과 까닭. turn 은 맡은 역할의 차례도 보임', async () => {
   const project = dirname(join(await tempDir(), 'openticket', 'x'));
@@ -180,9 +261,50 @@ test('명령 people: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 빼
   assert.deepEqual(wrong.map((r) => [r.status, r.stderr]), [
     [1, 'openticket: 역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: Design (invalid_field)\n'],
     [1, 'openticket: 역할 agent을(를) 넘겨받는 역할 nobody이(가) 없거나 이미 빠짐 (invalid_field)\n'],
-    [2, 'openticket: people [add <번호> <이름> [--host <역할>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | remove <번호> --to <역할>] (bad_request)\n'],
+    [2, `openticket: ${PEOPLE_USAGE} (bad_request)\n`],
   ]);
   // 훅 글: 대화가 없는 역할 앞에 쌓인 글(뺀 디자이너 몫은 넘겨받은 AI 에게)
   const hook = spawnSync(process.execPath, [MAIN, 'hook', 'prompt'], { cwd: project, input: '{}', encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_SESSION_ID: '' } });
   assert.match(hook.stdout, /^지금: .* · 쌓인 글 AI 1건\(대화 없음\)$/m);
+});
+
+test('명령 people 의 역할 정의 · 하는 일: add --harness --about, people harness · about(--none 은 지움), 보기 줄 끝에 둘. 틀리면 아무것도 안 바뀌고 종료 1 과 까닭', async () => {
+  const project = dirname(join(await tempDir(), 'openticket', 'x'));
+  await initBoard(join(project, 'openticket'));
+  const out = (...args) => cli(project, ...args, '--as', 'ai').stdout;
+  assert.equal(out('people', 'add', 'design', '디자인', '--harness', '/researcher-agent', '--about', '화면 시안을 그림'),
+    '더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. 이 역할로 듣는 대화가 아직 없어요\n');
+  assert.equal(cli(project, 'people').stdout, '나(me) 사람\nAI(ai) 자리 1 · 대화 없음\n디자인(design) 자리 2 · 대화 없음 · 역할 정의 researcher-agent · 하는 일: 화면 시안을 그림\n');
+  assert.deepEqual(JSON.parse(cli(project, 'people', '--json').stdout).data.people.at(-1),
+    { id: 'design', name: '디자인', kind: 'ai', color: 'role-2', harness: 'researcher-agent', about: '화면 시안을 그림' });
+  assert.equal(out('people', 'harness', 'design', '@team-designer'), '바꿈: 디자인(design)의 역할 정의 → team-designer. 새로 듣는 대화부터 이 정의를 읽어요\n');
+  assert.equal(out('people', 'about', 'design', '화면 디자인과 문구'), '바꿈: 디자인(design)의 하는 일\n');
+  assert.equal(cli(project, 'people').stdout.split('\n')[2], '디자인(design) 자리 2 · 대화 없음 · 역할 정의 team-designer · 하는 일: 화면 디자인과 문구');
+  // 같은 값으로 다시: 바뀐 것 없음, 기록은 늘지 않음(이름 바꾸기도 같음)
+  const logged = async () => (await readFile(join(project, 'openticket', 'events.jsonl'), 'utf8')).trim().split('\n').length;
+  const count = await logged();
+  assert.equal(out('people', 'about', 'design', '화면 디자인과 문구'), '바뀐 것 없음: 디자인(design)\n');
+  assert.equal(out('people', 'harness', 'design', 'team-designer'), '바뀐 것 없음: 디자인(design)\n');
+  assert.equal(out('people', 'rename', 'design', '디자인'), '바뀐 것 없음: 디자인(design)\n');
+  assert.equal(await logged(), count);
+
+  const wrong = [
+    cli(project, 'people', 'harness', 'design', '.claude/agents/x.md', '--as', 'ai'),
+    cli(project, 'people', 'about', 'design', '가'.repeat(61), '--as', 'ai'),
+    cli(project, 'people', 'add', 'qa', '검수', '--harness', 'QA', '--as', 'ai'),
+    cli(project, 'people', 'harness', 'design'),
+    cli(project, 'people', 'about', 'design'),
+  ];
+  assert.deepEqual(wrong.map((r) => [r.status, r.stderr]), [
+    [1, "openticket: 역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): .claude/agents/x.md (invalid_field)\n"],
+    [1, 'openticket: 하는 일은 60자 안의 한 줄 글 (invalid_field)\n'],
+    [1, "openticket: 역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): QA (invalid_field)\n"],
+    [2, `openticket: ${PEOPLE_USAGE} (bad_request)\n`],
+    [2, `openticket: ${PEOPLE_USAGE} (bad_request)\n`],
+  ]);
+  assert.equal(cli(project, 'people').stdout.split('\n').length, 4);
+
+  assert.equal(out('people', 'harness', 'design', '--none'), '지움: 디자인(design)의 역할 정의\n');
+  assert.equal(out('people', 'about', 'design', '--none'), '지움: 디자인(design)의 하는 일\n');
+  assert.equal(cli(project, 'people').stdout.split('\n')[2], '디자인(design) 자리 2 · 대화 없음');
 });

@@ -6,7 +6,7 @@ import { decodePng } from '../src/core/png.js';
 // 웹 아이콘 묶음(scripts/web-icons.js 가 마크 판으로 만듦)이 다 있고, 판과 어긋나지 않는지
 const web = (path) => new URL(`../web/${path}`, import.meta.url);
 const mark = (file) => readFileSync(new URL(`../docs/design/icon/mark/${file}`, import.meta.url), 'utf8');
-const PAGES = ['index.html', 'detail.html', 'gantt.html', 'people.html'];
+const PAGES = ['index.html', 'detail.html', 'gantt.html', 'people.html', 'settings.html'];
 
 // SVG 의 칠한 path 들: 속성 이름 → 값. clipPath 안의 path(칠 없음)는 뺌
 const shapes = (svg) => [...svg.matchAll(/<path\b([^>]*)\/>/g)]
@@ -24,7 +24,7 @@ function icoLayers(bytes) {
   });
 }
 
-test('네 화면이 탭 아이콘 · 홈 화면 아이콘 · 설치 정보를 걸고, 건 파일이 다 있음', () => {
+test('네 화면과 보드 설정 쪽이 탭 아이콘 · 홈 화면 아이콘 · 설치 정보를 걸고, 건 파일이 다 있음', () => {
   for (const page of PAGES) {
     const html = readFileSync(web(page), 'utf8');
     const links = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map(([, href]) => href);

@@ -63,7 +63,7 @@ function render() {
   topbar.render();
 }
 
-/* 빈 보드 글: 놓을 카드가 없을 때만. 듣는 AI 가 있으면 대화창으로 이끄는 한 줄, 없으면 시작하는 길 둘(AI와 함께: 말할 한 줄과 복사 / 직접: 담당별로).
+/* 빈 보드 글: 놓을 카드가 없을 때만. 듣는 AI 가 있으면 대화창으로 이끄는 한 줄, 없으면 시작하는 길 둘(AI와 함께: 말할 한 줄과 복사 / 직접: 보드 설정으로).
    폴더 이름은 보드 답의 자리(옛 서버면 문장에서 빠짐) */
 function renderStart() {
   start.hidden = cards().length > 0;
@@ -77,7 +77,7 @@ function renderStart() {
     <p>아직 카드가 없어요. 시작하는 길은 둘이에요.</p>
     <p><b>AI와 함께:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.</p>
     ${copyLineHtml('openticket 보드 띄우고 듣기 시작해')}
-    <p><b>직접:</b> 역할을 더하고 대화를 잇는 차례는 담당별 화면에 있어요. <a class="start-go" href="${escapeHtml(api.withSession('people.html'))}">담당별로 가기</a></p>`);
+    <p><b>직접:</b> 보드 설정에서 역할을 더하면, 그 역할이 일을 받게 하는 법까지 이어서 보여 줘요. <a class="start-go" href="${escapeHtml(api.withSession('settings.html'))}">보드 설정 열기</a></p>`);
 }
 
 /* 카드 노드: 번호마다 하나를 두고, 글이 바뀐 때만 속을 다시 씀(꼬리표 · 핀 · 초점 유지) */

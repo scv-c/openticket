@@ -1,6 +1,6 @@
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
-import { activeRole, firstAi, hostOf, receivingRoles } from './people.js';
+import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
 import { oneLine } from './requests.js';
 import { firstOf, statusName } from './statuses.js';
 
@@ -182,7 +182,18 @@ export function startSeq(events, session, cursor, since) {
   return first ? first.seq - 1 : (events.at(-1)?.seq ?? 0);
 }
 
-// 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 참여자 바뀜의 역할 정의 · 하는 일 토막, 글로 못 옮긴 기록 한 줄
+const TEXT = {
+  harnessSet: (who, name) => `역할 정의 ${who} → ${name}`,
+  harnessChanged: (who) => `역할 정의 바꿈 ${who}`,
+  harnessCleared: (who) => `역할 정의 지움 ${who}`,
+  aboutSet: (who) => `하는 일 바꿈 ${who}`,
+  aboutCleared: (who) => `하는 일 지움 ${who}`,
+  unreadable: '기록의 모양이 틀려 내용을 옮기지 못함',
+};
+
+// 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂 · 역할 정의 · 하는 일.
+// 역할 정의는 이름 꼴(harnessOf)일 때만 그 이름을 찍고, 아니면(손으로 적은 기록 등) 바뀌었다고만
 function peopleChanges([before, after]) {
   const nameOf = (id) => after.find((p) => p.id === id)?.name ?? id;
   return after.flatMap((p) => {
@@ -194,18 +205,34 @@ function peopleChanges([before, after]) {
       old.handover && !p.handover && `다시 더함 ${who}`,
       old.name !== p.name && `이름 ${old.name} → ${who}`,
       (old.host ?? null) !== (p.host ?? null) && (p.host ? `맡김 ${who} → ${nameOf(p.host)}` : `맡김 풂 ${who}`),
+      (old.harness ?? null) !== (p.harness ?? null) && (!p.harness ? TEXT.harnessCleared(who)
+        : harnessOf(p.harness) ? TEXT.harnessSet(who, harnessOf(p.harness)) : TEXT.harnessChanged(who)),
+      (old.about ?? null) !== (p.about ?? null) && (p.about ? TEXT.aboutSet(who) : TEXT.aboutCleared(who)),
     ].filter(Boolean);
   });
 }
 
+// 기록 한 줄의 모양이 틀려(손으로 적은 줄 등) 글로 못 옮길 때의 맨 줄: 다섯 토막(빈칸 없는 글자 · 수가 아니면 -) + 고정된 글
+const token = (value) => ((typeof value === 'string' || typeof value === 'number') && /^\S+$/.test(String(value)) ? String(value) : '-');
+const plainLine = (event) => `openticket #${token(event?.seq)} ${token(event?.type)} ${token(event?.ticket)} ${token(event?.by)}@${token(event?.via)} :: ${TEXT.unreadable}`;
+
 /**
- * 기다리는 명령이 찍는 한 줄(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글.
+ * 기다리는 명령이 찍는 한 줄(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글. 모양이 틀려 글로 못 옮기는 기록도 맨 줄 하나로(던지지 않음)
  * @param {object} event seq 가 붙은 봉투
  * @param {{config: {people: object[], statuses?: object[]}, tickets: object}} state 이름과 제목을 찾을 재료. 보드 한 판,
  *   또는 서버의 보드 답으로 만든 이 두 칸만(명령 events). 칸 이름 · 참여자 이름은 지금 설정의 것
  * @returns {string} 줄바꿈 없는 한 줄
  */
 export function eventLine(event, state) {
+  try {
+    return fullLine(event, state);
+  } catch {
+    return plainLine(event);
+  }
+}
+
+// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음
+function fullLine(event, state) {
   const name = (id) => state.config.people.find((p) => p.id === id)?.name ?? id ?? '없음';
   const title = state.tickets[event.ticket]?.title ?? event.ticket;
   const d = event.data ?? {};

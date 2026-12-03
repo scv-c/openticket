@@ -250,7 +250,7 @@ export const seatText = (seat, person, now = new Date()) => (seat.host
   ? `${person(seat.host).name} 대화가 대신 받음`
   : `${SEAT_TEXT[seat.now]}${seat.since ? ` · ${timeLabel(seat.since, now)}` : ''}`);
 
-/* 복사할 한 줄(사람이 AI 대화 · 터미널에 그대로 붙이는 글)에 싣는 설정의 값은 서버가 people add 로 받는 꼴만. 설정 파일을 손으로 고친 보드도 있어서.
+/* 복사할 한 줄(사람이 AI 대화에 그대로 붙이는 글)에 싣는 설정의 값은 서버가 people add 로 받는 꼴만. 설정 파일을 손으로 고친 보드도 있어서.
    번호: 영어 소문자 2~16자. 이름: 한 줄 12자 안이고, 화면에 보이는 글과 복사되는 글이 같은 것(제어 · 서식 글자처럼 안 보이거나 방향을 바꾸는 글자,
    줄 · 문단 나눔, 한글 채움 글자, 보통 빈칸이 아닌 빈칸, 앞뒤 빈칸, 겹친 빈칸(화면에서는 하나로 보임)이 없음) */
 const ROLE_ID = /^[a-z]{2,16}$/;
@@ -267,18 +267,18 @@ const isPlainName = name => typeof name === 'string' && name !== '' && name === 
 export const listenLine = (name, id) => (isRoleId(id) && isPlainName(name) ? `openticket 보드에서 ${name}(${id})${towardParticle(name)} 듣기 시작해` : '');
 
 /**
- * '연결하는 법'의 둘째 덩이(people host <역할> <맡을 역할>)에 넣을 맡을 역할: 대화가 깨어 있는 다른 AI 역할.
+ * '연결하는 법'의 대신 받기 단추(누르면 POST /api/people 의 맡기기)에 넣을 맡을 역할: 대화가 깨어 있는 다른 AI 역할.
  * 서버 규칙대로 맡을 역할은 맡긴 데가 없는 살아 있는 AI 역할이고, 다른 역할을 맡고 있는 역할은 맡길 수 없음.
  * @param {object} p
  * @param {string} p.role 연결할 역할 번호
  * @param {object[]} [p.people=[]] 보드 답의 참여자
  * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화
- * @returns {string|null} 설정 차례로 첫째. 없거나 번호가 명령에 넣을 꼴이 아니면 null
+ * @returns {string|null} 설정 차례로 첫째. 없으면 null
  */
 export function hostFor({ role, people = [], listeners = [] }) {
-  if (!isRoleId(role) || people.some(p => p.host === role && !p.handover)) return null;
+  if (people.some(p => p.host === role && !p.handover)) return null;
   const awake = id => listeners.some(listener => listener.as === id && isAwake(listener));
-  return people.find(p => p.kind === 'ai' && !p.handover && !p.host && p.id !== role && isRoleId(p.id) && awake(p.id))?.id ?? null;
+  return people.find(p => p.kind === 'ai' && !p.handover && !p.host && p.id !== role && awake(p.id))?.id ?? null;
 }
 
 /**
@@ -287,12 +287,11 @@ export function hostFor({ role, people = [], listeners = [] }) {
  * @param {string} p.role 역할 번호
  * @param {object[]} [p.people=[]] 보드 답의 참여자
  * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화
- * @param {string|null} [p.command=null] 보드 답의 command. 없으면(옛 서버) 대신 받게 하는 명령도 없음
- * @returns {{line: string, host: string|null}} 둘 다 없으면(꼴에 안 맞는 번호 · 이름) 연결하는 법을 보이지 않음
+ * @returns {{line: string, host: string|null}} 둘 다 없으면(깨어 있는 다른 대화가 없고 번호 · 이름이 받는 꼴이 아님) 연결하는 법을 보이지 않음
  */
-export const howtoOf = ({ role, people = [], listeners = [], command = null }) => ({
+export const howtoOf = ({ role, people = [], listeners = [] }) => ({
   line: listenLine(findPerson(people, role)?.name, role),
-  host: command ? hostFor({ role, people, listeners }) : null,
+  host: hostFor({ role, people, listeners }),
 });
 
 /**
@@ -313,11 +312,6 @@ export function placeOf(board) {
  * @returns {string}
  */
 export const folderPhrase = (board, tail = '에서') => { const project = placeOf(board)?.project; return project ? `${project} 폴더${tail} ` : ''; };
-/**
- * 이 컴퓨터에서 칠 명령의 앞부분(보드 답의 command, 예: "node /…/src/cli/main.js"). 옛 서버에는 없음.
- * @returns {string|null}
- */
-export const commandOf = board => (typeof board?.command === 'string' && board.command.trim() ? board.command.trim() : null);
 
 /* 보드에 놓을 카드: task 단계이고 보관하지 않은 것. 칸 안 순서(order)가 작을수록 위 */
 export function boardCards(tickets) {
@@ -334,16 +328,18 @@ const TOUR = {
   pin: ['댓글', '카드 모서리의 단추로 댓글을 달아 AI에게 물을 수 있어요. 답도 그 카드에 달려요.'],
   turn: ['내 차례', 'AI가 내 결정이나 답을 기다리는 일이 여기 모여요. 누르면 그 자리에서 고르거나 답할 수 있어요.'],
   listen: ['AI 연결', '이 보드를 듣는 AI 대화가 있는지 여기 보여요. 듣는 AI가 없어도 하신 일은 쌓였다가 연결되면 가요. 누르면 연결하는 법이 나와요.'],
-  people: ['담당별', '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할을 더하는 법과 역할마다 대화를 잇는 법도 여기 있어요.'],
-  start: ['시작하기', '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 담당별 화면을 따라가면 돼요.'],
+  people: ['담당별', '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할마다 대화를 잇는 법도 여기 있어요.'],
+  settings: ['보드 설정', '역할을 더하고 이름을 바꾸는 곳이에요. 칸과 끝난 일의 확인 방식도 여기서 봐요.'],
+  start: ['시작하기', '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 보드 설정에서 역할을 더하면 돼요.'],
   guide: ['처음 해 보기', "이 카드의 다섯 단계를 AI와 한 단계씩 해 봐요. 대화창에 '처음 해 보기 하자'라고 하면 이어서 해요."],
 };
 const START_AWAKE = 'AI가 대화창에서 이어서 물어봐요. 답하면 첫 카드가 생겨요.';
 
 /**
  * 처음 한 번의 화면 안내(보드)의 장들. 판은 셋: 빈 보드(놓을 카드 없음) · 카드가 있는 보드 · 시연 보드(보드 답의 sample).
- * 빈 보드: 칸 · 내 차례 · AI 연결 · 담당별 · 시작하기(듣는 AI 가 있으면 다른 글). 카드가 있는 보드: 카드와 칸 · 댓글 · 내 차례 · AI 연결 · 담당별,
- * 끝나지 않은 '처음 해 보기' 카드가 있으면 그 카드 한 장 더. 시연 보드는 앞의 다섯 장만(시연이라는 말은 띠가 함).
+ * 빈 보드: 칸 · 내 차례 · AI 연결 · 담당별 · 보드 설정 · 시작하기(듣는 AI 가 있으면 다른 글).
+ * 카드가 있는 보드: 카드와 칸 · 댓글 · 내 차례 · AI 연결 · 담당별 · 보드 설정, 끝나지 않은 '처음 해 보기' 카드가 있으면 그 카드 한 장 더.
+ * 시연 보드는 앞의 여섯 장만(시연이라는 말은 띠가 함).
  * @param {object} board 보드 답(tickets · statuses · listeners · sample)
  * @returns {{key: string, title: string, text: string, ticket?: string}[]} key 는 가리키는 곳, ticket 은 처음 해 보기 카드의 번호
  */
@@ -353,10 +349,10 @@ export function tourSteps(board) {
   if (!cards.length) {
     const start = step('start');
     if ((board?.listeners ?? []).some(isAwake)) start.text = START_AWAKE;
-    return [...['columns', 'turn', 'listen', 'people'].map(step), start];
+    return [...['columns', 'turn', 'listen', 'people', 'settings'].map(step), start];
   }
   const guide = board.sample !== true && cards.find(card => card.title === GUIDE_TITLE && kindOf(board, card.status) !== 'done');
-  return [...['card', 'pin', 'turn', 'listen', 'people'].map(step), ...(guide ? [{ ...step('guide'), ticket: guide.id }] : [])];
+  return [...['card', 'pin', 'turn', 'listen', 'people', 'settings'].map(step), ...(guide ? [{ ...step('guide'), ticket: guide.id }] : [])];
 }
 
 /* 상위 일 번호: 위로 가는 길(path)의 마지막 = 바로 위 티켓 */
@@ -462,13 +458,14 @@ function colorOf(id, color) {
   return isColor(value) ? value : 'var(--brand-text-muted)';
 }
 
-/* 받침에 따라 이 · 가: "기획자가", "검수인이" / 을 · 를: "로그인 방식을" / 은 · 는: "검수인은", "법무는" /
+/* 받침에 따라 이 · 가: "기획자가", "검수인이" / 을 · 를: "로그인 방식을" / 은 · 는: "검수인은", "법무는" / 과 · 와: "디자인과", "디자이너와" /
    로 · 으로: "끝남으로", "완료로"(ㄹ 받침과 한글이 아닌 끝은 로) */
 const finalOf = word => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code < 11172 ? code % 28 : 0; };
 const hasFinal = word => finalOf(word) > 0;
 export const subjectParticle = word => (hasFinal(word) ? '이' : '가');
 export const objectParticle = word => (hasFinal(word) ? '을' : '를');
 export const topicParticle = word => (hasFinal(word) ? '은' : '는');
+export const andParticle = word => (hasFinal(word) ? '과' : '와');
 export const towardParticle = word => (hasFinal(word) && finalOf(word) !== 8 ? '으로' : '로');
 
 /**

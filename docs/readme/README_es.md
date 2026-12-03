@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -53,7 +53,7 @@ Después configura un tablero en el proyecto que quieras gestionar, ya sea pidi�
 |---|---|---|
 | Crear el tablero | Abre Claude Code en tu proyecto (`claude` en una terminal, o abre la carpeta en la app de escritorio de Claude) y pega:<br>`Lee <openticket>/skills/openticket/SKILL.md y configura Open ticket en este proyecto` | En tu proyecto, ejecuta `openticket init` |
 | Abrirlo | La IA inicia el servidor del tablero y abre el tablero | Ejecuta `openticket serve` en tu proyecto y abre la dirección que imprime. La primera vez, un breve recorrido muestra dónde está cada cosa |
-| Roles | La IA pregunta si una sola conversación con la IA debe encargarse de todo o si prefieres repartir el trabajo en roles, y usa los nombres que le des. No hay ningún nombre predefinido | Agrega cada rol con el nombre que elijas, por ejemplo `openticket people add design Designer`. La pantalla Personas (담당별) muestra el comando para copiar |
+| Roles | La IA pregunta si una sola conversación con la IA debe encargarse de todo o si prefieres repartir el trabajo en roles, y usa los nombres que le des. No hay ningún nombre predefinido | Agrega cada rol con el nombre que elijas en la pantalla de ajustes del tablero (보드 설정), que se abre con el botón de engranaje de la parte superior, o con un comando como `openticket people add design Designer` |
 | Conversaciones | La IA escucha en esta conversación y, para los roles que agregues, o bien recibe aquí sus mensajes, o bien te ayuda a abrir una conversación para cada uno | Para cada rol, abre Claude Code en tu proyecto y pega `Empieza a escuchar en el tablero de openticket como Designer (design)`, o deja que un rol que ya escucha reciba sus mensajes con `openticket people host design ai`. La pantalla Personas (담당별) muestra qué roles están escuchando |
 | Primeros pasos | La IA pone en el tablero una tarjeta llamada "Open ticket 처음 해 보기" (probar Open ticket por primera vez) y te guía por sus cinco pasos, desde poner tu trabajo en tarjetas hasta preguntar por una tarjeta en la que acabas de hacer clic | Di "Abre el tablero y empieza a escuchar" en esa conversación y, en un tablero que aún no tiene tickets, la IA te ofrece la misma tarjeta |
 
@@ -96,7 +96,7 @@ Open ticket no usa MCP. MCP permite que una IA llame a las herramientas de un se
 
 # Qué sale de tu computadora
 
-El servidor del tablero solo escucha en `127.0.0.1`, así que otras máquinas no pueden llegar a él, y no envía nada por su cuenta. Las pantallas tampoco hacen peticiones a internet, y hasta su fuente tipográfica viene incluida en el código. Lo que sí sale de tu computadora es lo que tu IA lee del tablero: va a tu servicio de IA junto con el resto de la conversación, y eso incluye las tres líneas breves que el hook agrega a cada mensaje que envías (consulta "Úsalo en tu proyecto").
+El servidor del tablero solo escucha en `127.0.0.1`, así que otras máquinas no pueden llegar a él, y no envía nada por su cuenta. Las pantallas tampoco hacen peticiones a internet, y hasta su fuente tipográfica viene incluida en el código. Lo que sí sale de tu computadora es lo que tu IA lee del tablero: va a tu servicio de IA junto con el resto de la conversación, y eso incluye las líneas breves que el hook agrega a cada mensaje que envías (consulta "Úsalo en tu proyecto").
 
 Para los eventos que no recoge ninguna conversación a la escucha, también puedes hacer que Open ticket los pase a un comando o a una dirección web fijados en `openticket/config.local.json`. Ejecuta el comando pasándole el evento como JSON por su entrada estándar, o envía ese mismo JSON a la dirección con un POST. Solo lo hace después de que se lo permitas, iniciando el servidor con `openticket serve --allow-delivery` o definiendo `OPENTICKET_ALLOW_DELIVERY=1`. Ese archivo podría venir dentro de una carpeta de tablero que te pase otra persona, y un comando que esté ahí nunca debería ejecutarse por el simple hecho de abrir su tablero.
 
@@ -159,9 +159,11 @@ Instala cuatro cosas y nunca sobrescribe lo que ya existe, así que puedes volve
 - `openticket/`, la carpeta del tablero.
 - `.claude/skills/openticket/`, una copia de `skills/openticket/` de este repositorio. Claude Code busca las skills de un proyecto en `.claude/skills/`, y es esta skill la que le enseña a la IA los comandos y las reglas del tablero.
 - Una entrada `openticket` en `.claude/launch.json`, que permite a la app de escritorio de Claude abrir el tablero en su panel de vista previa. La IA también encuentra el comando `openticket` a través de esta entrada, así que no hace falta agregar nada a tu PATH.
-- Un hook en `.claude/settings.json` que agrega tres líneas breves a cada mensaje que envías: qué es el tablero, la regla para registrar el trabajo en él y su estado actual, es decir, la tarjeta que estás mirando, el trabajo en curso y cuántas cosas esperan por ti y por la IA. Así es como el trabajo que pides en el chat termina en un ticket, con el avance anotado por el camino y la evidencia adjunta cuando la IA lo entrega para revisión.
+- Un hook en `.claude/settings.json` que agrega tres líneas breves a cada mensaje que envías: qué es el tablero, la regla para registrar el trabajo en él y su estado actual, es decir, la tarjeta que estás mirando, el trabajo en curso y cuántas cosas esperan por ti y por la IA. Si esa conversación escucha como un rol que tiene una nota sobre lo que hace o una definición de rol, una cuarta línea las muestra. Así es como el trabajo que pides en el chat termina en un ticket, con el avance anotado por el camino y la evidencia adjunta cuando la IA lo entrega para revisión.
 
 `init` deja como están las demás entradas y ajustes de esos archivos. Desactiva partes con `--no-skill`, `--no-preview` o `--no-hook`, y agrega los tickets y roles de demo ficticios con `--sample`. Después abre Claude Code en el proyecto y di "Abre el tablero y empieza a escuchar". En un tablero que aún no tiene tickets, la IA primero te pregunta cómo quieres configurar los roles y luego te guía por la tarjeta 처음 해 보기. Para actualizar la skill más adelante, borra `.claude/skills/openticket/` y vuelve a ejecutar `init`.
+
+Cuando la IA agrega un rol a partir de uno de tus agentes de Claude Code, por ejemplo uno de la carpeta `.claude/agents/` de tu proyecto, anota el nombre de ese agente en el rol como su definición de rol. Una conversación que más adelante escuche como ese rol lee la misma definición, así que no hace falta que la nombres al abrir la conversación. Los detalles están en las preguntas frecuentes sobre los roles de IA.
 
 ## Un proyecto que ya está en marcha
 
@@ -217,7 +219,7 @@ La IA ejecuta estos comandos, y tú también puedes ejecutarlos; desde tu propia
 | `openticket set <id> --due 2026-12-11` | Cambia los campos de un ticket: fechas, responsable, resumen y más |
 | `openticket move <id> review` | Mueve una tarjeta a otra columna. `review` es la columna "확인 필요" |
 | `openticket config` | Muestra y cambia las columnas del tablero y cómo se aprueba el trabajo terminado |
-| `openticket people` | Muestra, agrega, renombra o quita roles de IA, o hace que la conversación de otro rol reciba los mensajes de un rol |
+| `openticket people` | Muestra, agrega, renombra o quita roles de IA, anota lo que hace un rol y qué definición de rol usa, o hace que la conversación de otro rol reciba los mensajes de un rol |
 | `openticket comment <id> "<text>" --ask --to me` | Comenta como pregunta con `--ask` o como nota con `--note` |
 | `openticket attach <id> shot.png` | Adjunta una imagen. Un PNG se convierte en WebP, reducido para caber en el límite de tamaño |
 | `openticket doctor` | Revisa el tablero: forma de los archivos, padres, niveles y fechas, imágenes que no son WebP, archivos que superan el límite |
@@ -292,7 +294,16 @@ Lo que haces se guarda igual y espera al rol al que va dirigido, y el tablero mu
 
 <details><summary>¿Pueden trabajar varios roles de IA al mismo tiempo?</summary>
 
-Sí. Un tablero nuevo empieza contigo y un rol de IA, y los demás roles los agregas y nombras tú, pidiéndoselo a la IA o con `openticket people add`. Un rol es un nombre en el tablero: solo recibe trabajo cuando una conversación escucha como ese rol, o cuando la conversación de otro rol recibe sus mensajes con `openticket people host`. Open ticket nunca abre una conversación por sí solo. Cada conversación escucha como un rol y recibe lo que va dirigido a ese rol. Los cuatro roles del tablero de demo, un planificador, un desarrollador web, un desarrollador de servidor y un revisor legal, están inventados para la demo.
+Sí. Hay cuatro formas de configurarlo, y cada una exige un poco más de preparación que la anterior:
+
+1. Una sola IA. La conversación que tienes abierta se encarga de todo. Un tablero nuevo empieza así, y para esto no necesitas roles.
+2. Roles cuyos mensajes recibe una sola conversación. Agrega roles como Design y Dev, y deja que la conversación que tienes abierta reciba también sus mensajes. Las tarjetas y los comentarios van a un rol, y esa única conversación responde como ese rol.
+3. Una conversación para cada rol. Abre una conversación de Claude Code para cada rol y haz que escuche como ese rol.
+4. Un comando o una dirección web. Cuando ninguna conversación está a la escucha de un rol, un programa fijado en `openticket/config.local.json` recibe sus eventos, una vez que lo permitas al iniciar el servidor.
+
+Agrega, renombra o quita roles pidiéndoselo a la IA, en la pantalla de ajustes del tablero (보드 설정) o con `openticket people`. Un rol es un nombre en el tablero: solo recibe trabajo cuando una conversación escucha como ese rol, o cuando la conversación de otro rol recibe sus mensajes. Open ticket nunca abre una conversación por sí solo. Los cuatro roles del tablero de demo, un planificador, un desarrollador web, un desarrollador de servidor y un revisor legal, están inventados para la demo.
+
+Un rol también puede tener una nota de una línea sobre lo que hace y el nombre de una definición de rol, es decir, uno de tus agentes, skills o comandos personalizados de Claude Code, como `researcher-agent`. Pídele a la IA que los configure, o usa `openticket people about` y `openticket people harness`. Siguiendo la skill de Open ticket, una conversación que empieza a escuchar como ese rol busca la definición en tu computadora, te dice qué archivo sigue y trabaja conforme a él, o te dice que no encuentra ninguna. Una conversación que abriste con una definición propia conserva esa definición, y lo que dices en la conversación tiene prioridad. Open ticket guarda solo el nombre y la nota, nunca la definición. En herramientas de IA distintas de Claude Code, cargar la definición le corresponde a esa herramienta. Un programa que recibe eventos por comando o por dirección encuentra los dos valores en el JSON y debe tratarlos como datos que vienen del tablero.
 </details>
 
 <details><summary>¿Puedo importar desde Notion o Jira?</summary>

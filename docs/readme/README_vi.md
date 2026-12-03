@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -53,7 +53,7 @@ Sau đó hãy thiết lập một bảng trong dự án bạn muốn quản lý,
 |---|---|---|
 | Tạo bảng | Mở Claude Code trong dự án của bạn (`claude` trong terminal, hoặc mở thư mục đó trong ứng dụng Claude trên máy tính) rồi dán:<br>`Đọc <openticket>/skills/openticket/SKILL.md và thiết lập Open ticket trong dự án này` | Trong dự án của bạn, chạy `openticket init` |
 | Mở bảng | AI khởi động máy chủ của bảng và mở bảng | Chạy `openticket serve` trong dự án của bạn rồi mở địa chỉ mà nó in ra. Lần đầu mở, một chuyến tham quan ngắn sẽ cho bạn thấy mọi thứ nằm ở đâu |
-| Vai trò | AI hỏi bạn muốn một cuộc trò chuyện AI đảm nhận tất cả hay muốn chia việc thành các vai trò, rồi dùng đúng những tên bạn đặt. Không có tên nào được đặt sẵn | Thêm từng vai trò dưới tên do bạn chọn, ví dụ `openticket people add design Designer`. Màn hình Thành viên (담당별) hiển thị lệnh để sao chép |
+| Vai trò | AI hỏi bạn muốn một cuộc trò chuyện AI đảm nhận tất cả hay muốn chia việc thành các vai trò, rồi dùng đúng những tên bạn đặt. Không có tên nào được đặt sẵn | Thêm từng vai trò dưới tên do bạn chọn trên màn hình thiết lập bảng (보드 설정), màn hình mà nút bánh răng ở trên cùng sẽ mở ra, hoặc bằng một lệnh như `openticket people add design Designer` |
 | Cuộc trò chuyện | AI lắng nghe trong cuộc trò chuyện này, còn với các vai trò bạn thêm, nó hoặc nhận tin nhắn của chúng ngay tại đây, hoặc giúp bạn mở một cuộc trò chuyện riêng cho từng vai trò | Với mỗi vai trò, mở Claude Code trong dự án của bạn rồi dán `Bắt đầu lắng nghe trên bảng openticket với vai trò Designer (design)`, hoặc để một vai trò đang lắng nghe nhận tin nhắn của nó bằng `openticket people host design ai`. Màn hình Thành viên (담당별) cho biết vai trò nào đang lắng nghe |
 | Các bước đầu tiên | AI đặt lên bảng một thẻ có tên "Open ticket 처음 해 보기" (dùng thử Open ticket lần đầu) và dẫn bạn đi qua năm bước của thẻ, từ việc đưa công việc của bạn lên các thẻ đến việc hỏi về một thẻ bạn vừa bấm vào | Nói "Mở bảng và bắt đầu lắng nghe" trong cuộc trò chuyện đó, và trên một bảng chưa có ticket nào, AI sẽ đề nghị đúng thẻ ấy |
 
@@ -96,7 +96,7 @@ Open ticket không dùng MCP. MCP cho phép AI gọi các công cụ của máy 
 
 # Những gì rời khỏi máy tính của bạn
 
-Máy chủ của bảng chỉ lắng nghe trên `127.0.0.1`, nên các máy khác không thể truy cập vào, và nó không tự gửi gì ra ngoài. Các màn hình cũng không gửi yêu cầu nào ra internet, ngay cả phông chữ cũng đi kèm sẵn trong mã nguồn. Thứ thực sự rời khỏi máy tính của bạn là những gì AI đọc từ bảng: chúng được gửi tới dịch vụ AI của bạn cùng phần còn lại của cuộc trò chuyện, kể cả ba dòng ngắn mà hook thêm vào mỗi tin nhắn bạn gửi (xem phần "Dùng trong dự án của bạn").
+Máy chủ của bảng chỉ lắng nghe trên `127.0.0.1`, nên các máy khác không thể truy cập vào, và nó không tự gửi gì ra ngoài. Các màn hình cũng không gửi yêu cầu nào ra internet, ngay cả phông chữ cũng đi kèm sẵn trong mã nguồn. Thứ thực sự rời khỏi máy tính của bạn là những gì AI đọc từ bảng: chúng được gửi tới dịch vụ AI của bạn cùng phần còn lại của cuộc trò chuyện, kể cả những dòng ngắn mà hook thêm vào mỗi tin nhắn bạn gửi (xem phần "Dùng trong dự án của bạn").
 
 Bạn cũng có thể cho Open ticket chuyển sự kiện tới một lệnh hoặc một địa chỉ web đặt trong `openticket/config.local.json`, dành cho những sự kiện không có cuộc trò chuyện nào đang lắng nghe nhận lấy. Nó chạy lệnh đó với sự kiện ở dạng JSON qua đầu vào chuẩn, hoặc gửi cùng đoạn JSON đó tới địa chỉ bằng POST. Nó chỉ làm vậy sau khi bạn cho phép, bằng cách khởi động máy chủ với `openticket serve --allow-delivery` hoặc đặt `OPENTICKET_ALLOW_DELIVERY=1`. Tệp đó có thể nằm sẵn trong một thư mục bảng mà người khác đưa cho bạn, và lệnh trong đó không bao giờ nên chạy chỉ vì bạn mở bảng của họ.
 
@@ -159,9 +159,11 @@ Lệnh này cài bốn thứ và không bao giờ ghi đè những gì đã có,
 - `openticket/`, thư mục của bảng.
 - `.claude/skills/openticket/`, bản sao của `skills/openticket/` trong kho mã này. Claude Code tìm skill của một dự án trong `.claude/skills/`, và chính skill này dạy cho AI các lệnh cùng quy tắc của bảng.
 - Một mục `openticket` trong `.claude/launch.json`, giúp ứng dụng Claude trên máy tính mở bảng trong khung xem trước. AI cũng tìm thấy lệnh `openticket` qua mục này, nên không cần thêm gì vào PATH của bạn.
-- Một hook trong `.claude/settings.json` thêm ba dòng ngắn vào mỗi tin nhắn bạn gửi: bảng là gì, quy tắc ghi công việc lên bảng và trạng thái hiện tại, tức là thẻ bạn đang xem, việc đang làm và số việc đang chờ bạn và chờ AI. Nhờ vậy, việc bạn giao trong khung chat sẽ được ghi vào một ticket, có ghi chú tiến độ trong lúc làm và có bằng chứng đính kèm khi AI nộp việc để xem lại.
+- Một hook trong `.claude/settings.json` thêm ba dòng ngắn vào mỗi tin nhắn bạn gửi: bảng là gì, quy tắc ghi công việc lên bảng và trạng thái hiện tại, tức là thẻ bạn đang xem, việc đang làm và số việc đang chờ bạn và chờ AI. Nếu cuộc trò chuyện đó lắng nghe với một vai trò có ghi chú về những gì nó làm hoặc có định nghĩa vai trò, hook sẽ thêm dòng thứ tư để hiển thị chúng. Nhờ vậy, việc bạn giao trong khung chat sẽ được ghi vào một ticket, có ghi chú tiến độ trong lúc làm và có bằng chứng đính kèm khi AI nộp việc để xem lại.
 
 `init` giữ nguyên các mục và thiết lập khác trong những tệp đó. Tắt bớt từng phần bằng `--no-skill`, `--no-preview` hoặc `--no-hook`, và thêm các ticket cùng vai trò demo hư cấu bằng `--sample`. Sau đó mở Claude Code trong dự án và nói "Mở bảng và bắt đầu lắng nghe". Trên một bảng chưa có ticket nào, AI sẽ hỏi trước xem bạn muốn thiết lập các vai trò thế nào, rồi dẫn bạn đi qua thẻ 처음 해 보기. Muốn dùng skill mới hơn về sau, hãy xóa `.claude/skills/openticket/` rồi chạy lại `init`.
+
+Khi AI thêm một vai trò từ một trong các agent Claude Code của bạn, chẳng hạn một agent trong `.claude/agents/` của dự án, nó ghi tên agent đó vào vai trò, làm định nghĩa vai trò của nó. Một cuộc trò chuyện về sau lắng nghe với vai trò đó sẽ đọc cùng định nghĩa ấy, nên bạn không cần nêu tên nó khi mở cuộc trò chuyện. Chi tiết có trong phần "Câu hỏi thường gặp", ở mục về vai trò AI.
 
 ## Dự án đang tiến hành
 
@@ -217,7 +219,7 @@ AI chạy các lệnh này, và bạn cũng có thể tự chạy; khi chạy t�
 | `openticket set <id> --due 2026-12-11` | Đổi các trường của ticket: ngày, người phụ trách, tóm tắt và nhiều trường khác |
 | `openticket move <id> review` | Chuyển thẻ sang cột khác. `review` là cột "확인 필요" |
 | `openticket config` | Xem và đổi các cột của bảng cùng cách duyệt việc đã xong |
-| `openticket people` | Xem, thêm, đổi tên hoặc xóa vai trò AI, hoặc giao tin nhắn của một vai trò cho cuộc trò chuyện của vai trò khác |
+| `openticket people` | Xem, thêm, đổi tên hoặc xóa vai trò AI, ghi lại vai trò làm gì và dùng định nghĩa vai trò nào, hoặc giao tin nhắn của một vai trò cho cuộc trò chuyện của vai trò khác |
 | `openticket comment <id> "<text>" --ask --to me` | Bình luận dạng câu hỏi với `--ask` hoặc dạng ghi chú với `--note` |
 | `openticket attach <id> shot.png` | Đính kèm ảnh. PNG được chuyển sang WebP và thu nhỏ cho vừa giới hạn kích thước |
 | `openticket doctor` | Kiểm tra bảng: cấu trúc tệp, ticket cha, cấp và ngày, ảnh không phải WebP, tệp vượt giới hạn |
@@ -292,7 +294,16 @@ Những gì bạn làm vẫn được lưu và chờ vai trò mà nó hướng t
 
 <details><summary>Nhiều vai trò AI có làm việc cùng lúc được không?</summary>
 
-Được. Bảng mới bắt đầu với bạn và một vai trò AI, còn các vai trò khác do bạn tự thêm và đặt tên, bằng cách nhờ AI hoặc dùng `openticket people add`. Một vai trò chỉ là một cái tên trên bảng: nó chỉ nhận việc khi có cuộc trò chuyện lắng nghe với vai trò đó, hoặc khi cuộc trò chuyện của vai trò khác nhận thay tin nhắn của nó bằng `openticket people host`. Open ticket không bao giờ tự mở cuộc trò chuyện. Mỗi cuộc trò chuyện lắng nghe với tư cách một vai trò và nhận những gì gửi cho vai trò đó. Bốn vai trò của bảng demo, gồm người lập kế hoạch, lập trình viên web, lập trình viên phía máy chủ và người rà soát pháp lý, đều là nội dung hư cấu dựng cho bản demo.
+Được. Có bốn cách thiết lập, và cách sau cần thiết lập nhiều hơn cách trước một chút:
+
+1. Một AI: cuộc trò chuyện bạn đang mở đảm nhận tất cả. Bảng mới bắt đầu theo cách này, và với cách này bạn không cần vai trò.
+2. Các vai trò do một cuộc trò chuyện nhận thay: thêm các vai trò như "Thiết kế" và "Lập trình", rồi để cuộc trò chuyện bạn đang mở nhận thay luôn tin nhắn của chúng. Thẻ và bình luận được gửi tới một vai trò, và chính cuộc trò chuyện đó trả lời với tư cách vai trò ấy.
+3. Một cuộc trò chuyện cho mỗi vai trò: mở một cuộc trò chuyện Claude Code cho mỗi vai trò và để nó lắng nghe với vai trò đó.
+4. Một lệnh hoặc một địa chỉ web: khi không có cuộc trò chuyện nào đang lắng nghe cho một vai trò, một chương trình đặt trong `openticket/config.local.json` sẽ nhận sự kiện của vai trò đó, sau khi bạn cho phép lúc khởi động máy chủ.
+
+Bạn thêm, đổi tên hoặc xóa vai trò bằng cách nhờ AI, trên màn hình thiết lập bảng (보드 설정) hoặc bằng `openticket people`. Một vai trò chỉ là một cái tên trên bảng: nó chỉ nhận việc khi có cuộc trò chuyện lắng nghe với vai trò đó, hoặc khi cuộc trò chuyện của vai trò khác nhận thay tin nhắn của nó. Open ticket không bao giờ tự mở cuộc trò chuyện. Bốn vai trò của bảng demo, gồm người lập kế hoạch, lập trình viên web, lập trình viên phía máy chủ và người rà soát pháp lý, đều là nội dung hư cấu dựng cho bản demo.
+
+Một vai trò cũng có thể có một dòng ghi chú về những gì nó làm và tên của một định nghĩa vai trò, tức là một trong các agent, skill hoặc lệnh tùy chỉnh Claude Code của bạn, chẳng hạn `researcher-agent`. Hãy nhờ AI đặt chúng, hoặc dùng `openticket people about` và `openticket people harness`. Theo skill Open ticket, một cuộc trò chuyện bắt đầu lắng nghe với vai trò đó sẽ tìm định nghĩa trên máy tính của bạn, cho bạn biết nó theo tệp nào và làm việc theo tệp đó, hoặc cho bạn biết nó không tìm thấy. Một cuộc trò chuyện bạn đã mở kèm định nghĩa riêng sẽ giữ định nghĩa đó, và những gì bạn nói trong cuộc trò chuyện được ưu tiên hơn. Open ticket chỉ lưu tên và ghi chú, không bao giờ lưu định nghĩa. Trong các công cụ AI khác ngoài Claude Code, việc nạp định nghĩa tùy thuộc vào công cụ đó. Một chương trình nhận sự kiện qua lệnh hoặc địa chỉ sẽ thấy cả hai giá trị trong JSON và nên coi chúng là dữ liệu đến từ bảng.
 </details>
 
 <details><summary>Có nhập từ Notion hoặc Jira được không?</summary>

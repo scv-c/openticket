@@ -2,7 +2,8 @@ import { fail } from './errors.js';
 import { kindOf } from './statuses.js';
 
 // 참여자(규격 Ⅳ-1): 사람은 me 하나, AI 는 역할. 역할마다 번호 · 이름 · 색 자리(role-1 …),
-// host(이 역할의 글을 대신 받는 역할), handover(뺀 역할을 넘겨받은 역할). 뺀 역할의 줄은 지우지 않아 지난 기록에 이름과 색이 남음
+// host(이 역할의 글을 대신 받는 역할), handover(뺀 역할을 넘겨받은 역할), about(하는 일) · harness(역할 정의).
+// 뺀 역할의 줄은 지우지 않아 지난 기록에 이름과 색이 남음
 export const SLOT_COUNT = 6;
 const RESERVED = ['me', 'todo', 'doing', 'review', 'done', 'llm', 'api', 'all'];
 const ID = /^[a-z]{2,16}$/;
@@ -10,11 +11,83 @@ const ID = /^[a-z]{2,16}$/;
 const isColor = (color) => (/^role-/.test(color) ? /^role-[1-6]$/.test(color) : /^[#\w(),.% -]+$/.test(color));
 // 색 칸이 없는 옛 번호 넷의 자리(지금 색 그대로)
 const OLD_SLOTS = { server: 1, plan: 2, web: 3, legal: 4 };
-const ACTIONS = ['add', 'rename', 'host', 'remove'];
+const ACTIONS = ['add', 'rename', 'host', 'remove', 'harness', 'about'];
+const FIELDS = ['action', 'id', 'name', 'host', 'to', 'harness', 'about'];
+
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 하는 일 · 역할 정의의 오류 글, 역할 줄 꼬리의 두 토막
+const TEXT = {
+  harnessProblem: (value) => `역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): ${value}`,
+  aboutProblem: '하는 일은 60자 안의 한 줄 글',
+  harness: (name) => `역할 정의 ${name}`,
+  about: (text) => `하는 일: ${text}`,
+};
 
 const idProblem = (id) => `역할 번호는 영어 소문자 2~16자, ${RESERVED.join(' · ')} 은 못 씀: ${id}`;
 const nameProblem = (id) => `참여자 ${id}의 이름은 12자 안의 한 줄 글`;
 const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && [...name.trim()].length <= 12;
+
+// 역할의 하는 일(about) · 역할 정의(harness), 둘 다 선택 칸. 보드는 역할 정의의 이름만 가짐(정의의 글은 쓰는 사람의 컴퓨터에만).
+// 역할 정의: 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
+// 하는 일 같은 한 줄 글에 못 넣는 글자: 조절 문자(줄바꿈 포함), 안 보이는 글자 · 방향을 바꾸는 글자(서식 문자), 짝 없는 대리 · 사용자 정의 글자,
+// 줄 · 문단 나눔, 한글 채움 글자, 그 밖에 보이지 않는 글자(글자 잇기 · 크메르 모음 둘 · 점자 빈칸 · 변형 선택자. 그림 글자에 붙는 U+FE0F 는 받음)
+const HARNESS = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFE00-\uFE0E\uFFA0\u{E0100}-\u{E01EF}]/u;
+
+/**
+ * 받은 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺌(부르는 꼴 /researcher-agent 를 붙여 넣어도 되게). 대문자는 고치지 않고 거절.
+ * @param {*} value 받은 값
+ * @returns {string|null} 꼴에 맞으면 고친 이름, 아니면 null(경로 · 점 · 빈칸 · 대문자 · 64자 넘음 · 글이 아님)
+ */
+export function harnessOf(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.trim().replace(/^[/@]/, '');
+  return name.length <= 64 && HARNESS.test(name) ? name : null;
+}
+
+/**
+ * 받은 하는 일: 앞뒤 빈칸을 뺀 한 줄 1~60자.
+ * @param {*} value 받은 값
+ * @returns {string|null} 맞으면 고친 글, 아니면 null(빈 글 · 60자 넘음 · 못 넣는 글자 · 글이 아님)
+ */
+export function aboutOf(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  return text !== '' && [...text].length <= 60 && !UNSAFE.test(text) ? text : null;
+}
+
+/**
+ * 설정을 읽을 때(손으로 고친 config.json 도): 역할마다 하는 일 · 역할 정의를 받을 때와 같이 고쳐 보고, 꼴에 안 맞으면 그 칸만 뺌.
+ * 나머지 칸과 보드는 그대로(틀린 값이 화면 · 훅 글 · 듣기 줄 · 보내는 JSON 으로 가지 않게).
+ * 칸 차례는 그대로 둠: 서버는 다시 읽은 설정을 글(JSON) 그대로 견줘 자기가 쓴 것인지 가림
+ * @param {*} people 설정의 people. 배열이 아니면 그대로(설정 검사가 짚음)
+ * @returns {*} 두 칸이 없는 줄은 그 줄 그대로
+ */
+export function cleanPeople(people) {
+  if (!Array.isArray(people)) return people;
+  const clean = { about: aboutOf, harness: harnessOf };
+  return people.map((p) => {
+    if (!p || typeof p !== 'object' || (!Object.hasOwn(p, 'about') && !Object.hasOwn(p, 'harness'))) return p;
+    return Object.fromEntries(Object.entries(p).flatMap(([key, value]) => {
+      if (!Object.hasOwn(clean, key)) return [[key, value]];
+      const good = clean[key](value);
+      return good ? [[key, good]] : [];
+    }));
+  });
+}
+
+// 역할 줄 꼬리의 두 토막(명령 people · 듣기 시작할 때의 줄 · 훅 글이 함께 씀): "역할 정의 researcher-agent", "하는 일: 화면 디자인과 문구". 칸이 없으면 null
+export const harnessText = (person) => (person?.harness ? TEXT.harness(person.harness) : null);
+export const aboutText = (person) => (person?.about ? TEXT.about(person.about) : null);
+
+// 줄에 실을 글(오류 글에 되돌려 보이는 받은 값, 역할 줄의 이름): 빈칸류(줄바꿈 · 줄 나눔 포함)를 한 칸으로 펴고 못 넣는 글자를 뺀 뒤
+// size 자까지(넘으면 …). 글이 아닌 값은 JSON 글로
+const UNSAFE_ALL = new RegExp(UNSAFE.source, 'gu');
+export const lineText = (value, size) => {
+  const line = [...(typeof value === 'string' ? value : JSON.stringify(value) ?? String(value)).replace(/\s+/g, ' ').replace(UNSAFE_ALL, '').trim()];
+  return line.length > size ? `${line.slice(0, size - 1).join('')}…` : line.join('');
+};
+// 줄에 그대로 실어도 되는 번호: 영어 · 숫자 · '_' · '-' 로 된 한 낱말(손으로 적은 옛 번호도). 아니면 '-'
+export const idText = (id) => (typeof id === 'string' && /^[\w-]{1,64}$/.test(id) ? id : '-');
 
 /**
  * 참여자 검사(설정 검사의 한 부분). 번호 · 이름의 모양 규칙(영어 소문자 2~16자, 12자 안의 한 줄)은
@@ -99,27 +172,36 @@ export function nextSlot(people) {
  * 기록은 config.changed {people: [전, 후]}. 빼기는 끝나지 않고 보관하지 않은 티켓의 담당을 넘겨받는 역할로 옮김(ticket.assigned).
  * 둘 다 사람 몫이 아니라 아무도 안 깨움(to null, wake none, 받을 역할 칸 없음).
  * 규칙에 걸리면 details.reason 에 까닭 이름(규격 Ⅴ-1 의 표): 화면은 이 이름으로 자기 글을 고르고, 글(message)은 명령에 찍는 글 그대로.
+ * 하는 일 · 역할 정의는 받을 때의 고침(aboutOf · harnessOf)을 거쳐 둠. 뺀 번호로 다시 더하면 맡는 역할과 두 칸도 몸통의 값(없으면 지움).
+ * 같은 값으로 다시 바꾸면(바뀐 것 없음) 설정도 기록도 안 씀(명령 config 와 같음): config 가 없고 events 는 빈 목록, 답의 before 와 person 이 같음
  * @param {object} state 보드 한 판
  * @param {object} input 몸통
- * @param {'add'|'rename'|'host'|'remove'} input.action
+ * @param {'add'|'rename'|'host'|'remove'|'harness'|'about'} input.action
  * @param {string} input.id 바꿀 역할. add 는 새 번호(뺀 번호면 되살림)
  * @param {string} [input.name] add · rename 의 이름
  * @param {string|null} [input.host=null] add · host 의 맡는 역할. host 에서 null 이면 맡김을 풂
  * @param {string|null} [input.to=null] remove 의 넘겨받을 역할(꼭)
+ * @param {string|null} [input.harness=null] add · harness 의 역할 정의 이름. harness 에서 null 이면 지움
+ * @param {string|null} [input.about=null] add · about 의 하는 일. about 에서 null 이면 지움
  * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리
- * @returns {{config: object, tickets: object[], events: object[], answer: object}} answer 는
+ * @returns {{config?: object, tickets: object[], events: object[], answer: object}} answer 는
  *   {person, before, people, moved, sameInitial?, listening}. before 는 바꾸기 전 줄(새로 더하면 null),
  *   listening 은 이 역할로 듣는 중인 대화가 있나
  */
 export function changePeople(state, input, ctx) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', '몸통은 JSON 객체여야 함');
-  for (const key of Object.keys(input)) if (!['action', 'id', 'name', 'host', 'to'].includes(key)) fail('invalid_field', `모르는 칸: ${key}`, { field: key });
+  for (const key of Object.keys(input)) if (!FIELDS.includes(key)) fail('invalid_field', `모르는 칸: ${key}`, { field: key });
   const { action, id, name, host = null, to = null } = input;
   if (!ACTIONS.includes(action)) fail('bad_request', `action은 ${ACTIONS.join(', ')} 가운데 하나`);
   const before = state.config.people;
   const old = before.find((p) => p.id === id);
   const bad = (reason, message) => fail('invalid_field', message, { field: 'people', reason });
-  const set = (patch) => before.map((p) => (p.id === id ? Object.fromEntries(Object.entries({ ...p, ...patch }).filter(([, value]) => value != null)) : p));
+  // 빈 칸(null)은 줄에서 뺌
+  const compact = (person) => Object.fromEntries(Object.entries(person).filter(([, value]) => value != null));
+  const set = (patch) => before.map((p) => (p.id === id ? compact({ ...p, ...patch }) : p));
+  // 몸통의 역할 정의 · 하는 일(없으면 null: 지움). 꼴이 틀리면 harness_format · about_format
+  const harnessIn = () => (input.harness == null ? null : harnessOf(input.harness) ?? bad('harness_format', TEXT.harnessProblem(lineText(input.harness, 80))));
+  const aboutIn = () => (input.about == null ? null : aboutOf(input.about) ?? bad('about_format', TEXT.aboutProblem));
   // 이 역할이 대신 받고 있는 역할들(맡기기 · 빼기를 막음)
   const hosted = before.filter((p) => p.host === id && !p.handover).map((p) => p.id);
   let after;
@@ -128,8 +210,9 @@ export function changePeople(state, input, ctx) {
     if (RESERVED.includes(id)) bad('id_reserved', idProblem(id));
     if (old && !old.handover) bad('id_taken', `이미 있는 역할: ${id}`);
     if (!isName(name)) bad('name_format', nameProblem(id));
-    after = old ? set({ name: name.trim(), handover: null, host })
-      : [...before, { id, name: name.trim(), kind: 'ai', color: nextSlot(before), ...(host != null && { host }) }];
+    const [harness, about] = [harnessIn(), aboutIn()];
+    after = old ? set({ name: name.trim(), handover: null, host, harness, about })
+      : [...before, compact({ id, name: name.trim(), kind: 'ai', color: nextSlot(before), host, harness, about })];
   } else {
     if (!old || old.kind !== 'ai') fail('not_found', `없는 역할: ${id}`, { reason: 'id_unknown' });
     if (old.handover) bad('id_removed', `이미 뺀 역할: ${id}`);
@@ -138,6 +221,10 @@ export function changePeople(state, input, ctx) {
       after = set({ name: name.trim() });
     } else if (action === 'host') {
       after = set({ host });
+    } else if (action === 'harness') {
+      after = set({ harness: harnessIn() });
+    } else if (action === 'about') {
+      after = set({ about: aboutIn() });
     } else {
       if (!before.some((p) => p.kind === 'ai' && !p.handover && p.id !== id)) bad('last_ai', '마지막 AI 역할은 뺄 수 없음');
       if (hosted.length) bad('hosting', `${id}은(는) 다른 역할을 맡고 있음: ${hosted.join(', ')}. 먼저 people host 로 옮겨 주세요`);
@@ -160,10 +247,12 @@ export function changePeople(state, input, ctx) {
   const person = after.find((p) => p.id === id);
   const initial = (text) => Array.from(text)[0];
   const sameInitial = after.filter((p) => p.kind === 'ai' && !p.handover && p.id !== id && initial(p.name) === initial(person.name)).map((p) => p.id);
+  // 같은 값으로 다시 바꾼 것(빼기 · 더하기는 늘 바뀜)은 설정 쓰기도 기록도 없이 답만
+  const unchanged = JSON.stringify(after) === JSON.stringify(before);
   return {
-    config,
+    ...(!unchanged && { config }),
     tickets,
-    events: [envelope('config.changed', null, { people: [before, after] }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
+    events: unchanged ? [] : [envelope('config.changed', null, { people: [before, after] }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
     answer: {
       person, before: old ?? null, people: after, moved: tickets.map((t) => t.id),
       ...(action === 'add' && sameInitial.length && { sameInitial }),

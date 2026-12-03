@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -53,7 +53,7 @@ Mettez ensuite en place un tableau dans le projet que vous voulez gérer, soit e
 |---|---|---|
 | Créer le tableau | Ouvrez Claude Code dans votre projet (`claude` dans un terminal, ou ouvrez le dossier dans l'application de bureau Claude) et collez :<br>`Lis <openticket>/skills/openticket/SKILL.md et mets en place Open ticket dans ce projet` | Dans votre projet, lancez `openticket init` |
 | L'ouvrir | L'IA lance le serveur du tableau et ouvre le tableau | Lancez `openticket serve` dans votre projet et ouvrez l'adresse qu'il affiche. La première fois, une courte visite guidée montre où tout se trouve |
-| Rôles | L'IA demande si une seule conversation avec l'IA doit tout prendre en charge ou si vous préférez répartir le travail en rôles, et utilise les noms que vous donnez. Aucun nom n'est fixé à l'avance | Ajoutez chaque rôle sous le nom de votre choix, par exemple `openticket people add design Designer`. L'écran Personnes (담당별) montre la commande à copier |
+| Rôles | L'IA demande si une seule conversation avec l'IA doit tout prendre en charge ou si vous préférez répartir le travail en rôles, et utilise les noms que vous donnez. Aucun nom n'est fixé à l'avance | Ajoutez chaque rôle sous le nom de votre choix sur l'écran des réglages du tableau (보드 설정), qu'ouvre le bouton d'engrenage en haut, ou avec une commande comme `openticket people add design Designer` |
 | Conversations | L'IA écoute dans cette conversation et, pour les rôles que vous ajoutez, soit elle y reçoit leurs messages, soit elle vous aide à ouvrir une conversation pour chacun | Pour chaque rôle, ouvrez Claude Code dans votre projet et collez `Commence à écouter sur le tableau openticket en tant que Designer (design)`, ou confiez ses messages à un rôle déjà à l'écoute avec `openticket people host design ai`. L'écran Personnes (담당별) montre quels rôles écoutent |
 | Premiers pas | L'IA place sur le tableau une carte intitulée « Open ticket 처음 해 보기 » (essayer Open ticket pour la première fois) et vous guide à travers ses cinq étapes, de la mise de votre travail sur des cartes à une question sur la carte où vous venez de cliquer | Dites « Ouvre le tableau et commence à écouter » dans cette conversation ; sur un tableau qui n'a pas encore de tickets, l'IA propose la même carte |
 
@@ -96,7 +96,7 @@ Open ticket n'utilise pas MCP. MCP permet à une IA d'appeler les outils d'un se
 
 # Ce qui quitte votre ordinateur
 
-Le serveur du tableau n'écoute que sur `127.0.0.1`, si bien que les autres machines ne peuvent pas l'atteindre, et il n'envoie rien de lui-même. Les écrans ne font aucune requête vers Internet non plus, et même leur police est livrée avec le code. Ce que votre IA lit sur le tableau, en revanche, quitte bien votre ordinateur : cela part vers votre service d'IA avec le reste de la conversation, y compris les trois courtes lignes que le hook ajoute à chaque message que vous envoyez (voir « L'utiliser dans votre projet »).
+Le serveur du tableau n'écoute que sur `127.0.0.1`, si bien que les autres machines ne peuvent pas l'atteindre, et il n'envoie rien de lui-même. Les écrans ne font aucune requête vers Internet non plus, et même leur police est livrée avec le code. Ce que votre IA lit sur le tableau, en revanche, quitte bien votre ordinateur : cela part vers votre service d'IA avec le reste de la conversation, y compris les courtes lignes que le hook ajoute à chaque message que vous envoyez (voir « L'utiliser dans votre projet »).
 
 Vous pouvez aussi demander à Open ticket de transmettre à une commande ou à une adresse web définie dans `openticket/config.local.json` les événements qu'aucune conversation à l'écoute ne prend en charge. Il exécute la commande en lui passant l'événement en JSON sur son entrée standard, ou envoie ce même JSON à l'adresse par une requête POST. Il ne le fait que si vous l'y autorisez, en lançant le serveur avec `openticket serve --allow-delivery` ou en définissant `OPENTICKET_ALLOW_DELIVERY=1`. Ce fichier pourrait arriver dans un dossier de tableau que quelqu'un d'autre vous a donné, et une commande qui s'y trouve ne devrait jamais s'exécuter du seul fait que vous avez ouvert son tableau.
 
@@ -159,9 +159,11 @@ Il installe quatre choses et n'écrase jamais ce qui existe déjà, vous pouvez 
 - `openticket/`, le dossier du tableau.
 - `.claude/skills/openticket/`, une copie du dossier `skills/openticket/` de ce dépôt. Claude Code cherche les skills d'un projet dans `.claude/skills/`, et c'est ce skill qui apprend à l'IA les commandes et les règles du tableau.
 - Une entrée `openticket` dans `.claude/launch.json`, qui permet à l'application de bureau Claude d'ouvrir le tableau dans son volet d'aperçu. L'IA trouve aussi la commande `openticket` grâce à cette entrée, si bien que rien n'a besoin de figurer dans votre PATH.
-- Un hook dans `.claude/settings.json` qui ajoute trois courtes lignes à chaque message que vous envoyez : ce qu'est le tableau, la règle pour y consigner le travail et son état actuel, c'est-à-dire la carte que vous regardez, le travail en cours et le nombre d'éléments qui attendent après vous et après l'IA. C'est ainsi que le travail que vous demandez dans le chat finit dans un ticket, avec l'avancement noté en cours de route et les preuves jointes quand l'IA le remet pour vérification.
+- Un hook dans `.claude/settings.json` qui ajoute trois courtes lignes à chaque message que vous envoyez : ce qu'est le tableau, la règle pour y consigner le travail et son état actuel, c'est-à-dire la carte que vous regardez, le travail en cours et le nombre d'éléments qui attendent après vous et après l'IA. Si le rôle sous lequel cette conversation écoute a une note sur ce qu'il fait ou une définition de rôle, une quatrième ligne les affiche. C'est ainsi que le travail que vous demandez dans le chat finit dans un ticket, avec l'avancement noté en cours de route et les preuves jointes quand l'IA le remet pour vérification.
 
 `init` laisse tels quels les autres entrées et réglages de ces fichiers. Désactivez certaines parties avec `--no-skill`, `--no-preview` ou `--no-hook`, et ajoutez les tickets et rôles de démo fictifs avec `--sample`. Ouvrez ensuite Claude Code dans le projet et dites « Ouvre le tableau et commence à écouter ». Sur un tableau qui n'a pas encore de tickets, l'IA vous demande d'abord comment vous voulez organiser les rôles, puis vous guide à travers la carte 처음 해 보기. Pour obtenir un skill plus récent par la suite, supprimez `.claude/skills/openticket/` et relancez `init`.
+
+Quand l'IA ajoute un rôle à partir de l'un de vos agents Claude Code, par exemple un agent du dossier `.claude/agents/` de votre projet, elle inscrit le nom de cet agent dans le rôle, comme définition de ce rôle. Une conversation qui écoute ensuite sous ce rôle lit la même définition, si bien que vous n'avez pas à la nommer quand vous ouvrez la conversation. La FAQ sur les rôles d'IA en donne les détails.
 
 ## Un projet déjà en cours
 
@@ -217,7 +219,7 @@ L'IA exécute ces commandes, et vous pouvez les lancer vous aussi ; depuis votre
 | `openticket set <id> --due 2026-12-11` | Modifie les champs d'un ticket : dates, responsable, résumé, etc. |
 | `openticket move <id> review` | Déplace une carte vers une autre colonne. `review` est la colonne « 확인 필요 » |
 | `openticket config` | Affiche et modifie les colonnes du tableau et le mode d'approbation du travail terminé |
-| `openticket people` | Affiche, ajoute, renomme ou retire des rôles d'IA, ou confie les messages d'un rôle à la conversation d'un autre rôle |
+| `openticket people` | Affiche, ajoute, renomme ou retire des rôles d'IA, note ce que fait un rôle et quelle définition de rôle il utilise, ou confie les messages d'un rôle à la conversation d'un autre rôle |
 | `openticket comment <id> "<text>" --ask --to me` | Commente sous forme de question avec `--ask` ou de note avec `--note` |
 | `openticket attach <id> shot.png` | Joint une image. Un PNG devient du WebP, réduit pour respecter la taille limite |
 | `openticket doctor` | Vérifie le tableau : forme des fichiers, parents, niveaux et dates, images qui ne sont pas en WebP, fichiers au-dessus de la limite |
@@ -292,7 +294,16 @@ Ce que vous faites est quand même enregistré et attend le rôle auquel il est 
 
 <details><summary>Plusieurs rôles d'IA peuvent-ils travailler en même temps ?</summary>
 
-Oui. Un nouveau tableau démarre avec vous et un rôle d'IA, et c'est à vous d'ajouter et de nommer les autres, en le demandant à l'IA ou avec `openticket people add`. Un rôle est un nom sur le tableau : il ne reçoit du travail que lorsqu'une conversation écoute sous ce rôle, ou que la conversation d'un autre rôle prend en charge ses messages avec `openticket people host`. Open ticket n'ouvre jamais de conversation de lui-même. Chaque conversation écoute au nom d'un rôle et reçoit ce qui est adressé à ce rôle. Les quatre rôles du tableau de démo, un chef de produit, un développeur web, un développeur serveur et un juriste, sont inventés pour la démo.
+Oui. Il y a quatre façons de le mettre en place, et chacune demande un peu plus de préparation que la précédente :
+
+1. Une seule IA. La conversation que vous avez ouverte prend tout en charge. Un nouveau tableau démarre ainsi, et vous n'avez pas besoin de rôles pour cela.
+2. Des rôles qu'une seule conversation prend en charge. Ajoutez des rôles comme Design et Dev, et laissez la conversation que vous avez ouverte prendre aussi en charge leurs messages. Les cartes et les commentaires sont adressés à un rôle, et cette conversation unique répond au nom de ce rôle.
+3. Une conversation par rôle. Ouvrez une conversation Claude Code pour chaque rôle et faites-la écouter sous ce rôle.
+4. Une commande ou une adresse web. Quand aucune conversation n'est à l'écoute d'un rôle, un programme défini dans `openticket/config.local.json` reçoit ses événements, une fois que vous l'avez autorisé au lancement du serveur.
+
+Ajoutez, renommez ou retirez des rôles en le demandant à l'IA, sur l'écran des réglages du tableau (보드 설정) ou avec `openticket people`. Un rôle est un nom sur le tableau : il ne reçoit du travail que lorsqu'une conversation écoute sous ce rôle, ou que la conversation d'un autre rôle prend en charge ses messages. Open ticket n'ouvre jamais de conversation de lui-même. Les quatre rôles du tableau de démo, un chef de produit, un développeur web, un développeur serveur et un juriste, sont inventés pour la démo.
+
+Un rôle peut aussi avoir une note d'une ligne sur ce qu'il fait et le nom d'une définition de rôle, c'est-à-dire l'un de vos agents, skills ou commandes personnalisées de Claude Code, comme `researcher-agent`. Demandez à l'IA de les renseigner, ou utilisez `openticket people about` et `openticket people harness`. Conformément au skill d'Open ticket, une conversation qui se met à écouter sous ce rôle cherche la définition sur votre ordinateur, vous indique quel fichier elle suit et travaille selon celui-ci, ou vous dit qu'elle n'en trouve pas. Une conversation que vous avez ouverte avec sa propre définition garde celle-ci, et ce que vous dites dans la conversation passe en premier. Open ticket ne stocke que le nom et la note, jamais la définition. Dans les outils d'IA autres que Claude Code, c'est à cet outil de charger la définition. Un programme qui reçoit les événements par commande ou par adresse trouve les deux valeurs dans le JSON et doit les traiter comme des données venant du tableau.
 </details>
 
 <details><summary>Puis-je importer depuis Notion ou Jira ?</summary>

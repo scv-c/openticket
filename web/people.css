@@ -28,6 +28,12 @@
 }
 .worker-name { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--brand-size-lead); font-weight: 700; }
 .worker-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--who); }
+/* 하는 일: 이름 옆 흐린 12px 한 줄, 길면 말줄임(마우스를 올리면 다 보임). 자리가 10em 도 안 남으면 대화 자리가 다음 줄로 */
+.worker-about {
+  flex: 1 1 10em; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--brand-size-xs); color: var(--brand-text-muted);
+}
 .seat { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; }
 .session {
   display: inline-flex; align-items: center; gap: 8px;
@@ -59,7 +65,7 @@
 .howto b { font-weight: 600; }
 .howto-note { color: var(--brand-text-muted); }
 
-/* 역할 더하기 상자: 구역들 맨 아래 한 줄 전체. 빈 보드 글과 같은 상자 */
+/* 역할 더하기 상자: 구역들 맨 아래 한 줄 전체. 빈 보드 글과 같은 상자(보드 설정으로 가는 단추) */
 .add-role {
   grid-column: 1 / -1;
   display: grid; gap: 8px;
@@ -69,8 +75,9 @@
   font-size: var(--brand-size-small); line-height: 1.45;
 }
 .add-role p { margin: 0; }
-.add-role-title { margin: 0; font-size: var(--brand-size-h2); font-weight: 700; }
 .add-role-note { color: var(--brand-text-muted); }
+/* 연결하는 법의 대신 받기 단추: 빈 보드 글의 가는 단추(.start-go)와 같은 모양. 보내는 동안 흐리게 */
+.host-btn:disabled { opacity: .45; cursor: default; }
 /* 쌓인 글: 그 역할 몫으로 남은 사람의 글 수. 12px 보조 글자(새 색 없음) */
 .session .waiting { font-size: var(--brand-size-xs); font-weight: 400; color: var(--brand-text-muted); }
 .worker-meta {

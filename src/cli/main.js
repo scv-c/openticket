@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { eventLine, talkOf, waitingOf } from '../core/events.js';
-import { changePeople, personOf, rolesHeardBy, slotOf } from '../core/people.js';
+import { aboutText, changePeople, harnessText, personOf, rolesHeardBy, slotOf } from '../core/people.js';
 import { KINDS, KIND_LABELS, findStatus, firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { moveAnswer, toCards, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
@@ -37,8 +37,9 @@ const USAGE = `쓰는 법: openticket <명령> [옵션]
   url                        이 세션의 미리보기 주소
   config [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->]
                              설정 보기 · 바꾸기: 끝난 일의 확인 방식, 상태 칸({"statuses": [...], "moves": {...}})
-  people [add <번호> <이름> [--host <역할>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | remove <번호> --to <역할>]
-                             AI 역할 보기 · 더하기 · 이름 바꾸기 · 맡기기(다른 역할의 대화가 대신 받음) · 빼기(넘겨받을 역할)
+  people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none
+          | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]
+                             AI 역할 보기 · 더하기 · 이름 바꾸기 · 맡기기(다른 역할의 대화가 대신 받음) · 역할 정의(에이전트 · 스킬 이름) · 하는 일(한 줄) · 빼기(넘겨받을 역할)
   list [--status --owner --level --parent --archived]
   show <id>
   new <level> <title> [--parent --owner --start --due]
@@ -70,7 +71,7 @@ const OPTIONS = {
   since: { type: 'string' }, ticket: { type: 'string' },
   image: { type: 'string', multiple: true }, unverified: { type: 'boolean' }, name: { type: 'string' },
   all: { type: 'boolean' }, format: { type: 'string' }, 'approve-done': { type: 'string' }, host: { type: 'string' }, none: { type: 'boolean' },
-  'allow-delivery': { type: 'boolean' },
+  'allow-delivery': { type: 'boolean' }, harness: { type: 'string' }, about: { type: 'string' },
 };
 
 const ticketId = (id) => (/^[MT]-\d+$/.test(id ?? '') ? id : fail('bad_request', `티켓 번호 모양이 아님: ${id ?? '(없음)'} (예 T-12)`));
@@ -138,9 +139,20 @@ const josa = (word, withFinal, without) => {
 };
 const slotText = (p) => (slotOf(p) ? `자리 ${slotOf(p)}` : p.color ? `색 ${p.color}` : '자리 없음');
 const TALK_NAMES = { listening: '듣는 중', writing: '적는 중', resting: '쉬는 중', none: '대화 없음' };
+const PEOPLE_USAGE = 'people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none'
+  + ' | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]';
+
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 역할 정의 · 하는 일을 바꾼 결과, 같은 값이라 바뀐 것이 없을 때
+const TEXT = {
+  harnessSet: (who, name) => `바꿈: ${who}의 역할 정의 → ${name}. 새로 듣는 대화부터 이 정의를 읽어요`,
+  harnessCleared: (who) => `지움: ${who}의 역할 정의`,
+  aboutSet: (who) => `바꿈: ${who}의 하는 일`,
+  aboutCleared: (who) => `지움: ${who}의 하는 일`,
+  unchanged: (who) => `바뀐 것 없음: ${who}`,
+};
 
 // 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태는 받는 차례대로(자기 대화가 깨어 있으면 그 상태, 맡겼으면 맡은 대화, 아니면 쉬는 중 · 대화 없음),
-// 그 역할 몫으로 남은 글이 있으면 쌓인 글
+// 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
 function peopleText(state, at) {
   const who = (id) => `${personOf(state.config, id)?.name ?? id}(${id})`;
   const waiting = waitingOf(state);
@@ -148,24 +160,28 @@ function peopleText(state, at) {
     if (p.kind === 'human') return `${who(p.id)} 사람`;
     const own = talkOf(state, p.id, at);
     const talk = p.host && !['listening', 'writing'].includes(own) ? `${who(p.host)} 대화가 대신 받음` : TALK_NAMES[own];
-    return `${who(p.id)} ${slotText(p)} · ${talk}${waiting[p.id] ? ` · 쌓인 글 ${waiting[p.id]}건` : ''}`;
+    return [`${who(p.id)} ${slotText(p)}`, talk, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)].filter(Boolean).join(' · ');
   }).join('\n');
 }
 
-// 바꾼 결과 글. 더할 때 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더
+// 바꾼 결과 글. 더할 때 역할 정의가 있으면 그 이름, 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더.
+// 같은 값이라 바뀐 것이 없으면(답의 before 와 person 이 같음) 그 한 줄
 function peopleChangedText(action, a) {
   const nameOf = (id) => a.people.find((p) => p.id === id)?.name ?? id;
   const who = (id) => `${nameOf(id)}(${id})`;
   const { person } = a;
   const self = who(person.id);
+  if (JSON.stringify(a.before) === JSON.stringify(person)) return TEXT.unchanged(self);
   if (action === 'add') {
     const talk = a.listening ? '이 역할로 듣는 대화가 받아요' : person.host ? `${who(person.host)} 대화가 대신 받아요` : '이 역할로 듣는 대화가 아직 없어요';
     const initial = Array.from(person.name)[0];
     const same = a.sameInitial && `이름 첫 글자 '${initial}'${josa(initial, '이', '가')} ${a.sameInitial.map(who).join(' · ')}${josa(nameOf(a.sameInitial.at(-1)), '과', '와')} 같아 동그라미 표시로는 갈라지지 않아요`;
-    return [`더함: ${person.name}(${person.id}, ${slotText(person)}). ${talk}`, same].filter(Boolean).join('\n');
+    return [[`더함: ${person.name}(${person.id}, ${slotText(person)})`, harnessText(person), talk].filter(Boolean).join('. '), same].filter(Boolean).join('\n');
   }
   if (action === 'rename') return `바꿈: ${a.before.name} → ${self}. 지난 기록도 새 이름으로 보여요`;
   if (action === 'host') return person.host ? `맡김: ${self}의 글을 ${who(person.host)} 대화가 받아요` : `맡김 풂: ${self}${josa(person.name, '은', '는')} 자기 대화로 받아요`;
+  if (action === 'harness') return person.harness ? TEXT.harnessSet(self, person.harness) : TEXT.harnessCleared(self);
+  if (action === 'about') return person.about ? TEXT.aboutSet(self) : TEXT.aboutCleared(self);
   return `뺌: ${self}. 넘겨받음: ${nameOf(person.handover)}${a.moved.length ? `. 담당을 옮긴 티켓 ${a.moved.length}장: ${a.moved.join(', ')}` : ''}`;
 }
 
@@ -205,21 +221,24 @@ const COMMANDS = {
     return { data: answer, text: configChangedText(answer) };
   },
 
-  // 역할 보기 · 바꾸기(규격 Ⅴ-2): 보기는 파일에서 바로 셈. 바꾸기는 더하기 · 이름 바꾸기 · 맡기기 · 맡김 풀기 · 빼기,
+  // 역할 보기 · 바꾸기(규격 Ⅴ-2): 보기는 파일에서 바로 셈. 바꾸기는 더하기 · 이름 바꾸기 · 맡기기 · 맡김 풀기 · 역할 정의 · 하는 일(--none 은 지움) · 빼기,
   // 서버가 떠 있으면 서버가 쓰고 화면이 바로 따라옴
   async people([action, id, value], flags) {
-    const usage = 'people [add <번호> <이름> [--host <역할>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | remove <번호> --to <역할>]';
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
       return { data: { people: state.config.people, waiting: waitingOf(state) }, text: peopleText(state, localStamp(new Date())) };
     }
+    // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
+    const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', PEOPLE_USAGE));
     const bodies = {
-      add: () => defined({ action, id, name: value, host: flags.host }),
+      add: () => defined({ action, id, name: value, host: flags.host, harness: flags.harness, about: flags.about }),
       rename: () => ({ action, id, name: value }),
-      host: () => (flags.none || value ? { action, id, host: flags.none ? null : value } : fail('bad_request', usage)),
+      host: () => one('host'),
+      harness: () => one('harness'),
+      about: () => one('about'),
       remove: () => defined({ action, id, to: flags.to?.[0] }),
     };
-    if (!bodies[action] || !id) fail('bad_request', usage);
+    if (!Object.hasOwn(bodies, action) || !id) fail('bad_request', PEOPLE_USAGE);
     const body = bodies[action]();
     const answer = await write(flags, 'POST', '/api/people', body, (state, ctx) => changePeople(state, body, ctx), (state, r) => r.answer);
     return { data: answer, text: peopleChangedText(action, answer) };

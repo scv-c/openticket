@@ -69,6 +69,31 @@ test('api: apiUrl 로 봉투 JSON 을 POST. 실패하면 delivery.failed 를 기
   assert.equal(exited.data.message, '종료 코드 3');
 });
 
+// 받는 프로그램이 역할 정의를 부를 재료(규격 Ⅴ-3): 보내는 JSON 에만 roles. 기록 파일의 봉투는 그대로
+test('보내는 JSON 에는 받을 역할마다 이름 · 역할 정의 · 하는 일(roles, 없는 칸은 뺌). 명령 · 주소 둘 다, 기록 파일에는 안 넣음', async () => {
+  await post('/api/people', { action: 'harness', id: 'plan', harness: '/team-planner' });
+  await post('/api/people', { action: 'about', id: 'plan', about: '기획안을 씀' });
+  const rolesGot = join(scratch, 'roles-got.jsonl');
+  const saved = { ...server.state.local };
+  try {
+    Object.assign(server.state.local, { defaultMode: 'llm', llmCommand: `"${process.execPath}" "${fake}" "${rolesGot}"` });
+    await post('/api/tickets/T-12/comments', { text: '역할 정의 보이나요?', intent: 'ask', to: ['plan'] });
+    const sent = JSON.parse(await until(() => readFile(rolesGot, 'utf8').catch(() => null)));
+    assert.deepEqual([sent.type, sent.for, sent.roles], ['comment.added', ['plan'], [{ id: 'plan', name: '기획자', harness: 'team-planner', about: '기획안을 씀' }]]);
+
+    Object.assign(server.state.local, { defaultMode: 'api', apiUrl: `http://127.0.0.1:${fakeApi.address().port}/inbox` });
+    const before = received.length;
+    await post('/api/tickets/T-13/comments', { text: '둘이 같이 봐 주세요', intent: 'ask', to: ['web', 'plan'] });
+    const { envelope } = await until(() => received[before]);
+    assert.deepEqual(envelope.roles, [{ id: 'web', name: '웹 개발자' }, { id: 'plan', name: '기획자', harness: 'team-planner', about: '기획안을 씀' }]);
+
+    const logged = (await readFile(join(dir, 'events.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepEqual(logged.filter((e) => e.seq === sent.seq || e.seq === envelope.seq).map((e) => [e.type, 'roles' in e]), [['comment.added', false], ['comment.added', false]]);
+  } finally {
+    Object.assign(server.state.local, saved);
+  }
+});
+
 // 화면의 "누구에게 닿는지" 한 줄의 재료(규격 Ⅴ-3 의 2 · 3번): 기본 대화와 기본 방식만. 명령 · 주소 · 경로는 화면으로 안 나감
 test('보드 답의 delivery: 기본 대화 · 기본 방식을 알림. llmCommand · apiUrl 은 안 나감', async () => {
   const board = async () => (await (await fetch(`${base}/api/board`)).json()).data;

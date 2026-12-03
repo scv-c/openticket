@@ -142,12 +142,12 @@ button { cursor: pointer; }
 .views a:not(.is-on):hover { color: var(--brand-text); }
 .views a[aria-disabled="true"] { opacity: .45; cursor: default; }
 .status { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-/* 첫 줄 맨 오른쪽: AI 연결 칩 + 도움말 단추. 자리가 모자라면 둘이 함께 다음 줄 오른쪽으로 */
+/* 첫 줄 맨 오른쪽: AI 연결 칩 + 보드 설정 단추 + 도움말 단추. 자리가 모자라면 셋이 함께 다음 줄 오른쪽으로(이름과 보기 바꾸기는 첫 줄을 지킴) */
 .top-end { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 @media (min-width: 880px) {
   .status { order: 0; flex: 0 1 auto; margin-left: 12px; }
 }
-/* 도움말 단추: 둥근 "?" 하나(누르는 영역 32px). 사용법 다시 보기 */
+/* 도움말 단추: 둥근 "?" 하나(누르는 영역 32px). 사용법 다시 보기. 보드 설정 단추(톱니)도 같은 모양 */
 .help-btn {
   flex: none; display: grid; place-items: center;
   width: 32px; height: 32px; padding: 0;
@@ -158,6 +158,9 @@ button { cursor: pointer; }
 }
 .help-btn:hover { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); color: var(--brand-text); }
 .help-btn:active { transform: scale(.96); }
+/* 보드 설정 쪽에서는 눌린 모양: 켜진 보기 단추와 같은 주색 바탕 */
+.settings-btn { text-decoration: none; }
+.settings-btn[aria-current="page"], .settings-btn[aria-current="page"]:hover { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--brand-on-primary); }
 
 /* 듣는 중 점: 천천히 번지는 고리 하나. 듣는 AI 가 없으면 고리 없이 흐린 점 */
 .listen-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--brand-text-muted)); }

@@ -15,8 +15,8 @@ export const HOOK_COMMAND = `node '${HOOK.replaceAll("'", "'\\''")}'`;
 const isOurHook = (command) => typeof command === 'string' && (command.includes('/src/cli/hook.js') || command.includes(' hook prompt'));
 
 // 프로젝트 안의 진짜 자리에만 씀: 끝이 심볼릭 링크거나 링크를 다 풀면 프로젝트 밖이면 아무것도 안 쓰고 멈춤
-// (보드 폴더의 링크 검사와 같은 검사, 뿌리만 프로젝트. 남이 건넨 프로젝트의 링크로 밖에 쓰지 않게)
-const inProject = (project, path) => insideBoard(project, path).catch(() => {
+// (보드 폴더의 링크 검사와 같은 검사, 뿌리만 프로젝트. 남이 건넨 프로젝트의 링크로 밖에 쓰지 않게). init 이 새로 만들 보드 폴더도 이것을 거침
+export const inProject = (project, path) => insideBoard(project, path).catch(() => {
   const shown = relative(project, path).split(sep).join('/');
   throw new OtError('broken_file', `심볼릭 링크라 따라가지 않음(프로젝트 밖을 가리킬 수 있음): ${shown}`, { path: shown });
 });

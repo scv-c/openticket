@@ -6,6 +6,8 @@ export const ICON = {
   close: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   chevron: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   check: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.5 9.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // 톱니(보드 설정): 이 여덟 개의 바깥 선 + 가운데 구멍
+  gear: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.83 2.93L7.03 1.07L8.97 1.07L9.17 2.93A5.2 5.2 0 0 1 10.76 3.59L12.21 2.41L13.59 3.79L12.41 5.24A5.2 5.2 0 0 1 13.07 6.83L14.93 7.03L14.93 8.97L13.07 9.17A5.2 5.2 0 0 1 12.41 10.76L13.59 12.21L12.21 13.59L10.76 12.41A5.2 5.2 0 0 1 9.17 13.07L8.97 14.93L7.03 14.93L6.83 13.07A5.2 5.2 0 0 1 5.24 12.41L3.79 13.59L2.41 12.21L3.59 10.76A5.2 5.2 0 0 1 2.93 9.17L1.07 8.97L1.07 7.03L2.93 6.83A5.2 5.2 0 0 1 3.59 5.24L2.41 3.79L3.79 2.41L5.24 3.59A5.2 5.2 0 0 1 6.83 2.93Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
 };
 
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -12,6 +12,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 - 어디서: `preview`(세션의 미리보기 창, 주소에 `?session=`), `browser`(따로 띄운 화면), `cli`(명령), `file`(파일 직접), `server`(서버가 한 일: 보드 점검, 자동으로 끝냄)
 - 칸 이름(`진행 중 → 할 일`)은 보드 설정의 것이라 보드마다 다르다
 - 한 번 대기(`wait`)는 마지막에 `openticket wait:` 줄을 찍고 끝난다. 감시(`watch`)는 맺는 줄 없이 이어 찍는다
+- 세션이 그 역할로 처음 걸 때는 기록 줄이 아닌 역할 줄이 먼저 올 수 있다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 그 역할이나 맡은 역할에 역할 정의 · 하는 일이 있을 때만, 세션마다 한 번. 한 번 대기는 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 로 끝난다. 할 일은 SKILL.md 17장의 9
 - `--json` 을 붙여 걸면 줄 대신 기록 한 건(JSON 봉투: `seq`, `at`, `type`, `ticket`, `by`, `via`, `session`, `to`, `for`, `wake`, `data`)씩 찍힌다. `for` 는 받을 역할들(사람이 한 일에만)
 
 ## 어떤 일이 이 세션에 오나
@@ -49,7 +50,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 | `ticket.archived` · `ticket.unarchived` | 보관 · 꺼냄 | 손이 멈춘 뒤 | 가만있음 |
 | `ticket.reordered` | 같은 칸 안 순서 | 안 깨움 | 맥락 |
 | `decision.asked` | 정하실 것을 올림 | 안 깨움 | 맥락 |
-| `config.changed` | 설정 바꿈(명령 `config`): `설정 바꿈: 확인 방식 ask → notify`, `설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검수 · 확인 필요 · 끝남`. 역할 바꿈(명령 `people`): `설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 이름 디자이너 → 디자인(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 맡김 풂 디자인(design)`, `… 참여자 뺌 디자인(design) → AI` | 안 깨움 | 맥락. 필요하면 `openticket config` · `openticket people` 로 지금 설정을 봄. 내 역할이 빠졌으면 SKILL.md 2장 |
+| `config.changed` | 설정 바꿈(명령 `config`): `설정 바꿈: 확인 방식 ask → notify`, `설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검수 · 확인 필요 · 끝남`. 역할 바꿈(명령 `people`): `설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 이름 디자이너 → 디자인(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 맡김 풂 디자인(design)`, `… 참여자 역할 정의 디자인(design) → researcher-agent`, `… 참여자 역할 정의 지움 디자인(design)`, `… 참여자 하는 일 바꿈 디자인(design)`, `… 참여자 하는 일 지움 디자인(design)`, `… 참여자 뺌 디자인(design) → AI` | 안 깨움 | 맥락. 필요하면 `openticket config` · `openticket people` 로 지금 설정을 봄. 내 역할이 빠졌으면 SKILL.md 2장. 내 역할의 역할 정의가 바뀌어도 이 대화는 갈아타지 않음(SKILL.md 17장의 9) |
 | `file.changed` | 파일을 직접 고침: `파일을 직접 고침: tickets/T-11.md`. 설정 파일이면 `파일을 직접 고침: config.json`(티켓 `-`) | 안 깨움 | 맥락. 함께 바뀐 날짜가 붙어 있으면 확인만 |
 | `delivery.failed` | `llm` · `api` 로 보내지 못함 | 안 깨움 | 사람에게 알림(설정 문제) |
 | `board.checked` | 사람이 아니라 서버가 함(`-@server`). 기록이 정한 수만큼 쌓여 점검했더니 문제가 새로 나옴: `보드 점검: 문제 2건. images/T-4/1.png WebP 가 아님(png): … · 자세히: openticket doctor` | 듣는 세션 모두 바로 | 사람에게 한 줄로 알림. 내 티켓의 문제이거나 사람이 시키면 고침(SKILL.md 15장) |

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { talkOf, waitingOf } from '../core/events.js';
-import { hostOf, personOf, rolesHeardBy } from '../core/people.js';
+import { aboutText, harnessText, hostOf, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
 import { listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
@@ -11,6 +11,8 @@ import { findBoard, loadBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
 // 보드의 규칙 한 줄과 지금 상태 한 줄. 말할 때마다 붙으므로 400자 안, 서버에 묻지 않고 파일에서 읽음.
+// 이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나 더(120자 안, 넘으면 끝의 하는 일부터 자름).
+// 역할 줄의 이름 · 번호는 듣기 시작할 때의 줄과 같게 다듬음(이름은 12자까지, 번호는 번호 꼴이 아니면 -).
 // init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
 // 보드 폴더의 글(설정, run/ 파일)은 글만 받아 줄바꿈 같은 빈칸을 한 칸으로 편 뒤에 자름(글이 아닌 값은 빈 글)
 const clip = (text, size) => {
@@ -19,6 +21,12 @@ const clip = (text, size) => {
 };
 // 규칙 줄 · 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자): 보드 설정의 글이 규칙 줄을 길게 바꾸지 못하게
 const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
+
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣는 역할의 역할 줄. "역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구"
+const TEXT = {
+  role: (who, notes) => `역할: ${who} · ${notes}`,
+};
+const ROLE_LINE = 120;
 const ago = (at) => {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60_000));
   return minutes < 60 ? `${minutes}분 전` : minutes < 2880 ? `${Math.round(minutes / 60)}시간 전` : `${Math.round(minutes / 1440)}일 전`;
@@ -44,7 +52,7 @@ function piledText(state) {
 }
 
 /**
- * 훅 글 세 줄: 무엇인지, 규칙, 지금 상태. 세션의 역할은 그 세션이 기다리기에 쓴 --as(run/listeners.json).
+ * 훅 글 세 줄: 무엇인지, 규칙, 지금 상태(듣는 역할에 역할 정의나 하는 일이 있으면 그 앞에 역할 줄). 세션의 역할은 그 세션이 기다리기에 쓴 --as(run/listeners.json).
  * 진행 중은 하는 중 종류의 칸 모두(이름은 그 첫 칸의 것), 올리는 칸은 사람 확인 칸(없으면 끝남 칸)의 이름.
  * 역할의 차례에는 그 역할이 맡은 역할의 것도 셈. 새로 끝난 일은 사람이 화면에서 보기 전까지 건수와 번호를 붙임.
  * @param {{board?: string}} [flags={}] --board. 없으면 CLAUDE_PROJECT_DIR(없으면 지금 폴더)에서 위로 찾음
@@ -76,11 +84,14 @@ export async function promptText(flags = {}) {
     piled && `쌓인 글 ${clip(piled, 60)}`,
   ];
   const raise = toward(columnName(config, firstOf(config, 'review') ? 'review' : 'done'));
+  const person = role ? personOf(config, role) : null;
+  const notes = person?.kind === 'ai' && !person.handover ? [harnessText(person), aboutText(person)].filter(Boolean) : [];
   return [
     `Open ticket: 이 프로젝트는 ${basename(dir)}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
     `규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 ${raise} 올림. 물음이나 잡담이면 티켓을 만들지 않음`,
+    notes.length && clip(TEXT.role(`${lineText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
     `지금: ${now.filter(Boolean).join(' · ')}`,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 // 바로 불렸을 때(node src/cli/hook.js): 글을 찍고, 무슨 일이 있어도 종료 0(대화를 막지 않게)

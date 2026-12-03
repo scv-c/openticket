@@ -103,6 +103,41 @@ test('프로젝트의 .claude 아래 쓸 자리가 심볼릭 링크로 밖을 �
   }
 });
 
+test('새로 만들 보드 폴더가 링크로 프로젝트 밖을 가리키면 아무것도 안 쓰고 멈춤: 밖의 폴더는 그대로. 프로젝트 안을 가리키는 링크면 그 폴더에 만듦', async () => {
+  const root = await project();
+  const dir = join(root, 'project');
+  const outside = join(root, 'outside', 'other');
+  await mkdir(dir, { recursive: true });
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, '.gitignore'), 'node_modules\n');
+  await writeFile(join(outside, 'events.jsonl'), '남의 기록\n');
+  await symlink('../outside/other', join(dir, 'openticket'));
+  const before = snapshot(outside);
+  assert.throws(() => init(dir), (error) => error.status === 1 && /심볼릭 링크라 따라가지 않음\(프로젝트 밖을 가리킬 수 있음\): openticket\/config\.json/.test(error.stderr));
+  assert.deepEqual(snapshot(outside), before);
+  assert.equal(existsSync(join(dir, '.claude')), false);
+
+  const inside = await project();
+  await mkdir(join(inside, 'boards', 'main'), { recursive: true });
+  await symlink('boards/main', join(inside, 'openticket'));
+  init(inside, '--no-skill', '--no-preview', '--no-hook');
+  assert.ok(existsSync(join(inside, 'boards', 'main', 'config.json')));
+});
+
+test('보드 폴더를 만들 때 그 폴더에 이미 있는 파일은 덮지 않음', async () => {
+  const dir = await project();
+  await mkdir(join(dir, 'openticket'));
+  await writeFile(join(dir, 'openticket', '.gitignore'), 'keep-me\n');
+  await writeFile(join(dir, 'openticket', 'events.jsonl'), '');
+  await writeFile(join(dir, 'openticket', 'config.local.json'), '{"port": 4600}\n');
+  init(dir, '--no-skill', '--no-preview', '--no-hook');
+  assert.deepEqual([
+    await readFile(join(dir, 'openticket', '.gitignore'), 'utf8'),
+    await readFile(join(dir, 'openticket', 'config.local.json'), 'utf8'),
+  ], ['keep-me\n', '{"port": 4600}\n']);
+  assert.ok(existsSync(join(dir, 'openticket', 'config.json')));
+});
+
 test('.claude 가 프로젝트 안의 다른 폴더를 가리키는 링크면 그 폴더에 깖', async () => {
   const dir = await project();
   await mkdir(join(dir, 'config', 'claude'), { recursive: true });
@@ -123,7 +158,7 @@ test('문서나 git 이 이미 있는 프로젝트면 끝에 옮기는 법 한 �
 
 // 처음 쓰는 사람의 다음 걸음 두 줄(새 보드이고 --sample 이 아닐 때만, 맨 끝): AI 와 함께 · 직접. 직접 줄의 명령은 같은 터미널에서 그대로 치면 되는 꼴
 const next = (where, board = '') => `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요\n`
-  + `다음(직접): node ${shellWord(MAIN)} serve${board} 로 보드를 띄우고 찍힌 주소를 여세요. 역할과 대화는 화면의 담당별에서 정해요\n`;
+  + `다음(직접): node ${shellWord(MAIN)} serve${board} 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요\n`;
 const bare = (cwd, ...args) => init(cwd, '--no-skill', '--no-preview', '--no-hook', ...args);
 const configOf = async (dir) => JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
 

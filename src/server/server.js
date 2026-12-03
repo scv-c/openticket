@@ -13,7 +13,7 @@ import { checkBoard } from '../core/doctor.js';
 import { isCount, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
-import { changePeople, rolesHeardBy } from '../core/people.js';
+import { aboutText, changePeople, harnessText, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
 import { listReports, listRequests } from '../core/requests.js';
 import { localStamp } from '../core/time.js';
 import {
@@ -28,6 +28,13 @@ const VIAS = ['preview', 'browser', 'cli'];
 const now = () => localStamp(new Date());
 // 보드 점검 기록(board.checked)에 담는 문제 수. 나머지는 openticket doctor 로
 const SHOWN_PROBLEMS = 20;
+
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣기 시작할 때의 역할 줄과, 역할 줄만 찍고 끝나는 한 번 대기의 맺는 줄
+const TEXT = {
+  role: (text) => `openticket role: ${text}`,
+  hosted: '이 대화가 대신 받음',
+  roleOnly: 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait',
+};
 
 /**
  * 명령줄에 그대로 쳐서 되는 낱말: 셸이 가르는 글자(빈칸, 따옴표, $, ~ 등)가 들었거나 비었으면 작은따옴표로 감쌈.
@@ -142,24 +149,25 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   };
 
   // 세션 S 를 깨움: 읽은 번호 다음의 S 앞 · 맥락, S 가 받는 역할 몫을 찍고 읽은 번호와 그 역할들이 받은 데를 올림(한 역할의 글은 한 대화가 한 번만).
-  // AI 에게 온 알림(티켓 번호 · 댓글 번호의 꼴이 맞는 것)은 그 역할의 대화가 찍으면 읽은 것으로. 한 번 대기는 맺는 줄을 찍고 끝남
+  // AI 에게 온 알림(티켓 번호 · 댓글 번호의 꼴이 맞는 것)은 그 역할의 대화가 찍으면 읽은 것으로. 한 번 대기는 맺는 줄을 찍고 끝남.
+  // 줄을 다 만든 뒤에 표시를 올림(모양이 틀린 기록은 맨 줄 하나가 되어, 같은 묶음의 글이 안 찍힌 채 받은 것이 되지 않게)
   function flush(waiter) {
     clearTimeout(waiter.timer);
     const { roles, received } = heard(waiter);
     const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received });
     if (!items.length) return;
+    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
     waiter.cursor = lastSeq();
     state.cursors[waiter.session] = { seq: waiter.cursor, at: now() };
     saveRun('cursors', state.cursors);
     for (const role of roles) received[role] = Math.max(received[role] ?? 0, waiter.cursor);
     saveRun('received', received);
     const notes = items.filter((e) => e.type === 'comment.added' && e.data?.intent === 'note' && isTicketId(e.ticket) && isCount(e.data.n));
-    for (const e of notes) for (const role of roles.filter((r) => e.data.to?.includes(r))) {
+    for (const e of notes) for (const role of roles.filter((r) => Array.isArray(e.data.to) && e.data.to.includes(r))) {
       const mine = (state.read[role] ??= {});
       mine[e.ticket] = Math.max(mine[e.ticket] ?? 0, e.data.n);
     }
     if (notes.length) saveRun('read', state.read);
-    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
     if (waiter.mode === 'watch') return waiter.res.write(lines.join('\n') + '\n');
     if (!waiter.json) lines.push(`openticket wait: ${items.length}건 · 마지막 #${items.at(-1).seq} · 다시 걸기: openticket wait`);
     waiters.delete(waiter.session);
@@ -185,8 +193,16 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   }
 
+  // 듣기 시작할 때의 역할 줄(규격 Ⅴ-3): 듣는 역할을 먼저, 맡은 역할은 "이 대화가 대신 받음"을 붙여 줄마다. 역할 정의나 하는 일이 있는 역할만(뺀 역할은 뺌).
+  // 이름은 훅 글처럼 한 줄로 펴서 12자까지, 번호는 번호 꼴이 아니면 -(손으로 고친 설정의 이름 · 번호가 줄의 다른 토막이 되지 않게)
+  const roleLines = (as) => [as, ...rolesHeardBy(state.config, as).filter((id) => id !== as)].map((id) => personOf(state.config, id))
+    .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about))
+    .map((p) => TEXT.role([`${lineText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, harnessText(p), aboutText(p)].filter(Boolean).join(' · ')));
+
   // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음.
-  // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에)
+  // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에).
+  // 세션이 이 역할로 처음 걸면(듣는 대화 목록에 이 역할로 든 적이 없으면) 역할 줄을 먼저: 한 번 대기는 역할 줄과 맺는 줄만 찍고 끝남(다시 걸면 안 찍음),
+  // 계속 감시는 찍고 이어 감. --json 은 봉투만이라 안 찍음
   function listen(req, res, ctx, mode, query) {
     if (!ctx.session) fail('bad_request', '세션 번호가 없음(CLAUDE_CODE_SESSION_ID)');
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
@@ -201,8 +217,14 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     const cursor = startSeq(state.events, ctx.session, state.cursors[ctx.session]?.seq, since);
     const waiter = { session: ctx.session, as: ctx.as, mode, res, cursor, json: query.get('json') === '1', timer: null };
+    const first = !waiter.json && state.listeners.find((l) => l.session === ctx.session)?.as !== ctx.as ? roleLines(ctx.as) : [];
     res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
+    if (first.length && mode === 'once') {
+      res.end([...first, TEXT.roleOnly].join('\n') + '\n');
+      return setListener(ctx.session, { as: ctx.as, mode, state: 'writing', since: ctx.at });
+    }
+    if (first.length) res.write(first.join('\n') + '\n');
     waiters.set(ctx.session, waiter);
     res.on('close', () => {
       if (waiters.get(ctx.session) !== waiter) return;

@@ -37,6 +37,9 @@ export const markRead = (id, n) => call('POST', `${ticketPath(id)}/read`, { n })
 export const addImage = (id, file, name) => call('POST', `${ticketPath(id)}/images?name=${encodeURIComponent(name)}`, file);
 export const pickDecision = (id, key) => call('POST', `${ticketPath(id)}/decision/pick`, { key });
 export const getMyTurns = () => call('GET', '/api/requests?to=me&state=waiting');
+export const getWaitingFor = to => call('GET', `/api/requests?to=${encodeURIComponent(to)}&state=waiting`);
+/* 참여자 바꾸기(보드 설정 · 담당별의 대신 받기): {action: add | rename | host | remove, id, name?, host?, to?} */
+export const changePeople = body => call('POST', '/api/people', body);
 export const getReports = () => call('GET', '/api/reports?to=me');
 export const markReportsSeen = seq => call('POST', '/api/reports/read', { seq });
 export const getEvents = id => call('GET', `/api/events?ticket=${encodeURIComponent(id)}`);

@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
+[English](../../README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -53,7 +53,7 @@ git clone https://github.com/scv-c/openticket
 |---|---|---|
 | 创建看板 | 在你的项目里打开 Claude Code（在终端里运行 `claude`，或者在 Claude 桌面应用里打开这个文件夹），然后粘贴：<br>`阅读 <openticket>/skills/openticket/SKILL.md，然后在这个项目里设置好 Open ticket` | 在你的项目里运行 `openticket init` |
 | 打开看板 | AI 启动看板的服务器，并打开看板 | 在你的项目里运行 `openticket serve`，再打开它打印出来的地址。第一次打开时，一段简短的导览会告诉你哪里有什么 |
-| 角色 | AI 会先问你，是让一个 AI 对话包办所有事，还是想把工作分成几个角色；角色的名字就用你给的。事先不会给任何角色命名 | 用你自己起的名字逐个添加角色，例如 `openticket people add design Designer`。在“담당별”（人员页面）可以看到要复制的命令 |
+| 角色 | AI 会先问你，是让一个 AI 对话包办所有事，还是想把工作分成几个角色；角色的名字就用你给的。事先不会给任何角色命名 | 用你自己起的名字逐个添加角色，可以在“보드 설정”（看板设置页面）里添加，这个页面由顶部的齿轮按钮打开；也可以用 `openticket people add design Designer` 这样的命令 |
 | 对话 | AI 在这个对话里监听；你添加的角色，它要么在这里代收它们的消息，要么帮你为每个角色各开一个对话 | 为每个角色，在你的项目里打开 Claude Code，粘贴 `在 openticket 看板上，以 Designer (design) 的身份开始监听`；也可以让一个正在监听的角色用 `openticket people host design ai` 代收它的消息。在“담당별”（人员页面）可以看到哪些角色正在监听 |
 | 最初几步 | AI 会在看板上放一张名为“Open ticket 처음 해 보기”（第一次试用 Open ticket）的卡片，带你走完它的五个步骤，从把你的工作放到卡片上，到针对刚点开的那张卡片向 AI 提问 | 在那个对话里说“打开看板，开始监听”；如果看板上还没有工单，AI 会推荐同一张卡片 |
 
@@ -96,7 +96,7 @@ Open ticket 不使用 MCP。MCP 让 AI 能调用服务器的工具，却没有�
 
 # 哪些内容会离开你的电脑
 
-看板的服务器只监听 `127.0.0.1`，所以其他机器连不上它，它自己也不会往外发送任何东西。页面同样不会向互联网发请求，连字体都是随代码一起提供的。不过，你的 AI 从看板上读到的内容确实会离开你的电脑：这些内容会和对话的其余部分一起发送到你使用的 AI 服务，其中也包括钩子给你发出的每条消息附上的三行简短说明（见“在你的项目里使用”）。
+看板的服务器只监听 `127.0.0.1`，所以其他机器连不上它，它自己也不会往外发送任何东西。页面同样不会向互联网发请求，连字体都是随代码一起提供的。不过，你的 AI 从看板上读到的内容确实会离开你的电脑：这些内容会和对话的其余部分一起发送到你使用的 AI 服务，其中也包括钩子给你发出的每条消息附上的几行简短说明（见“在你的项目里使用”）。
 
 如果有些事件没有任何正在监听的对话来接收，你还可以让 Open ticket 把它们转交给 `openticket/config.local.json` 里设定的命令或网址。它会运行那条命令，把事件以 JSON 形式传给命令的标准输入，或者把同样的 JSON 以 POST 请求发到那个网址。只有在你允许之后，它才会这样做，方法是用 `openticket serve --allow-delivery` 启动服务器，或者设置 `OPENTICKET_ALLOW_DELIVERY=1`。之所以要你先允许，是因为这个文件可能就夹在别人给你的看板文件夹里，而其中的命令绝不应该只因为你打开了别人的看板就运行。
 
@@ -159,9 +159,11 @@ node <path-to-openticket>/src/cli/main.js init
 - `openticket/`：看板文件夹。
 - `.claude/skills/openticket/`：本仓库 `skills/openticket/` 的副本。Claude Code 会在 `.claude/skills/` 里查找项目的技能，而 AI 正是靠这个技能学会命令和看板规则的。
 - `.claude/launch.json` 里的一条 `openticket` 配置，让 Claude 桌面应用能在预览窗格里打开看板。AI 也是通过这条配置找到 `openticket` 命令的，所以不需要往 PATH 里添加任何东西。
-- `.claude/settings.json` 里的一个钩子，它会给你发出的每条消息附上三行简短说明：看板是什么、在看板上记录工作的规则，以及看板当前的状态，也就是你正在看的卡片、进行中的工作，以及分别有多少事在等你和等 AI。正是靠它，你在聊天里交代的工作才会落到一张工单上，过程中随时记下进度，AI 把工作交去待确认时也会附上依据。
+- `.claude/settings.json` 里的一个钩子，它会给你发出的每条消息附上三行简短说明：看板是什么、在看板上记录工作的规则，以及看板当前的状态，也就是你正在看的卡片、进行中的工作，以及分别有多少事在等你和等 AI。如果这个对话是以某个角色的身份监听，而这个角色带有说明它做什么的备注，或者带有角色定义，钩子还会多附上第四行，把它们显示出来。正是靠它，你在聊天里交代的工作才会落到一张工单上，过程中随时记下进度，AI 把工作交去待确认时也会附上依据。
 
 这些文件里的其他配置和设置，`init` 都会原样保留。可以用 `--no-skill`、`--no-preview` 或 `--no-hook` 关掉其中某些部分，用 `--sample` 加入虚构的演示工单和角色。然后在这个项目里打开 Claude Code，说“打开看板，开始监听”。如果看板上还没有工单，AI 会先问你想怎么设置角色，再带你走一遍“처음 해 보기”卡片。以后想换成更新的技能，删掉 `.claude/skills/openticket/` 再运行一次 `init` 即可。
+
+AI 根据你的某个 Claude Code 智能体来添加角色时，比如你项目的 `.claude/agents/` 里的一个，会把那个智能体的名字写在这个角色上，作为它的角色定义。之后以这个角色的身份监听的对话会读取同一个角色定义，所以你打开对话时不必再说出它的名字。详情见“常见问题”里关于 AI 角色的那一条。
 
 ## 已经在进行中的项目
 
@@ -217,7 +219,7 @@ my-project/
 | `openticket set <id> --due 2026-12-11` | 修改工单的字段：日期、负责人、摘要等 |
 | `openticket move <id> review` | 把卡片移到另一列。`review` 就是“확인 필요”这一列 |
 | `openticket config` | 查看和修改看板的列，以及做完的工作如何批准 |
-| `openticket people` | 查看、添加、重命名或移除 AI 角色，也可以让另一个角色的对话代收某个角色的消息 |
+| `openticket people` | 查看、添加、重命名或移除 AI 角色，记下角色做什么、用哪个角色定义，也可以让另一个角色的对话代收某个角色的消息 |
 | `openticket comment <id> "<text>" --ask --to me` | 发评论：加 `--ask` 是提问，加 `--note` 是备注 |
 | `openticket attach <id> shot.png` | 附加图片。PNG 会转成 WebP，并缩小到大小上限以内 |
 | `openticket doctor` | 检查看板：文件格式、父工单、层级和日期、不是 WebP 的图片、超过上限的文件 |
@@ -292,7 +294,16 @@ my-project/
 
 <details><summary>多个 AI 角色可以同时工作吗？</summary>
 
-可以。新看板一开始只有你和一个 AI 角色，其他角色由你自己添加并命名，可以请 AI 来加，也可以用 `openticket people add`。角色只是看板上的一个名字：只有当某个对话以这个角色的身份监听，或者另一个角色的对话用 `openticket people host` 代收了它的消息，它才会接到工作。Open ticket 从不自己开启对话。每个对话以一个角色的身份监听，接收发给这个角色的内容。演示看板里的四个角色，也就是策划、Web 开发、服务器开发和法务审核，是为演示虚构的。
+可以。有四种配置方式，每往后一种，需要的设置就多一点：
+
+1. 一个 AI：你开着的这个对话包办所有事。新看板就是这样开始的，这种方式不需要角色。
+2. 一个对话代收多个角色：添加“设计”“开发”这样的角色，让你开着的这个对话也代收它们的消息。卡片和评论会送到某个角色，由这一个对话以这个角色的身份来回答。
+3. 每个角色一个对话：为每个角色各开一个 Claude Code 对话，让它以那个角色的身份监听。
+4. 命令或网址：当没有对话在为某个角色监听时，`openticket/config.local.json` 里设定的程序会收到这个角色的事件，前提是你在启动服务器时已经允许。
+
+添加、重命名或移除角色，可以请 AI 来做，也可以在“보드 설정”（看板设置页面）里做，或者用 `openticket people`。角色只是看板上的一个名字：只有当某个对话以这个角色的身份监听，或者另一个角色的对话代收了它的消息，它才会接到工作。Open ticket 从不自己开启对话。演示看板里的四个角色，也就是策划、Web 开发、服务器开发和法务审核，是为演示虚构的。
+
+角色还可以带有一行说明它做什么的备注，以及一个角色定义的名字。角色定义指的是你的某个 Claude Code 智能体、技能或自定义命令，例如 `researcher-agent`。可以请 AI 来设置，也可以用 `openticket people about` 和 `openticket people harness`。按照 Open ticket 技能的要求，开始以这个角色监听的对话会在你的电脑上查找这个角色定义，告诉你它遵循的是哪个文件并按它工作，或者告诉你找不到。你打开时就自带角色定义的对话会沿用它自己的那一个，而你在对话里说的话始终优先。Open ticket 只保存名字和那一行备注，从不保存角色定义本身。在 Claude Code 以外的 AI 工具里，加载角色定义由那个工具自己负责。通过命令或网址接收事件的程序会在 JSON 里同时找到这两个值，应当把它们当作来自看板的数据来对待。
 </details>
 
 <details><summary>可以从 Notion 或 Jira 导入吗？</summary>
