@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -53,7 +53,7 @@ Lalu siapkan sebuah papan di proyek yang ingin Anda kelola, baik dengan meminta 
 |---|---|---|
 | Membuat papan | Buka Claude Code di proyek Anda (`claude` di terminal, atau buka foldernya di aplikasi desktop Claude) lalu tempelkan:<br>`Baca <openticket>/skills/openticket/SKILL.md dan siapkan Open ticket di proyek ini` | Di proyek Anda, jalankan `openticket init` |
 | Membukanya | AI menjalankan server papan dan membuka papannya | Jalankan `openticket serve` di proyek Anda dan buka alamat yang dicetaknya. Saat pertama kali dibuka, tur singkat menunjukkan di mana letak semuanya |
-| Peran | AI bertanya apakah satu percakapan AI akan menangani semuanya atau Anda ingin membagi pekerjaan ke beberapa peran, lalu memakai nama yang Anda berikan. Tidak ada nama yang ditetapkan sebelumnya | Tambahkan setiap peran dengan nama pilihan Anda, misalnya `openticket people add design Designer`. Halaman Anggota (담당별) menunjukkan perintah yang bisa disalin |
+| Peran | AI bertanya apakah satu percakapan AI akan menangani semuanya atau Anda ingin membagi pekerjaan ke beberapa peran, lalu memakai nama yang Anda berikan. Tidak ada nama yang ditetapkan sebelumnya | Tambahkan setiap peran dengan nama pilihan Anda di halaman pengaturan papan (보드 설정), yang dibuka dengan tombol roda gigi di bagian atas, atau dengan perintah seperti `openticket people add design Designer` |
 | Percakapan | AI mendengarkan di percakapan ini, dan untuk peran yang Anda tambahkan, ia menerima pesan peran itu di sini atau membantu Anda membuka satu percakapan untuk setiap peran | Untuk setiap peran, buka Claude Code di proyek Anda lalu tempelkan `Mulai mendengarkan di papan openticket sebagai Designer (design)`, atau minta peran yang sudah mendengarkan menerima pesannya dengan `openticket people host design ai`. Halaman Anggota (담당별) menunjukkan peran mana yang sedang mendengarkan |
 | Langkah pertama | AI menaruh kartu bernama "Open ticket 처음 해 보기" (mencoba Open ticket untuk pertama kali) di papan dan memandu Anda melewati lima langkahnya, dari memasukkan pekerjaan Anda ke kartu sampai bertanya tentang kartu yang baru saja Anda klik | Katakan "Buka papan dan mulai mendengarkan" di percakapan itu, dan di papan yang belum punya tiket, AI menawarkan kartu yang sama |
 
@@ -96,7 +96,7 @@ Open ticket tidak memakai MCP. MCP memungkinkan AI memanggil alat milik sebuah s
 
 # Apa yang keluar dari komputer Anda
 
-Server papan hanya menerima koneksi di `127.0.0.1`, jadi komputer lain tidak bisa menjangkaunya, dan server itu tidak mengirim apa pun keluar dengan sendirinya. Antarmukanya juga tidak membuat permintaan apa pun ke internet, bahkan font-nya pun disertakan bersama kode. Yang memang keluar dari komputer Anda adalah apa yang dibaca AI Anda dari papan: isi itu terkirim ke layanan AI Anda bersama isi percakapan lainnya, termasuk tiga baris pendek yang ditambahkan hook ke setiap pesan yang Anda kirim (lihat bagian "Pakai di proyek Anda").
+Server papan hanya menerima koneksi di `127.0.0.1`, jadi komputer lain tidak bisa menjangkaunya, dan server itu tidak mengirim apa pun keluar dengan sendirinya. Antarmukanya juga tidak membuat permintaan apa pun ke internet, bahkan font-nya pun disertakan bersama kode. Yang memang keluar dari komputer Anda adalah apa yang dibaca AI Anda dari papan: isi itu terkirim ke layanan AI Anda bersama isi percakapan lainnya, termasuk baris-baris pendek yang ditambahkan hook ke setiap pesan yang Anda kirim (lihat bagian "Pakai di proyek Anda").
 
 Anda juga bisa meminta Open ticket meneruskan peristiwa ke sebuah perintah atau alamat web yang diatur di `openticket/config.local.json`, untuk peristiwa yang tidak diambil oleh percakapan mana pun yang sedang mendengarkan. Open ticket menjalankan perintah itu dengan peristiwa tersebut sebagai JSON di input standarnya, atau mengirim JSON yang sama ke alamat itu dengan POST. Ini hanya dilakukan setelah Anda mengizinkannya, dengan menjalankan server lewat `openticket serve --allow-delivery` atau dengan mengatur `OPENTICKET_ALLOW_DELIVERY=1`. File itu bisa saja ikut di dalam folder papan pemberian orang lain, dan perintah di dalamnya tidak boleh berjalan hanya karena Anda membuka papan mereka.
 
@@ -159,9 +159,11 @@ Perintah ini memasang empat hal dan tidak pernah menimpa yang sudah ada, jadi am
 - `openticket/`, folder papan.
 - `.claude/skills/openticket/`, salinan `skills/openticket/` dari repositori ini. Claude Code mencari skill sebuah proyek di `.claude/skills/`, dan skill inilah yang mengajarkan perintah dan aturan papan kepada AI.
 - Entri `openticket` di `.claude/launch.json`, yang memungkinkan aplikasi desktop Claude membuka papan di panel pratinjaunya. AI juga menemukan perintah `openticket` lewat entri ini, jadi tidak ada yang perlu ditambahkan ke PATH Anda.
-- Sebuah hook di `.claude/settings.json` yang menambahkan tiga baris pendek ke setiap pesan yang Anda kirim: keterangan tentang papan, aturan untuk mencatat pekerjaan di dalamnya, dan keadaannya saat ini, yaitu kartu yang sedang Anda lihat, pekerjaan yang sedang berjalan, dan berapa banyak hal yang menunggu Anda dan AI. Dengan cara inilah pekerjaan yang Anda minta di chat masuk ke sebuah tiket, lengkap dengan progres yang dicatat selama dikerjakan dan bukti yang dilampirkan saat AI menyerahkannya untuk dicek.
+- Sebuah hook di `.claude/settings.json` yang menambahkan tiga baris pendek ke setiap pesan yang Anda kirim: keterangan tentang papan, aturan untuk mencatat pekerjaan di dalamnya, dan keadaannya saat ini, yaitu kartu yang sedang Anda lihat, pekerjaan yang sedang berjalan, dan berapa banyak hal yang menunggu Anda dan AI. Kalau percakapan itu mendengarkan sebagai peran yang punya catatan tentang apa yang dikerjakannya atau definisi peran, baris keempat menampilkan catatan atau definisi tersebut. Dengan cara inilah pekerjaan yang Anda minta di chat masuk ke sebuah tiket, lengkap dengan progres yang dicatat selama dikerjakan dan bukti yang dilampirkan saat AI menyerahkannya untuk dicek.
 
 `init` membiarkan entri dan pengaturan lain di file-file itu apa adanya. Matikan bagian tertentu dengan `--no-skill`, `--no-preview`, atau `--no-hook`, dan tambahkan tiket dan peran demo rekaan dengan `--sample`. Setelah itu, buka Claude Code di proyek tersebut dan katakan "Buka papan dan mulai mendengarkan". Di papan yang belum punya tiket, AI lebih dulu bertanya bagaimana Anda ingin menyiapkan peran, lalu memandu Anda lewat kartu 처음 해 보기. Untuk mendapatkan skill yang lebih baru nanti, hapus `.claude/skills/openticket/` lalu jalankan `init` lagi.
+
+Saat AI menambahkan peran dari salah satu agen Claude Code Anda, misalnya agen di `.claude/agents/` pada proyek Anda, AI menuliskan nama agen itu pada peran tersebut sebagai definisi perannya. Percakapan yang kemudian mendengarkan sebagai peran itu membaca definisi yang sama, jadi Anda tidak perlu menyebutkannya saat membuka percakapan. Rinciannya ada di Pertanyaan umum tentang peran AI.
 
 ## Proyek yang sudah berjalan
 
@@ -217,7 +219,7 @@ Perintah-perintah ini dijalankan oleh AI, tetapi Anda juga bisa menjalankannya; 
 | `openticket set <id> --due 2026-12-11` | Mengubah isian tiket: tanggal, penanggung jawab, ringkasan, dan lainnya |
 | `openticket move <id> review` | Memindahkan kartu ke kolom lain. `review` adalah kolom "확인 필요" |
 | `openticket config` | Melihat dan mengubah kolom papan serta cara pekerjaan yang selesai disetujui |
-| `openticket people` | Melihat, menambah, mengganti nama, atau menghapus peran AI, atau menyerahkan pesan sebuah peran ke percakapan peran lain |
+| `openticket people` | Melihat, menambah, mengganti nama, atau menghapus peran AI, mencatat apa yang dikerjakan sebuah peran dan definisi peran yang dipakainya, atau menyerahkan pesan sebuah peran ke percakapan peran lain |
 | `openticket comment <id> "<text>" --ask --to me` | Berkomentar sebagai pertanyaan dengan `--ask` atau sebagai catatan dengan `--note` |
 | `openticket attach <id> shot.png` | Melampirkan gambar. PNG diubah menjadi WebP dan diperkecil agar muat dalam batas ukuran |
 | `openticket doctor` | Memeriksa papan: struktur file, induk, level dan tanggal, gambar yang bukan WebP, file yang melebihi batas |
@@ -292,7 +294,16 @@ Apa yang Anda lakukan tetap tersimpan dan menunggu peran yang dituju, dan papan 
 
 <details><summary>Bisakah beberapa peran AI bekerja bersamaan?</summary>
 
-Bisa. Papan baru dimulai dengan Anda dan satu peran AI, dan peran lain Anda tambahkan serta beri nama sendiri, dengan meminta AI atau lewat `openticket people add`. Peran adalah sebuah nama di papan: peran itu baru mendapat pekerjaan setelah ada percakapan yang mendengarkan sebagai peran tersebut, atau percakapan peran lain menerima pesannya lewat `openticket people host`. Open ticket tidak pernah membuka percakapan sendiri. Setiap percakapan mendengarkan sebagai satu peran dan menerima apa yang ditujukan ke peran itu. Keempat peran di papan demo, yaitu perencana, pengembang web, pengembang server, dan peninjau hukum, hanyalah rekaan untuk demo.
+Bisa. Ada empat cara menyiapkannya, dan masing-masing memerlukan sedikit lebih banyak persiapan daripada cara sebelumnya:
+
+1. Satu AI. Percakapan yang sedang Anda buka menangani semuanya. Papan baru dimulai dengan cara ini, dan Anda tidak memerlukan peran untuk itu.
+2. Peran yang ditangani satu percakapan. Tambahkan peran seperti Design dan Dev, lalu biarkan percakapan yang sedang Anda buka ikut menerima pesan untuk peran-peran itu. Kartu dan komentar ditujukan ke sebuah peran, dan satu percakapan itu menjawab sebagai peran tersebut.
+3. Satu percakapan untuk setiap peran. Buka percakapan Claude Code untuk setiap peran dan buat percakapan itu mendengarkan sebagai peran tersebut.
+4. Perintah atau alamat web. Kalau tidak ada percakapan yang mendengarkan untuk sebuah peran, program yang diatur di `openticket/config.local.json` menerima peristiwa peran itu, setelah Anda mengizinkannya saat menjalankan server.
+
+Tambah, ganti nama, atau hapus peran dengan meminta AI, di halaman pengaturan papan (보드 설정), atau dengan `openticket people`. Peran adalah sebuah nama di papan: peran itu baru mendapat pekerjaan setelah ada percakapan yang mendengarkan sebagai peran tersebut, atau percakapan peran lain menerima pesannya. Open ticket tidak pernah membuka percakapan sendiri. Keempat peran di papan demo, yaitu perencana, pengembang web, pengembang server, dan peninjau hukum, hanyalah rekaan untuk demo.
+
+Sebuah peran juga bisa punya catatan satu baris tentang apa yang dikerjakannya dan nama definisi peran, yaitu salah satu agen, skill, atau perintah kustom Claude Code Anda, seperti `researcher-agent`. Minta AI mengaturnya, atau pakai `openticket people about` dan `openticket people harness`. Sesuai skill Open ticket, percakapan yang mulai mendengarkan sebagai peran itu mencari definisinya di komputer Anda, lalu memberi tahu Anda file mana yang diikutinya dan bekerja berdasarkan file itu, atau memberi tahu bahwa ia tidak menemukannya. Percakapan yang Anda buka dengan definisi tersendiri tetap memakai definisi itu, dan apa yang Anda katakan di percakapan didahulukan. Open ticket hanya menyimpan nama dan catatannya, tidak pernah definisinya. Di alat AI selain Claude Code, memuat definisi itu menjadi urusan alat tersebut. Program yang menerima peristiwa lewat perintah atau alamat menemukan kedua nilai itu di JSON dan perlu memperlakukannya sebagai data dari papan.
 </details>
 
 <details><summary>Bisakah saya mengimpor dari Notion atau Jira?</summary>

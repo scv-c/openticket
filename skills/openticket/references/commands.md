@@ -8,10 +8,10 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 문서나 git 이 있는 프로젝트면 끝에 `이미 진행 중인 프로젝트예요. …` 한 줄 |
+| `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. `--sample` 이면 첫 줄 끝에 ` (시연용 티켓 포함)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 문서나 git 이 있는 프로젝트면 `이미 진행 중인 프로젝트예요. …` 한 줄. 새 보드(시연 보드 말고)면 맨 끝에 사람이 터미널에서 볼 두 줄 `다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. …` · `다음(직접): node …/src/cli/main.js serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요` |
 | `openticket serve [--port <n>]` | `openticket 서버: http://127.0.0.1:4519 (보드 /p/openticket)` (끝나지 않음. 포트를 쓰고 있으면 다음 빈 포트) |
 | `openticket url` | `http://127.0.0.1:4519/?session=<세션 번호>` |
-| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 확인 필요로 올림 …`(칸 이름은 보드 설정의 것) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
+| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 확인 필요로 올림 …`(칸 이름은 보드 설정의 것) · (이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 여기에 한 줄 `역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
 
 ## 옮겨 오기
 
@@ -35,7 +35,7 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket config` | `상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)` 과 `끝난 일의 확인: notify(자동으로 끝내고 보고)`. `--json` 은 `{statuses: [{id, name, kind}], notices}` |
+| `openticket config` | `상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)` 과 `끝난 일의 확인: notify(자동으로 끝내고 보고)`. 시연 보드(`init --sample`)면 그 앞 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`. `--json` 은 `{statuses: [{id, name, kind}], notices, sample}` |
 | `openticket config --approve-done ask\|notify\|off` | `설정 바꿈: 확인 방식 ask → notify`. 사람의 승인에서 자동으로 바꾸면 `확인 필요에 있던 1장을 끝남으로, 새로 끝난 일로 알림: T-15` 와 `물음이 남아 머묾 1장: T-12(고르기 T-12:decision, 답하기 T-12:c4)` 가 붙음 |
 | `openticket config --from <JSON 파일 또는 ->` | `설정 바꿈: 상태 칸` 과 `상태 칸: …` 한 줄. 빼는 칸의 티켓을 옮겼으면 `옮긴 티켓 1장: T-11 check → doing` |
 
@@ -44,19 +44,22 @@
 - 틀리면 아무것도 안 바꾸고 `invalid_field` 와 까닭: `상태 칸은 3~7개여야 함(지금 2개)`, `칸 번호 review은(는) 종류 이름이라 종류도 review이어야 함`, `사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함`, `빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}`, `notices.approveDone은 ask, notify, off 가운데 하나`, `config로 바꾸는 알림은 approveDone 뿐`
 - 참여자는 이 명령으로 못 바꿈(`모르는 칸: people`). 아래 `people` 로
 
-## 역할: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 빼기
+## 역할: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 역할 정의 · 하는 일 · 빼기
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. `--json` 은 `{people, waiting}` |
-| `openticket people add <번호> <이름> [--host <역할>]` | `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요` · `--host ai` 면 `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`. 뺀 번호를 다시 더하면 되살림 |
+| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 역할 정의 · 하는 일이 있으면 줄 끝에 `· 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. `--json` 은 `{people, waiting}`(사람마다 있으면 `harness` · `about`) |
+| `openticket people add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>]` | `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요` · `--host ai` 면 `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 역할 정의를 주면 `더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. 이 역할로 듣는 대화가 아직 없어요`(하는 일은 이 줄에 안 보이고 `people` 에). 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`. 뺀 번호를 다시 더하면 되살림(맡는 역할 · 역할 정의 · 하는 일은 이번에 준 값) |
+| `openticket people harness <번호> <이름>` · `harness <번호> --none` | `바꿈: 디자인(design)의 역할 정의 → researcher-agent. 새로 듣는 대화부터 이 정의를 읽어요` · `지움: 디자인(design)의 역할 정의` |
+| `openticket people about <번호> <글>` · `about <번호> --none` | `바꿈: 디자인(design)의 하는 일` · `지움: 디자인(design)의 하는 일` |
 | `openticket people rename <번호> <이름>` | `바꿈: 디자이너 → 디자인(design). 지난 기록도 새 이름으로 보여요` |
 | `openticket people host <번호> <역할>` · `host <번호> --none` | `맡김: 디자인(design)의 글을 AI(ai) 대화가 받아요` · `맡김 풂: 디자인(design)은 자기 대화로 받아요` |
 | `openticket people remove <번호> --to <역할>` | `뺌: 디자인(design). 넘겨받음: AI. 담당을 옮긴 티켓 1장: T-1`(옮긴 것이 없으면 뒤 토막 없음). 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 옮기고, 그 역할 앞의 열린 물음과 쌓인 글은 넘겨받은 역할의 것이 됨 |
 
 - 번호는 영어 소문자 2~16자, `me` `todo` `doing` `review` `done` `llm` `api` `all` 은 못 씀. 이름은 12자 안의 한 줄. 색 자리는 명령이 매김
-- 바꾸면 기록 `config.changed`(`설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 뺌 디자인(design) → AI`)와 빼기로 옮긴 담당의 `ticket.assigned` 가 남음. 아무도 안 깨움
-- 틀리면 아무것도 안 바꾸고 까닭 한 줄(종료 1): `역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: Design`, `참여자 qa의 이름은 12자 안의 한 줄 글`, `이미 있는 역할: design`, `없는 역할: nobody`(not_found), `이미 뺀 역할: agent`, `넘겨받을 역할을 --to 로 밝혀 주세요`, `역할 design을(를) 넘겨받는 역할 nobody이(가) 없거나 이미 빠짐`, `역할 design을(를) 맡는 역할 design은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`, `마지막 AI 역할은 뺄 수 없음`, `ai은(는) 다른 역할을 맡고 있음: design. 먼저 people host 로 옮겨 주세요`. 모양이 틀리면(`people fly`) 쓰는 법과 종료 2
+- 역할 정의는 쓰는 사람의 에이전트 · 스킬 · 명령의 이름: 영어 소문자 · 숫자를 `-` 로 이은 64자 안, 플러그인 것은 `플러그인:이름`. 맨 앞의 `/` 나 `@` 하나는 빼고 받음(`/researcher-agent` → `researcher-agent`), 경로 · 점 · 빈칸 · 대문자는 못 씀. 하는 일은 60자 안의 한 줄 글(참고 글). 정의를 찾아 따르는 법은 SKILL.md 17장의 9
+- 바꾸면 기록 `config.changed`(`설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 역할 정의 디자인(design) → researcher-agent`, `… 참여자 하는 일 바꿈 디자인(design)`, `… 참여자 뺌 디자인(design) → AI`)와 빼기로 옮긴 담당의 `ticket.assigned` 가 남음. 아무도 안 깨움. 이미 듣는 대화는 바뀐 역할 정의 · 하는 일을 훅 글과 `people` 에서 봄
+- 틀리면 아무것도 안 바꾸고 까닭 한 줄(종료 1): `역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: Design`, `참여자 qa의 이름은 12자 안의 한 줄 글`, `역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): .claude/agents/x.md`, `하는 일은 60자 안의 한 줄 글`, `이미 있는 역할: design`, `없는 역할: nobody`(not_found), `이미 뺀 역할: agent`, `넘겨받을 역할을 --to 로 밝혀 주세요`, `역할 design을(를) 넘겨받는 역할 nobody이(가) 없거나 이미 빠짐`, `역할 design을(를) 맡는 역할 design은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`, `마지막 AI 역할은 뺄 수 없음`, `ai은(는) 다른 역할을 맡고 있음: design. 먼저 people host 로 옮겨 주세요`. 모양이 틀리면(`people fly`) 쓰는 법과 종료 2
 
 ## 읽기
 
@@ -97,5 +100,6 @@
 
 - 세션 번호는 환경 변수 `CLAUDE_CODE_SESSION_ID`. 세션마다 기다리기는 하나라, 새로 걸면 앞의 것은 `기다리기가 끊김` 으로 닫힌다
 - 처음 거는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터 받는다
+- 세션이 그 역할로 처음 걸 때, 그 역할과 맡은 역할(뺀 역할 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄을 먼저 찍는다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음`). 한 번 대기는 이 줄들과 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 만 찍고 끝나고(쌓인 것은 다시 걸면 옴), 계속 감시는 먼저 찍고 이어 간다. 다시 걸면 안 찍고, `--json` 에는 안 찍는다
 - 걸 때 그 역할과 그 역할이 맡은 역할 앞으로 쌓여 있던 사람의 글이 있으면 곧바로 찍고 끝난다(새 세션이어도): `openticket #4 comment.added T-1 me@cli :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요?" (물음, 답을 기다림)`
 - 뺀 역할로는 못 건다: `openticket: 뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요 (bad_request)`. 기다리는 중에 그 역할이 빠지면 `openticket wait: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai` 를 찍고 끝난다
