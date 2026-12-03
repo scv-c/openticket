@@ -219,11 +219,20 @@ test('자동 점검: 파일이 바뀐 것만으로 생긴 문제는 기록 · �
   try {
     let woke = false;
     open('/api/wait', WEB).then(() => { woke = true; });
-    for (let i = 0; i < 80 && !(await api('GET', '/api/board')).data.listeners.some((l) => l.session === 'S-web' && l.state === 'listening'); i++) await settle(25);
-    await put(dir, { ...state.tickets['T-13'], owner: 'nobody' });
+    const listening = async () => (await api('GET', '/api/board')).data.listeners.some((l) => l.session === 'S-web' && l.state === 'listening');
+    for (let i = 0; i < 80 && !(await listening()); i++) await settle(25);
+    // 막 뜬 파일 감시는 바쁜 기계에서 바로 뒤의 고침을 놓칠 수 있어, file.changed 가 남을 때까지 같은 글을 다시 씀(이미 읽은 글이면 다시 안 남음)
+    const edited = { ...state.tickets['T-13'], owner: 'nobody' };
+    for (let i = 0; i < 40; i++) {
+      await put(dir, edited);
+      await settle(100);
+      if ((await api('GET', '/api/events')).data.some((e) => e.type === 'file.changed' && e.ticket === 'T-13')) break;
+    }
     const events = await until(api, (list) => list.some((e) => e.type === 'board.checked'));
     assert.deepEqual([events.findLast((e) => e.type === 'board.checked').wake, (await api('GET', '/api/board')).data.check.count], ['none', 1]);
+    // 안 깸은 서버의 듣는 대화 목록으로 봄(깨우면 그 자리에서 쓰는 중으로 바뀜). 기다림은 미뤄 깨우는 시계(50ms)가 먼저 돌게 할 뿐이라 부하와 상관없음
     await settle();
+    assert.equal(await listening(), true);
     assert.equal(woke, false);
   } finally {
     await server.close();

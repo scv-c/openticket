@@ -506,8 +506,16 @@ test('한국어 보드의 오류 글 · 서버 줄 · 깨운 줄 · 훅 글 · �
     ['serve', '--port', 'x'], ['survey', '--max', '0'], ['survey', '--since', 'x'], ['import'], ['webp'], ['hook', 'x'],
     ['draw', 'board', '--format', 'x'], ['draw', 'x', '--format', 'text'], ['draw', 'ticket', '--format', 'text'], ['draw', 'ticket', 'T-99', '--format', 'text'],
     ['point'], ['wait', '--as', 'plan'], ['show', 'T-12', '--board', join(tmp, 'nowhere')], ['attach', 'T-12', join(inputs, 'none.png')],
-    ['move', 'T-12', 'review'], ['set', 'T-12', '--due', '2026-12-20'],
-    ['import', '--from', drafts, '--dry-run'], ['draw', 'ticket', 'T-15', '--format', 'text'], ['draw', 'ticket', 'T-15', '--format', 'html'],
+  ]);
+  // 쓰기는 다른 명령과 함께 돌리지 않음(서버 없이 읽는 명령은 잠금 없이 읽어, 함께 돌면 반쯤 쓴 보드를 봄).
+  // 들여오기 미리 보기는 마감을 늦추기 전의 보드로 보고, 적는 차례는 그대로
+  await run(app, ['move', 'T-12', 'review']);
+  const preview = ['import', '--from', drafts, '--dry-run'];
+  const previewed = await start(app, preview).done;
+  await run(app, ['set', 'T-12', '--due', '2026-12-20']);
+  record(preview, previewed);
+  await runAll(app, [
+    ['draw', 'ticket', 'T-15', '--format', 'text'], ['draw', 'ticket', 'T-15', '--format', 'html'],
     ['draw', 'turn', '--format', 'md'], ['draw', 'turn', '--format', 'html'], ['draw', 'gantt', '--format', 'md'], ['draw', 'gantt', '--format', 'html'],
     ['draw', 'board', '--format', 'html'], ['turn', '--as', 'web'], ['draw', 'turn', '--format', 'text', '--as', 'legal'],
   ]);
