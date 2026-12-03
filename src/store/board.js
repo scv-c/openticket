@@ -128,10 +128,18 @@ const ORIGIN = 'origin.jsonl';
 const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'received', 'seen', 'read'].map((name) => `${name}.json`)];
 
 /**
+ * 열쇠에 쓰는 폴더의 만든 때(나노초). 리눅스에서는 만든 때를 주지 못하는 길이면 바꾼 때가 대신 와서(두 값이 같음) 0 으로 셈
+ * (폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 맥 · 윈도는 받은 그대로: 초 단위로만 적는 디스크에서 만든 직후에 두 값이 같아도 뒤에 열쇠가 바뀌지 않게
+ * @param {{birthtimeNs: bigint, ctimeNs: bigint}} stats fs.stat 의 bigint 답
+ * @param {string} [platform=process.platform]
+ * @returns {bigint}
+ */
+export const birthOf = (stats, platform = process.platform) => (['linux', 'android'].includes(platform) && stats.birthtimeNs === stats.ctimeNs ? 0n : stats.birthtimeNs);
+
+/**
  * 표시의 열쇠: 이 컴퓨터의 사용자와, 홈 폴더 · 보드 폴더가 이 컴퓨터의 디스크에서 받은 값(inode 번호, 만든 때의 나노초)을 sha256 으로 묶음.
  * 보드 폴더에서 오지 않고 맞히기 어려움. 프로젝트 밖(홈 폴더)은 읽기만 하고 아무것도 안 씀, 열쇠는 파일로 두지 않고 쓸 때마다 셈.
- * 폴더를 복사 · 압축 · clone 으로 옮기면 보드 폴더의 값이 달라져 표시가 맞지 않음(같은 디스크 안에서 이름을 바꾸거나 옮기면 그대로).
- * 만든 때를 주지 않는 파일 시스템(바꾼 때를 대신 주는 곳)에서는 그 값을 0 으로(폴더 안이 바뀔 때마다 열쇠가 달라지지 않게)
+ * 폴더를 복사 · 압축 · clone 으로 옮기면 보드 폴더의 값이 달라져 표시가 맞지 않음(같은 디스크 안에서 이름을 바꾸거나 옮기면 그대로). 만든 때는 birthOf
  * @param {string} dir 보드 폴더
  * @returns {Promise<Buffer>}
  */
@@ -142,7 +150,7 @@ export async function originKey(dir) {
   } catch {
     user = { uid: -1, homedir: homedir() };
   }
-  const place = (s) => (s ? [String(s.ino), String(s.birthtimeNs === s.ctimeNs ? 0n : s.birthtimeNs)] : ['-', '-']);
+  const place = (s) => (s ? [String(s.ino), String(birthOf(s))] : ['-', '-']);
   const [home, board] = await Promise.all([stat(user.homedir, { bigint: true }).catch(() => null), stat(await realpath(dir), { bigint: true })]);
   return createHash('sha256').update(JSON.stringify(['openticket-origin-2', user.uid, user.homedir, ...place(home), ...place(board)])).digest();
 }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ownerMark } from '../src/core/origin.js';
 import { fromFileRequest, listRequests } from '../src/core/requests.js';
 import { startServer } from '../src/server/server.js';
-import { initBoard, loadBoard, originKey } from '../src/store/board.js';
+import { birthOf, initBoard, loadBoard, originKey } from '../src/store/board.js';
 import { tempDir } from './helpers.js';
 
 // 들어온 길(규격 Ⅳ-5): 이 컴퓨터의 화면 · 명령에서 서버나 명령이 받아 쓴 글만 사람의 말로 전하고 깨움.
@@ -132,6 +132,13 @@ test('남의 run/ 이 든 채 복사한 폴더: 그 표시 · 듣는 대화 · �
     assert.equal(first.still(), true);
   });
   assert.equal((await loadBoard(copied)).listeners.some((l) => l.session === 'S-old'), false);
+});
+
+test('열쇠에 쓰는 폴더의 만든 때: 맥 · 윈도는 받은 그대로(초 단위 디스크에서 만든 때와 바꾼 때가 같아도), 리눅스에서 두 값이 같으면 만든 때를 주지 않는 길이라 0', () => {
+  const same = { birthtimeNs: 1_700_000_000_000_000_000n, ctimeNs: 1_700_000_000_000_000_000n };
+  const later = { birthtimeNs: 1_700_000_000_000_000_000n, ctimeNs: 1_700_000_001_000_000_000n };
+  assert.deepEqual(['darwin', 'win32', 'linux', 'android'].map((platform) => birthOf(same, platform)), [same.birthtimeNs, same.birthtimeNs, 0n, 0n]);
+  assert.deepEqual(['darwin', 'linux'].map((platform) => birthOf(later, platform)), [later.birthtimeNs, later.birthtimeNs]);
 });
 
 test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞 판의 열쇠로 맺은 것)은 표시가 없는 run/ 처럼 한 번 새로 시작함. 같은 폴더의 열쇠는 폴더 안이 바뀌어도 그대로', async () => {
