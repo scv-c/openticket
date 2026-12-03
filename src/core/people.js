@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { UNSAFE } from './forms.js';
 import { isLocalEvent } from './origin.js';
@@ -112,16 +113,26 @@ const isSaved = (state, person, field) => person?.[field] != null && savedNotes(
  * 다른 길로 들어온 값(받은 보드의 설정, pull, 손으로 고침)은 싣지 않음(사람이 같은 값을 다시 저장하면 그 뒤로 실림)
  * @param {object} state 보드 한 판(기록 · 들어온 길)
  * @param {object} person 참여자 한 줄
- * @returns {{harness: string|null, about: string|null, notes: string[], withheld: boolean}} 실을 값, 역할 줄 꼬리의 토막들, 싣지 않은 값이 있나
+ * @returns {{harness: string|null, about: string|null, notes: string[], withheld: ('harness'|'about')[]}} 실을 값, 역할 줄 꼬리의 토막들, 싣지 않은 칸
  */
 export function roleNotes(state, person) {
   const [harness, about] = NOTE_FIELDS.map((field) => (isSaved(state, person, field) ? person[field] : null));
   return {
     harness, about,
     notes: [harnessText({ harness }), aboutText({ about })].filter(Boolean),
-    withheld: NOTE_FIELDS.some((field) => person?.[field] != null && !isSaved(state, person, field)),
+    withheld: NOTE_FIELDS.filter((field) => person?.[field] != null && !isSaved(state, person, field)),
   };
 }
+
+// 싣지 않은 칸을 알리는 한 줄(역할 줄 · 훅 글 공통). 실제로 빠진 칸만 말함: 역할 정의만 · 하는 일만 · 둘 다
+const HELD_KEYS = { harness: 'people.harnessFromFile', about: 'people.aboutFromFile' };
+/**
+ * @param {string} role 줄에 실을 역할 번호(번호 꼴로 다듬은 것)
+ * @param {('harness'|'about')[]} withheld roleNotes 의 withheld
+ * @returns {string|null} 빠진 칸이 없으면 null
+ */
+export const heldLine = (role, withheld) => (!withheld.length ? null
+  : t(withheld.length > 1 ? 'people.notesFromFile' : HELD_KEYS[withheld[0]], { role }));
 
 /**
  * 참여자 검사(설정 검사의 한 부분). 번호 · 이름의 모양 규칙(영어 소문자 2~16자, 12자 안의 한 줄)은

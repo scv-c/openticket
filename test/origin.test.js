@@ -287,28 +287,41 @@ test('화면의 요청 목록(/api/requests)의 답하기 · 참고에도 파일
 test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값일 때만 역할 줄 · 훅 글에 실음(아니면 한 줄로 알림). 같은 값을 다시 저장하면 그 뒤로 실림', async () => {
   const mine = await newBoard();
   assert.equal(cli(mine, ['people', 'add', 'design', '디자인', '--harness', 'team-designer', '--about', '화면을 그림']).status, 0);
-  const dir = join(await tempDir(), 'openticket');
-  cpSync(mine, dir, { recursive: true });
-  const fileLine = 'openticket file: design 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people';
-  await serving(dir, async ({ base }) => {
-    const text = await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-d', 'x-openticket-as': 'design' } }, (res) => {
-      let body = '';
-      res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body));
-    }));
-    assert.deepEqual(text.trim().split('\n'), [fileLine, 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait']);
-  });
-  const hook = async () => (await run(HOOK, [dirname(dir)], '{"session_id":"S-d"}')).stdout.trim().split('\n');
-  assert.deepEqual((await hook()).slice(2, -1), [fileLine]);
-  // 사람이 이 컴퓨터의 명령으로 하는 일을 같은 값으로 다시 저장: 설정은 그대로, 기록에 한 줄, 그 뒤로 하는 일은 실림(역할 정의는 아직)
+  const copy = async () => {
+    const dir = join(await tempDir(), 'openticket');
+    cpSync(mine, dir, { recursive: true });
+    return dir;
+  };
+  // 싣지 않은 칸만 말하는 한 줄: 둘 다 · 역할 정의만 · 하는 일만
+  const held = (what) => `openticket file: design 의 ${what} 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`;
+  const [both, harnessOnly, aboutOnly] = [held('역할 정의 · 하는 일은'), held('역할 정의는'), held('하는 일은')];
+  const closing = 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait';
+  // 그 보드에서 새 대화가 design 으로 처음 들을 때의 줄들(서버가 듣는 대화를 적어 훅 글도 그 역할로 봄)
+  const firstListen = (dir, session) => serving(dir, ({ base }) => new Promise((resolve) => http.get(`${base}/api/wait`, { headers: { 'x-openticket-via': 'cli', 'x-openticket-session': session, 'x-openticket-as': 'design' } }, (res) => {
+    let body = '';
+    res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body.trim().split('\n')));
+  })));
+  const hook = async (dir, session) => (await run(HOOK, [dirname(dir)], JSON.stringify({ session_id: session }))).stdout.trim().split('\n').slice(2, -1);
+
+  const dir = await copy();
+  assert.deepEqual(await firstListen(dir, 'S-d'), [both, closing]);
+  assert.deepEqual(await hook(dir, 'S-d'), [both]);
+  // 사람이 이 컴퓨터의 명령으로 하는 일을 같은 값으로 다시 저장: 설정은 그대로, 기록에 한 줄, 그 뒤로 하는 일은 실리고 한 줄은 역할 정의만 말함
   const before = readFileSync(join(dir, 'config.json'), 'utf8');
   assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '다시 저장함: 디자인(design)의 하는 일(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요\n');
   assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), before);
   assert.match(cli(dir, ['events']).stdout, /config\.changed - me@cli :: 나: 설정 바꿈: 참여자 하는 일 다시 저장 디자인\(design\)$/m);
-  assert.deepEqual((await hook()).slice(2, -1), ['역할: 디자인(design) · 하는 일: 화면을 그림', fileLine]);
+  assert.deepEqual(await hook(dir, 'S-d'), ['역할: 디자인(design) · 하는 일: 화면을 그림', harnessOnly]);
   assert.equal(cli(dir, ['people', 'harness', 'design', 'team-designer']).status, 0);
-  assert.deepEqual((await hook()).slice(2, -1), ['역할: 디자인(design) · 역할 정의 team-designer · 하는 일: 화면을 그림']);
+  assert.deepEqual(await hook(dir, 'S-d'), ['역할: 디자인(design) · 역할 정의 team-designer · 하는 일: 화면을 그림']);
   // 이미 이 컴퓨터에서 저장한 값을 또 저장하면 전과 같이 바뀐 것 없음(기록도 없음)
   assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '바뀐 것 없음: 디자인(design)\n');
+
+  // 다른 받은 보드에서 역할 정의만 다시 저장: 역할 정의는 실리고 한 줄은 하는 일만 말함(듣기 시작할 때의 줄 · 훅 글 둘 다)
+  const other = await copy();
+  assert.equal(cli(other, ['people', 'harness', 'design', 'team-designer']).status, 0);
+  assert.deepEqual(await firstListen(other, 'S-e'), ['openticket role: 디자인(design) · 역할 정의 team-designer', aboutOnly, closing]);
+  assert.deepEqual(await hook(other, 'S-e'), ['역할: 디자인(design) · 역할 정의 team-designer', aboutOnly]);
 });
 
 test('위로 올라가며 찾은 보드 폴더가 프로젝트 밖을 가리키는 링크면 읽지도 쓰지도 않고 멈춤(까닭과 다음 할 일 한 줄), 훅은 아무것도 안 찍음', async () => {

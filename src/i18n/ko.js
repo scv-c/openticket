@@ -47,8 +47,11 @@ export default {
     'hook.ruleDone': '규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 끝남 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음',
     'hook.fromFile': '파일에 있던 글 {n}건(전하지 않음)',
     'people.fromFile': '파일에 있던 글 {n}건',
-    // 역할 줄 · 훅 글의 역할 정의 · 하는 일: 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아니면 이 한 줄. 같은 값을 다시 저장하면 그 뒤로 실림
-    'people.notesFromFile': 'openticket file: {roles} 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
+    // 역할 줄 · 훅 글의 역할 정의 · 하는 일: 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아니면 그 역할마다 이 한 줄(빠진 칸만 말함: 둘 다 · 역할 정의만 · 하는 일만).
+    // 같은 값을 다시 저장하면 그 뒤로 실림
+    'people.notesFromFile': 'openticket file: {role} 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
+    'people.harnessFromFile': 'openticket file: {role} 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
+    'people.aboutFromFile': 'openticket file: {role} 의 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
     'people.keptAbout': '다시 저장함: {who}의 하는 일(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요',
     'people.keptHarness': '다시 저장함: {who}의 역할 정의(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요',
     'event.keptAbout': '하는 일 다시 저장 {who}',
