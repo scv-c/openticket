@@ -132,8 +132,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
-  // 뺀 역할로 듣던 대화는 다시 걸 역할을 한 줄로 알리고 끊음(그 대화의 듣기는 쉬는 중으로). 맡기기 · 빼기로 기다리는 대화가 받는 역할이
-  // 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
+  // 뺀 역할로 듣던 대화는 오류 한 줄(role_removed, 오류의 모양 그대로. 글에 다시 걸 역할)로 끊음(그 대화의 듣기는 쉬는 중으로).
+  // 명령은 이 줄을 찍지 않고 그 오류로 끝남. 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
   const configChanged = () => {
     const { levels, statuses, people, notices } = state.config;
     broadcast({ kind: 'config', config: { levels, statuses, people, notices } });
@@ -141,8 +141,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     for (const waiter of [...waiters.values()].filter((w) => handover(w.as))) {
       waiters.delete(waiter.session);
       clearTimeout(waiter.timer);
-      const command = `openticket ${waiter.mode === 'watch' ? 'watch' : 'wait'}`;
-      waiter.res.end(waiter.json ? '' : `${command}: 뺀 역할(${waiter.as})이라 끊음 · 다시 걸기: ${command} --as ${handover(waiter.as)}\n`);
+      const [command, to] = [`openticket ${waiter.mode === 'watch' ? 'watch' : 'wait'}`, handover(waiter.as)];
+      const error = { code: 'role_removed', message: `뺀 역할(${waiter.as})이라 끊음 · 다시 걸기: ${command} --as ${to}`, details: { role: waiter.as, to } };
+      waiter.res.end(`${JSON.stringify({ ok: false, error })}\n`);
     }
     for (const l of state.listeners.filter((l) => handover(l.as) && l.state !== 'resting')) setListener(l.session, { state: 'resting', since: now() });
     for (const waiter of [...waiters.values()]) wakeOwed(waiter);
@@ -206,7 +207,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function listen(req, res, ctx, mode, query) {
     if (!ctx.session) fail('bad_request', '세션 번호가 없음(CLAUDE_CODE_SESSION_ID)');
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
-    if (handover) fail('bad_request', `뺀 역할로는 들을 수 없음: ${ctx.as}. 넘겨받은 역할 ${handover} 로 들어 주세요`);
+    if (handover) fail('role_removed', `뺀 역할로는 들을 수 없음: ${ctx.as}. 넘겨받은 역할 ${handover} 로 들어 주세요`, { role: ctx.as, to: handover });
     const since = query.has('since') ? Number(query.get('since')) : null;
     if (since !== null && !Number.isInteger(since)) fail('bad_request', 'since는 차례 번호');
     const old = waiters.get(ctx.session);

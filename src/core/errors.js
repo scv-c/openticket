@@ -7,6 +7,7 @@ const CODES = {
   needs_confirm: [409, 3],
   broken_file: [409, 1],
   locked: [409, 1],
+  role_removed: [409, 1],
   reason_required: [422, 1],
   level_not_allowed: [422, 1],
   leaf_level: [422, 1],

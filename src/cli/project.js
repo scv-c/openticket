@@ -59,7 +59,7 @@ export const PROJECT_COMMANDS = {
     const skill = flags.skill === false ? null : await installSkill(project);
     const preview = flags.preview === false ? null : await installPreview(project, dir, (await loadBoard(dir)).local.port);
     const hook = flags.hook === false ? null : await installHook(project);
-    // 문서나 git 이 이미 있는 프로젝트면 옮기는 법 한 줄. 옮기기는 사람이 AI 에게 말할 때 스킬대로(survey → 초안 → 확인 → import)
+    // 문서나 git 이 이미 있는 프로젝트면 옮기는 법 한 줄(--json 은 ongoing: true). 옮기기는 사람이 AI 에게 말할 때 스킬대로(survey → 초안 → 확인 → import)
     const ongoing = created && !flags.sample && (existsSync(join(project, '.git')) || readdirSync(project).some((name) => /\.md$/i.test(name)));
     // 새 보드(시연 보드 말고)면 맨 끝에 다음 걸음 두 줄: AI 와 함께 · 직접. 같은 터미널에서 그대로 치면 되게, 보드가 이 폴더의 openticket 이 아니면 그 자리(--board)를 넣음
     const next = created && !flags.sample;
@@ -76,7 +76,7 @@ export const PROJECT_COMMANDS = {
       next && `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요`,
       next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`,
     ];
-    return { data: { dir, created, skill, preview, hook }, text: lines.filter(Boolean).join('\n') };
+    return { data: { dir, created, skill, preview, hook, ongoing }, text: lines.filter(Boolean).join('\n') };
   },
 
   // Claude Code 의 UserPromptSubmit 훅: 표준 출력이 그 차례의 대화에 붙음. 보드가 없으면 아무것도 안 찍고, 무슨 일이 있어도 종료 0(대화를 막지 않게)

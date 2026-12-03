@@ -151,16 +151,24 @@ const TEXT = {
   unchanged: (who) => `바뀐 것 없음: ${who}`,
 };
 
-// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태는 받는 차례대로(자기 대화가 깨어 있으면 그 상태, 맡겼으면 맡은 대화, 아니면 쉬는 중 · 대화 없음),
-// 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
+// 역할의 대화 상태는 받는 차례대로: 자기 대화가 깨어 있으면(듣는 중 · 적는 중) 그 상태, 아니고 맡겼으면 맡은 역할의 대화(by)가 대신 받음,
+// 아니면 자기 것(쉬는 중 · 대화 없음). 보기 줄과 --json 의 talk 가 같이 씀
+function talkFor(state, p, at) {
+  const own = talkOf(state, p.id, at);
+  return p.host && !['listening', 'writing'].includes(own) ? { by: p.host, talk: talkOf(state, p.host, at) } : { by: p.id, talk: own };
+}
+// --json 의 talk: 빼지 않은 AI 역할마다 대화 상태(맡겨서 대신 받는 역할은 대신 받는 대화의 상태)
+const talksOf = (state, at) => Object.fromEntries(state.config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => [p.id, talkFor(state, p, at).talk]));
+
+// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
 function peopleText(state, at) {
   const who = (id) => `${personOf(state.config, id)?.name ?? id}(${id})`;
   const waiting = waitingOf(state);
   return state.config.people.filter((p) => !p.handover).map((p) => {
     if (p.kind === 'human') return `${who(p.id)} 사람`;
-    const own = talkOf(state, p.id, at);
-    const talk = p.host && !['listening', 'writing'].includes(own) ? `${who(p.host)} 대화가 대신 받음` : TALK_NAMES[own];
-    return [`${who(p.id)} ${slotText(p)}`, talk, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)].filter(Boolean).join(' · ');
+    const { by, talk } = talkFor(state, p, at);
+    return [`${who(p.id)} ${slotText(p)}`, by === p.id ? TALK_NAMES[talk] : `${who(by)} 대화가 대신 받음`, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)]
+      .filter(Boolean).join(' · ');
   }).join('\n');
 }
 
@@ -226,7 +234,8 @@ const COMMANDS = {
   async people([action, id, value], flags) {
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
-      return { data: { people: state.config.people, waiting: waitingOf(state) }, text: peopleText(state, localStamp(new Date())) };
+      const at = localStamp(new Date());
+      return { data: { people: state.config.people, waiting: waitingOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
     }
     // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
     const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', PEOPLE_USAGE));

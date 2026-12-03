@@ -68,7 +68,7 @@ test('사람의 댓글은 바로 깨우고, AI 가 명령으로 단 댓글은 SS
   const waiting = open('/api/wait', { ...PLAN, 'x-openticket-as': '' });
   await new Promise((resolve) => setTimeout(resolve, 50));
   await api('POST', '/api/tickets/T-12/comments', { text: '버튼 글만 줄여 주세요', intent: 'ask', to: ['plan'] });
-  assert.match(await waiting, /comment\.added T-12 me@browser :: 나 → 기획자: "버튼 글만 줄여 주세요" \(물음, 답을 기다림\)/);
+  assert.match(await waiting, /comment\.added T-12 me@browser :: 나 → 기획자: "버튼 글만 줄여 주세요" \(ask: 물음, 답을 기다림\)/);
 
   const stream = open('/api/stream', {}, (text) => text.includes('comment.added'));
   const reply = await api('POST', '/api/tickets/T-12/comments', { text: '줄였어요', intent: 'note', to: ['me'], replyTo: 5 }, PLAN);

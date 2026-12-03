@@ -239,11 +239,12 @@ function fullLine(event, state) {
   // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
   const column = (id) => statusName(state.config, id);
   const first = (kind) => column(firstOf(state.config, kind));
-  // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자
+  // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자.
+  // 끝 괄호는 영어 열쇠 ask · note 로 시작(AI 는 이 낱말로 물음과 알림을 가름, 뒤의 글은 읽는 글)
   const said = () => {
     const to = d.to?.length ? ` → ${d.to.map(name).join(', ')}` : '';
     const written = d.writtenBy ? `, ${name(d.writtenBy)} 옮겨 적음` : '';
-    return `${name(d.by ?? event.by)}${to}: "${d.text}" (${d.intent === 'ask' ? '물음, 답을 기다림' : '알림'}${written})`;
+    return `${name(d.by ?? event.by)}${to}: "${d.text}" (${d.intent === 'ask' ? 'ask: 물음, 답을 기다림' : 'note: 알림'}${written})`;
   };
   // 함께 바뀐 날짜: "함께 늘어남: T-10, T-1 마감 12-10 → 12-11"(규격 Ⅴ-3 의 예)
   const along = () => {

@@ -69,7 +69,7 @@ test('사람이 대화에서 한 답을 AI 가 옮겨 적음: 물음을 받은 �
   const [event] = result.events;
   assert.deepEqual([event.type, event.by, event.to, event.wake, event.data],
     ['comment.added', 'plan', null, 'none', { n: 5, by: 'me', text: '말투 좋아요', intent: 'note', to: ['plan'], replyTo: 4, writtenBy: 'plan' }]);
-  assert.equal(eventLine({ seq: 9, ...event }, state), 'openticket #9 comment.added T-12 plan@cli :: 나 → 기획자: "말투 좋아요" (알림, 기획자 옮겨 적음)');
+  assert.equal(eventLine({ seq: 9, ...event }, state), 'openticket #9 comment.added T-12 plan@cli :: 나 → 기획자: "말투 좋아요" (note: 알림, 기획자 옮겨 적음)');
   const board = apply(state, result);
   assert.deepEqual([request(board, 'T-12:c4').state, request(board, 'T-12:c4').answer], ['done', '말투 좋아요']);
   // 사람이 터미널에서 직접 치면 옮겨 적은 이 없이 그 사람의 답글
