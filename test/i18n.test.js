@@ -10,10 +10,12 @@ import { promisify } from 'node:util';
 import { LANGS, fill, langOf, setLang, t } from '../src/i18n.js';
 import en from '../src/i18n/en.js';
 import ko from '../src/i18n/ko.js';
+import webEn from '../web/i18n/en.js';
+import webKo from '../web/i18n/ko.js';
 import { checkBoard } from '../src/core/doctor.js';
 import { checkConfig } from '../src/core/tickets.js';
 import { startServer } from '../src/server/server.js';
-import { sampleBoard } from './helpers.js';
+import { pngOf, sampleBoard } from './helpers.js';
 
 // 서버 · 명령의 언어 틀(src/i18n.js, src/i18n/<언어>.js): 언어 묶음끼리 열쇠 · 자리표 · 꾸밈이 맞는지, 글 찾기와 값 채우기, 보드의 언어
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -185,4 +187,135 @@ test('명령 · 훅: 그 보드의 언어로 글을 냄(목록 밖이면 영어:
     + `await promptText({ board: process.argv[1] }); console.log(t('word.status.todo'));`;
   const after = execFileSync(process.execPath, ['--input-type=module', '-e', script, dir], { input: '{}', encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   assert.equal(after.trim().split('\n').at(-1), 'To do');
+});
+
+test('서버: 그림 바꾸기 스레드(따로 도는 스레드)의 오류 글도 그 보드의 언어', async () => {
+  const { dir } = await sampleBoard();
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, lang: 'en', content: { maxBytes: 50 } }));
+  const server = await startServer({ dir, port: 0 });
+  // 눌리지 않는 그림(픽셀마다 다른 색): 한도 50바이트에 안 듦
+  const noisy = pngOf(100, 100, (x, y) => {
+    const v = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663);
+    return [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, 255];
+  });
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.port}/api/tickets/T-12/images?name=x`, {
+      method: 'POST', headers: { 'content-type': 'image/png', 'x-openticket-via': 'browser' }, body: noisy,
+    });
+    const { error } = await res.json();
+    assert.equal(error.code, 'too_large');
+    assert.match(error.message, /^The image doesn't fit the 1KB limit: still \d+KB at 100×100$/);
+  } finally {
+    await server.close();
+    setLang('ko');
+  }
+});
+
+// 두 쪽(화면 · 서버)에 같은 낱말: 같은 열쇠면 언어마다 같은 글. 조사 꾸밈의 셈도 같음
+test('두 쪽 묶음: 서버(src/i18n)와 화면(web/i18n)에 다 있는 열쇠는 언어마다 글이 같고, 한국어 조사 꾸밈의 셈도 같음', () => {
+  const shared = Object.keys(ko.text).filter((key) => Object.hasOwn(webKo.text, key));
+  assert.ok(shared.length >= 30, `같은 열쇠 ${shared.length}개`);
+  for (const key of shared) {
+    assert.deepEqual(ko.text[key], webKo.text[key], `ko ${key}`);
+    assert.deepEqual(en.text[key], webEn.text[key], `en ${key}`);
+  }
+  const words = ['기획자', '검수인', '서울', '디자인', 'AI', 'web', 'T-12', '확인 필요', '끝남', '할 일', '완료', '검', '기', ''];
+  for (const mod of Object.keys(ko.rules.mods)) {
+    for (const word of words) assert.equal(ko.rules.mods[mod](word), webKo.rules.mods[mod](word), `${mod} ${word}`);
+  }
+});
+
+// AI 가 알아보는 고정 토막(줄머리, 끝 괄호의 ask · note, 명령 이름, 옵션)은 어느 언어의 글이든 그대로
+const HEADS = ['openticket file: ', 'openticket wait: ', 'openticket role: ', 'openticket: ', 'Open ticket: '];
+const COMMANDS = /\bopenticket (?:init|hook|survey|import|doctor|webp|serve|url|config|people|list|show|new|set|move|step|check|ask|decide|answer|comment|attach|turn|draw|point|events|wait|watch)\b/g;
+const tokens = (text) => [...new Set([...text.matchAll(COMMANDS), ...text.matchAll(/--[a-z][a-z-]*/g)].map((m) => m[0]))].toSorted();
+test('고정 토막: 줄머리 · 끝 괄호의 ask · note · 글 속의 명령과 옵션이 언어마다 같음', () => {
+  for (const [key, value] of Object.entries(ko.text)) {
+    const head = HEADS.find((h) => forms(value)[0].startsWith(h));
+    for (const text of forms(en.text[key])) {
+      if (head) assert.ok(text.startsWith(head), `${key}: ${head}`);
+      assert.deepEqual(tokens(text), tokens(forms(value)[0]), key);
+    }
+  }
+  for (const [lang, pack] of Object.entries(PACKS)) {
+    for (const key of ['event.said.ask', 'event.said.askWritten']) for (const text of forms(pack.text[key])) assert.match(text, /^ask: /, `${lang} ${key}`);
+    for (const key of ['event.said.note', 'event.said.noteWritten']) for (const text of forms(pack.text[key])) assert.match(text, /^note\b/, `${lang} ${key}`);
+  }
+});
+
+/* 소스의 글: 따옴표 글과 템플릿 글의 글 조각(${…} 는 빼고). 주석 · 정규식은 건너뜀.
+   정규식인지 나눗셈인지는 앞의 뜻 있는 글자 · 낱말로 가름(흔한 셈). 끝나지 않은 템플릿이면 던짐(셈이 틀어진 것을 넘기지 않게) */
+function codeStrings(src) {
+  const strings = [];
+  const holes = [];
+  let prev = '';
+  let i = 0;
+  // 템플릿 글 조각 하나(i 는 ` 나 ${…} 의 } 바로 뒤): ` 에서 끝나면 닫고, ${ 에서 멈추면 그 안의 코드로
+  const piece = () => {
+    let text = '';
+    while (i < src.length) {
+      if (src[i] === '\\') {
+        text += src.slice(i, i + 2);
+        i += 2;
+      } else if (src[i] === '`') {
+        i++;
+        return strings.push(text);
+      } else if (src[i] === '$' && src[i + 1] === '{') {
+        i += 2;
+        holes.push(0);
+        return strings.push(text);
+      } else {
+        text += src[i++];
+      }
+    }
+    throw new Error('끝나지 않은 템플릿 글');
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') {
+      const end = src.indexOf('\n', i);
+      i = end < 0 ? src.length : end;
+    } else if (c === '/' && src[i + 1] === '*') {
+      i = src.indexOf('*/', i + 2) + 2;
+    } else if (c === '\'' || c === '"') {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) j += src[j] === '\\' ? 2 : 1;
+      strings.push(src.slice(i + 1, j));
+      i = j + 1;
+      prev = c;
+    } else if (c === '`' || (c === '}' && holes.at(-1) === 0)) {
+      if (c === '}') holes.pop();
+      i++;
+      piece();
+      prev = '`';
+    } else if (c === '/' && (!/[\w$)\]'"`]/.test(prev) || /\b(return|typeof|case|in|of)\s*$/.test(src.slice(Math.max(0, i - 12), i)))) {
+      let inClass = false;
+      for (i++; i < src.length && (src[i] !== '/' || inClass); i++) {
+        if (src[i] === '\\') i++;
+        else if (src[i] === '[') inClass = true;
+        else if (src[i] === ']') inClass = false;
+      }
+      i++;
+      prev = '/';
+    } else {
+      if (holes.length && c === '{') holes[holes.length - 1]++;
+      if (holes.length && c === '}') holes[holes.length - 1]--;
+      if (!/\s/.test(c)) prev = c;
+      i++;
+    }
+  }
+  return strings;
+}
+
+// 명령 · 서버 · 훅의 글은 언어 묶음(src/i18n/)에만: 코드의 글에 한글이 남으면 그 자리를 찍음. 언어 이름(LANGS 의 값)은 언어 틀에 두는 자리라 둠
+test('남은 한글 없음: src/ 의 코드 글(따옴표 글 · 템플릿 글)에 한글이 없음. 주석 · 정규식과 언어 묶음(src/i18n/)은 빼고', () => {
+  // 셈이 글을 찾는지 먼저: 따옴표 글과 템플릿 글 조각만, 주석 · 정규식은 빼고
+  assert.deepEqual(codeStrings("const a = '가'; // 나\n/* 다 */ b = `라${c ? `바${d}` : 'x'}마` + /바/.test(x) / 2;"), ['가', '라', '바', '', 'x', '마']);
+  const allowed = new Set(Object.values(LANGS));
+  const files = readdirSync(SRC, { recursive: true }).filter((path) => path.endsWith('.js') && !path.split(/[\\/]/).includes('i18n'));
+  assert.ok(files.length > 30, `${files.length}파일`);
+  const found = files.flatMap((path) => codeStrings(readFileSync(join(SRC, path), 'utf8'))
+    .filter((text) => /\p{Script=Hangul}/u.test(text) && !allowed.has(text)).map((text) => `${path}: ${text.slice(0, 60)}`));
+  assert.deepEqual(found, []);
 });
