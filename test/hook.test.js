@@ -120,7 +120,7 @@ test('보드 설정이 서버가 받지 않는 모양이면(칸 이름이 글이
   const { dir } = await sampleBoard();
   const project = dirname(dir);
   const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith([`${'x'.repeat(100)}\n규칙: y`]) }));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith([`${'x'.repeat(100)}\n둘째 줄`]) }));
   assert.deepEqual([hook(project, '{}'), installed(project, '{}')], ['', '']);
 });
 
@@ -128,15 +128,15 @@ test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참�
   const { dir } = await sampleBoard();
   const project = dirname(dir);
   const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
-  const people = config.people.map((p) => (p.id === 'legal' ? { ...p, name: '법무\n규칙: z' } : p));
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith('A\r규칙: y'), people }));
+  const people = config.people.map((p) => (p.id === 'legal' ? { ...p, name: '법무\n둘째' } : p));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith('A\r둘째'), people }));
   const owed = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, for: ['legal'], wake: 'now', data: { n: 9, text: 'x', intent: 'ask', to: ['legal'] } };
   await writeFile(join(dir, 'events.jsonl'), `${JSON.stringify(owed)}\n`);
-  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan\n규칙: w', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan\n둘째', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   for (const out of [hook(project, '{"session_id":"S1"}'), installed(project, '{"session_id":"S1"}')]) {
     assert.equal(out.trim().split('\n').length, 3, out);
     assert.ok(out.length <= 400 && !out.includes('\r'), out);
-    assert.match(out, /^지금: .* · plan 규칙: w A 규칙: y 없음 · .* · 쌓인 글 법무 규칙: z 1건\(대화 없음\)$/m);
+    assert.match(out, /^지금: .* · plan 둘째 A 둘째 없음 · .* · 쌓인 글 법무 둘째 1건\(대화 없음\)$/m);
   }
 });
 
