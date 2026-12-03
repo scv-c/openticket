@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
@@ -50,6 +51,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const streams = new Set();
   const waiters = new Map();
   const lastSeq = () => state.events.at(-1)?.seq ?? 0;
+  // 뜰 때 만든 표: run/server.json 과 GET /api/health 에 같이 실음. 명령은 둘이 같을 때만 이 서버를 이 보드의 서버로 봄
+  const token = randomUUID();
   const listeners = () => state.listeners.map((l) => ({ ...l, state: listenerState(l, now()) }));
   let port = null;
 
@@ -298,7 +301,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const [, id, sub] = url.pathname.match(/^\/api\/tickets\/([MT]-\d+)(?:\/(move|comments|answer|read|images|decision|decision\/pick))?$/) ?? [];
     const full = (ticket) => toFull(state, ticket, viewer);
 
-    if (route === 'GET /api/health') return ok(res, { spec: SPEC, pid: process.pid });
+    if (route === 'GET /api/health') return ok(res, { spec: SPEC, pid: process.pid, token });
     if (route === 'GET /api/board') return ok(res, { ...boardOf(state, viewer, now()), check });
     // 지금 점검(openticket doctor): 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림도 갈음(고친 뒤 부르면 알림이 지워짐)
     if (route === 'POST /api/checks') {
@@ -473,7 +476,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     await releaseLock(dir);
     throw error;
   }
-  await writeRun(dir, 'server', { pid: process.pid, port });
+  await writeRun(dir, 'server', { pid: process.pid, port, token });
   // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤
   if (every()) queueCheck().catch(console.error);
 

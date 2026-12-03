@@ -35,7 +35,7 @@
 
 ## Ⅱ. 폴더와 파일 구조
 ### 1. 보드 폴더 (`<프로젝트>/openticket/`, 모양은 Ⅰ의 그림)
-- `run/` 안: `server.json`(떠 있는 서버의 pid, 포트), `write.lock`(쓰는 곳 하나), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`(Ⅳ-5)
+- `run/` 안: `server.json`(떠 있는 서버의 pid, 포트, 서버가 뜰 때 만든 표 `token`), `write.lock`(쓰는 곳 하나), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`(Ⅳ-5)
 - `init` 이 보드 폴더 안 `.gitignore` 에 `run/` 과 `config.local.json` 을 적음. 프로젝트 맨 위 `.gitignore` 는 안 건드림. 도구는 git 을 부르지 않고 커밋은 사람이 함
 - 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
 - `tickets/` 를 사람이나 AI 가 직접 고치면 서버가 폴더 감시로 알아채고 다시 읽음. 모양이 틀리면 마지막 성한 판을 쓰고 화면에 오류
@@ -281,7 +281,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 | 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |
 |---|---|---|
-| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid}` · `{spec, levels, statuses, people, notices, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
+| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
 | `GET /api/tickets/<id>` | 티켓 한 장 | → 티켓(Ⅳ-2) |
 | `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?}` → 티켓 |
 | `POST /api/imports` | 들여오기(명령 `import`): 여러 장을 한 번에 | `[초안]` → `{created, changes}` |
@@ -318,7 +318,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - `/api/wait` · `/api/watch` 는 세션 번호(`X-Openticket-Session`)가 꼭 있어야 하고, Ⅴ-3 의 줄을 글로 보냄(맺는 줄도 서버가 찍음). `?json=1` 이면 봉투 한 줄씩(`application/x-ndjson`), `?since=<n>` 이면 그 번호 다음부터
 
 ### 2. 명령줄 ↔ 서버
-- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 참여자는 `--as` 또는 그 세션이 기다리기에 쓴 `--as`. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데 참여자를 모르면 쓰기 명령은 `bad_request`
+- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 그 포트의 서버가 `GET /api/health` 로 답한 `token` 이 파일의 `token` 과 같을 때만 이 보드의 서버로 봄(아니면 떠 있는 서버가 없는 것으로 보고 파일을 직접 읽고 씀, Ⅴ-5). 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 참여자는 `--as` 또는 그 세션이 기다리기에 쓴 `--as`. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데 참여자를 모르면 쓰기 명령은 `bad_request`
 - 공통 옵션: `--json`, `--as <참여자>`, `--board <폴더>`(기본: 지금 폴더에서 위로 찾음). 쓰기 명령은 모두 `--confirm <알림 종류>` 를 받음(여럿이면 되풀이)
 
 | 명령 | 하는 일 |
@@ -466,4 +466,5 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
   - 대화창 그림 조각의 `data-spec="1"`(Ⅴ-4)은 조각의 모양 번호라 그대로
 - 판 2 에 더하기만 한 것(판 번호 그대로): 역할 연결. `people[]` 의 `color` 자리 이름 · `host` · `handover`, 봉투의 `for`, `run/received.json`, `POST /api/people`, 보드 답의 `waiting`. 옛 보드는 옮겨 쓰지 않음(`people` 칸이 없으면 옛 다섯, `for` 칸이 없는 옛 기록은 모든 대화의 맥락으로 찍힘)
   - 판을 올리지 않은 까닭: 파일과 JSON 의 모양은 그대로이고, 뜻이 좁아진 것은 `defaultSession`(받을 역할이 없는 일에만) 하나. 옛 도구가 새 보드를 읽어도 모르는 칸을 무시하고 지금 차례로 받을 뿐 깨지지 않음. 옛 화면은 자리 이름(`role-1`)을 색으로 못 그려 그 역할의 색이 빔
+- 판 2 에 더한 칸(판 번호 그대로): `run/server.json` 과 `GET /api/health` 의 `token`(Ⅴ-2). 옛 서버가 쓴 파일에는 없어서, 고친 도구로 바꾼 뒤에는 떠 있던 서버를 다시 띄워야 명령이 그 서버를 씀
 - 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1)

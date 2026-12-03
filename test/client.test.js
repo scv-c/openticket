@@ -1,15 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { connect } from '../src/cli/client.js';
-import { writeRun } from '../src/store/board.js';
-import { sampleBoard } from './helpers.js';
+import { startServer } from '../src/server/server.js';
+import { initBoard, readRun, writeRun } from '../src/store/board.js';
+import { sampleBoard, tempDir } from './helpers.js';
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
 const cli = (...args) => execFileSync(process.execPath, [MAIN, ...args], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+const execFileAsync = promisify(execFile);
 
 test('서버 없이 쓰는 명령도 글 하나는 보드의 한도(content.maxBytes)까지: 넘으면 too_large 이고 아무것도 안 씀', async () => {
   const { dir } = await sampleBoard();
@@ -22,13 +25,52 @@ test('서버 없이 쓰는 명령도 글 하나는 보드의 한도(content.maxB
   assert.match(cli('comment', 'T-12', 'x'.repeat(1000), '--note', '--board', dir), /^T-12 댓글 #\d+/);
 });
 
-// 명령이 서버를 찾는 길: run/server.json 의 pid 가 살아 있고 포트가 1~65535 의 정수일 때만 그 주소로
-test('run/server.json 의 포트가 정수가 아니면 떠 있는 서버가 없는 것으로(파일을 직접 읽고 씀)', async () => {
+// 명령이 서버를 찾는 길: run/server.json 의 pid 가 살아 있고 포트가 1~65535 의 정수이고,
+// 그 포트의 서버가 뜰 때 만든 표(GET /api/health)가 파일의 표와 같을 때만 그 주소로. 아니면 파일을 직접 읽고 씀
+test('run/server.json 의 표가 그 포트에서 듣는 서버의 표와 같을 때만 그 서버로. 표가 없거나 다르거나 포트가 정수가 아니면 떠 있는 서버가 없는 것으로', async () => {
   const { dir } = await sampleBoard();
-  await writeRun(dir, 'server', { pid: process.pid, port: 4999 });
-  assert.equal((await connect({ board: dir })).base, 'http://127.0.0.1:4999');
-  for (const port of ['4999@example.com', '1/x', 0, 70000, 1.5, null]) {
-    await writeRun(dir, 'server', { pid: process.pid, port });
-    assert.equal((await connect({ board: dir })).base, null, String(port));
+  const { dir: other } = await sampleBoard();
+  const server = await startServer({ dir, port: 0 });
+  try {
+    const own = await readRun(dir, 'server', null);
+    assert.equal(typeof own.token, 'string');
+    assert.equal((await connect({ board: dir })).base, `http://127.0.0.1:${server.port}`);
+    for (const planted of [{ pid: own.pid, port: own.port }, { ...own, token: 'x' }, { pid: 1, port: own.port, token: '' }]) {
+      await writeRun(other, 'server', planted);
+      assert.equal((await connect({ board: other })).base, null, JSON.stringify(planted));
+    }
+    for (const port of ['4999@example.com', '1/x', 0, 70000, 1.5, null]) {
+      await writeRun(other, 'server', { ...own, port });
+      assert.equal((await connect({ board: other })).base, null, String(port));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('다른 보드의 서버를 가리키는 run/server.json 이 있어도 명령은 그 보드의 파일을 읽고 쓰고, serve 도 그 보드에 뜸', async () => {
+  const { dir } = await sampleBoard();
+  const empty = join(await tempDir(), 'openticket');
+  await initBoard(empty);
+  const server = await startServer({ dir, port: 0 });
+  // 서버가 이 시험 프로세스 안에 있으므로 명령은 기다리지 않고 돌림(execFileSync 면 서버가 답하지 못함)
+  const run = async (...args) => (await execFileAsync(process.execPath, [MAIN, ...args], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } })).stdout;
+  try {
+    await writeRun(empty, 'server', { pid: 1, port: server.port });
+    const tickets = () => readdir(join(dir, 'tickets'));
+    const before = await tickets();
+    assert.equal((await run('list', '--board', empty)).trim(), '(티켓 없음)');
+    assert.match(await run('new', 'task', '빈 보드의 첫 일', '--board', empty), /^T-1 /);
+    assert.deepEqual([await readdir(join(empty, 'tickets')), await tickets()], [['T-1.md'], before]);
+    const served = spawn(process.execPath, [MAIN, 'serve', '--board', empty, '--port', '0'], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+    const line = await new Promise((done) => {
+      let out = '';
+      served.stdout.on('data', (chunk) => (out += chunk) && out.includes('\n') && done(out));
+      served.on('exit', () => done(out));
+    });
+    served.kill();
+    assert.match(line, /^openticket 서버: http:\/\/127\.0\.0\.1:\d+ \(보드 /);
+  } finally {
+    await server.close();
   }
 });

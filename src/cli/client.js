@@ -29,15 +29,19 @@ export function readInput(file) {
  * 보드 폴더와 떠 있는 서버 찾기: --board, 아니면 지금 폴더에서 위로. 보드가 없으면 not_found.
  * @param {{board?: string}} flags 명령의 옵션
  * @returns {Promise<{dir: string, base: string|null}>} base 는 서버의 주소(http://127.0.0.1:<port>). run/server.json 이 없거나
- *   그 pid 가 죽었으면 null(파일을 직접 읽고 씀)
+ *   그 pid 가 죽었거나, 그 포트의 서버가 이 보드의 서버가 아니면(표가 다름) null(파일을 직접 읽고 씀)
  */
 export async function connect(flags) {
   const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
   if (!dir) fail('not_found', '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요');
   const server = await readRun(dir, 'server', null);
-  // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로
+  // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로.
+  // 그 포트에서 듣는 서버가 뜰 때 만든 표(GET /api/health)가 파일의 표와 같을 때만 이 보드의 서버로(다른 보드의 서버를 가리키는 파일이면 직접 읽고 씀)
   const port = Number.isInteger(server?.port) && server.port > 0 && server.port < 65536 ? server.port : null;
-  return { dir, base: port && isAlive(server.pid) ? `http://127.0.0.1:${port}` : null };
+  const token = typeof server?.token === 'string' ? server.token : '';
+  const base = port && token && isAlive(server.pid) ? `http://127.0.0.1:${port}` : null;
+  const health = base && await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2000) }).then((res) => res.json()).catch(() => null);
+  return { dir, base: health?.data?.token === token ? base : null };
 }
 
 const headers = (flags) => ({
