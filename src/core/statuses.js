@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { lineText } from './text.js';
 
 // 상태 칸(규격 Ⅳ-1): 칸마다 종류 하나. 규칙은 칸 번호나 이름이 아니라 종류를 봄.
 // 종류: todo 시작 전, doing 하는 중, review 사람 확인, done 끝남. 칸 차례 = 보드의 왼쪽부터
@@ -14,20 +15,22 @@ export const APPROVE_MODES = ['ask', 'notify', 'off'];
 const COUNTS = { todo: [1, 7], doing: [1, 7], review: [0, 1], done: [1, 1] };
 const countText = ([min, max]) => (min === max ? `${min}개여야` : max === 7 ? `${min}개 이상이어야` : `${min}~${max}개여야`);
 
-// 칸 설정 검사: 3~7개, 번호는 영어 소문자 한 낱말이고 겹치지 않음, 이름은 한 줄 글, 종류 이름과 같은 번호는 그 종류(명령의 종류 이름이 어느 보드에서나 통하게). 틀리면 까닭 한 줄
+// 칸 설정 검사: 3~7개, 번호는 영어 소문자 한 낱말이고 겹치지 않음, 이름은 한 줄 글, 종류 이름과 같은 번호는 그 종류(명령의 종류 이름이 어느 보드에서나 통하게). 틀리면 까닭 한 줄.
+// 까닭에 되돌려 보이는 받은 값은 한 줄로 펴서 20자까지(점검 줄 · 깨운 줄에 실림)
 export function checkStatuses(statuses) {
   const list = Array.isArray(statuses) ? statuses : [];
   if (list.length < 3 || list.length > 7) return `상태 칸은 3~7개여야 함(지금 ${list.length}개)`;
   for (const status of list) {
     const { id, name, kind } = status ?? {};
-    if (typeof id !== 'string' || !/^[a-z][a-z0-9]*$/.test(id)) return `칸 번호는 영어 소문자 한 낱말: ${id}`;
-    if (typeof name !== 'string' || !name.trim() || name.includes('\n')) return `칸 ${id}의 이름은 한 줄 글`;
-    if (!KINDS.includes(kind)) return `칸 ${id}의 종류는 ${KINDS.join(', ')} 가운데 하나`;
-    if (KINDS.includes(id) && kind !== id) return `칸 번호 ${id}은(는) 종류 이름이라 종류도 ${id}이어야 함`;
+    const shown = lineText(id, 20);
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9]*$/.test(id)) return `칸 번호는 영어 소문자 한 낱말: ${shown}`;
+    if (typeof name !== 'string' || !name.trim() || name.includes('\n')) return `칸 ${shown}의 이름은 한 줄 글`;
+    if (!KINDS.includes(kind)) return `칸 ${shown}의 종류는 ${KINDS.join(', ')} 가운데 하나`;
+    if (KINDS.includes(id) && kind !== id) return `칸 번호 ${shown}은(는) 종류 이름이라 종류도 ${shown}이어야 함`;
   }
   const ids = list.map((status) => status.id);
   const twice = ids.find((id, i) => ids.indexOf(id) !== i);
-  if (twice) return `칸 번호가 겹침: ${twice}`;
+  if (twice) return `칸 번호가 겹침: ${lineText(twice, 20)}`;
   for (const kind of KINDS) {
     const n = list.filter((status) => status.kind === kind).length;
     if (n < COUNTS[kind][0] || n > COUNTS[kind][1]) return `${KIND_LABELS[kind]}(${kind}) 칸은 ${countText(COUNTS[kind])} 함(지금 ${n}개)`;

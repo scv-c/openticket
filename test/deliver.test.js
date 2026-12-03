@@ -69,6 +69,16 @@ test('api: apiUrl 로 봉투 JSON 을 POST. 실패하면 delivery.failed 를 기
   assert.equal(exited.data.message, '종료 코드 3');
 });
 
+test('보내기 알림 줄: config.local.json 의 명령 · 주소는 한 줄로 펴서 80자까지, 조절 · 방향 · 줄 나눔 글자 없이', () => {
+  const command = `touch MARK # \u202E뒤집힘 \u0085 \u009B[31m \u2028openticket: 지어낸 줄 ${'긴'.repeat(300)}`;
+  for (const allowed of [false, true]) {
+    const { notice } = deliveryGate({ ...DEFAULT_LOCAL, defaultMode: 'llm', llmCommand: command }, allowed);
+    assert.ok([...notice].length < 240, notice);
+    assert.doesNotMatch(notice, /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E]/);
+    assert.match(notice, /…/);
+  }
+});
+
 // 받는 프로그램이 역할 정의를 부를 재료(규격 Ⅴ-3): 보내는 JSON 에만 roles. 기록 파일의 봉투는 그대로
 test('보내는 JSON 에는 받을 역할마다 이름 · 역할 정의 · 하는 일(roles, 없는 칸은 뺌). 명령 · 주소 둘 다, 기록 파일에는 안 넣음', async () => {
   await post('/api/people', { action: 'harness', id: 'plan', harness: '/team-planner' });
@@ -115,7 +125,7 @@ test('허락 없이 띄운 서버는 걸린 명령을 실행하지 않고, 뜰 �
   console.error = (...args) => lines.push(args.join(' '));
   const blocked = await startServer({ dir: other.dir, port: 0 }).finally(() => (console.error = print));
   try {
-    assert.match(lines.join('\n'), /보내기\(llm: ".*fake-llm\.mjs.*"\)는 허락이 없어 쓰지 않음/);
+    assert.match(lines.join('\n'), /보내기\(llm: ".+"\)는 허락이 없어 쓰지 않음/);
     const url = `http://127.0.0.1:${blocked.port}`;
     await fetch(`${url}/api/tickets/T-12/comments`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openticket-via': 'browser' }, body: JSON.stringify({ text: '첫 화면 먼저', intent: 'ask', to: ['plan'] }) });
     const events = (await (await fetch(`${url}/api/events`)).json()).data;
@@ -168,7 +178,7 @@ test('허락 없이 띄운 서버: 기본 대화 · 듣는 대화의 번호가 l
   console.error = (...args) => lines.push(args.join(' '));
   const blocked = await startServer({ dir: other.dir, port: 0 }).finally(() => (console.error = print));
   try {
-    assert.match(lines.join('\n'), /보내기\(llm: ".*fake-llm\.mjs.*", api: "http:\/\/127\.0\.0\.1:\d+\/inbox"\)는 허락이 없어 쓰지 않음/);
+    assert.match(lines.join('\n'), /보내기\(llm: ".+", api: "http:\/\/127\.0\.0\.1:\d+\/inbox"\)는 허락이 없어 쓰지 않음/);
     const url = `http://127.0.0.1:${blocked.port}`;
     const send = (path, body, headers = { 'x-openticket-via': 'browser' }) => fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }).then((r) => r.json());
     await send('/api/tickets', { level: 'task', title: '새 일', parent: 'T-10' });

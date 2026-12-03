@@ -9,8 +9,8 @@ import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { startTour, shouldAutoStart } from './tour.js';
-import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml } from './ui.js';
-import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderPhrase, tourSteps } from './model.js';
+import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderPhrase, tourSteps, shownName } from './model.js';
 import { bootLang, setBoardLang, applyText } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -56,14 +56,10 @@ function buildBoard(columns) {
   applyText(board);
 }
 
+/* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
 function render() {
   if (!state.data) return;
-  renderGroups();
-  renderStart();
-  renderColumns();
-  renderPresence();
-  renderPins();
-  topbar.render();
+  for (const draw of [renderGroups, renderStart, renderColumns, renderPresence, renderPins, () => topbar.render()]) safely(draw);
 }
 
 /* 빈 보드 글: 놓을 카드가 없을 때만. 듣는 AI 가 있으면 대화창으로 이끄는 한 줄, 없으면 시작하는 길 둘(AI와 함께: 말할 한 줄과 복사 / 직접: 보드 설정으로).
@@ -113,7 +109,7 @@ function cardBodyHtml(card) {
   const done = countOf(card.stepsDone);
   const segments = Array.from({ length: total }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('');
   return `
-    <div class="card-id">${parent ? `<span class="parent">${escapeHtml(parent.title)}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
+    <div class="card-id">${parent ? `<span class="parent">${escapeHtml(shownName(parent.title))}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
     <h3 class="card-title">${escapeHtml(card.title)}</h3>
     ${card.summary ? `<p class="card-sum">${escapeHtml(card.summary)}</p>` : ''}
     <div class="card-meta">${held ? `<span class="held">${held}</span>` : ''}${owner ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i>${escapeHtml(owner.name)}</span>` : ''}${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>

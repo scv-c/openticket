@@ -12,7 +12,7 @@
    돌려주는 것: render() 막대를 다시 그림 */
 import * as api from './api.js';
 import { personOf, countOf, listenChip, placeOf } from './model.js';
-import { escapeHtml, showError, copyOnClick, ICON } from './ui.js';
+import { escapeHtml, showError, copyOnClick, ICON, safely } from './ui.js';
 import { mountTurns } from './turn.js';
 import { mountReports } from './report.js';
 import { mountCheck } from './check.js';
@@ -92,17 +92,20 @@ export function mountTopbar(page) {
     const unread = countOf(page.unread());
     unreadChip.disabled = unread === 0;
     unreadChip.innerHTML = unread ? `<span class="mark">!</span>안 읽은 댓글 <span><b>${unread}</b>건</span>` : '안 읽은 댓글 없음';
-    reports.render();
-    check.take(data.check);
+    // 칩과 창은 조각마다: 보드 파일의 값(기록의 점검 · 듣는 대화 · 자리) 하나로 한 조각이 던져도 다른 조각은 그려지게
+    safely(() => reports.render());
+    safely(() => check.take(data.check));
     renderListening();
     band.hidden = data.sample !== true;
-    renderPlace(data);
+    safely(() => renderPlace(data));
   }
 
   /* AI 연결 칩(model.js 의 listenChip): 적는 AI 는 그 역할 색 점, 듣는 대화가 있으면 번지는 점, 그 밖은 흐린 점.
      듣는 대화도 정해 둔 명령 · 주소도 없으면 테두리를 진하게('내 차례'가 기다릴 때와 같은 모양, 알림 빨강은 안 씀). 열린 연결 창도 다시 그림.
-     댓글 칸의 '닿는 대화' 줄(composer.js)도 듣는 대화를 보므로 함께 알림(listeners-changed) */
-  function renderListening() {
+     댓글 칸의 '닿는 대화' 줄(composer.js)도 듣는 대화를 보므로 함께 알림(listeners-changed).
+     실시간 줄이 붙고 끊길 때도 부르므로 던지지 않게 한 조각으로(붙었다는 알림이 끊김으로 읽히지 않게) */
+  const renderListening = () => safely(drawListening);
+  function drawListening() {
     document.dispatchEvent(new Event('listeners-changed'));
     const data = page.board();
     if (!data && live) return;  // 이어졌지만 보드 답이 아직 없으면 "서버에 잇는 중" 그대로
@@ -172,7 +175,7 @@ export function mountTopbar(page) {
   }, isLive => {
     live = isLive;
     renderListening();
-    page.onLive?.(isLive);
+    safely(() => page.onLive?.(isLive));
   });
 
   // 높이 기록: 맨 위 막대(카드 · 칸으로 갈 때 막대 밑으로 숨지 않게), 시연 띠 · 꼬리말(보드의 칸 띠가 꼬리말까지 첫 화면 안에 들게. 숨으면 0)

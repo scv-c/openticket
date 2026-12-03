@@ -5,7 +5,7 @@
    구역들 맨 아래에 '역할 더하기' 상자(보드 설정으로).
    카드를 다른 구역으로 끌면 담당을 바꿈(PATCH). 실시간 줄(SSE)이 오면 보드와 내 차례를 다시 읽음 */
 import * as api from './api.js';
-import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderPhrase } from './model.js';
+import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderPhrase, shownName } from './model.js';
 import { TEXT, hostChoices, refusalText } from './roles.js';
 import { mountTopbar } from './topbar.js';
 import { turnList } from './turn.js';
@@ -13,7 +13,7 @@ import { seatHtml } from './connect.js';
 import { setupThread, closeThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { enableDrag, isDragging, near } from './drag.js';
-import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml } from './ui.js';
+import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
 import { bootLang, setBoardLang, applyText } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -46,20 +46,18 @@ const ownerSection = card => activeRole(state.data?.people ?? [], card.owner);
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
+/* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
 function render() {
   if (!state.data) return;
   // 구역 틀은 참여자 · 이름 · 하는 일 · 역할 정의가 바뀔 때 다시 만듦(보드 설정에서 바꾸면 바로 보이게)
-  const key = JSON.stringify(workers().map(worker => [worker.id, worker.kind, worker.name, worker.about, worker.harness]));
-  if (peopleEl.dataset.key !== key) {
-    peopleEl.dataset.key = key;
-    buildWorkers();
-  }
-  renderWorkers();
-  renderAddRole();
-  renderPresence();
-  renderPins();
-  topbar.render();
-  placeThread();
+  safely(() => {
+    const key = JSON.stringify(workers().map(worker => [worker.id, worker.kind, worker.name, worker.about, worker.harness]));
+    if (peopleEl.dataset.key !== key) {
+      peopleEl.dataset.key = key;
+      buildWorkers();
+    }
+  });
+  for (const draw of [renderWorkers, renderAddRole, renderPresence, renderPins, () => topbar.render(), placeThread]) safely(draw);
 }
 
 /* 구역 틀을 한 번 만듦(참여자가 바뀔 때만). 나의 구역에는 내 차례 자리, AI 역할에는 '연결하는 법' 단추와 펴는 자리. 맨 아래 역할 더하기 상자.
@@ -134,7 +132,7 @@ function cardBodyHtml(card) {
   const done = countOf(card.stepsDone);
   const segments = Array.from({ length: total }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('');
   return `
-    <div class="card-id">${parent ? `<span class="parent">${escapeHtml(parent.title)}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
+    <div class="card-id">${parent ? `<span class="parent">${escapeHtml(shownName(parent.title))}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
     <h3 class="card-title">${escapeHtml(card.title)}</h3>
     <div class="card-meta"><span class="state${review ? ' is-review' : ''}">${escapeHtml(statusName(state.data, card.status))}</span>${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>
     ${total ? `<div class="bar" aria-hidden="true">${segments}</div>` : ''}`;
@@ -252,10 +250,11 @@ function openHowtoFromHash() {
 }
 addEventListener('hashchange', () => { if (state.data) openHowtoFromHash(); });
 
-/* 지금 보는 카드(가리키기): 누르면 그 카드로 감 */
+/* 지금 보는 카드(가리키기): 누르면 그 카드로 감. 가리키기 파일의 값이 글이 아니면(손으로 고친 보드) 없는 것으로 */
 function renderLooking(section, id) {
   const button = section.querySelector('.looking');
-  const ticket = state.data.pointer?.[id]?.ticket;
+  const pointed = state.data.pointer?.[id]?.ticket;
+  const ticket = typeof pointed === 'string' ? pointed : null;
   button.hidden = !ticket;
   if (!ticket) return;
   button.dataset.go = ticket;

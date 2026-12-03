@@ -1,6 +1,7 @@
 import { langOf } from '../i18n.js';
 import { SPEC } from './tickets.js';
-import { isSession, listenerState, waitingOf } from './events.js';
+import { fromFileOf, isSession, listenerState, waitingOf } from './events.js';
+import { isLocalComment } from './origin.js';
 import { humanAsks, listRequests, myTurn, unseenReports } from './requests.js';
 
 // 서버가 셈해 붙이는 칸(규격 Ⅳ-2). viewer 는 읽음 셈의 주인(화면은 me)
@@ -17,8 +18,9 @@ const asksOf = (state, tickets) => {
   return (id) => ['choose', 'answer'].filter((kind) => asks.get(id)?.some((r) => r.kind === kind));
 };
 
-function descendants(kids, id) {
-  return (kids.get(id) ?? []).flatMap((kid) => [kid, ...descendants(kids, kid.id)]);
+// 아래 티켓 모두. 손으로 고친 파일의 상위 고리(T-1 → T-2 → T-1)에서도 한 장은 한 번만 보고 멈춤
+function descendants(kids, id, seen = new Set([id])) {
+  return (kids.get(id) ?? []).filter((kid) => !seen.has(kid.id) && seen.add(kid.id)).flatMap((kid) => [kid, ...descendants(kids, kid.id, seen)]);
 }
 
 /**
@@ -66,9 +68,10 @@ export function toCard(state, ticket, viewer, kids, asks) {
   return { ...card, ...computed(state, ticket, viewer, kids, asks) };
 }
 
-// 티켓 한 장 = 파일의 모든 칸 + 댓글 + 셈한 칸
+// 티켓 한 장 = 파일의 모든 칸 + 댓글 + 셈한 칸. 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에는 origin: 'file'
 export function toFull(state, ticket, viewer) {
-  return { ...ticket, comments: state.comments[ticket.id] ?? [], ...computed(state, ticket, viewer) };
+  const comments = (state.comments[ticket.id] ?? []).map((c) => (isLocalComment(state, ticket.id, c) ? c : { ...c, origin: 'file' }));
+  return { ...ticket, comments, ...computed(state, ticket, viewer) };
 }
 
 // 옮기기의 답(POST /api/tickets/<id>/move, 명령 move): 티켓 한 장 + 자동으로 끝났으면 auto, 머물렀으면 held(기다리는 [{id, kind}])
@@ -91,7 +94,7 @@ export function toCards(state, viewer, archived = false) {
  * 보드 한 판(GET /api/board 의 답, 규격 Ⅴ-1). statuses: 상태 칸(왼쪽부터), reportCount: 이 사람이 아직 안 본 새로 끝난 일 수.
  * delivery: 받는 곳 정하기(규격 Ⅴ-3)의 받을 역할이 없는 일에 쓰는 config.local.json 의 기본 대화 · 기본 방식만(서버가 쓰는 값: 대화 번호가 될 수 없는
  *   기본 대화는 null). 명령 · 주소 · 포트는 화면으로 안 나감.
- * waiting: 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 글 수(쌓인 글).
+ * waiting: 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 글 수(쌓인 글). fromFile: 같은 셈의 파일에 있던 글(사람의 말로 전하지 않음).
  * sample: 시연 보드(init --sample)면 true. place · command: 보드 폴더의 자리({project, board, path})와 이 컴퓨터에서 이 도구를 부르는
  *   명령의 앞부분. 화면이 모르는 것이라 서버가 뜰 때 state 에 붙인 것을 그대로 실음(파일에는 안 적음).
  * lang: 보일 언어(langOf: 지원 언어 하나. 적힌 값이 목록 밖이면 en, 칸이 없으면 ko).
@@ -105,7 +108,7 @@ export function boardOf(state, viewer, at) {
     spec: SPEC, levels: state.config.levels, statuses: state.config.statuses, people: state.config.people, notices: state.config.notices, lang: langOf(state.config),
     tickets: toCards(state, viewer), pointer: state.pointer,
     listeners: state.listeners.map((l) => ({ ...l, state: listenerState(l, at) })),
-    waiting: waitingOf(state),
+    waiting: waitingOf(state), fromFile: fromFileOf(state),
     delivery: { defaultSession: isSession(state.local?.defaultSession) ? state.local.defaultSession : null, defaultMode: state.local?.defaultMode ?? 'session' },
     myTurnCount: myTurn(listRequests(state), viewer).length, reportCount: unseenReports(state, viewer).length,
     lastSeq: state.events.at(-1)?.seq ?? 0,

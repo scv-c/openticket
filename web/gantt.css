@@ -16,6 +16,8 @@
 .today-btn:hover { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); }
 .today-btn:active { transform: scale(.97); }
 .range { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 기간을 잘라 한마디가 붙으면 줄을 넘겨 접음(좁은 폭에서 쪽이 옆으로 넘치지 않게) */
+.range.is-cut { min-width: 0; white-space: normal; }
 .readonly {
   margin-left: auto; padding: 0 7px;
   border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm);

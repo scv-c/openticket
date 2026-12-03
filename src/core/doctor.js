@@ -2,7 +2,7 @@ import { matchLang, t } from '../i18n.js';
 import { OtError, fail } from './errors.js';
 import { checkDate } from './dates.js';
 import { imageType, sizeText } from './images.js';
-import { lineText } from './people.js';
+import { lineText, oneLine } from './text.js';
 import { statusOf } from './statuses.js';
 import { bad, checkConfig, checkParent, isPerson } from './tickets.js';
 
@@ -19,12 +19,19 @@ export function checkBoard(state, files) {
   const problems = [];
   const add = (code, path, ticket, message) => problems.push({ code, path, ticket, message });
 
+  // 설정: 틀려 기본값으로 읽은 칸(store 의 readConfigFile)과 지금 판의 설정 검사. 기록: 깨진 줄(전달과 셈에서 뺀 줄)
+  for (const odd of state.configProblems ?? []) add('invalid_field', 'config.json', null, t('config.fieldDefault', odd));
   const configProblem = checkConfig(state.config);
   if (configProblem) add('invalid_field', 'config.json', null, configProblem);
+  for (const { line, why } of state.brokenEvents ?? []) add('broken_file', 'events.jsonl', null, t('doctor.eventLine', { line, why }));
   // 목록 밖의 언어(남이 건넨 보드, 더 새 도구가 적은 값): 보드는 영어로 보이고 값은 그대로. 설정 검사에는 안 넣음(서버가 그대로 뜨게)
   const { lang } = state.config;
   if (lang != null && !matchLang(lang)) add('invalid_field', 'config.json', null, t('doctor.langUnknown', { lang: lineText(lang, 20) }));
-  for (const [id, broken] of Object.entries(state.broken)) add('broken_file', broken.path, id, broken.message ?? `${broken.line}째 줄의 모양이 틀림`);
+  // 깨진 파일의 글이 그 경로로 시작하면 떼어 냄(자리에 이미 실려 경로가 두 번 찍히지 않게)
+  for (const [id, broken] of Object.entries(state.broken)) {
+    const message = broken.message?.startsWith(`${broken.path} `) ? broken.message.slice(broken.path.length + 1) : broken.message;
+    add('broken_file', broken.path, id, message ?? `${broken.line}째 줄의 모양이 틀림`);
+  }
 
   // 티켓: 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일
   const levels = state.config.levels.map((level) => level.id);
@@ -40,15 +47,17 @@ export function checkBoard(state, files) {
         add(error.code, path, ticket.id, error.message);
       }
     };
-    rule(() => levels.includes(ticket.level) || bad('level', `없는 단계: ${ticket.level}`));
-    rule(() => statusOf(state.config, ticket.status) || bad('status', `없는 상태: ${ticket.status}`));
-    rule(() => ticket.owner == null || isPerson(state, ticket.owner) || bad('owner', `없는 참여자: ${ticket.owner}`));
+    // 까닭에 되돌려 보이는 티켓 파일의 값은 한 줄로 펴서 20자까지(점검 줄 · 깨운 줄에 실림)
+    const shown = (value) => lineText(value ?? '?', 20);
+    rule(() => levels.includes(ticket.level) || bad('level', `없는 단계: ${shown(ticket.level)}`));
+    rule(() => statusOf(state.config, ticket.status) || bad('status', `없는 상태: ${shown(ticket.status)}`));
+    rule(() => ticket.owner == null || isPerson(state, ticket.owner) || bad('owner', `없는 참여자: ${shown(ticket.owner)}`));
     rule(() => (checkDate('start', ticket.start ?? null), checkDate('due', ticket.due ?? null)));
-    rule(() => !(ticket.start && ticket.due && ticket.start > ticket.due) || fail('invalid_dates', `시작(${ticket.start})이 마감(${ticket.due})보다 늦음`));
+    rule(() => !(ticket.start && ticket.due && ticket.start > ticket.due) || fail('invalid_dates', `시작(${shown(ticket.start)})이 마감(${shown(ticket.due)})보다 늦음`));
     rule(() => checkParent(state, ticket.level, ticket.parent ?? null));
     const parent = state.tickets[ticket.parent];
     if (parent && ((ticket.start && parent.start && ticket.start < parent.start) || (ticket.due && parent.due && ticket.due > parent.due))) {
-      add('invalid_dates', path, ticket.id, `상위 ${parent.id}의 기간(${parent.start ?? '?'} ~ ${parent.due ?? '?'}) 밖(${ticket.start ?? '?'} ~ ${ticket.due ?? '?'})`);
+      add('invalid_dates', path, ticket.id, `상위 ${parent.id}의 기간(${shown(parent.start)} ~ ${shown(parent.due)}) 밖(${shown(ticket.start)} ~ ${shown(ticket.due)})`);
     }
     // 상위 고리: 따라 올라가다 자기에게 돌아오면(고리 안의 티켓만 알림, 그 아래 티켓은 조용히)
     for (let p = parent, seen = new Set(); p && !seen.has(p.id); p = state.tickets[p.parent]) {
@@ -61,7 +70,7 @@ export function checkBoard(state, files) {
     for (const image of ticket.images ?? []) {
       const file = image.url.slice(1);
       referenced.set(file, ticket.id);
-      if (!paths.has(file)) add('not_found', file, ticket.id, `그림 ${image.n}의 파일이 없음`);
+      if (!paths.has(file)) add('not_found', file, ticket.id, `그림 ${shown(image.n)}의 파일이 없음`);
     }
   }
 
@@ -86,5 +95,5 @@ export function checkBoard(state, files) {
   return problems.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code) || a.message.localeCompare(b.message));
 }
 
-// 문제 한 줄(명령 출력, 기다리는 세션의 줄)
-export const problemLine = (p) => `${p.path}: ${p.message} [${p.code}]`;
+// 문제 한 줄(명령 출력, 기다리는 세션의 줄). 자리와 글은 한 줄로(파일 이름 · 설정 값이 섞여 있음)
+export const problemLine = (p) => `${oneLine(p.path)}: ${oneLine(p.message)} [${oneLine(p.code)}]`;

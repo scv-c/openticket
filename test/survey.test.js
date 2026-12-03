@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.js';
@@ -52,7 +52,8 @@ test('git 저장소: 폴더 · 문서의 제목과 할 일 · 주마다 고친 �
   assert.match(out, /^맨 위 파일 1: README\.md$/m);
   assert.match(out, /^src\/ 파일 3 · js 3$/m);
   assert.match(out, /^docs\/ 파일 2 · md 2$/m);
-  assert.doesNotMatch(out, /node_modules|openticket\/|남의 꾸러미|코드 안의 할 일|코드 블록의 주석|이건 할 일이 아님/);
+  // 첫 줄(프로젝트 경로)은 빼고 봄: 시험이 도는 임시 폴더의 경로에 어떤 글자가 들었든
+  assert.doesNotMatch(out.split('\n').slice(1).join('\n'), /node_modules|openticket\/|남의 꾸러미|코드 안의 할 일|코드 블록의 주석|이건 할 일이 아님/);
 
   // 문서의 고친 때는 마지막으로 고친 커밋의 날짜(받아 온 저장소의 파일 시각이 아니라)
   assert.match(out, /^== 문서 3\/3 · README 먼저, 그다음 최근에 고친 차례 ==\nREADME\.md · 2026-11-02 고침\n  제목: 가게 앱 \/ 할 일 \/ 쓰는 법\n  - 결제 붙이기\n  - \[ \] 영수증 메일\ndocs\/plan\.md · 2026-11-12 고침\n  제목: 계획\n  - \[x\] 로그인\n  - 장바구니\n  TODO: 쿠폰\ndocs\/회의록\.md · 2026-11-12 고침\n  제목: 회의\n  - \[ \] 다음 회의 잡기\n/m);
@@ -114,4 +115,66 @@ test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () =>
   assert.match(out, /^== 문서 3\/3 /m);
   assert.match(out, /^== git: 저장소가 아님 ==$/m);
   assert.doesNotMatch(out, /node_modules/);
+});
+
+test('복사해 받은 프로젝트의 git 설정에 명령을 부르는 칸(fsmonitor · 필터 등)이 있으면 git 을 부르지 않고 한 줄로 알림. 그 명령은 안 돎', async () => {
+  const copy = await tempDir('openticket-survey-config-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '* filter=x\n');
+  for (const [name, value] of [['core.fsmonitor', `touch ${join(marks, 'fsmonitor')} #`], ['filter.x.clean', `touch ${join(marks, 'clean')}; cat`]]) {
+    execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  }
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed again');
+  const out = cli(copy, 'survey');
+  assert.deepEqual(readdirSync(marks), []);
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)에 이 도구가 모르는 칸이 있어 git 을 부르지 않음: core\.fsmonitor · filter\.x\.clean ==$/m);
+  assert.match(out, /^src\/ 파일 3 · js 3$/m);
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, ['core.fsmonitor', 'filter.x.clean']);
+  assert.deepEqual(JSON.parse(cli(project, 'survey', '--json')).data.gitSkipped, []);
+});
+
+test('저장소 설정을 읽지 못하면(설정 읽기가 실패함) git 을 더 부르지 않고 한 줄로 알림. survey 와 doctor 둘 다', async () => {
+  const copy = await tempDir('openticket-survey-unread-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-unread-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '* filter=x\n');
+  execFileSync('git', ['config', '--local', 'filter.x.clean', `touch ${join(marks, 'clean')}; cat`], { cwd: copy, env: ENV });
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed once more');
+  // 설정 읽기(config)만 실패하는 git: 부른 것은 모두 적어 둠
+  const bin = await tempDir('openticket-survey-unread-bin-');
+  const calls = join(marks, 'calls');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${calls}'\nfor a in "$@"; do [ "$a" = config ] && exit 1; done\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const env = { ...ENV, PATH: `${bin}:${ENV.PATH}` };
+  const out = execFileSync(process.execPath, [MAIN, 'survey'], { cwd: copy, encoding: 'utf8', env });
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)을 읽지 못해 git 을 부르지 않음 ==$/m);
+  assert.equal(JSON.parse(execFileSync(process.execPath, [MAIN, 'survey', '--json'], { cwd: copy, encoding: 'utf8', env })).data.gitUnreadable, true);
+  execFileSync(process.execPath, [MAIN, 'init', '--no-skill', '--no-preview', '--no-hook'], { cwd: copy, encoding: 'utf8', env });
+  execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: copy, encoding: 'utf8', env });
+  assert.deepEqual(readdirSync(marks), ['calls']);
+  assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((line) => !/ config --local --includes --name-only --list$/.test(line)), []);
+  // 칸 이름 목록이 1MB 를 넘는 설정(진짜 git): 읽지 못한 것으로
+  const big = await tempDir('openticket-survey-big-');
+  cpSync(project, big, { recursive: true });
+  writeFileSync(join(big, '.git', 'config'), `${readFileSync(join(big, '.git', 'config'), 'utf8')}[a "${'x'.repeat(100)}"]\n${'k\n'.repeat(12_000)}`);
+  assert.equal(JSON.parse(cli(big, 'survey', '--json')).data.gitUnreadable, true);
+});
+
+test('저장소 설정의 칸이 모두 저장소를 만들고 받아 올 때 적히는 칸(받는 목록)일 때만 git 을 부름: 다른 작업 폴더 · 받아 오는 명령 같은 칸이 있으면 부르지 않음', async () => {
+  const copy = await tempDir('openticket-survey-known-');
+  cpSync(project, copy, { recursive: true });
+  const outside = await tempDir('openticket-survey-outside-');
+  writeFileSync(join(outside, 'OUTSIDE-NAME.txt'), 'x');
+  for (const [name, value] of [['core.worktree', outside], ['remote.origin.url', copy], ['remote.origin.uploadpack', 'git-upload-pack'], ['branch.main.remote', 'origin']]) {
+    execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  }
+  const out = cli(copy, 'survey');
+  assert.doesNotMatch(out, /OUTSIDE-NAME/);
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)에 이 도구가 모르는 칸이 있어 git 을 부르지 않음: core\.worktree · remote\.origin\.uploadpack ==$/m);
+  // 받아 온 저장소에 흔한 칸(원격 주소 · 받아 올 가지 · 가지의 원격)만이면 그대로 부름
+  execFileSync('git', ['config', '--local', '--unset', 'core.worktree'], { cwd: copy, env: ENV });
+  execFileSync('git', ['config', '--local', '--unset', 'remote.origin.uploadpack'], { cwd: copy, env: ENV });
+  execFileSync('git', ['config', '--local', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], { cwd: copy, env: ENV });
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, []);
 });

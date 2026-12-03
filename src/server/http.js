@@ -3,7 +3,7 @@ import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fail } from '../core/errors.js';
 import { MAX_IMAGE } from '../core/images.js';
-import { insideBoard, isPort } from '../store/board.js';
+import { isPort, readImageFile } from '../store/board.js';
 
 // HTTP 의 그릇: 답 보내기, 몸통 읽기, 빈 포트 찾기, 화면 파일(web/)과 보드 그림 내보내기
 const WEB = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -85,11 +85,10 @@ export async function listenFrom(server, first) {
   }
 }
 
-// 보드의 images/ 안 그림만. 링크는 따라가지 않고 없는 그림으로(store 의 insideBoard)
+// 보드의 images/ 안 그림만. 링크 · 보통 파일이 아닌 것은 따라가거나 읽지 않고 없는 그림으로(store 의 readImageFile)
 export async function serveImage(res, dir, pathname) {
-  const [, id, file] = pathname.match(/^\/images\/([MT]-\d+)\/(\d+\.(?:png|jpe?g|webp|gif))$/) ?? fail('not_found', '없는 그림');
-  const path = await insideBoard(dir, join(dir, 'images', id, file)).catch(() => fail('not_found', '없는 그림'));
-  const data = await readFile(path).catch(() => fail('not_found', '없는 그림'));
+  const [, file] = pathname.match(/^\/images\/[MT]-\d+\/(\d+\.(?:png|jpe?g|webp|gif))$/) ?? fail('not_found', '없는 그림');
+  const data = (await readImageFile(dir, pathname).catch(() => null)) ?? fail('not_found', '없는 그림');
   res.writeHead(200, { 'content-type': TYPES[extname(file)], 'x-content-type-options': 'nosniff', ...SAME_ORIGIN }).end(data);
 }
 

@@ -1,23 +1,13 @@
+import { t } from '../i18n.js';
+import { isLocalComment } from './origin.js';
 import { activeRole } from './people.js';
 import { approveMode, kindOf } from './statuses.js';
+import { oneLine } from './text.js';
 
 // 요청과 "내 차례"(규격 Ⅳ-6): 저장하지 않고 티켓, 댓글, 기록에서 셈
 // 고르기(choose) · 승인(approve) · 답하기(answer)는 받는 사람이 손을 써야 끝남, 참고(fyi)는 읽으면 끝남
 export const TURN_KINDS = ['choose', 'approve', 'answer'];
 const humansOf = (state) => state.config.people.filter((p) => p.kind === 'human').map((p) => p.id);
-
-/**
- * 줄바꿈과 그 둘레의 빈칸을 빈칸 하나로(물음 한 줄, 기다리는 줄). 줄마다 다듬어 이어 붙여 글 길이에 비례한 시간에 셈.
- * @param {string} text
- * @returns {string} 줄바꿈이 없으면 text 그대로
- */
-export function oneLine(text) {
-  const lines = text.split('\n');
-  if (lines.length === 1) return text;
-  const last = lines.length - 1;
-  return lines.map((line, i) => (i === 0 ? line.trimEnd() : i === last ? line.trimStart() : line.trim()))
-    .filter((line, i) => line || i === 0 || i === last).join(' ');
-}
 
 /**
  * 댓글을 받는 사람: 댓글의 to. 사람이 받는 사람 없이 단 댓글은 그 티켓의 담당에게 간 것으로 봄(화면 댓글 칸과 같음).
@@ -29,10 +19,18 @@ export function addressedTo(state, ticket, comment) {
   return human && ticket.owner ? [ticket.owner] : [];
 }
 
+// 요청을 만든 댓글(fromFileRequest 가 번호로 다시 찾지 않고 그 댓글 객체로 들어온 길을 봄). 요청 객체를 열쇠로, 답의 칸에는 안 실림
+const SOURCES = new WeakMap();
+
 export function listRequests(state) {
   const humans = humansOf(state);
   const requests = [];
-  const add = (ticket, key, fields) => requests.push({ id: `${ticket.id}:${key}`, ticket: ticket.id, answer: null, doneAt: null, ...fields });
+  // 요청 한 건. 칸 차례는 규격의 예와 같게(id, kind, ticket, by, to, ask, state, at, answer, doneAt). source 는 그 요청을 만든 댓글
+  const add = (ticket, key, f, source) => {
+    const request = { id: `${ticket.id}:${key}`, kind: f.kind, ticket: ticket.id, by: f.by, to: f.to, ask: f.ask, state: f.state, at: f.at, answer: f.answer ?? null, doneAt: f.doneAt ?? null };
+    if (source) SOURCES.set(request, source);
+    requests.push(request);
+  };
   // 기록을 티켓별로 한 번 묶음(기록 차례 그대로. 티켓마다 기록 전체를 훑지 않게). 셀 때마다 새로 만들고 버림
   const eventsOf = Map.groupBy(state.events, (e) => e.ticket);
 
@@ -75,18 +73,38 @@ export function listRequests(state) {
         add(ticket, `c${c.n}`, {
           kind: 'answer', by: c.by, to, ask: oneLine(c.text), state: reply ? 'done' : 'waiting', at: c.at,
           ...(reply && { answer: reply.text, doneAt: reply.at }),
-        });
+        }, c);
       } else if (c.to?.length) {
         const readBy = (p) => Math.max(state.read[p]?.[ticket.id] ?? 0, state.read[activeRole(state.config, p)]?.[ticket.id] ?? 0) >= c.n;
-        add(ticket, `c${c.n}`, { kind: 'fyi', by: c.by, to: roles(c.to), ask: oneLine(c.text), state: c.to.every(readBy) ? 'done' : 'waiting', at: c.at });
+        add(ticket, `c${c.n}`, { kind: 'fyi', by: c.by, to: roles(c.to), ask: oneLine(c.text), state: c.to.every(readBy) ? 'done' : 'waiting', at: c.at }, c);
       }
     }
   }
-  // 칸 차례를 규격의 예와 같게 맞추고, 오래된 것부터
-  return requests
-    .map(({ id, kind, ticket, by, to, ask, state: s, at, answer, doneAt }) => ({ id, kind, ticket, by, to, ask, state: s, at, answer, doneAt }))
-    .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
+  // 오래된 것부터
+  return requests.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
 }
+
+/**
+ * 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 댓글)에서 온 요청인가: 답하기 · 참고만. 내 차례(명령 turn · draw turn · 훅 글)에서는 빼고 한 줄로 알림.
+ * 그 요청을 만든 댓글로 봄(listRequests 가 준 요청 객체가 아니면 모르는 댓글이라 파일에 있던 것으로)
+ * @param {object} state 보드 한 판
+ * @param {object} request listRequests 의 요청 한 건
+ * @returns {boolean}
+ */
+export function fromFileRequest(state, request) {
+  if (request.kind !== 'answer' && request.kind !== 'fyi') return false;
+  return !isLocalComment(state, request.ticket, SOURCES.get(request));
+}
+
+/**
+ * 차례에서 뺀 파일에 있던 댓글의 요청을 알리는 한 줄(명령 turn · draw turn): 건수 · 요청 번호(다섯까지) · 읽는 길(티켓마다 openticket show, 셋까지).
+ * @param {object[]} skipped 뺀 요청들(listRequests 의 모양)
+ * @returns {string|null} 없으면 null
+ */
+export const turnFileLine = (skipped) => (skipped.length ? t('cli.turnFromFile', {
+  n: skipped.length, ids: skipped.slice(0, 5).map((r) => r.id).join(' · ') + (skipped.length > 5 ? ' …' : ''),
+  tickets: [...new Set(skipped.map((r) => r.ticket))].slice(0, 3).join(' · openticket show '),
+}) : null);
 
 /**
  * "내 차례" = to 에 내가 있고 기다리는 고르기 · 승인 · 답하기.

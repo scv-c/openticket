@@ -78,12 +78,17 @@ test('더하기 미리 검사: 같은 표를 화면과 서버에 넣으면 같�
   }
 });
 
-// 역할 정의: [보낼 값, 까닭]. 맨 앞의 / 나 @ 하나와 앞뒤 빈칸은 떼고 받음, 경로 · 점 · 빈칸 · 대문자 · 64자 넘음은 거절
+// 역할 정의: [보낼 값, 까닭]. 맨 앞의 @agent- 나, / 나 @ 하나와 앞뒤 빈칸은 떼고 받음, 경로 · 점 · 빈칸 · 대문자 · 64자 넘음은 거절
 const HARNESS_TABLE = [
   ['researcher-agent', null],
   ['/researcher-agent', null],
   ['@team-designer', null],
   ['  /researcher-agent  ', null],
+  ['@agent-researcher-agent', null],
+  [' @agent-team-qa ', null],
+  ['@agent-', 'harness_format'],
+  ['@agent-Upper', 'harness_format'],
+  ['@agent-/x', 'harness_format'],
   ['plugin:skill-name', null],
   ['a1-b2', null],
   ['x'.repeat(64), null],
@@ -304,4 +309,9 @@ test('까닭 이름의 화면 글: 서버가 실을 수 있는 까닭 모두에 
   assert.equal(refusalText(refusal(board(), { action: 'rename', id: 'nobody', name: '누구' })), '그사이 역할이 바뀌었어요. 지금 목록을 보고 다시 해 주세요');
   assert.equal(refusalText({ code: 'offline', message: '서버에 닿지 않아요' }), TEXT.offline);
   assert.equal(refusalText({ code: 'locked', message: '다른 곳이 보드에 쓰는 중' }), '다른 곳이 보드에 쓰는 중');
+  // 모르는 까닭은 물려받는 이름(__proto__ · constructor 등)이어도 모르는 까닭: 서버의 글
+  for (const reason of ['__proto__', 'constructor', 'toString']) {
+    assert.equal(problemText(reason), '', reason);
+    assert.equal(refusalText({ code: 'bad_request', message: '서버의 글', details: { reason } }), '서버의 글', reason);
+  }
 });

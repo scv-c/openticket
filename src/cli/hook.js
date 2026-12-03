@@ -1,13 +1,14 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { talkOf, waitingOf } from '../core/events.js';
-import { aboutText, harnessText, hostOf, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
-import { listRequests, myTurn, unseenReports } from '../core/requests.js';
-import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
+import { fileEventsOf, talkOf, waitingOf } from '../core/events.js';
+import { heldLine, hostOf, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
+import { fromFileRequest, listRequests, myTurn, unseenReports } from '../core/requests.js';
+import { firstOf, kindOf, statusName } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
+import { idText, lineText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { langOf, setLang } from '../i18n.js';
+import { langOf, setLang, t } from '../i18n.js';
 import { findBoard, loadBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
@@ -15,12 +16,9 @@ import { findBoard, loadBoard } from '../store/board.js';
 // 이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나 더(120자 안, 넘으면 끝의 하는 일부터 자름).
 // 역할 줄의 이름 · 번호는 듣기 시작할 때의 줄과 같게 다듬음(이름은 12자까지, 번호는 번호 꼴이 아니면 -).
 // init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
-// 보드 폴더의 글(설정, run/ 파일)은 글만 받아 줄바꿈 같은 빈칸을 한 칸으로 편 뒤에 자름(글이 아닌 값은 빈 글)
-const clip = (text, size) => {
-  const line = typeof text === 'string' ? text.replace(/\s+/g, ' ') : '';
-  return line.length > size ? `${line.slice(0, size - 1)}…` : line;
-};
-// 규칙 줄 · 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자): 보드 설정의 글이 규칙 줄을 길게 바꾸지 못하게
+// 보드 폴더의 글(설정, run/ 파일)은 글만 받아 한 줄로 편 뒤에 자름(text.js 의 lineText. 글이 아닌 값은 빈 글)
+const clip = (text, size) => (typeof text === 'string' ? lineText(text, size) : '');
+// 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자). 규칙 줄은 정해진 글만(보드 설정의 글을 싣지 않음)
 const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
 
 // 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣는 역할의 역할 줄. "역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구"
@@ -42,13 +40,14 @@ function hookInput() {
   }
 }
 
-// 쌓인 글(규격 Ⅴ-1 의 보드 답 waiting 과 같은 셈): 자기 대화도 맡은 대화도 깨어 있지 않은 역할 앞에 남은 사람의 글. "디자이너 1건(대화 없음)", 쉬는 대화가 있으면 (쉬는 중)
+// 쌓인 글(규격 Ⅴ-1 의 보드 답 waiting 과 같은 셈): 자기 대화도 맡은 대화도 깨어 있지 않은 역할 앞에 남은 사람의 글. "디자이너 1건(대화 없음)", 쉬는 대화가 있으면 (쉬는 중).
+// 역할 이름은 역할 줄과 같이 줄에 싣는 꼴로 12자까지
 function piledText(state) {
   const at = localStamp(new Date());
   return Object.entries(waitingOf(state)).filter(([, n]) => n).flatMap(([role, n]) => {
     const talks = [role, hostOf(state.config, role)].filter(Boolean).map((id) => talkOf(state, id, at));
     if (talks.some((talk) => talk === 'listening' || talk === 'writing')) return [];
-    return [`${personOf(state.config, role)?.name ?? role} ${n}건(${talks.includes('resting') ? '쉬는 중' : '대화 없음'})`];
+    return [`${nameText(personOf(state.config, role)?.name ?? idText(role), 12)} ${n}건(${talks.includes('resting') ? '쉬는 중' : '대화 없음'})`];
   }).join(', ');
 }
 
@@ -74,26 +73,31 @@ export async function promptText(flags = {}) {
   const pointed = state.pointer.me?.ticket;
   const seen = typeof pointed === 'string' && Object.hasOwn(state.tickets, pointed) ? state.tickets[pointed] : null;
   const doing = Object.values(state.tickets).filter((t) => kindOf(config, t.status) === 'doing' && !t.archivedAt && t.owner && (!role || t.owner === role));
-  // 기다리는 차례의 수는 기록 없이도 같음(기록은 처리된 요청의 때와 사람에만 씀). 기록이 길어져도 빠르게
-  const requests = listRequests({ ...state, events: [] });
+  // 기다리는 차례의 수는 기록 없이도 같음(기록은 처리된 요청의 때와 사람에만 씀). 기록이 길어져도 빠르게.
+  // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고, 파일에 있던 기록과 함께 건수만 한 토막
+  const all = listRequests({ ...state, events: [] });
+  const requests = all.filter((r) => !fromFileRequest(state, r));
+  const fromFile = fileEventsOf(state).length + all.filter((r) => r.state === 'waiting' && fromFileRequest(state, r)).length;
   const reports = unseenReports(state, 'me');
   const piled = piledText(state);
   const now = [
-    seen && `사람이 보는 티켓 ${seen.id} ${clip(seen.title, 20)}(${ago(state.pointer.me.at)})`,
-    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${t.owner}`)).join(', '), 60) || '없음'}`.trim(),
+    seen && `사람이 보는 티켓 ${seen.id} ${nameText(typeof seen.title === 'string' ? seen.title : '', 20)}(${ago(state.pointer.me.at)})`,
+    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${idText(t.owner)}`)).join(', '), 60) || '없음'}`.trim(),
     `사람 차례 ${myTurn(requests, 'me').length}건${role ? ` · ${role} 차례 ${myTurn(requests, [role, ...rolesHeardBy(config, role)]).length}건` : ''}`,
     reports.length && `새로 끝난 일 ${reports.length}건(${clip(reports.map((r) => r.ticket).join(', '), 30)})`,
     piled && `쌓인 글 ${clip(piled, 60)}`,
+    fromFile && t('hook.fromFile', { n: fromFile }),
   ];
-  const raise = toward(columnName(config, firstOf(config, 'review') ? 'review' : 'done'));
+  // 역할 줄의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes). 싣지 않은 칸이 있으면 그 아래 openticket file: 한 줄(빠진 칸만 말함)
   const person = role ? personOf(config, role) : null;
-  const notes = person?.kind === 'ai' && !person.handover ? [harnessText(person), aboutText(person)].filter(Boolean) : [];
-  return [
-    `Open ticket: 이 프로젝트는 ${basename(dir)}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
-    `규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 ${raise} 올림. 물음이나 잡담이면 티켓을 만들지 않음`,
-    notes.length && clip(TEXT.role(`${lineText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
+  const { notes, withheld } = person?.kind === 'ai' && !person.handover ? roleNotes(state, person) : { notes: [], withheld: [] };
+  return printText([
+    `Open ticket: 이 프로젝트는 ${lineText(basename(dir))}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
+    firstOf(config, 'review') ? t('hook.ruleReview') : t('hook.ruleDone'),
+    notes.length && clip(TEXT.role(`${nameText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
+    heldLine(idText(role), withheld),
     `지금: ${now.filter(Boolean).join(' · ')}`,
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean).join('\n'));
 }
 
 // 바로 불렸을 때(node src/cli/hook.js): 글을 찍고, 무슨 일이 있어도 종료 0(대화를 막지 않게)

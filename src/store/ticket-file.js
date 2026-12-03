@@ -1,5 +1,6 @@
 import { OtError } from '../core/errors.js';
 import { isCount, isDay, isStamp, isTicketId, isWord } from '../core/forms.js';
+import { t } from '../i18n.js';
 
 // 티켓 파일 문법(규격 Ⅳ-3): `---` 사이의 머리 칸 + `## <칸>` 절. 모르는 머리 칸은 티켓의 칸으로,
 // 모르는 절은 UNKNOWN 에 글 그대로 두었다가 다시 씀(JSON 에는 안 나감)
@@ -8,7 +9,7 @@ const HEAD = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'sta
 // 값의 꼴(규격 Ⅳ-3): 머리 칸과 꼬리 칸마다 [맞는지, 틀렸을 때의 글]. null 이거나 없는 칸은 보지 않음(빠진 칸은 점검이 짚음)
 const isText = (value) => typeof value === 'string';
 const isLine = (value) => isText(value) && value.trim() !== '' && !value.includes('\n');
-const DAY = [isDay, 'YYYY-MM-DD 날짜'];
+const DAY = [isDay, 'YYYY-MM-DD 날짜(1970~2200년)'];
 const STAMP = [isStamp, '시각(2026-12-03T11:02:10+09:00 꼴)'];
 const WORD = [isWord, '빈칸 · 꺾쇠 · 따옴표 없는 한 낱말'];
 const TEXT = [isText, '글'];
@@ -260,6 +261,8 @@ export function parseComments(text, path) {
       const problem = formProblem({ n: Number(match[1]), by: match[2], at: match[3] }, { n: [isCount, '1 이상의 정수'], by: WORD, at: STAMP })
         ?? formProblem(more, COMMENT);
       if (problem) broken(problem);
+      // 번호는 앞 댓글보다 커야 함(같은 번호 · 줄어드는 번호가 든 파일은 깨진 파일: 번호로 찾는 답글 · 읽음 · 들어온 길이 다른 댓글을 가리키지 않게)
+      if (comments.length && Number(match[1]) <= comments.at(-1).n) broken(t('err.file.commentOrder', { n: Number(match[1]), before: comments.at(-1).n }));
       comments.push({ n: Number(match[1]), by: match[2], at: match[3], text: [], intent: 'note', to: [], ...more });
     } else if (comments.length) {
       comments.at(-1).text.push(line.startsWith(' ###') ? line.slice(1) : line);

@@ -126,6 +126,17 @@ test('닿는 곳 한 줄(받을 역할이 없는 글): 미리보기 대화 → �
   assert.equal(route('me', [lead]), '팀장이 바로 받아요');
 });
 
+// 손으로 고친 보드: 기본 방식(config.local.json)이 모르는 값이거나 듣는 대화의 때가 글이 아니어도 한 줄은 글로
+test('닿는 곳 한 줄: 기본 방식이 물려받는 이름(__proto__ 등)이면 모르는 방식과 같이, 듣는 대화의 때가 글이 아니어도 그대로 셈', () => {
+  for (const defaultMode of ['__proto__', 'constructor', 'toString']) {
+    const delivery = { defaultSession: null, defaultMode };
+    assert.equal(route('legal', [], { delivery }), route('legal', []), defaultMode);
+    assert.equal(route(null, [], { delivery }), route(null, []), defaultMode);
+  }
+  const odd = JSON.parse('{"toString":1,"valueOf":1}');
+  assert.equal(route('legal', [listen('s-a', 'legal', 'listening', odd), listen('s-b', 'legal', 'listening', 5)]), '법무가 바로 받아요');
+});
+
 // 서버가 실제로 보내는 곳(makeEvent 의 to)과, 화면이 보드 답(boardOf: 참여자 · 듣는 대화 · delivery)으로 쓴 한 줄을 나란히
 async function sideBySide() {
   const { state } = await sampleBoard();

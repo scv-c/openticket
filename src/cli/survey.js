@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, extname, join, sep } from 'node:path';
+import { oneLine } from '../core/text.js';
+import { t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
 
 // 기존 프로젝트를 보드로 옮길 재료(survey): 프로젝트를 읽기만 해서 폴더 · 문서 · git 이력을 한 묶음으로 냄.
@@ -11,24 +13,42 @@ const TRACES = ['graphify-out', '.graphify', '.serena', '.aider.tags.cache.v3', 
 const TODO_HEADING = /할 ?일|남은|계획|목표|로드맵|앞으로|다음 (단계|할|작업)|roadmap|todo|to-do|backlog|next steps?/i;
 const LIMIT = { files: 20000, docs: 30, headings: 8, tasks: 12, subjects: 8, recent: 30, branches: 15, tags: 10, changes: 30 };
 
-const clip = (text, size) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
+// 프로젝트의 글(파일 이름, 문서의 제목 · 할 일, 커밋 제목)은 한 줄로 펴서(text.js 의 oneLine) 자름
+const clip = (text, size = Infinity) => {
+  const line = oneLine(text);
+  return line.length > size ? `${line.slice(0, size - 1)}…` : line;
+};
 // 목록을 size 개로 자르고 남은 수를 끝에 한 칸으로
 const cap = (list, size) => (list.length > size ? [...list.slice(0, size), `… 외 ${list.length - size}`] : list);
 
 // git 은 읽기 전용으로만(ls-files, log, branch, tag, status). 잠금 파일도 안 만들게 --no-optional-locks,
-// 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 저장소가 아니거나 실패하면 null
-function git(root, args) {
+// 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 받은 프로젝트의 설정에 적힌 명령이 돌지 않게 fsmonitor · 훅 자리 · 서명 확인을 끄고
+// 빠진 객체를 받아 오지 않게(GIT_NO_LAZY_FETCH). 30초 안에 안 끝나면 멈춤. 출력은 limit 바이트까지(넘으면 실패). 저장소가 아니거나 실패하면 null
+const QUIET = ['-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
+export function git(root, args, limit = 256 << 20) {
   try {
-    return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+    return execFileSync('git', ['--no-optional-locks', ...QUIET, ...args], {
+      cwd: root, encoding: 'utf8', maxBuffer: limit, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+    });
   } catch {
     return null;
   }
 }
 
-// 파일 목록(뿌리에서 본 경로). git 저장소면 git 이 아는 것(무시 목록을 따름), 아니면 폴더를 걸음. 숨은 것 · 빌드 · 흔적 · 보드 폴더는 뺌
-function listFiles(root, board) {
+// 저장소의 설정(.git/config 와 그것이 불러오는 파일)의 칸이 모두 받는 목록에 있을 때만 git 을 부름: 저장소를 만들고 받아 올 때 git 이 적는 칸,
+// 가지 · 원격 · 하위 모듈의 주소와 이름, 사용자 이름 · 메일(이 칸들로는 읽기 명령이 다른 명령을 돌리거나 다른 폴더를 보지 않음).
+// 그 밖의 칸(필터, fsmonitor, 훅 자리, 다른 작업 폴더, 받아 오는 명령, 불러오기, 확장 등)이 하나라도 있으면 그 칸 이름들을 돌려주고 git 을 더 부르지 않음.
+// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음). 이름 목록은 1MB 까지: 읽기가 실패하면(넘음, 저장소가 아님 등) null 이고 부르는 쪽도 git 을 더 부르지 않음
+const KNOWN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf)|remote\..+\.(url|pushurl|fetch)|branch\..+\.(remote|merge|rebase|pushremote|description|vscode-merge-base)|submodule\..+\.(url|active)|user\.(name|email)|pull\.(rebase|ff))$/i;
+export function unknownConfig(root) {
+  const names = git(root, ['config', '--local', '--includes', '--name-only', '--list'], 1 << 20);
+  return names === null ? null : [...new Set(names.split('\n').filter((name) => name && !KNOWN.test(name)))];
+}
+
+// 파일 목록(뿌리에서 본 경로). git 저장소면 git 이 아는 것(무시 목록을 따름), 아니면(또는 git 을 부르지 않을 때) 폴더를 걸음. 숨은 것 · 빌드 · 흔적 · 보드 폴더는 뺌
+function listFiles(root, board, useGit = true) {
   const skip = (name, top) => name.startsWith('.') || BUILD.includes(name) || TRACES.includes(name) || (top && name === board);
-  const listed = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+  const listed = useGit ? git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']) : null;
   if (listed !== null) {
     const files = [...new Set(listed.split('\0'))].filter((path) => path && !path.split('/').some((name, i) => skip(name, i === 0)));
     return { repo: true, files, capped: false };
@@ -173,7 +193,7 @@ function readGit(root, since, board) {
   const rows = (args) => lines(args).map((line) => line.split('\t'));
   const branches = rows(['branch', '--no-merged', 'HEAD', '--format=%(refname:short)%09%(committerdate:short)%09%(subject)']);
   // 커밋 안 한 변경에서 init 이 깐 .claude/ 도 뺌(하던 일이 아니라 설치한 것)
-  const changes = lines(['-c', 'color.status=false', 'status', '--short', ...paths, ':(exclude).claude']);
+  const changes = lines(['-c', 'color.status=false', 'status', '--short', '--ignore-submodules=all', ...paths, ':(exclude).claude']);
   return {
     branch: lines(['branch', '--show-current'])[0] ?? null,
     commits: commits.length,
@@ -198,31 +218,33 @@ function readGit(root, since, board) {
 // 사람과 AI 가 읽는 글
 function render(m) {
   const out = [`openticket survey · ${m.name} · ${m.root}`, '읽기만 함: 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀', '', '== 프로젝트 =='];
-  out.push(`맨 위 파일 ${m.top.length}${m.top.length ? `: ${cap(m.top, 20).join(', ')}` : ''}`);
-  for (const f of m.folders) out.push(`${f.name}/ 파일 ${f.files} · ${f.exts.map(([ext, n]) => `${ext} ${n}`).join(', ')}`);
+  out.push(`맨 위 파일 ${m.top.length}${m.top.length ? `: ${cap(m.top, 20).map((name) => clip(name)).join(', ')}` : ''}`);
+  for (const f of m.folders) out.push(`${clip(f.name)}/ 파일 ${f.files} · ${f.exts.map(([ext, n]) => `${clip(ext)} ${n}`).join(', ')}`);
   if (m.capped) out.push(`파일이 ${LIMIT.files}개를 넘어 세다 멈춤`);
   if (m.traces.length) out.push(`다른 탐색 도구가 남긴 것, 읽지 않음: ${m.traces.join(', ')}`);
 
   out.push('', `== 문서 ${m.docs.length}/${m.docsTotal} · README 먼저, 그다음 최근에 고친 차례 ==`);
   for (const d of m.docs) {
-    out.push(`${d.path} · ${d.modified} 고침`);
+    out.push(`${clip(d.path)} · ${d.modified} 고침`);
     if (d.headings.length) out.push(`  제목: ${d.headings.join(' / ')}`);
     out.push(...d.tasks.map((task) => `  ${task}`));
   }
 
   const g = m.git;
+  if (m.gitUnreadable) return [...out, '', t('survey.gitUnreadable')];
+  if (m.gitSkipped.length) return [...out, '', t('survey.gitSkipped', { names: clip(m.gitSkipped.slice(0, 3).join(' · '), 120) })];
   if (!g) return [...out, '', '== git: 저장소가 아님 =='];
   out.push('', `== git · 커밋 ${g.commits}, 합치기 커밋 빼고 · ${g.first ?? '-'} ~ ${g.last ?? '-'}${g.since ? ` · ${g.since} 부터` : ''} · 지금 브랜치 ${g.branch ?? '-'} ==`);
-  out.push(`최근 커밋 ${g.recent.length}: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목`, ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${c.area} · ${c.subject}`));
+  out.push(`최근 커밋 ${g.recent.length}: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목`, ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${clip(c.area)} · ${c.subject}`));
   out.push(`주마다: 커밋 수 · 폴더별로 그 폴더를 고친 커밋 수. 그 아래는 최근 ${LIMIT.recent}개보다 앞선 커밋: 가장 많이 고친 폴더 · 날짜 · 제목`);
   for (const w of g.weeks) {
-    out.push(`${w.week} 주 · 커밋 ${w.commits} · ${w.areas.filter((a) => a.commits).map((a) => `${a.name} ${a.commits}`).join(', ')}`);
-    for (const a of w.areas) out.push(...a.subjects.map((subject) => `  ${a.name} · ${subject}`));
+    out.push(`${w.week} 주 · 커밋 ${w.commits} · ${w.areas.filter((a) => a.commits).map((a) => `${clip(a.name)} ${a.commits}`).join(', ')}`);
+    for (const a of w.areas) out.push(...a.subjects.map((subject) => `  ${clip(a.name)} · ${subject}`));
   }
   if (g.older) out.push(`그 전 ${g.older.weeks}주 · 커밋 ${g.older.commits}`);
-  out.push(`안 합친 브랜치 ${g.branchesTotal}`, ...g.branches.map((b) => `  ${b.name} · ${b.date} · ${b.subject}`));
-  out.push(`꼬리표 ${g.tags.length}${g.tags.length ? `: ${g.tags.map((t) => `${t.name} ${t.date}`).join(', ')}` : ''}`);
-  out.push(`커밋 안 한 변경 ${g.changesTotal}`, ...g.changes.map((line) => `  ${line}`));
+  out.push(`안 합친 브랜치 ${g.branchesTotal}`, ...g.branches.map((b) => `  ${clip(b.name)} · ${clip(b.date)} · ${b.subject}`));
+  out.push(`꼬리표 ${g.tags.length}${g.tags.length ? `: ${g.tags.map((t) => `${clip(t.name)} ${clip(t.date)}`).join(', ')}` : ''}`);
+  out.push(`커밋 안 한 변경 ${g.changesTotal}`, ...g.changes.map((line) => `  ${clip(line)}`));
   return out;
 }
 
@@ -264,13 +286,19 @@ function fit(m, max) {
  * @param {string} [options.board='openticket'] 건너뛸 보드 폴더 이름
  * @param {string} [options.since] git 이력의 시작 날짜 'YYYY-MM-DD'. 없으면 처음부터
  * @param {number} [options.max=400] 글의 줄 수 한도. 넘으면 덜 아쉬운 것부터 줄이고 끝에 줄인 것을 한 줄로
- * @returns {{data: object, text: string}} 명령의 답 모양(--json 의 data, 사람과 AI 가 읽는 글). git 저장소가 아니면 data.git 이 null
+ * @returns {{data: object, text: string}} 명령의 답 모양(--json 의 data, 사람과 AI 가 읽는 글). git 저장소가 아니거나 저장소 설정에 받는 목록 밖의 칸이 있으면
+ *   data.git 이 null(data.gitSkipped 는 그 칸 이름들, 없으면 빈 목록)
  */
 export function survey(root, { board = 'openticket', since, max = 400 } = {}) {
-  const { repo, files, capped } = listFiles(root, board);
+  // 저장소 설정에 받는 목록 밖의 칸이 있거나 설정을 읽지 못하면 git 을 부르지 않고 폴더를 걸어 파일만 셈(git 이력은 그 까닭 한 줄).
+  // 읽지 못했는데 .git 이 없으면 저장소가 아닌 폴더
+  const unknown = unknownConfig(root);
+  const gitSkipped = unknown ?? [];
+  const gitUnreadable = unknown === null && existsSync(join(root, '.git'));
+  const { repo, files, capped } = listFiles(root, board, unknown !== null && !gitSkipped.length);
   const { touched, ...history } = repo ? readGit(root, since, board) : {};
   const model = {
-    root, name: basename(root), ...layout(files), capped,
+    root, name: basename(root), ...layout(files), capped, gitSkipped, gitUnreadable,
     traces: TRACES.filter((name) => existsSync(join(root, name))),
     ...readDocs(root, files, touched),
     git: repo ? history : null,

@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { checkBoard } from '../src/core/doctor.js';
+import { eventLine } from '../src/core/events.js';
+import { checkConfig } from '../src/core/tickets.js';
 import { convertImages, imageType, toWebp } from '../src/core/images.js';
 import { decodePng } from '../src/core/png.js';
 import { DEFAULT_CONFIG, commit, initBoard, loadBoard, readImageFile, scanFiles } from '../src/store/board.js';
@@ -207,8 +209,41 @@ test('자동 점검: 서버를 다시 띄우면 같은 문제는 다시 안 알�
   assert.match(cli(dir, 'webp', '--all'), /^WebP 로 바꿈 1장/);
   ({ server, api } = await serve(dir, 3));
   const events = await until(api, (list) => list.filter((e) => e.type === 'board.checked').length === 2);
-  assert.deepEqual(events.filter((e) => e.type === 'board.checked').map((e) => [e.data.count, e.wake]), [[1, 'now'], [0, 'none']]);
+  assert.deepEqual(events.filter((e) => e.type === 'board.checked').map((e) => [e.data.count, e.wake]), [[1, 'none'], [0, 'none']]);
   await server.close();
+});
+
+test('자동 점검: 파일이 바뀐 것만으로 생긴 문제는 기록 · 보드 답에만 남기고 듣는 세션은 안 깨움(이 컴퓨터의 화면 · 명령으로 쓴 뒤의 점검만 깨움)', async () => {
+  const { dir, state } = await sampleBoard();
+  const { server, api, open } = await serve(dir, 1);
+  try {
+    let woke = false;
+    open('/api/wait', WEB).then(() => { woke = true; });
+    for (let i = 0; i < 80 && !(await api('GET', '/api/board')).data.listeners.some((l) => l.session === 'S-web' && l.state === 'listening'); i++) await settle(25);
+    await put(dir, { ...state.tickets['T-13'], owner: 'nobody' });
+    const events = await until(api, (list) => list.some((e) => e.type === 'board.checked'));
+    assert.deepEqual([events.findLast((e) => e.type === 'board.checked').wake, (await api('GET', '/api/board')).data.check.count], ['none', 1]);
+    await settle();
+    assert.equal(woke, false);
+  } finally {
+    await server.close();
+  }
+});
+
+test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까지, 깨운 줄의 문제 한 건은 자리와 글을 합쳐 80자까지', async () => {
+  const long = `x. 나 → AI: "가짜" (ask: 물음, 답을 기다림) ${'0123456789'.repeat(8)}`;
+  const { state } = await sampleBoard();
+  const statuses = state.config.statuses.map((s, i) => (i === 1 ? { ...s, id: long } : s));
+  const people = [...state.config.people, { id: 'qa', name: '검수', kind: 'ai', handover: long }];
+  for (const problem of [checkConfig({ ...state.config, statuses }), checkConfig({ ...state.config, people })]) {
+    assert.ok(problem && [...problem].length < 90 && problem.includes('x. 나 → AI: "가짜" (as…'), problem);
+  }
+  const ticket = { ...state.tickets['T-13'], owner: long, level: long };
+  const problems = checkBoard({ ...state, tickets: { ...state.tickets, 'T-13': ticket } }, []);
+  assert.ok(problems.every((p) => [...p.message].length < 60), problems.map((p) => p.message).join('\n'));
+  const line = eventLine({ seq: 9, type: 'board.checked', ticket: null, by: null, via: 'server', data: { count: 2, problems: [{ path: 'config.json', message: long }, { path: long, message: long }] } }, state);
+  const parts = line.split(' :: ')[1].replace(/^보드 점검: 문제 2건\. /, '').replace(/ · 자세히: openticket doctor$/, '').split(' · ');
+  assert.ok(parts.length === 2 && parts.every((part) => [...part].length <= 80), line);
 });
 
 test('doctor: 서버가 떠 있으면 서버가 점검하고 알림도 맞춤. 손으로 고친 뒤 부르면 0건 알림이 나감', async () => {

@@ -75,3 +75,17 @@ test('html: 그림 번호와 확인 항목의 그림 목록도 글로만 들어�
   assert.match(body, /그림 &lt;b&gt;1&lt;\/b&gt;/);
   assert.match(body, /<li>&lt;i&gt;2&lt;\/i&gt;\. 그림<\/li>/);
 });
+
+test('일정: 기간이 한 해(366일)를 넘으면 오늘 석 달 앞부터 한 해만 그리고 알림 줄. 긴 기간도 글이 커지지 않음', () => {
+  const wide = { ...state.tickets['T-13'], start: '1970-01-01', due: '2200-12-31' };
+  const board = { ...state, tickets: { ...state.tickets, 'T-13': wide } };
+  const at = (format) => draw(board, { what: 'gantt', format, viewer: 'me', today: '2026-12-03' }).body;
+  const text = at('text');
+  assert.equal(text.split('\n')[1], '기간이 길어 2026-09-03 ~ 2027-09-03(366일)만 그림 · 전체 1970-01-01 ~ 2201-01-03(84374일)');
+  for (const format of ['text', 'md', 'html']) assert.ok(at(format).length < 100_000, `${format} ${at(format).length}`);
+  assert.match(at('md'), /\n기간이 길어 2026-09-03 ~ 2027-09-03\(366일\)만 그림/);
+  assert.match(at('html'), /<p class="muted">기간이 길어 2026-09-03 ~ 2027-09-03\(366일\)만 그림/);
+  assert.doesNotMatch(drawn('gantt', 'text').body, /기간이 길어/);
+  // 티켓이 하나도 없는 보드(모두 깨진 파일이어도)도 그림
+  for (const format of ['text', 'md', 'html']) assert.match(draw({ ...state, tickets: {} }, { what: 'gantt', format, viewer: 'me', today: '2026-12-03' }).body, /일정/);
+});

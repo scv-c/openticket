@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { OtError, fail } from '../core/errors.js';
 import { statusName } from '../core/statuses.js';
@@ -6,14 +6,16 @@ import { changesText } from '../core/dates.js';
 import { checkBoard, problemLine } from '../core/doctor.js';
 import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
+import { idText, lineText, oneLine } from '../core/text.js';
+import { t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
-import { inProject, installHook, installPreview, installSkill } from './install.js';
+import { hookDiffers, inProject, installHook, installPreview, installSkill, previewDiffers, skillDiffers } from './install.js';
 import { writeSample } from './sample.js';
-import { survey } from './survey.js';
+import { git, survey, unknownConfig } from './survey.js';
 
 // 프로젝트에 깔고 옮겨 오고 돌보는 명령: init(보드 · 스킬 · 미리보기 · 훅), hook prompt(말할 때마다 대화에 붙는 글, hook.js),
 // survey(이미 진행 중인 프로젝트를 옮길 재료), import(초안 여러 장을 한 번에), doctor(보드 점검), webp(그림을 WebP 로)
@@ -27,21 +29,94 @@ function importTree(state, { tickets, created, changes }) {
     for (const t of fresh.filter((ticket) => ticket.parent === parent)) {
       const steps = t.steps.length ? ` · 작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}` : '';
       const span = t.start || t.due ? ` · ${t.start ?? '?'} ~ ${t.due ?? '?'}` : '';
-      lines.push(`${'  '.repeat(depth)}- ${t.id} ${t.level} ${t.title} · ${statusName(state.config, t.status)}${t.owner ? ` · ${t.owner}` : ''}${span}${steps} · ref ${refs.get(t.id)}`);
+      lines.push(`${'  '.repeat(depth)}- ${t.id} ${oneLine(t.level)} ${oneLine(t.title)} · ${oneLine(statusName(state.config, t.status))}${t.owner ? ` · ${idText(t.owner)}` : ''}${span}${steps} · ref ${oneLine(refs.get(t.id))}`);
       walk(t.id, depth + 1);
     }
   };
   walk(null, 0);
   for (const id of new Set(fresh.filter((t) => t.parent && !refs.has(t.parent)).map((t) => t.parent))) {
-    lines.push(`- ${id} ${state.tickets[id].title} · 이미 있음`);
+    lines.push(`- ${id} ${oneLine(state.tickets[id].title)} · 이미 있음`);
     walk(id, 1);
   }
-  const levels = state.config.levels.map((l) => [l.name, fresh.filter((t) => t.level === l.id).length]).filter(([, n]) => n);
+  const levels = state.config.levels.map((l) => [oneLine(l.name), fresh.filter((t) => t.level === l.id).length]).filter(([, n]) => n);
   return [
     `들여올 것 ${fresh.length}장, 아직 안 만듦: ${levels.map(([name, n]) => `${name} ${n}`).join(' · ')}`,
     ...lines,
     ...(changes.length ? [`함께 바뀌는 기존 티켓: ${changesText(changes).join(', ')}`] : []),
   ].join('\n');
+}
+
+// 글롭 하나가 경로 하나에 맞는가: 이어진 별표 둘 이상(**)은 아무 글자나, **/ 는 폴더 0개 이상, * 는 / 를 뺀 글자, ? 는 / 를 뺀 한 글자.
+// 되짚기 없이 경로의 자리마다 닿을 수 있는지를 표로 셈(글롭 길이 × 경로 길이): 받은 파일의 어떤 줄도 오래 걸리지 않게
+function globMatches(glob, path) {
+  const tokens = [];
+  for (let i = 0; i < glob.length; i++) {
+    if (glob[i] !== '*') {
+      tokens.push(glob[i]);
+      continue;
+    }
+    let end = i;
+    while (glob[end] === '*') end++;
+    const dirs = end - i > 1 && glob[end] === '/';
+    tokens.push(end - i > 1 ? (dirs ? '**/' : '**') : '*');
+    i = (dirs ? end : end - 1);
+  }
+  let reach = Array.from({ length: path.length + 1 }, (_, p) => p === 0);
+  for (const token of tokens) {
+    const next = new Array(path.length + 1).fill(false);
+    for (let p = 0; p <= path.length; p++) {
+      if (!reach[p]) continue;
+      if (token === '**') {
+        next.fill(true, p);
+        break;
+      }
+      if (token === '**/') {
+        next[p] = true;
+        for (let q = p + 1; q <= path.length; q++) if (path[q - 1] === '/') next[q] = true;
+      } else if (token === '*') {
+        for (let q = p; q <= path.length && (q === p || path[q - 1] !== '/'); q++) next[q] = true;
+      } else if (p < path.length && (token === '?' ? path[p] !== '/' : path[p] === token)) next[p + 1] = true;
+    }
+    reach = next;
+  }
+  return reach[path.length];
+}
+
+// .gitignore 의 한 줄이 보드 폴더 안의 경로(또는 그것을 담은 폴더)를 가리키는가: / 로 시작하거나 가운데 / 가 있으면 맨 위에서 본 경로에,
+// 아니면 이름 하나에 견줌. / 로 끝나면 폴더만
+function ignoreMatches(pattern, path) {
+  const body = pattern.replace(/^\//, '').replace(/\/$/, '');
+  const anchored = pattern.startsWith('/') || body.includes('/');
+  const parts = path.replace(/\/$/, '').split('/');
+  return parts.some((name, i) => {
+    const isDir = i < parts.length - 1 || path.endsWith('/');
+    return (isDir || !pattern.endsWith('/')) && globMatches(body, anchored ? parts.slice(0, i + 1).join('/') : name);
+  });
+}
+
+// 보드 폴더의 .gitignore 에 이 컴퓨터에만 둘 것(run/ · config.local.json)의 줄이 있는지, 그것을 되돌리는 ! 줄이 없는지, git 이 이미 따라가는 그 파일이 없는지,
+// 프로젝트의 .claude/ 항목(스킬 · 미리보기 · 훅)이 이 도구가 까는 것과 같은지. git 은 survey 와 같이 저장소 설정이 받는 목록의 칸뿐일 때만 부름(아니면 그 점검만 건너뜀).
+// 점검의 문제 모양({code, path, ticket, message}). 자리는 .gitignore 는 보드 폴더에서, .claude/ 항목은 프로젝트에서 본 경로
+async function projectProblems(dir) {
+  const project = dirname(dir);
+  const problems = [];
+  const add = (path, message) => problems.push({ code: 'invalid_field', path, ticket: null, message });
+  const path = join(dir, '.gitignore');
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
+  const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
+  if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
+  // 200자를 넘는 되돌리는 줄은 견주지 않고 짚음
+  const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target))));
+  if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
+  const unknown = unknownConfig(project);
+  const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;
+  const files = (tracked ?? '').split('\0').filter(Boolean);
+  if (files.length) add('.gitignore', t('doctor.tracked', { paths: lineText(`${files.slice(0, 3).join(' · ')}${files.length > 3 ? ' …' : ''}`, 120) }));
+  for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project)], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
+    if (what.length) add(item, t('doctor.claudeDiffers', { what: what.join(' · ') }));
+  }
+  return problems;
 }
 
 export const PROJECT_COMMANDS = {
@@ -65,13 +140,18 @@ export const PROJECT_COMMANDS = {
     const next = created && !flags.sample;
     const where = project === process.cwd() ? '이 폴더' : `${dirname(flags.board)} 폴더`;
     const serve = `${COMMAND} serve${dir === resolve('openticket') ? '' : ` --board ${shellWord(flags.board)}`}`;
+    // 이미 있던 항목이 이 도구가 까는 것과 다르면 "그대로 둠" 대신 무엇이 다른지(고치지는 않음)
+    const differs = (item) => item.differs?.join(' · ');
     const lines = [
       created ? `보드 폴더를 만듦: ${dir}${flags.sample ? ' (시연용 티켓 포함)' : ''}` : `보드 폴더가 이미 있어 그대로 둠: ${dir}`,
-      skill && (skill.created ? `스킬을 깖: ${skill.path}` : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
+      skill && (skill.created ? `스킬을 깖: ${skill.path}` : differs(skill) ? t('init.skillDiffers', { path: skill.path, what: differs(skill) })
+        : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
       preview && (preview.broken ? `미리보기 설정을 못 더함: ${preview.path} 가 JSON 이 아님(직접 고쳐 주세요)`
-        : preview.created ? `미리보기 설정을 더함: ${preview.path} (openticket)` : `미리보기 설정이 이미 있어 그대로 둠: ${preview.path} (openticket)`),
+        : preview.created ? `미리보기 설정을 더함: ${preview.path} (openticket)` : differs(preview) ? t('init.previewDiffers', { path: preview.path, what: differs(preview) })
+          : `미리보기 설정이 이미 있어 그대로 둠: ${preview.path} (openticket)`),
       hook && (hook.broken ? `훅을 못 더함: ${hook.path} 가 JSON 이 아니거나 hooks 모양이 다름(직접 고쳐 주세요)`
-        : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
+        : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : differs(hook) ? t('init.hookDiffers', { path: hook.path, what: differs(hook) })
+          : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
       ongoing && "이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요",
       next && `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요`,
       next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`,
@@ -127,6 +207,8 @@ export const PROJECT_COMMANDS = {
       const files = await scanFiles(state);
       data = { problems: checkBoard(state, files), tickets: Object.keys(state.tickets).length, images: files.filter((file) => file.head).length, maxBytes: state.config.content.maxBytes };
     }
+    // 서버의 점검이 보지 않는 것: 보드 폴더의 .gitignore, 프로젝트의 .claude/ 항목이 이 도구가 까는 것과 같은지(고치지 않음)
+    data = { ...data, problems: [...data.problems, ...(await projectProblems(conn.dir))] };
     const { problems } = data;
     const summary = `티켓 ${data.tickets}장 · 그림 ${data.images}장 · 한도 ${sizeText(data.maxBytes)}`;
     return {

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, towardParticle, recentReports, personOf,
+  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName,
 } from '../web/model.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES, toward } from '../src/core/statuses.js';
+import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
 import { moveTicket } from '../src/core/tickets.js';
 import { boardOf } from '../src/core/cards.js';
 import { ctx, sampleBoard } from './helpers.js';
@@ -150,6 +152,71 @@ test('참여자 색: 색 값에 CSS 색 함수가 아닌 함수가 들면 보조
   }
 });
 
+// 보드 파일의 번호는 글이 아닐 수도 있음(듣는 대화 · 기록 · 가리키기 파일을 손으로 고친 보드)
+test('참여자: 번호가 글이 아니면 이름 · 동그라미는 ?, 색은 보조 글자색(던지지 않음)', () => {
+  const people = [{ id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' }];
+  for (const id of [5, true, ['ai'], JSON.parse('{"toString":1,"valueOf":1}')]) {
+    const p = personOf(id, people);
+    assert.deepEqual([p.name, p.short, p.color], ['?', '?', 'var(--brand-text-muted)'], JSON.stringify(id));
+  }
+  assert.deepEqual([personOf(null).name, personOf(undefined).short], ['?', '?']);
+  assert.equal(personOf('ghost').name, 'ghost', '모르는 번호는 그 번호를 이름으로(전과 같음)');
+});
+
+test('참여자 색: 64자를 넘는 색 값은 보조 글자색, 아주 긴 값도 바로', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'CSS');
+  globalThis.CSS = { supports: () => true };
+  try {
+    const color = (value) => personOf('x', [{ id: 'x', name: 'X', kind: 'ai', color: value }]).color;
+    const fits = `rgb(${'1'.repeat(59)})`;
+    assert.equal(fits.length, 64);
+    assert.equal(color(fits), fits, '64자까지는 색 값 그대로');
+    assert.equal(color(`rgb(${'1'.repeat(60)})`), 'var(--brand-text-muted)');
+    const started = performance.now();
+    assert.equal(color('a'.repeat(40_000)), 'var(--brand-text-muted)');
+    const took = performance.now() - started;
+    assert.ok(took < 300, `${Math.round(took)}ms`);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'CSS', saved); else delete globalThis.CSS;
+  }
+});
+
+test('참여자: 아주 긴 이름도 동그라미 한 글자는 첫 글자만 봄(그릴 때마다 이름 전체를 펴지 않음)', () => {
+  const people = [{ id: 'ai', name: `\u{1F600}${'가'.repeat(1_000_000)}`, kind: 'ai' }];
+  const started = performance.now();
+  for (let i = 0; i < 200; i += 1) assert.equal(personOf('ai', people).short, '\u{1F600}');
+  const took = performance.now() - started;
+  assert.ok(took < 300, `${Math.round(took)}ms`);
+});
+
+// 이름 칸은 카드마다 되풀이해 그리는 글: 손으로 고친 설정의 아주 긴 이름도 64자까지만 그림
+test('이름 칸(참여자 · 칸 · 단계 이름)의 글은 64자까지, 넘으면 앞부분과 …', () => {
+  const long = '가'.repeat(100);
+  const cut = `${'가'.repeat(63)}…`;
+  const board = { statuses: [{ id: 'todo', name: long, kind: 'todo' }, ...FIVE.slice(1)], levels: [{ id: 'milestone', name: long }] };
+  assert.equal(personOf('ai', [{ id: 'ai', name: long, kind: 'ai' }]).name, cut);
+  assert.equal(personOf('x'.repeat(100), []).name, `${'x'.repeat(63)}…`, '모르는 번호도');
+  assert.equal(statusName(board, 'todo'), cut);
+  assert.equal(openCounts(board, [card('T-1', 'todo')])[0].name, cut, '담당별 구역 머리의 칸 이름도');
+  assert.equal(levelNameOf(board, 'milestone'), cut);
+  assert.equal(personOf('ai', [{ id: 'ai', name: '가'.repeat(64), kind: 'ai' }]).name, '가'.repeat(64), '64자는 그대로');
+  assert.equal(personOf('ai', [{ id: 'ai', name: '\u{1F600}'.repeat(40), kind: 'ai' }]).name, `${'\u{1F600}'.repeat(32)}…`, '대리 쌍은 가르지 않음');
+});
+
+test('표 찾기: 표에 직접 든 이름만(물려받는 이름 · 글이 아닌 열쇠는 없는 것)', () => {
+  const table = { ask: '사람이 승인' };
+  assert.equal(ownEntry(table, 'ask'), '사람이 승인');
+  for (const key of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 5, null, JSON.parse('{"toString":1}')]) {
+    assert.equal(ownEntry(table, key), null, JSON.stringify(key));
+  }
+});
+
+test('단계 이름: 설정의 이름, 없거나 글이 아니면(손으로 고친 설정) 단계 번호', () => {
+  const board = { levels: [{ id: 'milestone', name: '마일스톤' }, { id: 'epic', name: JSON.parse('{"toString":1,"valueOf":1}') }, { id: 'feature', name: 7 }, { id: 'task', name: 'task' }] };
+  assert.deepEqual(['milestone', 'epic', 'feature', 'task', 'gone'].map((id) => levelNameOf(board, id)), ['마일스톤', 'epic', 'feature', 'task', 'gone']);
+  assert.equal(levelNameOf(null, 'task'), 'task');
+});
+
 test('자리 색 토큰 여섯: 밝은 바탕, 어두운 바탕(설정 · 시스템 두 곳) 차례로 자리 색 값', async () => {
   const css = await readFile(new URL('../web/style.css', import.meta.url), 'utf8');
   const LIGHT = ['#17804B', '#A83280', '#0A7088', '#A65B00', '#5E6E00', '#6A4FC8'];
@@ -158,4 +225,22 @@ test('자리 색 토큰 여섯: 밝은 바탕, 어두운 바탕(설정 · 시스
     const found = [...css.matchAll(new RegExp(`--brand-role-${i + 1}: (#[0-9A-F]{6})`, 'g'))].map((m) => m[1]);
     assert.deepEqual(found, [light, DARK[i], DARK[i]], `자리 ${i + 1}`);
   });
+});
+
+// 안 보이는 글자 · 방향을 바꾸는 글자: 목록은 서버(src/core/forms.js 의 HIDDEN · UNSAFE)와 같은 글 하나. 이름 · 칸 · 단계 이름을 그릴 때 뺌
+test('안 보이는 글자 목록은 서버와 같은 하나: 참여자 · 칸 · 단계 이름을 그릴 때 빼고(그림 글자에 붙는 U+FE0F 는 둠), 64자는 뺀 뒤의 글로 셈', () => {
+  assert.equal(HIDDEN, SERVER_HIDDEN);
+  assert.equal(UNSAFE.source, SERVER_UNSAFE.source);
+  assert.equal(UNSAFE.flags, SERVER_UNSAFE.flags);
+  const bent = '\u202E법무\u200B 검토\u2066';
+  assert.equal(plainText(bent), '법무 검토');
+  assert.equal(plainText('❤\uFE0F 디자인'), '❤\uFE0F 디자인');
+  const who = personOf('legal', [{ id: 'legal', name: bent, kind: 'ai' }]);
+  assert.deepEqual([who.name, who.short], ['법무 검토', '법']);
+  assert.equal(personOf('\u202Eghost', []).name, 'ghost', '모르는 번호를 이름으로 쓸 때도');
+  const board = { statuses: [{ id: 'todo', name: '\u202E할 일', kind: 'todo' }, ...FIVE.slice(1)], levels: [{ id: 'task', name: 'task\u200F' }] };
+  assert.equal(statusName(board, 'todo'), '할 일');
+  assert.equal(levelNameOf(board, 'task'), 'task');
+  assert.equal(shownName(`${'\u200B'.repeat(10)}${'가'.repeat(64)}`), '가'.repeat(64));
+  assert.equal(shownName(`${'\u200B'.repeat(10)}${'가'.repeat(65)}`), `${'가'.repeat(63)}…`);
 });

@@ -4,7 +4,7 @@
    화면마다 다른 것(카드 찾기, 핀 자리, 가리키기, 다시 그리기)은 setupThread 로 받음 */
 import * as api from './api.js';
 import { personOf, timeLabel } from './model.js';
-import { escapeHtml, ICON, showError, placePop, growInput, submitOnEnter } from './ui.js';
+import { escapeHtml, ICON, showError, placePop, growInput, submitOnEnter, fromFileTag } from './ui.js';
 import { mountAim, openQuestions } from './composer.js';
 
 /**
@@ -24,7 +24,7 @@ export function commentHtml(comment, person, { unread = false, buttons = '', tex
   const meta = [timeLabel(comment.at), to && `${to}에게 ${kind}`].filter(Boolean).join(' · ');
   return `<li class="comment${unread ? ' is-unread' : ''}" data-n="${escapeHtml(comment.n)}">
     <span class="avatar" style="--who:${escapeHtml(who.color)}">${escapeHtml(who.short)}${unread ? '<span class="mark">!</span>' : ''}</span>
-    <div><div class="comment-head"><b>${escapeHtml(who.name)}</b><span>${escapeHtml(meta)}</span>${buttons}</div><p>${text}</p></div>
+    <div><div class="comment-head"><b>${escapeHtml(who.name)}</b><span>${escapeHtml(meta)}</span>${fromFileTag(comment)}${buttons}</div><p>${text}</p></div>
   </li>`;
 }
 

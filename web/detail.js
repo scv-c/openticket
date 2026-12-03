@@ -4,11 +4,11 @@
    고치면 서버에 보내고, 실시간 줄(SSE)이 오면 넷을 다시 읽음.
    쪽은 셋으로 나눠 그림: 이 파일(머리 · 하위 · 제목 · 날짜 고치기), detail-work.js(일), detail-talk.js(댓글 · 기록) */
 import * as api from './api.js';
-import { statusName, kindOf, localDate, dueLabel, personOf, subjectParticle, timeLabel, shortDate, countOf } from './model.js';
+import { statusName, kindOf, localDate, dueLabel, personOf, subjectParticle, timeLabel, shortDate, countOf, levelNameOf, ownEntry } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { whoIsAt, paintPresence, pinHtml, pinLabel } from './marks.js';
 import { sendWithConfirm } from './confirm.js';
-import { escapeHtml, setHtml, showError, replay, reduceMotion } from './ui.js';
+import { escapeHtml, setHtml, showError, replay, reduceMotion, safely } from './ui.js';
 import { setupWork } from './detail-work.js';
 import { setupTalk } from './detail-talk.js';
 import { openQuestions } from './composer.js';
@@ -39,7 +39,7 @@ const state = {
 const person = who => personOf(who, state.board?.people);
 const cardOf = ticketId => state.board?.tickets.find(ticket => ticket.id === ticketId);
 const titleOf = ticketId => cardOf(ticketId)?.title ?? '';
-const levelName = level => state.board?.levels.find(item => item.id === level)?.name ?? level;
+const levelName = level => levelNameOf(state.board, level);
 const isTask = () => state.ticket.level === 'task';
 const isDone = ticket => kindOf(state.board, ticket.status) === 'done';
 const ownerAi = () => { const owner = state.ticket.owner; return owner && person(owner).kind === 'ai' ? person(owner) : null; };
@@ -72,18 +72,14 @@ const scheduleLoad = api.batchReads(load);
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
+/* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
 function render() {
   if (!state.ticket) return;
   document.title = `${state.ticket.id} ${state.ticket.title} · Open ticket`;
   $('#note').hidden = true;
   $('#ticket').hidden = false;
   $('#side-col').hidden = false;
-  renderHead();
-  renderChildren();
-  work.render();
-  talk.render();
-  renderPresence();
-  topbar.render();
+  for (const draw of [renderHead, renderChildren, () => work.render(), () => talk.render(), renderPresence, () => topbar.render()]) safely(draw);
 }
 
 /* 티켓 머리: 길 · 제목 · 상태 · 요약 · 한눈 칸 · 댓글 핀 */
@@ -93,7 +89,7 @@ function renderHead() {
   if (state.editing !== 'title') {
     setHtml($('#ticket-title'), `<button class="title-edit" type="button" data-edit="title" title="눌러서 제목 고치기">${escapeHtml(t.title)}</button>`);
   }
-  setHtml($('#state'), `${KIND_ICON[kindOf(state.board, t.status)] ?? ''}${escapeHtml(statusName(state.board, t.status))}`);
+  setHtml($('#state'), `${ownEntry(KIND_ICON, kindOf(state.board, t.status)) ?? ''}${escapeHtml(statusName(state.board, t.status))}`);
   const summary = $('#summary');
   summary.textContent = t.summary || '요약 없음';
   summary.classList.toggle('is-empty', !t.summary);
@@ -171,12 +167,12 @@ function renderPresence() {
   paintPresence([$('#ticket')], $('#tags'), id, whoIsAt(state.board?.pointer).get(id) ?? [], person);
 }
 
-/* 하위 목록(상위 단계만): 카드는 보드에서. 더할 수 있는 단계는 바로 아래 단계와 task */
+/* 하위 목록(상위 단계만): 카드는 보드에서. 더할 수 있는 단계는 바로 아래 단계와 task(번호가 글인 단계만, 이름은 levelNameOf) */
 const childCards = () => (state.ticket.children ?? []).map(child => cardOf(child.id ?? child)).filter(card => card && !card.archivedAt);
 function addableLevels() {
   const levels = state.board?.levels ?? [];
-  const at = levels.findIndex(level => level.id === state.ticket.level);
-  return [...new Set([levels[at + 1], levels.at(-1)])].filter(Boolean);
+  const at = levels.findIndex(level => level?.id === state.ticket.level);
+  return [...new Set([levels[at + 1], levels.at(-1)])].filter(level => typeof level?.id === 'string');
 }
 function renderChildren() {
   $('#children-box').hidden = isTask();
@@ -184,7 +180,7 @@ function renderChildren() {
   const kids = childCards();
   $('#children-count').textContent = kids.length;
   if (state.editing !== 'child') setHtml($('#children'), kids.length ? kids.map(card => `<li>${childHtml(card)}</li>`).join('') : '<li><p class="empty-line">하위 일이 없어요</p></li>');
-  setHtml($('#add-row'), addableLevels().map(level => `<button class="add-child" type="button" data-add="${escapeHtml(level.id)}">${ICON_PLUS}${escapeHtml(level.name)} 더하기</button>`).join(''));
+  setHtml($('#add-row'), addableLevels().map(level => `<button class="add-child" type="button" data-add="${escapeHtml(level.id)}">${ICON_PLUS}${escapeHtml(levelName(level.id))} 더하기</button>`).join(''));
 }
 
 /* 하위 한 줄: 번호 · 제목 · 핀(task) 또는 단계 딱지 / 상태 · 담당 · 마감 · 진행 / 막대 */

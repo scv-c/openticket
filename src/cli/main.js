@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { basename, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { langOf, setLang } from '../i18n.js';
+import { langOf, setLang, t } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
-import { eventLine, talkOf, waitingOf } from '../core/events.js';
+import { eventLine, fromFileOf, talkOf, waitingOf } from '../core/events.js';
+import { isLocalEvent } from '../core/origin.js';
 import { aboutText, changePeople, harnessText, personOf, rolesHeardBy, slotOf } from '../core/people.js';
 import { KINDS, KIND_LABELS, findStatus, firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { moveAnswer, toCards, toFull } from '../core/cards.js';
@@ -12,7 +13,9 @@ import { changeConfig } from '../core/config.js';
 import { changesText } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { addImage, sizeText, toWebp } from '../core/images.js';
-import { listRequests } from '../core/requests.js';
+import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js';
+import { isStamp, isTicketId } from '../core/forms.js';
+import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { findBoard, loadBoard, readConfig } from '../store/board.js';
 import { startServer } from '../server/server.js';
@@ -80,26 +83,32 @@ const ticketId = (id) => (/^[MT]-\d+$/.test(id ?? '') ? id : fail('bad_request',
 // 칸 이름은 보드 설정의 것(config.json 을 바로 읽음)
 const configOf = async (flags) => readConfig((await connect(flags)).dir);
 
-const cardLine = (c, config) => `${c.id} [${statusName(config, c.status)}] ${c.title} · ${c.owner ?? '담당 없음'} · ${c.stepsDone}/${c.stepsTotal}`
+// 보드 파일의 글을 줄에 실을 때: 한 줄 칸은 한 줄로(oneLine), 참여자 번호는 번호 꼴(idText), 여러 줄 칸은 둘째 줄부터 들여 씀(지어낸 줄이 머리 줄처럼 보이지 않게)
+const cardLine = (c, config) => `${c.id} [${lineText(statusName(config, c.status))}] ${oneLine(c.title)} · ${c.owner == null ? '담당 없음' : idText(c.owner)} · ${c.stepsDone}/${c.stepsTotal}`
   + `${c.path.length ? ` · ${c.path.join(' › ')}` : ''}${c.unread ? ` · 안 읽은 댓글 ${c.unread}` : ''}`;
+const indented = (label, text) => {
+  const [first, ...rest] = blockText(text).split('\n');
+  return [`${label}${first}`, ...rest.map((line) => `  ${line}`)];
+};
 
 function ticketText(t, config) {
   const lines = [
-    `${t.id} ${t.title}`,
-    `${t.level} · ${statusName(config, t.status)} · 담당 ${t.owner ?? '없음'}${t.path.length ? ` · 상위 ${t.path.join(' › ')}` : ''}`
+    `${t.id} ${oneLine(t.title)}`,
+    `${oneLine(t.level)} · ${lineText(statusName(config, t.status))} · 담당 ${t.owner == null ? '없음' : idText(t.owner)}${t.path.length ? ` · 상위 ${t.path.join(' › ')}` : ''}`
       + `${t.start || t.due ? ` · ${t.start ?? '?'} ~ ${t.due ?? '?'}` : ''}`,
   ];
-  if (t.summary) lines.push(`요약: ${t.summary} (${t.summaryBy})`);
-  if (t.overview) lines.push(...Object.entries(t.overview).map(([key, text]) => `${key}: ${text}`));
-  if (t.stepsTotal) lines.push(`작업 순서 ${t.stepsDone}/${t.stepsTotal}`, ...t.steps.map((s, i) => `  ${i + 1}. [${s.done ? 'x' : ' '}] ${s.text}`));
-  if (t.progress) lines.push(`진행: ${t.progress}`);
-  lines.push(`막힌 점: ${t.blocked ?? '없음'}`);
-  if (t.checks.length) lines.push('확인', ...t.checks.map((c) => `  [${c.verified ? 'x' : ' '}] ${c.text}`));
-  if (t.decision) lines.push(`정하실 것: ${t.decision.ask} ${t.decision.options.map((o) => `(${o.key}) ${o.name}`).join(' ')}${t.decision.picked ? ` → ${t.decision.picked}` : ' · 고르기 기다림'}`);
-  if (t.images.length) lines.push(`그림: ${t.images.map((image) => `${image.n} ${image.name}`).join(', ')}`);
+  if (t.summary) lines.push(`요약: ${oneLine(t.summary)} (${idText(t.summaryBy)})`);
+  if (t.overview) lines.push(...Object.entries(t.overview).map(([key, text]) => `${key}: ${oneLine(text)}`));
+  if (t.stepsTotal) lines.push(`작업 순서 ${t.stepsDone}/${t.stepsTotal}`, ...t.steps.map((s, i) => `  ${i + 1}. [${s.done ? 'x' : ' '}] ${oneLine(s.text)}`));
+  if (t.progress) lines.push(...indented('진행: ', t.progress));
+  lines.push(...indented('막힌 점: ', t.blocked ?? '없음'));
+  if (t.checks.length) lines.push('확인', ...t.checks.map((c) => `  [${c.verified ? 'x' : ' '}] ${oneLine(c.text)}`));
+  if (t.decision) lines.push(`정하실 것: ${oneLine(t.decision.ask)} ${t.decision.options.map((o) => `(${o.key}) ${oneLine(o.name)}`).join(' ')}${t.decision.picked ? ` → ${t.decision.picked}` : ' · 고르기 기다림'}`);
+  if (t.images.length) lines.push(`그림: ${t.images.map((image) => `${image.n} ${oneLine(image.name)}`).join(', ')}`);
   if (t.children.length) lines.push(`하위: ${t.children.join(', ')}`);
   for (const c of t.comments) {
-    lines.push(`#${c.n} ${c.by}${c.to.length ? ` → ${c.to.join(', ')}` : ''} (${c.intent === 'ask' ? '물음' : '알림'}) ${c.at}`, ...c.text.split('\n').map((line) => `  ${line}`));
+    lines.push(`#${c.n} ${idText(c.by)}${c.to.length ? ` → ${c.to.map(idText).join(', ')}` : ''} (${c.intent === 'ask' ? '물음' : '알림'}) ${c.at}`,
+      ...blockText(c.text).split('\n').map((line) => `  ${line}`));
   }
   return lines.join('\n');
 }
@@ -116,14 +125,14 @@ const changedText = (changes) => (changes?.length ? ` · 함께 바뀜: ${change
 // 설정 글(config): 칸마다 이름(번호, 종류), 끝난 일의 확인 방식. 시연 보드(init --sample)면 첫 줄에 시연 보드 줄(스킬이 이 줄로 알아봄)
 const SAMPLE_LINE = '시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것';
 const MODE_NAMES = { ask: '사람이 승인', notify: '자동으로 끝내고 보고', off: '자동으로 끝내기만' };
-const columnsText = (statuses) => `상태 칸: ${statuses.map((s) => `${s.name}(${s.id}, ${KIND_LABELS[s.kind]})`).join(' · ')}`;
+const columnsText = (statuses) => `상태 칸: ${statuses.map((s) => `${lineText(s.name)}(${s.id}, ${KIND_LABELS[s.kind]})`).join(' · ')}`;
 const modeText = (mode) => `끝난 일의 확인: ${mode}(${MODE_NAMES[mode]})`;
 
 // 바꾼 결과 글: 무엇이 바뀌었나, 새 칸, 옮긴 티켓, 자동으로 바꾸며 끝낸 일과 머문 일
 function configChangedText(a) {
   const { statuses, approveDone } = a.changed;
   if (!statuses && !approveDone) return `바뀐 것 없음\n${columnsText(a.statuses)}\n${modeText(a.notices.approveDone)}`;
-  const name = (kind) => statusName(a, firstOf(a, kind));
+  const name = (kind) => lineText(statusName(a, firstOf(a, kind)));
   return [
     `설정 바꿈: ${[statuses && '상태 칸', approveDone && `확인 방식 ${approveDone.join(' → ')}`].filter(Boolean).join(', ')}`,
     statuses && columnsText(a.statuses),
@@ -163,12 +172,14 @@ const talksOf = (state, at) => Object.fromEntries(state.config.people.filter((p)
 
 // 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
 function peopleText(state, at) {
-  const who = (id) => `${personOf(state.config, id)?.name ?? id}(${id})`;
+  const who = (id) => `${lineText(personOf(state.config, id)?.name ?? '')}(${idText(id)})`;
   const waiting = waitingOf(state);
+  const fromFile = fromFileOf(state);
   return state.config.people.filter((p) => !p.handover).map((p) => {
     if (p.kind === 'human') return `${who(p.id)} 사람`;
     const { by, talk } = talkFor(state, p, at);
-    return [`${who(p.id)} ${slotText(p)}`, by === p.id ? TALK_NAMES[talk] : `${who(by)} 대화가 대신 받음`, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)]
+    return [`${who(p.id)} ${slotText(p)}`, by === p.id ? TALK_NAMES[talk] : `${who(by)} 대화가 대신 받음`, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`,
+      fromFile[p.id] && t('people.fromFile', { n: fromFile[p.id] }), harnessText(p), aboutText(p)]
       .filter(Boolean).join(' · ');
   }).join('\n');
 }
@@ -176,19 +187,21 @@ function peopleText(state, at) {
 // 바꾼 결과 글. 더할 때 역할 정의가 있으면 그 이름, 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더.
 // 같은 값이라 바뀐 것이 없으면(답의 before 와 person 이 같음) 그 한 줄
 function peopleChangedText(action, a) {
-  const nameOf = (id) => a.people.find((p) => p.id === id)?.name ?? id;
-  const who = (id) => `${nameOf(id)}(${id})`;
+  const nameOf = (id) => lineText(a.people.find((p) => p.id === id)?.name ?? idText(id));
+  const who = (id) => `${nameOf(id)}(${idText(id)})`;
   const { person } = a;
   const self = who(person.id);
+  // 같은 값을 다시 저장해 기록만 남긴 역할 정의 · 하는 일(kept): 그 뒤로 역할 줄 · 훅 글에 실림
+  if (a.kept) return t(a.kept === 'harness' ? 'people.keptHarness' : 'people.keptAbout', { who: self });
   if (JSON.stringify(a.before) === JSON.stringify(person)) return TEXT.unchanged(self);
   if (action === 'add') {
     const talk = a.listening ? '이 역할로 듣는 대화가 받아요' : person.host ? `${who(person.host)} 대화가 대신 받아요` : '이 역할로 듣는 대화가 아직 없어요';
-    const initial = Array.from(person.name)[0];
+    const initial = Array.from(nameOf(person.id))[0];
     const same = a.sameInitial && `이름 첫 글자 '${initial}'${josa(initial, '이', '가')} ${a.sameInitial.map(who).join(' · ')}${josa(nameOf(a.sameInitial.at(-1)), '과', '와')} 같아 동그라미 표시로는 갈라지지 않아요`;
-    return [[`더함: ${person.name}(${person.id}, ${slotText(person)})`, harnessText(person), talk].filter(Boolean).join('. '), same].filter(Boolean).join('\n');
+    return [[`더함: ${nameOf(person.id)}(${idText(person.id)}, ${slotText(person)})`, harnessText(person), talk].filter(Boolean).join('. '), same].filter(Boolean).join('\n');
   }
-  if (action === 'rename') return `바꿈: ${a.before.name} → ${self}. 지난 기록도 새 이름으로 보여요`;
-  if (action === 'host') return person.host ? `맡김: ${self}의 글을 ${who(person.host)} 대화가 받아요` : `맡김 풂: ${self}${josa(person.name, '은', '는')} 자기 대화로 받아요`;
+  if (action === 'rename') return `바꿈: ${lineText(a.before.name)} → ${self}. 지난 기록도 새 이름으로 보여요`;
+  if (action === 'host') return person.host ? `맡김: ${self}의 글을 ${who(person.host)} 대화가 받아요` : `맡김 풂: ${self}${josa(nameOf(person.id), '은', '는')} 자기 대화로 받아요`;
   if (action === 'harness') return person.harness ? TEXT.harnessSet(self, person.harness) : TEXT.harnessCleared(self);
   if (action === 'about') return person.about ? TEXT.aboutSet(self) : TEXT.aboutCleared(self);
   return `뺌: ${self}. 넘겨받음: ${nameOf(person.handover)}${a.moved.length ? `. 담당을 옮긴 티켓 ${a.moved.length}장: ${a.moved.join(', ')}` : ''}`;
@@ -236,7 +249,7 @@ const COMMANDS = {
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
       const at = localStamp(new Date());
-      return { data: { people: state.config.people, waiting: waitingOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
+      return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
     }
     // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
     const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', PEOPLE_USAGE));
@@ -279,7 +292,10 @@ const COMMANDS = {
     const ticket = conn.base
       ? await call(conn, flags, 'GET', `/api/tickets/${id}`)
       : await readDirect(conn, flags, (state, viewer) => toFull(state, state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`), viewer));
-    return { data: ticket, text: ticketText(ticket, await readConfig(conn.dir)) };
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것, origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음
+    const fromFile = ticket.comments.filter((c) => c.origin === 'file');
+    const notice = fromFile.length && t('cli.showFromFile', { n: fromFile.length, ns: fromFile.slice(0, 5).map((c) => `#${c.n}`).join(' · ') + (fromFile.length > 5 ? ' …' : '') });
+    return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice].filter(Boolean).join('\n') };
   },
 
   async new([level, title], flags) {
@@ -287,7 +303,7 @@ const COMMANDS = {
     const body = defined({ level, title, parent: flags.parent, owner: flags.owner, start: flags.start, due: flags.due, confirm: flags.confirm });
     const ticket = await write(flags, 'POST', '/api/tickets', body,
       (state, ctx) => createTicket(state, body, ctx), (state, r, viewer) => toFull(state, r.ticket, viewer));
-    return { data: ticket, text: `${ticket.id} 만듦: ${ticket.title}` };
+    return { data: ticket, text: `${ticket.id} 만듦: ${oneLine(ticket.title)}` };
   },
 
   async set([id], flags) {
@@ -301,7 +317,7 @@ const COMMANDS = {
     if (!Object.keys(patch).length) fail('bad_request', '고칠 칸이 없음: --title, --summary, --owner, --parent, --start, --due, --archived 또는 --from');
     const result = await write(flags, 'PATCH', `/api/tickets/${id}`, patch,
       (state, ctx) => updateTicket(state, id, patch, ctx), (state, r, viewer) => ({ ticket: toFull(state, r.ticket, viewer), changes: r.changes }));
-    return { data: result, text: `${id} 고침: ${result.ticket.title}${result.ticket.archivedAt ? ' (보관함)' : ''}${changedText(result.changes)}` };
+    return { data: result, text: `${id} 고침: ${oneLine(result.ticket.title)}${result.ticket.archivedAt ? ' (보관함)' : ''}${changedText(result.changes)}` };
   },
 
   async step([id, action, arg], flags) {
@@ -331,7 +347,7 @@ const COMMANDS = {
     if (flags.from === undefined) fail('bad_request', 'ask <id> --from <JSON 파일 또는 ->: {ask, note, options: [{key, name, what, risk, recommended}]}');
     const body = { ...readJsonArg(flags.from), ...(flags.confirm && { confirm: flags.confirm }) };
     const decision = await write(flags, 'PUT', `/api/tickets/${id}/decision`, body, (state, ctx) => askDecision(state, id, body, ctx), (state, r) => r.decision);
-    return { data: decision, text: `${id} 정하실 것 올림: ${decision.ask} (${decision.options.map((o) => o.key).join(' · ')})` };
+    return { data: decision, text: `${id} 정하실 것 올림: ${oneLine(decision.ask)} (${decision.options.map((o) => o.key).join(' · ')})` };
   },
 
   async decide([id, key], flags) {
@@ -339,7 +355,7 @@ const COMMANDS = {
     if (!key) fail('bad_request', 'decide <id> <key>');
     const body = defined({ key, confirm: flags.confirm });
     const decision = await write(flags, 'POST', `/api/tickets/${id}/decision/pick`, body, (state, ctx) => pickDecision(state, id, body, ctx), (state, r) => r.decision);
-    return { data: decision, text: `${id} ${decision.ask}: ${decision.picked} 고름` };
+    return { data: decision, text: `${id} ${oneLine(decision.ask)}: ${decision.picked} 고름` };
   },
 
   // 사람이 대화에서 한 답을 옮겨 적기(decide 와 같은 길): 물음 번호는 4 · #4 · c4 · T-12:c4 모두 받음(내 차례 · 깨운 줄의 요청 번호 그대로)
@@ -349,7 +365,7 @@ const COMMANDS = {
     if (!Number.isInteger(n) || !text?.trim()) fail('bad_request', 'answer <id> <물음 댓글 번호> <사람의 답>');
     const body = { n, text };
     const comment = await write(flags, 'POST', `/api/tickets/${id}/answer`, body, (state, ctx) => answerAsk(state, id, body, ctx), (state, r) => r.comment);
-    return { data: comment, text: `${id} 댓글 #${comment.n}: #${n} 에 ${comment.by} 의 답${comment.writtenBy ? '을 옮겨 적음' : ''}` };
+    return { data: comment, text: `${id} 댓글 #${comment.n}: #${n} 에 ${idText(comment.by)} 의 답${comment.writtenBy ? '을 옮겨 적음' : ''}` };
   },
 
   // 그림은 이 명령에서 WebP 로 바꿔(보드의 한도를 넘으면 줄여) 보냄. 서버는 받은 WebP 의 한도만 봄
@@ -362,18 +378,29 @@ const COMMANDS = {
     const image = await write(flags, 'POST', `/api/tickets/${id}/images?name=${encodeURIComponent(name)}`, webp.bytes,
       (state, ctx) => addImage(state, id, { name, bytes: webp.bytes }, ctx), (state, r) => r.image);
     const shrunk = webp.scale < 1 ? ` · 한도 ${sizeText(maxBytes)} 에 맞춰 가로 세로를 1/${1 / webp.scale} 로 줄임` : '';
-    return { data: { ...image, ...(webp.scale < 1 && { scale: webp.scale }) }, text: `${id} 그림 ${image.n} 붙임: ${image.name} (${image.url}) · WebP ${sizeText(webp.bytes.length)}${shrunk}` };
+    return { data: { ...image, ...(webp.scale < 1 && { scale: webp.scale }) }, text: `${id} 그림 ${image.n} 붙임: ${oneLine(image.name)} (${image.url}) · WebP ${sizeText(webp.bytes.length)}${shrunk}` };
   },
 
   // 내 차례(규격 Ⅳ-6): 고르기 · 승인 · 답하기. --all 이면 참고(fyi)까지. 파일에서 바로 셈.
   // 맡은 대화는 맡긴 역할 앞의 것도 보임: 줄에 "→ 그 역할"을 붙임(답할 때 --as 그 역할로 써야 그 역할의 차례가 풀림)
   async turn(args, flags) {
     const conn = await connect(flags);
-    const { viewer, heard, requests } = await readDirect(conn, flags, (state, who) => ({ viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: listRequests(state) }));
-    const shown = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
-    const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).join(', ')}`);
-    const line = (r) => `${KIND_NAMES[r.kind]} ${r.id} ${r.by ?? '-'}${hosted(r)}: ${r.ask}`;
-    return { data: shown, text: shown.map(line).join('\n') || '지금은 내 차례가 없어요' };
+    const { viewer, heard, requests, fromFile } = await readDirect(conn, flags, (state, who) => {
+      const all = listRequests(state);
+      return { viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)) };
+    });
+    const mine = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고 끝에 한 줄(--json 은 맨 위 칸 fromFile 에 그 번호들).
+    // 읽는 길은 티켓마다(셋까지) openticket show 명령 하나씩
+    const shown = mine.filter((r) => !fromFile.has(r.id));
+    const skipped = mine.filter((r) => fromFile.has(r.id));
+    const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).map(idText).join(', ')}`);
+    const line = (r) => `${KIND_NAMES[r.kind]} ${r.id} ${idText(r.by)}${hosted(r)}: ${oneLine(r.ask)}`;
+    const notice = turnFileLine(skipped);
+    return {
+      data: shown, ...(skipped.length && { more: { fromFile: skipped.map((r) => r.id) } }),
+      text: [shown.map(line).join('\n') || '지금은 내 차례가 없어요', notice].filter(Boolean).join('\n'),
+    };
   },
 
   // 대화창에 그릴 재료(규격 Ⅴ-4). 사람에게 보이는 그림이라 기본은 me 의 눈(안 읽음 표시), --as 로 바꿈
@@ -393,7 +420,7 @@ const COMMANDS = {
       (state, ctx) => moveTicket(state, id, body, ctx), (state, r, viewer) => moveAnswer(toFull(state, r.ticket, viewer), r));
     const config = await configOf(flags);
     const { ticket } = result;
-    const name = statusName(config, ticket.status);
+    const name = lineText(statusName(config, ticket.status));
     const waitsForApproval = kindOf(config, findStatus(config, status)) === 'done' && kindOf(config, ticket.status) === 'review' && !result.held;
     const text = result.auto ? `${id} → ${name}(자동). 확인한 것 ${ticket.checksVerified}건 · 그림 ${ticket.imageCount}장`
       : result.held ? `${id} → ${name}. 기다리는 것: ${result.held.map((r) => `${KIND_NAMES[r.kind]} ${r.id}`).join(', ')}`
@@ -416,7 +443,7 @@ const COMMANDS = {
     const conn = await connect(flags);
     if (!conn.base) fail('server_down', '서버가 꺼져 있음: openticket serve');
     const pointer = id ? await call(conn, flags, 'PUT', '/api/pointer', { ticket: ticketId(id) }) : await call(conn, flags, 'GET', '/api/pointer');
-    return { data: pointer, text: Object.entries(pointer).map(([who, p]) => `${who}: ${p.ticket ?? '-'} (${p.at})`).join('\n') };
+    return { data: pointer, text: Object.entries(pointer).map(([who, p]) => `${idText(who)}: ${isTicketId(p?.ticket) ? p.ticket : '-'} (${isStamp(p?.at) ? p.at : '-'})`).join('\n') };
   },
 
   async events(args, flags) {
@@ -430,9 +457,12 @@ const COMMANDS = {
       names = { config: { people: board.people, statuses: board.statuses }, tickets: Object.fromEntries(board.tickets.map((c) => [c.id, c])) };
     } else {
       names = await loadBoard(conn.dir);
-      events = names.events.filter((e) => e.seq > since && (!flags.ticket || e.ticket === flags.ticket));
+      events = names.events.filter((e) => e.seq > since && (!flags.ticket || e.ticket === flags.ticket)).map((e) => (isLocalEvent(names, e) ? e : { ...e, origin: 'file' }));
     }
-    return { data: events, text: events.map((e) => eventLine(e, names)).join('\n') || '(기록 없음)' };
+    // 파일에 있던 기록(서버 답에서는 origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음
+    const fromFile = events.filter((e) => e.origin === 'file');
+    const notice = fromFile.length && t('event.fromFile', { n: fromFile.length, seqs: fromFile.slice(0, 5).map((e) => `#${e.seq}`).join(' · ') + (fromFile.length > 5 ? ' …' : '') });
+    return { data: events, text: [...events.map((e) => eventLine(e, names)), notice].filter(Boolean).join('\n') || '(기록 없음)' };
   },
 
   wait: (args, flags) => listen(flags, 'wait'),
@@ -441,16 +471,20 @@ const COMMANDS = {
 
 async function main(argv) {
   const { values: flags, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true });
-  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko)
-  const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko). 보드를 못 쓰는 까닭(프로젝트 밖으로 풀리는 링크 등)은 명령이 보드를 찾을 때 알림
+  let board = null;
+  try {
+    board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  } catch {}
   if (board) setLang(langOf(await readConfig(board).catch(() => ({}))));
   const [command, ...args] = positionals;
   if (flags.help) return console.log(USAGE);
   const run = COMMANDS[command] ?? fail('bad_request', `모르는 명령: ${command ?? '(없음)'}\n${USAGE}`);
   const result = await run(args, flags);
   if (!result) return;
-  if (flags.json) console.log(JSON.stringify({ ok: true, spec: SPEC, data: result.data }));
-  else console.log(result.text);
+  // 찍는 글은 마지막으로 한 번 더 거름: 글은 printText, --json 은 jsonText(text.js)
+  if (flags.json) console.log(jsonText(JSON.stringify({ ok: true, spec: SPEC, data: result.data, ...result.more })));
+  else console.log(printText(result.text));
 }
 
 main(process.argv.slice(2)).catch((error) => {
@@ -462,8 +496,8 @@ main(process.argv.slice(2)).catch((error) => {
     process.exitCode = 1;
     return;
   }
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, error: { code: known.code, message: known.message, details: known.details } }));
-  else console.error(`openticket: ${known.message} (${known.code})`);
+  if (process.argv.includes('--json')) console.log(jsonText(JSON.stringify({ ok: false, error: { code: known.code, message: known.message, details: known.details } })));
+  else console.error(printText(`openticket: ${known.message} (${known.code})`));
   // 사람에게 묻고 같은 명령에 확인 표시를 붙여 다시(규격 Ⅵ-1)
   if (known.code === 'needs_confirm' && !process.argv.includes('--json')) {
     console.error(`  사람에게 물은 뒤 같은 명령에 ${known.details.kinds.map((kind) => `--confirm ${kind}`).join(' ')} 를 붙여 다시`);

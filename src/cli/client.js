@@ -6,8 +6,9 @@ import { SPEC, checkTextSize, updateTicket } from '../core/tickets.js';
 import { actorOf } from '../core/events.js';
 import { toFull } from '../core/cards.js';
 import { imageType } from '../core/images.js';
+import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { acquireLock, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
+import { acquireLock, claimRun, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5)
@@ -34,7 +35,8 @@ export function readInput(file) {
 export async function connect(flags) {
   const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
   if (!dir) fail('not_found', '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요');
-  const server = await readRun(dir, 'server', null);
+  // 못 읽는 서버 표(모양이 틀림, 링크, 보통 파일이 아님)는 떠 있는 서버가 없는 것으로
+  const server = await readRun(dir, 'server', null).catch(() => null);
   // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로.
   // 그 포트에서 듣는 서버가 뜰 때 만든 표(GET /api/health)가 파일의 표와 같을 때만 이 보드의 서버로(다른 보드의 서버를 가리키는 파일이면 직접 읽고 씀)
   const port = Number.isInteger(server?.port) && server.port > 0 && server.port < 65536 ? server.port : null;
@@ -103,12 +105,15 @@ export async function write(flags, method, path, body, plan, answer) {
   await acquireLock(conn.dir);
   try {
     const state = await loadBoard(conn.dir);
+    // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(서버가 뜰 때와 같음)
+    const claimed = await claimRun(state);
+    if (claimed) console.error(claimed);
     const as = actorOf(state, { via: 'cli', session: session(), as: flags.as });
     if (!as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as 를 붙여 주세요');
     // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음
     const gate = deliveryGate(state.local, deliveryAllowed());
     state.local = gate.local;
-    if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(gate.notice);
+    if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(printText(gate.notice));
     if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 도구보다 새 판(${state.config.spec})이라 읽기만 됨`);
     checkTextSize(body, state.config.content.maxBytes);
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
@@ -129,9 +134,10 @@ function failureOf(line) {
   return Object.keys(answer).join() === 'ok,error' ? answer.error : null;
 }
 
-// 기다리기 · 감시는 node:http 로 받음(fetch 는 몸통 없이 5분이 지나면 끊음). 서버가 찍은 줄을 줄마다 그대로 내보냄.
+// 기다리기 · 감시는 node:http 로 받음(fetch 는 몸통 없이 5분이 지나면 끊음). 서버가 찍은 줄을 줄마다 내보냄(글은 printText, --json 은 jsonText 를 거쳐).
 // 오류 한 줄(failureOf: 듣던 역할이 빠져 끊김)은 찍지 않고 그 오류로 끝냄(다른 오류와 같이 찍히고 종료 코드도 그 코드의 것)
 export async function listen(flags, path) {
+  const shown = (line) => (flags.json ? jsonText(line) : printText(line));
   const conn = await connect(flags);
   if (!conn.base) fail('server_down', '서버가 꺼져 있음: openticket serve 로 띄운 뒤 다시 걸어 주세요');
   const query = new URLSearchParams(defined({ since: flags.since, json: flags.json ? '1' : undefined }));
@@ -149,7 +155,7 @@ export async function listen(flags, path) {
         for (const line of lines) {
           const failure = failureOf(line);
           if (failure) failed = failure;
-          else process.stdout.write(`${line}\n`);
+          else process.stdout.write(`${shown(line)}\n`);
         }
       });
       res.on('end', () => {
@@ -157,7 +163,7 @@ export async function listen(flags, path) {
           const { error } = JSON.parse(got);
           return reject(new OtError(error.code, error.message, error.details));
         }
-        if (rest) process.stdout.write(rest);
+        if (rest) process.stdout.write(shown(rest));
         if (failed) return reject(new OtError(failed.code, failed.message, failed.details));
         if (!got) return reject(new OtError('server_down', '기다리기가 끊김: 서버가 꺼졌거나 이 세션이 다시 걸었음'));
         done();

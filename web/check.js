@@ -3,7 +3,8 @@
    알림 빨강은 안 읽음 · 마감 지남에만 쓰므로 '기다리는 것'처럼 테두리를 진하게 하고, 새로 오면 한 번 깜빡임 */
 import * as api from './api.js';
 import { timeLabel, countOf } from './model.js';
-import { escapeHtml, ICON, placePop, replay, setHtml } from './ui.js';
+import { escapeHtml, ICON, placePop, replay, setHtml, safely } from './ui.js';
+import { t } from './i18n.js';
 
 /**
  * '점검 문제' 칩과 그 창.
@@ -42,16 +43,18 @@ export function mountCheck(chip, { board }) {
       <span class="problem-head"><b>${escapeHtml(problem.ticket)}</b> ${escapeHtml(titleOf(problem.ticket))}</span>${text}${path}</a></li>`;
   }
 
-  /* 칩과 창 그리기. 서버는 목록을 20건까지만 실으므로 나머지 수는 명령으로 안내 */
+  /* 칩과 창 그리기. 서버는 목록을 20건까지만 실으므로 나머지 수는 명령으로 안내.
+     첫 점검 결과는 기록 파일의 마지막 점검(손으로 고친 보드면 모양이 틀릴 수 있음): 목록이 아니면 빈 목록, 못 그리는 줄은 그 줄만 '읽을 수 없음' */
   function render() {
     const total = count();
     chip.hidden = !total;
     if (!total) return close();
     setHtml(chip, `점검 문제 <span><b>${total}</b>건</span>`);
     pop.querySelector('.check-when').textContent = `${timeLabel(last.at)} 점검`;
-    const problems = last.problems ?? [];
+    const problems = Array.isArray(last.problems) ? last.problems : [];
     const rest = total - problems.length;
-    setHtml(list, problems.map(rowHtml).join('')
+    const unreadable = `<li><div class="problem"><span class="problem-text">${escapeHtml(t('value.unreadable'))}</span></div></li>`;
+    setHtml(list, problems.map(problem => safely(() => rowHtml(problem), unreadable)).join('')
       + (rest > 0 ? `<li class="check-more">나머지 <b>${rest}</b>건은 <code>openticket doctor</code>로 볼 수 있어요</li>` : ''));
   }
 

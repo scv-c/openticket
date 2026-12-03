@@ -10,7 +10,7 @@ import { encodeWebp } from '../src/core/webp.js';
 import { listenFrom } from '../src/server/http.js';
 import { shellWord, startServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG, DEFAULT_LOCAL, initBoard, loadBoard } from '../src/store/board.js';
-import { pngOf, sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, pngOf, sampleBoard, tempDir } from './helpers.js';
 import { readWebp } from './webp-reader.js';
 
 // 한 바퀴: 사람이 옮기거나 댓글을 달면 → 기록 → 듣는 세션의 기다리기가 줄을 찍고 끝남 → AI 가 고치면 SSE 로 나감
@@ -333,20 +333,20 @@ test('글 하나는 보드의 한도(content.maxBytes)까지: 넘는 글이 든 
   }
 });
 
-test('기록에 종류가 물려받는 이름(__proto__)인 줄이 있어도 기다리기는 그 줄을 찍고 맺는 줄로 끝남', async () => {
+test('기록에 종류가 물려받는 이름(__proto__)인 줄이 있어도 기다리기는 그 줄(종류 토막은 -)을 찍고 맺는 줄로 끝남', async () => {
   const { dir: board } = await sampleBoard();
   const event = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: '__proto__', ticket: 'T-12', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', data: {} };
-  await writeFile(join(board, 'events.jsonl'), `${JSON.stringify(event)}\n`);
+  await appendLocalEvents(board, [event]);
   const own = await startServer({ dir: board, port: 0 });
   try {
     const lines = await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text();
-    assert.match(lines, /^openticket #1 __proto__ T-12 me@browser :: 나: 로그인 화면 기획\n(.*\n)*openticket wait: \d+건 · 마지막 #\d+ · 다시 걸기: openticket wait\n$/);
+    assert.match(lines, /^openticket #1 - T-12 me@browser :: 나: 로그인 화면 기획\n(.*\n)*openticket wait: \d+건 · 마지막 #\d+ · 다시 걸기: openticket wait\n$/);
   } finally {
     await own.close();
   }
 });
 
-test('기록의 모양이 틀린 줄이 섞여도 기다리기는 그 줄을 맨 줄로 찍고 같은 묶음의 물음도 찍은 뒤 받은 표시를 올림', async () => {
+test('기록의 모양이 틀린 줄이 섞여도: 봉투의 꼴이 틀린 줄(종류 · 티켓이 글이 아님)은 깨진 줄로 빼고, 글로 못 옮기는 줄은 맨 줄로 찍고, 같은 묶음의 물음도 찍은 뒤 받은 표시를 올림', async () => {
   const shapes = [
     ['ticket.updated', 'T-12', { fields: 'x' }], ['comment.added', 'T-12', { n: 8, text: 't', to: 'abc' }], ['config.changed', null, { approveDone: 'x' }],
     ['ticket.created', 'T-12', { level: 'task', title: 't', changes: 'x' }], ['comment.added', 'T-12', { n: 8, text: '알림', intent: 'note', to: 5 }],
@@ -354,17 +354,18 @@ test('기록의 모양이 틀린 줄이 섞여도 기다리기는 그 줄을 맨
   ];
   for (const [type, ticket, data] of shapes) {
     const { dir: board } = await sampleBoard();
-    const line = (seq, fields) => JSON.stringify({ seq, at: '2026-12-03T11:00:00+09:00', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', ...fields });
+    const line = (seq, fields) => ({ seq, at: '2026-12-03T11:00:00+09:00', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', ...fields });
     const question = { type: 'comment.added', ticket: 'T-12', data: { n: 9, text: '진짜 물음', intent: 'ask', to: ['plan'] } };
-    await writeFile(join(board, 'events.jsonl'), `${line(1, { type, ticket, data })}\n${line(2, question)}\n`);
+    await appendLocalEvents(board, [line(1, { type, ticket, data }), line(2, question)]);
     const own = await startServer({ dir: board, port: 0 });
     try {
       const lines = (await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text()).trim().split('\n');
-      const name = JSON.stringify(type);
-      assert.equal(lines.length, 3, name);
-      assert.match(lines[0], /^openticket #1 \S+ \S+ me@browser :: /, name);
-      assert.match(lines[1], /^openticket #2 comment\.added T-12 me@browser :: 나 → 기획자: "진짜 물음"/, name);
-      assert.equal(lines[2], 'openticket wait: 2건 · 마지막 #2 · 다시 걸기: openticket wait', name);
+      const name = JSON.stringify([type, ticket]);
+      const envelope = typeof type !== 'string' || (ticket !== null && typeof ticket !== 'string');
+      assert.deepEqual(own.state.brokenEvents.map((b) => b.line), envelope ? [1] : [], name);
+      if (!envelope) assert.match(lines.shift(), /^openticket #1 \S+ \S+ me@browser :: /, name);
+      assert.match(lines[0], /^openticket #2 comment\.added T-12 me@browser :: 나 → 기획자: "진짜 물음"/, name);
+      assert.equal(lines[1], `openticket wait: ${envelope ? 1 : 2}건 · 마지막 #2 · 다시 걸기: openticket wait`, name);
       assert.equal(own.state.received.plan, 2, name);
     } finally {
       await own.close();
@@ -373,21 +374,22 @@ test('기록의 모양이 틀린 줄이 섞여도 기다리기는 그 줄을 맨
 });
 
 // 읽음 표시(run/read.json): 참여자 번호와 기록의 티켓 칸이 그 표의 열쇠
-test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여자의 칸에만 적고, 티켓 번호 꼴이 아닌 기록은 건너뜀. 다른 객체는 그대로', async () => {
+test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여자의 칸에만 적고, 티켓 번호 꼴이 아닌 기록은 깨진 줄로 뺌. 다른 객체는 그대로', async () => {
   const { dir: board } = await sampleBoard();
   const config = JSON.parse(await readFile(join(board, 'config.json'), 'utf8'));
   config.people.push({ id: '__proto__', name: '도우미', kind: 'ai', host: 'plan' });
   await writeFile(join(board, 'config.json'), JSON.stringify(config));
-  const note = (seq, ticket, n) => JSON.stringify({
+  const note = (seq, ticket, n) => ({
     seq, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket, by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now',
     data: { n, text: '참고', intent: 'note', to: ['__proto__', 'plan'] },
   });
-  await writeFile(join(board, 'events.jsonl'), `${note(1, 'archivedAt', 7)}\n${note(2, 'T-12', 3)}\n`);
+  await appendLocalEvents(board, [note(1, 'archivedAt', 7), note(2, 'T-12', 3)]);
   const own = await startServer({ dir: board, port: 0 });
   try {
     const url = `http://127.0.0.1:${own.port}`;
     const lines = await (await fetch(`${url}/api/wait`, { headers: PLAN })).text();
-    assert.match(lines, /openticket wait: 2건/);
+    assert.match(lines, /openticket wait: 1건/);
+    assert.deepEqual(own.state.brokenEvents.map((b) => b.line), [1]);
     assert.equal(({}).archivedAt, undefined);
     assert.equal(Object.hasOwn(Object.prototype, 'T-12'), false);
     assert.deepEqual([Object.hasOwn(own.state.read, '__proto__'), own.state.read['__proto__'], own.state.read.plan], [true, { 'T-12': 3 }, { 'T-12': 3 }]);

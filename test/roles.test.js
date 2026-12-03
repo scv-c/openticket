@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile, spawnSync } from 'node:child_process';
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
 import { startServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG, initBoard, writeRun } from '../src/store/board.js';
-import { sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir } from './helpers.js';
 
 // 역할 연결(규격 Ⅳ-4 의 받을 역할, Ⅴ-3 의 받기): 새 보드는 나 + AI. 역할을 더하면 그 역할 앞의 사람 글은 그 역할 몫으로 남았다가
 // 그 역할로 듣기를 거는 대화(새 대화여도)가 곧바로 받고, 다음 글부터는 그 대화만 받음. 다른 역할의 대화는 안 받음
@@ -145,7 +145,7 @@ test('명령 wait --json: 기록은 어떤 칸으로 시작하든 기록 줄로 
     { ok: false, error: { code: 'role_removed', message: '기록 속 글', details: { role: 'ai', to: 'other' } }, seq: 1, ...base, data: { n: 1, text: '첫 기록', intent: 'note', to: ['ai'] } },
     { ok: false, seq: 2, ...base, data: { n: 2, text: '둘째 기록', intent: 'ask', to: ['ai'] } },
   ];
-  const { run, close } = await ownBoard((own) => writeFile(join(own, 'events.jsonl'), records.map((r) => `${JSON.stringify(r)}\n`).join('')));
+  const { run, close } = await ownBoard((own) => appendLocalEvents(own, records));
   try {
     const [code, out, err] = await run('S-j', 'wait', '--as', 'ai', '--json');
     assert.deepEqual([code, out.trim().split('\n').map((line) => JSON.parse(line)), err], [0, records, '']);
@@ -230,7 +230,7 @@ test('옛 보드: people 칸이 없는 설정은 지금 다섯으로, 받을 역
   const old = await sampleBoard();
   const { people, ...rest } = DEFAULT_CONFIG;
   await writeFile(join(old.dir, 'config.json'), JSON.stringify({ ...rest, wake: { debounceMs: 50 } }));
-  await appendFile(join(old.dir, 'events.jsonl'), `${JSON.stringify({ seq: 1, at: '2026-12-01T10:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, wake: 'now', data: { n: 2, text: '옛 물음', intent: 'ask', to: ['legal'] } })}\n`);
+  await appendLocalEvents(old.dir, [{ seq: 1, at: '2026-12-01T10:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, wake: 'now', data: { n: 2, text: '옛 물음', intent: 'ask', to: ['legal'] } }]);
   const oldServer = await startServer({ dir: old.dir, port: 0 });
   try {
     const call = (method, path, body, headers = BROWSER) => fetch(`http://127.0.0.1:${oldServer.port}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }).then((r) => r.json());
@@ -310,6 +310,8 @@ test('역할 줄의 이름은 한 줄로 펴서 12자까지(못 넣는 글자는
     { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무', kind: 'ai', about: '법무 검토', host: 'web' },
   ];
   await writeFile(join(own, 'config.json'), JSON.stringify(config));
+  // 역할 정의 · 하는 일은 이 컴퓨터에서 저장한 값이어야 실림: 같은 값을 저장한 기록을 덧붙임(이름 · 번호는 손으로 고친 그대로)
+  await appendSavedNotes(own, config.people);
   const ownServer = await startServer({ dir: own, port: 0 });
   try {
     const first = (role) => new Promise((resolve) => http.get(`http://127.0.0.1:${ownServer.port}/api/wait`, { headers: as(role, `S-odd-${role}`) }, (res) => {
@@ -317,7 +319,7 @@ test('역할 줄의 이름은 한 줄로 펴서 12자까지(못 넣는 글자는
       res.on('data', (chunk) => (text += chunk)).on('end', () => resolve(text.trim().split('\n')));
     }));
     const closing = 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait';
-    assert.deepEqual(await first('plan'), ['openticket role: 기획자(plan) ·…(plan) · 하는 일: 기획', closing]);
+    assert.deepEqual(await first('plan'), ['openticket role: 기획자（plan） ·…(plan) · 하는 일: 기획', closing]);
     assert.deepEqual(await first('web'), [
       'openticket role: 웹 openticke…(web) · 역할 정의 team-web-dev',
       'openticket role: 서버 opentick…(server) · 이 대화가 대신 받음 · 역할 정의 team-server-dev',

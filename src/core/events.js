@@ -1,7 +1,10 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
+import { isTicketId } from './forms.js';
+import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
-import { oneLine } from './requests.js';
+import { idText, lineText, nameText, oneLine } from './text.js';
 import { firstOf, statusName } from './statuses.js';
 
 const FIELD_NAMES = {
@@ -32,13 +35,14 @@ const WAKE = {
 const RESTING_MS = 10 * 60_000;
 
 /**
- * 듣는 대화의 지금 상태. 파일에 적힌 상태에 시간을 더해 셈(적는 중으로 10분이 넘으면 쉬는 중).
+ * 듣는 대화의 지금 상태. 파일에 적힌 상태에 시간을 더해 셈(적는 중으로 10분이 넘으면 쉬는 중, 손으로 적은 앞날의 시각도 쉬는 중).
  * @param {{state: 'listening'|'writing'|'resting', since: string}} listener run/listeners.json 의 한 줄
  * @param {string} at 지금 시각(localStamp)
  * @returns {'listening'|'writing'|'resting'}
  */
 export function listenerState(listener, at) {
-  const stale = listener.state === 'writing' && Date.parse(at) - Date.parse(listener.since) > RESTING_MS;
+  const age = Date.parse(at) - Date.parse(listener.since);
+  const stale = listener.state === 'writing' && !(Math.abs(age) <= RESTING_MS);
   return stale ? 'resting' : listener.state;
 }
 
@@ -137,24 +141,27 @@ const owedTo = (event, roles, received) => event.to !== 'llm' && event.to !== 'a
  * @param {object} [heard={}] 없으면 S 앞과 맥락만
  * @param {string[]} [heard.roles=[]] S 가 받는 역할들(듣는 역할 · 맡은 역할 · 넘겨진 뺀 역할, rolesHeardBy)
  * @param {Object<string, number>} [heard.received={}] 역할마다 받은 데까지의 차례 번호(run/received.json)
+ * @param {(event: object) => boolean} [heard.local] 고를 기록(서버는 이 컴퓨터의 화면 · 명령에서 받은 기록만 찍고, 파일에 있던 기록은 따로 셈해 한 줄로 알림). 없으면 모두
  * @returns {object[]} 찍을 봉투(기록 차례)
  */
-export function eventsFor(events, session, afterSeq, { roles = [], received = {} } = {}) {
+export function eventsFor(events, session, afterSeq, { roles = [], received = {}, local = () => true } = {}) {
   const taken = (e) => {
     const mine = (e.for ?? []).filter((role) => roles.includes(role));
     return mine.length > 0 && mine.every((role) => (received[role] ?? 0) >= e.seq);
   };
   return events.filter((e) => !(e.via === 'cli' && e.session === session) && (
     (e.seq > afterSeq && ((e.to === session && !taken(e)) || (e.to === null && !('for' in e)))) || owedTo(e, roles, received)
-  ));
+  ) && local(e));
 }
 
 /**
  * 쌓인 글(보드 답의 waiting): 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만) 수.
- * 뺀 역할 몫은 넘겨받은 역할에 셈.
+ * 뺀 역할 몫은 넘겨받은 역할에 셈. 이 컴퓨터의 화면 · 명령에서 받은 기록만 셈(파일에 있던 글은 fromFileOf)
+ * @param {object} state 보드 한 판
+ * @param {(event: object) => boolean} [counted] 셀 기록. 기본은 이 컴퓨터에서 받은 것(core/origin.js 의 isLocalEvent)
  * @returns {Object<string, number>} 역할 번호 → 건수. 빠지지 않은 AI 역할은 0 이어도 다 실음
  */
-export function waitingOf(state) {
+export function waitingOf(state, counted = (event) => isLocalEvent(state, event)) {
   const { config } = state;
   const received = state.received ?? {};
   const active = config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => p.id);
@@ -162,10 +169,18 @@ export function waitingOf(state) {
   for (const event of state.events) {
     if (event.wake === 'none') continue;
     const owners = new Set((event.for ?? []).filter((role) => owedTo(event, [role], received)).map((role) => activeRole(config, role)));
+    if (owners.size && !counted(event)) continue;
     for (const owner of owners) if (owner in counts) counts[owner] += 1;
   }
   return counts;
 }
+
+// 파일에 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않아 사람의 말로 전하지 않은 기록) 가운데 역할 몫으로 남은 것: 역할마다 수(보드 답 · people 의 fromFile)
+export const fromFileOf = (state) => waitingOf(state, (event) => !isLocalEvent(state, event));
+
+// 그 기록들의 차례 번호(역할이 여럿인 기록도 한 번): 훅 글의 건수
+export const fileEventsOf = (state) => state.events
+  .filter((e) => e.wake !== 'none' && (e.for ?? []).some((role) => owedTo(e, [role], state.received ?? {})) && !isLocalEvent(state, e)).map((e) => e.seq);
 
 /**
  * 기다리기를 걸 때의 읽은 번호(이 번호 다음부터 찍음): --since, 지난번 읽은 번호, 처음이면 자기 앞으로 온 가장 이른 것의 앞, 없으면 지금.
@@ -193,17 +208,17 @@ const TEXT = {
 };
 
 // 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂 · 역할 정의 · 하는 일.
-// 역할 정의는 이름 꼴(harnessOf)일 때만 그 이름을 찍고, 아니면(손으로 적은 기록 등) 바뀌었다고만
+// 역할 정의는 이름 꼴(harnessOf)일 때만 그 이름을 찍고, 아니면(손으로 적은 기록 등) 바뀌었다고만. 이름은 줄에 싣는 꼴(nameText)로 12자까지
 function peopleChanges([before, after]) {
-  const nameOf = (id) => after.find((p) => p.id === id)?.name ?? id;
+  const nameOf = (id) => nameText(after.find((p) => p.id === id)?.name ?? idText(id), 12);
   return after.flatMap((p) => {
     const old = before.find((b) => b.id === p.id);
-    const who = `${p.name}(${p.id})`;
+    const who = `${nameText(p.name, 12)}(${idText(p.id)})`;
     if (!old) return [`더함 ${who}`];
     if (!old.handover && p.handover) return [`뺌 ${who} → ${nameOf(p.handover)}`];
     return [
       old.handover && !p.handover && `다시 더함 ${who}`,
-      old.name !== p.name && `이름 ${old.name} → ${who}`,
+      old.name !== p.name && `이름 ${nameText(old.name, 12)} → ${who}`,
       (old.host ?? null) !== (p.host ?? null) && (p.host ? `맡김 ${who} → ${nameOf(p.host)}` : `맡김 풂 ${who}`),
       (old.harness ?? null) !== (p.harness ?? null) && (!p.harness ? TEXT.harnessCleared(who)
         : harnessOf(p.harness) ? TEXT.harnessSet(who, harnessOf(p.harness)) : TEXT.harnessChanged(who)),
@@ -212,9 +227,26 @@ function peopleChanges([before, after]) {
   });
 }
 
-// 기록 한 줄의 모양이 틀려(손으로 적은 줄 등) 글로 못 옮길 때의 맨 줄: 다섯 토막(빈칸 없는 글자 · 수가 아니면 -) + 고정된 글
-const token = (value) => ((typeof value === 'string' || typeof value === 'number') && /^\S+$/.test(String(value)) ? String(value) : '-');
-const plainLine = (event) => `openticket #${token(event?.seq)} ${token(event?.type)} ${token(event?.ticket)} ${token(event?.by)}@${token(event?.via)} :: ${TEXT.unreadable}`;
+// 같은 값을 다시 저장한 역할 정의 · 하는 일(config.changed 의 data.kept): "하는 일 다시 저장 디자인(design)"
+const NOTE_KEYS = { about: 'event.keptAbout', harness: 'event.keptHarness' };
+function keptText(d) {
+  if (!d.kept || !Object.hasOwn(NOTE_KEYS, d.kept.field)) return [];
+  const person = (Array.isArray(d.people[1]) ? d.people[1] : []).find((p) => p?.id === d.kept.id);
+  return [t(NOTE_KEYS[d.kept.field], { who: `${nameText(person?.name ?? idText(d.kept.id), 12)}(${idText(d.kept.id)})` })];
+}
+
+// 기록 한 줄의 앞 다섯 토막(규격 Ⅴ-3). 기록 파일의 값을 그대로 찍지 않음(손으로 적은 기록이 머리를 지어내지 못하게):
+// 차례 번호는 1 이상의 정수, 종류는 아는 이름, 티켓은 번호 꼴, 누가는 번호 꼴, 어디서는 정해진 다섯 낱말일 때만 그 값이고 아니면 '-'
+const TYPES = [...Object.keys(WAKE), 'config.changed', 'delivery.failed', 'board.checked'];
+const VIAS = ['preview', 'browser', 'cli', 'file', 'server'];
+const head = (event) => {
+  const seq = Number.isSafeInteger(event?.seq) && event.seq > 0 ? event.seq : '-';
+  const type = TYPES.includes(event?.type) ? event.type : '-';
+  const via = VIAS.includes(event?.via) ? event.via : '-';
+  return `openticket #${seq} ${type} ${isTicketId(event?.ticket) ? event.ticket : '-'} ${idText(event?.by)}@${via}`;
+};
+// 기록 한 줄의 모양이 틀려(손으로 적은 줄 등) 글로 못 옮길 때의 맨 줄: 다섯 토막 + 고정된 글
+const plainLine = (event) => `${head(event)} :: ${TEXT.unreadable}`;
 
 /**
  * 기다리는 명령이 찍는 한 줄(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글. 모양이 틀려 글로 못 옮기는 기록도 맨 줄 하나로(던지지 않음)
@@ -231,13 +263,14 @@ export function eventLine(event, state) {
   }
 }
 
-// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음
+// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 모르는 번호는 번호 꼴이 아니면 -.
+// 지금 설정 · 티켓 파일에서 가져오는 이름 · 칸 이름(12자) · 제목(40자)은 줄에 싣는 꼴(nameText): 그 글로 사람의 말 꼴을 지어내지 못하게
 function fullLine(event, state) {
-  const name = (id) => state.config.people.find((p) => p.id === id)?.name ?? id ?? '없음';
-  const title = state.tickets[event.ticket]?.title ?? event.ticket;
+  const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? '없음' : idText(id)), 12);
+  const title = nameText(state.tickets[event.ticket]?.title ?? event.ticket, 40);
   const d = event.data ?? {};
   // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
-  const column = (id) => statusName(state.config, id);
+  const column = (id) => nameText(statusName(state.config, id), 12);
   const first = (kind) => column(firstOf(state.config, kind));
   // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자.
   // 끝 괄호는 영어 열쇠 ask · note 로 시작(AI 는 이 낱말로 물음과 알림을 가름, 뒤의 글은 읽는 글)
@@ -270,14 +303,14 @@ function fullLine(event, state) {
     'ticket.rejected': () => `${title} 반려(${d.from ? column(d.from) : first('review')} → ${d.to ? column(d.to) : first('doing')})${d.reason ? `: "${d.reason}"` : ''}`,
     'config.changed': () => `설정 바꿈: ${[
       d.approveDone && `확인 방식 ${d.approveDone.join(' → ')}`,
-      d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => s.name).join(' · ')).join(' → ')}`,
-      d.people && `참여자 ${peopleChanges(d.people).join(', ')}`,
+      d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => nameText(s.name, 12)).join(' · ')).join(' → ')}`,
+      d.people && `참여자 ${[...peopleChanges(d.people), ...keptText(d)].join(', ')}`,
     ].filter(Boolean).join(', ')}`,
   };
-  // 보드 점검: 문제 수와 앞의 두 건. 0건은 앞서 알린 문제가 다 풀렸다는 알림
+  // 보드 점검: 문제 수와 앞의 두 건(한 건은 자리와 글을 합쳐 80자까지). 0건은 앞서 알린 문제가 다 풀렸다는 알림
   const checked = () => {
     if (!d.count) return '보드 점검: 앞서 알린 문제가 모두 풀림';
-    const shown = (d.problems ?? []).slice(0, 2).map((p) => `${p.path} ${p.message}`);
+    const shown = (d.problems ?? []).slice(0, 2).map((p) => lineText(`${p?.path} ${p?.message}`, 80));
     const more = d.count > shown.length ? ` 외 ${d.count - shown.length}건` : '';
     return `보드 점검: 문제 ${d.count}건. ${shown.join(' · ')}${more} · 자세히: openticket doctor`;
   };
@@ -287,6 +320,5 @@ function fullLine(event, state) {
     : event.type === 'delivery.failed' ? `#${d.seq} 을(를) ${d.to} 로 보내지 못함: ${d.message}`
     : event.type === 'board.checked' ? checked()
     : `${name(event.by)}: ${own(texts, event.type)?.() ?? title}`;
-  const head = `openticket #${event.seq} ${event.type} ${event.ticket ?? '-'} ${event.by ?? '-'}@${event.via}`;
-  return oneLine(`${head} :: ${text}`);
+  return oneLine(`${head(event)} :: ${text}`);
 }

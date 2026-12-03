@@ -1,7 +1,7 @@
 /* 역할 다루기(보드 설정 쪽 · 담당별의 대신 받기): 화면용 순수 함수(DOM 도 서버도 모름).
    번호 · 이름 미리 검사는 서버(src/core/people.js 의 changePeople)와 같은 규칙 · 같은 차례라 시험이 같은 표로 두 쪽을 봄.
    맡을 수 있는 역할 · 빼기에서 넘어갈 것도 서버의 셈을 따름. 이 일의 화면 글은 아래 TEXT 한곳에 */
-import { activeRole, kindOf, isAwake, objectParticle, subjectParticle, topicParticle, towardParticle, andParticle } from './model.js';
+import { activeRole, kindOf, isAwake, objectParticle, subjectParticle, topicParticle, towardParticle, andParticle, UNSAFE, ownEntry } from './model.js';
 
 /* 번호: 영어 소문자 2~16자, 못 쓰는 낱말 여덟(규격 Ⅰ의 5). 이름: 빈 글이 아닌 한 줄, 앞뒤 빈칸을 빼고 12자 안(글자 수는 코드 포인트) */
 const ID_FORM = /^[a-z]{2,16}$/;
@@ -39,13 +39,10 @@ export function idProblem(id, people = []) {
  */
 export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && nameLength(name) <= NAME_MAX ? null : 'name_format');
 
-/* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
-   하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 조절 · 서식(안 보이는 · 방향을 바꾸는) 글자, 짝 없는 대리 · 사용자 정의 글자, 줄 · 문단 나눔,
-   한글 채움 글자, 그 밖에 홀로 안 보이는 글자(결합 글자 이음표 U+034F, 크메르 U+17B4 · U+17B5, 점자 빈칸 U+2800, 모양 고르개 U+FE00~U+FE0E · U+E0100~U+E01EF)는 못 넣음.
-   그림 글자에 붙는 모양 고르개 U+FE0F 는 받음. 소스에는 글자 번호로만 적음.
+/* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 @agent- 나, / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
+   하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 못 넣는 글자는 model.js 의 UNSAFE(복사 줄과 같은 목록 하나).
    둘 다 서버(src/core/people.js 의 harnessOf · aboutOf, 정규식 UNSAFE)와 같은 규칙. 칸이 비면(빈칸뿐이면) 없는 값(null): 더하기에서는 안 보내고, 고치기에서는 지움 */
 const HARNESS_FORM = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{034F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{2800}\u{3164}\u{FE00}-\u{FE0E}\u{FFA0}\u{E0100}-\u{E01EF}]/u;
 export const HARNESS_MAX = 64;
 export const ABOUT_MAX = 60;
 
@@ -57,11 +54,11 @@ export const ABOUT_MAX = 60;
 export const fieldValue = raw => (typeof raw === 'string' && raw.trim() ? raw : null);
 
 /**
- * 받을 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺌("/researcher-agent" → "researcher-agent"). 대문자는 고치지 않음(검사에서 거절).
+ * 받을 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 @agent- 나, / 나 @ 하나를 뺌("/researcher-agent" · "@agent-researcher-agent" → "researcher-agent"). 대문자는 고치지 않음(검사에서 거절).
  * @param {string|null} value
  * @returns {string|null} 없는 값이면 null
  */
-export const harnessName = value => (typeof value === 'string' ? value.trim().replace(/^[/@]/, '') : null);
+export const harnessName = value => (typeof value === 'string' ? value.trim().replace(/^(@agent-|[/@])/, '') : null);
 
 /**
  * 역할 정의 검사.
@@ -308,9 +305,9 @@ const PROBLEM = {
  * @param {string} reason 까닭 이름(규격 Ⅴ-1 의 details.reason)
  * @param {object} [values={}] 끼울 값: id(번호), name(역할 이름), count(이름 글자 수), hosted(대신 받는 역할 이름들), action('host' · 'remove'),
  *   harness · about(칸에 적은 역할 정의 · 하는 일)
- * @returns {string} 모르는 까닭이면 ''
+ * @returns {string} 모르는 까닭이면(표에 직접 든 이름이 아니면) ''
  */
-export const problemText = (reason, values = {}) => PROBLEM[reason]?.(values) ?? '';
+export const problemText = (reason, values = {}) => ownEntry(PROBLEM, reason)?.(values) ?? '';
 
 /**
  * 서버가 거절한 것을 화면 글로: 까닭 이름이 있으면 그 글, 서버에 닿지 않으면 끊김 글, 그 밖(까닭 이름이 없는 오류)은 서버의 글.

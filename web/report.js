@@ -3,7 +3,7 @@
    창에 보인 안 본 것은 본 것으로 침(POST /api/reports/read, 사람마다 run/seen.json). 한 장마다 되돌리기:
    이유를 한 줄 적으면 첫 하는 중 칸으로 옮김(기록은 반려와 같고 담당 AI 가 깸) */
 import * as api from './api.js';
-import { personOf, parentIdOf, firstOfKind, timeLabel, towardParticle, recentReports, countOf } from './model.js';
+import { personOf, parentIdOf, firstOfKind, timeLabel, towardParticle, recentReports, countOf, shownName } from './model.js';
 import { formHtml } from './turn.js';
 import { escapeHtml, ICON, setHtml, showError } from './ui.js';
 
@@ -120,7 +120,7 @@ export function mountReports(chip, { board, onChange }) {
     const card = cardOf(report.ticket);
     const parent = card && cardOf(parentIdOf(card));
     const title = card?.title ?? report.ticket;
-    const from = [who.name, report.ticket, parent?.title].filter(Boolean).map(escapeHtml).join(' · ');
+    const from = [who.name, report.ticket, parent && shownName(parent.title)].filter(Boolean).map(escapeHtml).join(' · ');
     const proof = card
       ? `<p class="ask-proof">확인한 것 <b>${countOf(card.checksVerified)}</b>건 · 못 한 것 <b>${countOf(card.checksTotal) - countOf(card.checksVerified)}</b>건 · 그림 <b>${countOf(card.imageCount)}</b>장</p>`
       : '';

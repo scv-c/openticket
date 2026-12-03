@@ -6,12 +6,12 @@
    서버와 이어지지 않으면 바꾸는 단추를 막고 한 줄. 미리 검사 · 셈 · 화면 글은 roles.js */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
-import { personOf, boardCards, statusesOf, seatOf, seatText, listenLine, folderPhrase, countOf } from './model.js';
+import { personOf, boardCards, statusesOf, seatOf, seatText, listenLine, folderPhrase, countOf, ownEntry } from './model.js';
 import {
   TEXT, layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
   removeProblem, handoverOf, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem,
 } from './roles.js';
-import { escapeHtml, ICON, showError, setHtml, copyLineHtml } from './ui.js';
+import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
 import { bootLang, setBoardLang } from './i18n.js';
 
 const root = document.getElementById('settings');
@@ -69,17 +69,14 @@ function build() {
   el = { offline: $('.settings-offline'), lead: $('.box-lead'), list: $('.role-list'), done: $('.role-done'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'), facts: $('.facts') };
 }
 
+/* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
 function render() {
   if (!state.data) return;
   if (!el) build();
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
-  renderRoles(layer);
-  renderNext();
-  renderAdd();
+  for (const draw of [() => renderRoles(layer), renderNext, renderAdd, renderFacts, () => topbar.render()]) safely(draw);
   el.more.hidden = layer === 1;
-  renderFacts();
-  topbar.render();
 }
 
 /* 역할 구역: 층에 따른 머리 글(AI 하나 / 이름표 풀이), 살아 있는 AI 역할마다 한 줄(설정 차례). 줄은 번호로 찾아 다시 씀.
@@ -327,7 +324,7 @@ function renderFacts() {
   const mode = state.data.notices?.approveDone ?? 'ask';
   setHtml(el.facts, `
     <div><dt>${escapeHtml(TEXT.statusesLabel)}</dt><dd>${escapeHtml(statusesOf(state.data).map(status => status.name).join(' · '))}</dd></div>
-    <div><dt>${escapeHtml(TEXT.approveLabel)}</dt><dd>${escapeHtml(TEXT.approveWords[mode] ?? mode)}</dd></div>`);
+    <div><dt>${escapeHtml(TEXT.approveLabel)}</dt><dd>${escapeHtml(ownEntry(TEXT.approveWords, mode) ?? mode)}</dd></div>`);
 }
 
 /* ── 서버에 보내기 ────────────────────────────────────── */

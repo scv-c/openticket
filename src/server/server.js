@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
+import { isLocalEvent } from '../core/origin.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
 import { planDates } from '../core/dates.js';
@@ -13,12 +14,13 @@ import { checkBoard } from '../core/doctor.js';
 import { isCount, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
-import { aboutText, changePeople, harnessText, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
-import { listReports, listRequests } from '../core/requests.js';
+import { changePeople, heldLine, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
+import { fromFileRequest, listReports, listRequests } from '../core/requests.js';
+import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { langOf, setLang } from '../i18n.js';
+import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, commit, loadBoard, readConfig, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
+  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -29,6 +31,12 @@ const VIAS = ['preview', 'browser', 'cli'];
 const now = () => localStamp(new Date());
 // 보드 점검 기록(board.checked)에 담는 문제 수. 나머지는 openticket doctor 로
 const SHOWN_PROBLEMS = 20;
+
+// 파일에 있던 기록의 한 줄(깨운 줄 끝): 'openticket file:' 로 시작하고 건수 · 차례 번호(다섯까지) · 읽는 길만, 보드의 글은 싣지 않음
+const fileLine = (events) => t('wait.fromFile', {
+  n: events.length, since: events[0].seq - 1,
+  seqs: `${events.slice(0, 5).map((e) => `#${e.seq}`).join(' · ')}${events.length > 5 ? ' …' : ''}`,
+});
 
 // 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣기 시작할 때의 역할 줄과, 역할 줄만 찍고 끝나는 한 번 대기의 맺는 줄
 const TEXT = {
@@ -62,16 +70,29 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   setLang(langOf(state.config));
   const gate = deliveryGate(state.local, allowDelivery);
   state.local = gate.local;
-  if (gate.notice) console.error(gate.notice);
+  if (gate.notice) console.error(printText(gate.notice));
   // 화면이 모르는 것(보드 답에만 실음, 파일에는 안 적음): 보드 폴더의 자리와 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분
   const where = resolve(dir);
   state.place = { project: basename(dirname(where)), board: basename(where), path: where };
   state.command = COMMAND;
   const problem = checkConfig(state.config);
   if (problem) throw new OtError('bad_request', `config.json: ${problem}`);
-  // 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음)
-  for (const broken of Object.values(state.broken)) console.error(`깨진 파일: ${Number.isInteger(broken.line) ? `${broken.path} ${broken.line}째 줄` : broken.message}`);
+  // 설정의 틀린 칸(기본값으로 읽음)과 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음).
+  // 깨진 기록 줄은 한 줄로 묶어(전달과 셈에서 뺌)
+  for (const odd of state.configProblems) console.error(printText(`config.json: ${t('config.fieldDefault', odd)}`));
+  for (const broken of Object.values(state.broken)) console.error(printText(`깨진 파일: ${Number.isInteger(broken.line) ? `${broken.path} ${broken.line}째 줄` : broken.message}`));
+  const brokenLines = state.brokenEvents.map((b) => b.line);
+  if (brokenLines.length) console.error(t('event.brokenLines', { n: brokenLines.length, lines: `${brokenLines.slice(0, 5).join(' · ')}${brokenLines.length > 5 ? ' …' : ''}` }));
   await acquireLock(dir);
+  // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(그때까지 파일에 있던 글은 사람의 말로 전하지 않음)
+  const claimed = await claimRun(state).catch(async (error) => {
+    await releaseLock(dir);
+    throw error;
+  });
+  if (claimed) console.error(claimed);
+  // 이 컴퓨터의 화면 · 명령에서 받은 기록만 사람의 글로 전하고 깨움. 파일에 있던 기록은 깨운 줄 끝에 건수 한 줄로만
+  const isLocal = (event) => isLocalEvent(state, event);
+  const isFromFile = (event) => !isLocalEvent(state, event);
 
   const streams = new Set();
   const waiters = new Map();
@@ -127,7 +148,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 기다리는 대화 앞에 이미 와 있는 것(이 대화 앞, 이 대화가 받는 역할 몫)이 있으면 깨움:
   // 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 마지막 손짓에서 손이 멈춘 만큼 뒤에
   function wakeOwed(waiter) {
-    const pending = eventsFor(state.events, waiter.session, waiter.cursor, heard(waiter)).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+    const pending = eventsFor(state.events, waiter.session, waiter.cursor, { ...heard(waiter), local: isLocal }).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
     if (pending.some((e) => e.wake === 'now')) return flush(waiter);
     if (!pending.length) return;
     clearTimeout(waiter.timer);
@@ -161,9 +182,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function flush(waiter) {
     clearTimeout(waiter.timer);
     const { roles, received } = heard(waiter);
-    const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received });
+    const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isLocal });
     if (!items.length) return;
     const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
+    // 같은 자리의 파일에 있던 기록: 글은 싣지 않고 건수 · 차례 번호 · 읽는 길만(받은 데는 함께 올라가 다시 알리지 않음). --json 은 봉투만이라 싣지 않음
+    const skipped = waiter.json ? [] : eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isFromFile });
+    if (skipped.length) lines.push(fileLine(skipped));
     waiter.cursor = lastSeq();
     state.cursors[waiter.session] = { seq: waiter.cursor, at: now() };
     saveRun('cursors', state.cursors);
@@ -183,13 +207,13 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
-  // 보드 점검(board.checked)은 받는 곳 없이(to null) 듣는 세션을 모두 바로 깨움(보드 전체의 일이라). 0건(다 풀림)은 안 깨움
+  // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함)
   function publish(events) {
     deliverAll(state, events, now).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
     for (const event of events) {
       broadcast({ kind: 'event', event }, event.seq);
       if (event.type === 'board.checked') {
-        if (event.data.count) for (const waiter of [...waiters.values()]) flush(waiter);
+        if (event.wake === 'now') for (const waiter of [...waiters.values()]) flush(waiter);
         continue;
       }
       const waiter = waiters.get(event.to);
@@ -201,10 +225,17 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 듣기 시작할 때의 역할 줄(규격 Ⅴ-3): 듣는 역할을 먼저, 맡은 역할은 "이 대화가 대신 받음"을 붙여 줄마다. 역할 정의나 하는 일이 있는 역할만(뺀 역할은 뺌).
-  // 이름은 훅 글처럼 한 줄로 펴서 12자까지, 번호는 번호 꼴이 아니면 -(손으로 고친 설정의 이름 · 번호가 줄의 다른 토막이 되지 않게)
-  const roleLines = (as) => [as, ...rolesHeardBy(state.config, as).filter((id) => id !== as)].map((id) => personOf(state.config, id))
-    .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about))
-    .map((p) => TEXT.role([`${lineText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, harnessText(p), aboutText(p)].filter(Boolean).join(' · ')));
+  // 이름은 훅 글처럼 한 줄로 펴서 12자까지, 번호는 번호 꼴이 아니면 -(손으로 고친 설정의 이름 · 번호가 줄의 다른 토막이 되지 않게).
+  // 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes). 싣지 않은 칸이 있는 역할마다 끝에 openticket file: 한 줄(빠진 칸만 말함)
+  const roleLines = (as) => {
+    const people = [as, ...rolesHeardBy(state.config, as).filter((id) => id !== as)].map((id) => personOf(state.config, id))
+      .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about));
+    const notes = people.map((p) => ({ p, ...roleNotes(state, p) }));
+    return [
+      ...notes.filter((n) => n.notes.length).map(({ p, notes: tail }) => TEXT.role([`${nameText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, ...tail].filter(Boolean).join(' · '))),
+      ...notes.map(({ p, withheld }) => heldLine(idText(p.id), withheld)).filter(Boolean),
+    ];
+  };
 
   // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음(역할 번호는 번호 꼴이 아니면 -).
   // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에).
@@ -274,17 +305,20 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 서버를 다시 띄워도 같은 문제를 또 알리지 않음. 자동 점검을 껐으면(everyEdits 0) 점검도 알림도 없음. 설정을 다시 읽으면 그 값을 따름
   const every = () => (state.config.spec > SPEC ? 0 : state.config.check.everyEdits);
   const logged = every() ? state.events.findLast((e) => e.type === 'board.checked') : null;
-  let check = logged ? { count: logged.data.count, problems: logged.data.problems, at: logged.at, seq: logged.seq } : { count: 0, problems: [], at: null, seq: null };
+  let check = logged ? {
+    count: Number.isInteger(logged.data.count) ? logged.data.count : 0, problems: Array.isArray(logged.data.problems) ? logged.data.problems : [], at: logged.at, seq: logged.seq,
+  } : { count: 0, problems: [], at: null, seq: null };
 
-  // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 듣는 세션을 모두 깨우고,
+  // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 화면에 알리고, 이 컴퓨터의 화면 · 명령으로 쓴 뒤의
+  // 점검이면(wake) 듣는 세션을 모두 깨움. 파일이 바뀐 것만으로(pull, 손으로 고침) · 뜰 때 찾은 문제는 기록과 보드 답에만(다음에 깰 때 맥락으로 감).
   // 있던 문제가 다 풀리면 0건을 한 번(화면이 알림을 지우게, 좋은 소식이라 세션은 안 깨움). 처음부터 문제가 없으면 아무것도 안 남김
-  async function runCheck() {
+  async function runCheck(wake) {
     const files = await scanFiles(state);
     const problems = checkBoard(state, files);
     const data = { count: problems.length, problems: problems.slice(0, SHOWN_PROBLEMS) };
     let { seq } = check;
     if (JSON.stringify(data) !== JSON.stringify({ count: check.count, problems: check.problems })) {
-      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: data.count ? 'now' : 'none' };
+      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: data.count && wake ? 'now' : 'none' };
       seq = await serial(async () => {
         const stamped = await commit(state, { events: [event] });
         publish(stamped);
@@ -295,14 +329,18 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     return { problems, images: files.filter((file) => file.head).length };
   }
 
-  // 점검은 한 번에 하나씩 차례로. 기다리는 점검이 이미 있으면 더 쌓지 않음(그것이 가장 새 보드를 봄)
+  // 점검은 한 번에 하나씩 차례로. 기다리는 점검이 이미 있으면 더 쌓지 않음(그것이 가장 새 보드를 봄). local 은 이 컴퓨터의 화면 · 명령으로
+  // 쓴 뒤의 점검인가(기다리는 점검에 합쳐진 것도 셈)
   let checks = Promise.resolve();
   let waiting = false;
-  function queueCheck() {
+  let wakeNext = false;
+  function queueCheck(local = false) {
     waiting = true;
+    wakeNext ||= local;
     const run = checks.then(() => {
-      waiting = false;
-      return runCheck();
+      const wake = wakeNext;
+      [waiting, wakeNext] = [false, false];
+      return runCheck(wake);
     });
     checks = run.catch(() => {});
     return run;
@@ -310,11 +348,15 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
 
   // 쓰기 뒤의 자동 점검: 기록이 everyEdits 건 쌓일 때마다(차례 번호가 그 배수를 넘을 때), 알린 문제가 남아 있는 동안은
   // 쓰기마다(고친 것이 바로 알림에서 빠지게). 쓰기는 점검을 기다리지 않음
-  function checkSoon(before) {
+  function checkSoon(before, local) {
     const n = every();
-    if (!n || waiting) return;
+    if (!n) return;
+    if (waiting) {
+      wakeNext ||= local;
+      return;
+    }
     if (!check.count && Math.floor(lastSeq() / n) === Math.floor(before / n)) return;
-    queueCheck().catch(console.error);
+    queueCheck(local).catch(console.error);
   }
 
   // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
@@ -330,7 +372,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const stamped = await commit(state, planned);
       if (planned.config) configChanged();
       publish(stamped);
-      checkSoon(before);
+      checkSoon(before, true);
       return planned;
     });
     const target = id ?? result.ticket?.id;
@@ -352,14 +394,15 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (route === 'GET /api/board') return ok(res, { ...boardOf(state, viewer, now()), check });
     // 지금 점검(openticket doctor): 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림도 갈음(고친 뒤 부르면 알림이 지워짐)
     if (route === 'POST /api/checks') {
-      const result = every() ? await queueCheck() : await scanFiles(state).then((files) => ({ problems: checkBoard(state, files), images: files.filter((file) => file.head).length }));
+      const result = every() ? await queueCheck(true) : await scanFiles(state).then((files) => ({ problems: checkBoard(state, files), images: files.filter((file) => file.head).length }));
       return ok(res, { problems: result.problems, tickets: Object.keys(state.tickets).length, images: result.images, maxBytes: state.config.content.maxBytes });
     }
-    // 요청과 내 차례(/api/requests), 새로 끝난 일(/api/reports, 요청과 같은 모양에 kind report · seq). 둘 다 ?to=&state= 로 거름
+    // 요청과 내 차례(/api/requests), 새로 끝난 일(/api/reports, 요청과 같은 모양에 kind report · seq). 둘 다 ?to=&state= 로 거름.
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에서 온 답하기 · 참고에는 댓글과 같은 칸 origin: 'file'
     if (route === 'GET /api/requests' || route === 'GET /api/reports') {
       const [to, want] = [url.searchParams.get('to'), url.searchParams.get('state')];
       if (want && !['waiting', 'done'].includes(want)) fail('bad_request', 'state는 waiting이나 done');
-      const list = route === 'GET /api/reports' ? listReports(state) : listRequests(state);
+      const list = route === 'GET /api/reports' ? listReports(state) : listRequests(state).map((r) => (fromFileRequest(state, r) ? { ...r, origin: 'file' } : r));
       return ok(res, list.filter((r) => (!to || r.to.includes(to)) && (!want || r.state === want)));
     }
     // 새로 끝난 일을 봄: 그 사람이 본 차례 번호를 run/seen.json 에(댓글 읽음과 같이 git 에 안 올라감). 줄어들지 않음.
@@ -427,7 +470,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (route === 'GET /api/events') {
       const since = Number(url.searchParams.get('since') ?? 0);
       const ticket = url.searchParams.get('ticket');
-      return ok(res, state.events.filter((e) => e.seq > since && (!ticket || e.ticket === ticket)));
+      // 파일에 있던 기록(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에는 origin: 'file'
+      return ok(res, state.events.filter((e) => e.seq > since && (!ticket || e.ticket === ticket)).map((e) => (isLocal(e) ? e : { ...e, origin: 'file' })));
     }
     if (route === 'GET /api/stream') return stream(req, res);
     if (route === 'GET /api/wait') return listen(req, res, ctx, 'once', url.searchParams);
@@ -470,8 +514,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   });
 
-  // 지난번에 떠 있던 서버의 기다리기는 끊겼음. 7일 넘게 안 건 세션은 뺌
-  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'listening' ? { ...l, state: 'resting', since: now() } : l));
+  // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 모두 쉬는 중으로(다시 걸면 깨어 있음). 7일 넘게 안 건 세션은 뺌
+  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
   saveRun('listeners', state.listeners);
 
   // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류
@@ -482,7 +526,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const change = await reloadFile(state, name);
     if (!change) return;
     if (change.error) {
-      console.error(change.error.message);
+      console.error(printText(change.error.message));
       return sayError(change.error);
     }
     let dates = { tickets: [], changes: [] };
@@ -491,14 +535,14 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       if (edited) dates = planDates(before, edited);
     } catch (error) {
       if (!(error instanceof OtError)) throw error;
-      console.error(`${change.path}: ${error.message}`);
+      console.error(printText(`${change.path}: ${error.message}`));
       sayError(error);
     }
     const ctx = { by: null, via: 'file', session: null, at: now() };
     const data = { path: change.path, ...(dates.changes.length && { changes: dates.changes }) };
     const seq = lastSeq();
     publish(await commit(state, { tickets: dates.tickets, events: [makeEvent(state, ctx, { type: 'file.changed', ticket: change.id, data })] }));
-    checkSoon(seq);
+    checkSoon(seq, false);
   }).catch((error) => console.error(error)));
 
   // config.json 을 직접 고치면 다시 읽고 검사(규격 Ⅱ-1). 틀리면 마지막 성한 판을 두고 화면에 오류, 맞으면 바꾸고 화면 줄에 config 와 기록 file.changed.
@@ -506,24 +550,26 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const configWatcher = watchConfig(dir, () => serial(async () => {
     let next;
     try {
-      next = await readConfig(dir);
+      next = await readConfigFile(dir);
     } catch (error) {
       if (!(error instanceof OtError)) throw error;
-      console.error(error.message);
+      console.error(printText(error.message));
       return sayError(error);
     }
-    if (JSON.stringify(next) === JSON.stringify(state.config)) return;
-    const problem = checkConfig(next);
+    // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음)
+    const problem = next.problems[0]?.problem ?? checkConfig(next.config);
     if (problem) {
-      console.error(`config.json: ${problem}`);
+      console.error(printText(`config.json: ${problem}`));
       return sayError(new OtError('invalid_field', `config.json: ${problem}`, { path: 'config.json' }));
     }
-    state.config = next;
+    state.configProblems = [];
+    if (JSON.stringify(next.config) === JSON.stringify(state.config)) return;
+    state.config = next.config;
     configChanged();
     const seq = lastSeq();
     const ctx = { by: null, via: 'file', session: null, at: now() };
     publish(await commit(state, { events: [makeEvent(state, ctx, { type: 'file.changed', data: { path: 'config.json' } })] }));
-    checkSoon(seq);
+    checkSoon(seq, false);
   }).catch((error) => console.error(error)));
 
   try {
@@ -535,8 +581,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     throw error;
   }
   await writeRun(dir, 'server', { pid: process.pid, port, token });
-  // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤
-  if (every()) queueCheck().catch(console.error);
+  // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤(깨우지는 않음)
+  if (every()) queueCheck(false).catch(console.error);
 
   async function close() {
     watcher.close();

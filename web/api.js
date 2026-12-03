@@ -1,6 +1,7 @@
 /* 서버와 주고받기(규격 Ⅴ-1). 화면이 아는 것은 주소와 JSON 뿐. 화면 파일은 서버 주소를 여기서만 부름.
    화면 주소에 ?session=<번호> 가 있으면 미리보기(preview), 없으면 따로 띄운 화면(browser) 로 밝힘 */
 import { readStream, shareStream } from './stream.js';
+import { plainText } from './model.js';
 
 const session = new URLSearchParams(location.search).get('session');
 /* 미리보기 창의 대화 번호(따로 띄운 화면이면 null): 화면에서 한 일은 서버가 이 대화로 보냄(댓글 칸의 닿는 대화 줄이 씀) */
@@ -9,6 +10,12 @@ const HEADERS = session
   ? { 'X-Openticket-Via': 'preview', 'X-Openticket-Session': session }
   : { 'X-Openticket-Via': 'browser' };
 const ticketPath = id => `/api/tickets/${encodeURIComponent(id)}`;
+
+/* 받은 답의 티켓 제목(티켓 한 장, 보드의 tickets, 고치기 · 옮기기 답의 ticket)은 그리는 곳이 여럿이라 받을 때 한 번 안 보이는 글자를 뺌
+   (model.js 의 plainText. 이름은 그릴 때 shownName 이 뺌). 받은 답은 그대로 두고 새로 만듦 */
+const plainTicket = ticket => (typeof ticket?.title === 'string' ? { ...ticket, title: plainText(ticket.title) } : ticket);
+const plainTitles = data => (Array.isArray(data?.tickets) ? { ...data, tickets: data.tickets.map(plainTicket) }
+  : data?.ticket ? { ...data, ticket: plainTicket(data.ticket) } : plainTicket(data));
 
 /* 요청 한 번: 성공이면 data, 실패면 서버의 error.message 를 담은 Error(code, details 함께).
    그림(Blob)은 바이트 그대로 그 형식으로, 나머지는 JSON 으로 보냄 */
@@ -22,7 +29,7 @@ async function call(method, path, body) {
     throw Object.assign(new Error('서버에 닿지 않아요'), { code: 'offline' });
   }
   const reply = await response.json().catch(() => null);
-  if (reply?.ok) return reply.data;
+  if (reply?.ok) return plainTitles(reply.data);
   const error = reply?.error ?? {};
   throw Object.assign(new Error(error.message || `서버 답을 읽지 못했어요 (${response.status})`), { code: error.code, details: error.details });
 }
