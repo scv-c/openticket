@@ -3,6 +3,7 @@
 import * as api from './api.js';
 import { localDate, subjectParticle, objectParticle, timeLabel, shortDate, isoDate } from './model.js';
 import { escapeHtml, ICON, setHtml, showError } from './ui.js';
+import { applyText } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const ICON_IMAGE = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="2" width="9" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.6 9 5 6.4l1.5 1.5L8 6.6 9.5 8.3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
@@ -249,7 +250,11 @@ export function setupWork(page) {
     addImages(event.target.files);
     event.target.value = '';
   });
-  if (!/Mac|iPhone|iPad/.test(navigator.platform)) $('#drop-text').textContent = '그림을 끌어 놓거나 Ctrl+V로 붙여 넣기';
+  // 붙여 넣는 글쇠: 맥이 아니면 Ctrl+V 글로(열쇠를 바꿔 두면 언어가 바뀌어도 맞는 글)
+  if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+    $('#drop-text').dataset.t = 'detail.drop.other';
+    applyText($('#drop-text'));
+  }
 
   return {
     render() { renderDecide(); renderSteps(); renderChecks(); renderFigures(); renderOverview(); },

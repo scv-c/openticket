@@ -62,6 +62,19 @@ test('기록 파일이 링크면 보드를 읽지 않음, 쓸 자리에 놓인 �
   await assert.rejects(loadBoard(dir), { code: 'broken_file' });
 });
 
+test('설정 JSON 은 보통 파일만 읽음(아니면 깨진 파일). 쓰는 법은 그 보드 아래에서도 바로 찍음', async () => {
+  const project = await tempDir();
+  const board = join(project, 'openticket');
+  mkdirSync(board);
+  // 보통 파일이 아닌 config.json(이름 붙은 파이프). 명령은 따로 띄워 10초 안에 끝나는지 봄
+  assert.equal(spawnSync('mkfifo', [join(board, 'config.json')]).status, 0);
+  const cli = (...args) => spawnSync(process.execPath, [MAIN, ...args], { cwd: project, encoding: 'utf8', timeout: 10_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  const help = cli('--help');
+  assert.deepEqual([help.status, help.stdout.split('\n')[0]], [0, '쓰는 법: openticket <명령> [옵션]']);
+  const list = cli('list');
+  assert.deepEqual([list.status, list.stderr.includes('config.json'), list.stderr.endsWith('(broken_file)\n')], [1, true, true]);
+});
+
 test('보드 폴더 자체가 링크여도 그 안은 그대로 읽고 씀', async () => {
   const { dir } = await sampleBoard();
   const link = join(await tempDir(), 'openticket');

@@ -1,13 +1,12 @@
+import { t } from '../i18n.js';
+
 // 상태 칸(규격 Ⅳ-1): 칸마다 종류 하나. 규칙은 칸 번호나 이름이 아니라 종류를 봄.
 // 종류: todo 시작 전, doing 하는 중, review 사람 확인, done 끝남. 칸 차례 = 보드의 왼쪽부터
 export const KINDS = ['todo', 'doing', 'review', 'done'];
 export const KIND_LABELS = { todo: '시작 전', doing: '하는 중', review: '사람 확인', done: '끝남' };
-export const DEFAULT_STATUSES = [
-  { id: 'todo', name: '할 일', kind: 'todo' },
-  { id: 'doing', name: '진행 중', kind: 'doing' },
-  { id: 'review', name: '확인 필요', kind: 'review' },
-  { id: 'done', name: '끝남', kind: 'done' },
-];
+// 기본 칸 넷(번호 = 종류). 이름의 정본은 언어 파일이고, 새 보드는 아직 늘 한국어 이름으로 적음
+const DEFAULT_NAMES = { todo: 'word.status.todo', doing: 'word.status.doing', review: 'word.status.review', done: 'word.status.done' };
+export const DEFAULT_STATUSES = KINDS.map((kind) => ({ id: kind, name: t(DEFAULT_NAMES[kind], {}, 'ko'), kind }));
 // 끝난 일의 확인 방식(notices.approveDone): ask 사람이 승인, notify 자동으로 끝내고 보고, off 자동으로 끝내기만
 export const APPROVE_MODES = ['ask', 'notify', 'off'];
 

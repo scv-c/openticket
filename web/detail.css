@@ -282,7 +282,7 @@ a.child:hover { background: color-mix(in srgb, var(--brand-text) 4%, transparent
 
 /* 댓글: 보드의 댓글 묶음을 쪽 안에 펼친 것(높이 제한 없음). 안 읽은 것은 동그라미에 빨간 ! */
 .detail-comments { max-height: none; overflow: visible; }
-.detail-comments:empty::before { content: "아직 댓글이 없어요"; display: block; padding: 6px 14px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.detail-comments:empty::before { content: attr(data-empty); display: block; padding: 6px 14px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .comment > div { min-width: 0; }
 .comment.is-ping { animation: flash 1.4s ease-out; }
 .comment .avatar { position: relative; }
@@ -292,7 +292,7 @@ a.child:hover { background: color-mix(in srgb, var(--brand-text) 4%, transparent
 
 /* 기록: 누가 언제 무엇을 바꿨나. 새것이 위 */
 .changes { list-style: none; margin: 0; padding: 6px 0 8px; }
-.changes:empty::before { content: "비어 있음"; display: block; padding: 6px 14px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.changes:empty::before { content: attr(data-empty); display: block; padding: 6px 14px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .changes li { display: grid; grid-template-columns: 18px 1fr auto; align-items: start; gap: 9px; padding: 6px 14px; font-size: var(--brand-size-small); }
 .changes .avatar { margin-top: 1px; }
 .changes b { font-weight: 650; }

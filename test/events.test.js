@@ -128,10 +128,10 @@ test('기다리는 줄: 글 속 빈칸이 아주 길어도 글 길이에 비례�
   const said = (text) => eventLine({ seq: 60, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'browser', data: { n: 6, text, intent: 'note', to: [] } }, state);
   const long = `a${' '.repeat(50_000)}b`;
   const started = performance.now();
-  assert.equal(said(long), `openticket #60 comment.added T-12 me@browser :: 나: "${long}" (알림)`);
+  assert.equal(said(long), `openticket #60 comment.added T-12 me@browser :: 나: "${long}" (note: 알림)`);
   const took = performance.now() - started;
   assert.ok(took < 300, `${Math.round(took)}ms`);
-  assert.equal(said('첫 줄 \n\n  둘째 줄'), 'openticket #60 comment.added T-12 me@browser :: 나: "첫 줄 둘째 줄" (알림)');
+  assert.equal(said('첫 줄 \n\n  둘째 줄'), 'openticket #60 comment.added T-12 me@browser :: 나: "첫 줄 둘째 줄" (note: 알림)');
 });
 
 test('기록의 종류 · 고친 칸 이름이 물려받는 이름(__proto__ · constructor 등)이어도 기다리는 줄은 그 이름 그대로 한 줄', () => {
@@ -165,9 +165,9 @@ test('기록의 참여자 바뀜에 든 역할 정의는 이름 꼴일 때만 �
   for (const odd of ['../../etc/passwd', 'Upper', 'a b · 하는 일: x', 5]) assert.equal(changed(odd), `${head}역할 정의 바꿈 A(a)`, String(odd));
 });
 
-test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글, 한 줄', () => {
+test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글, 한 줄. 댓글의 끝 괄호는 영어 열쇠 ask · note 로 시작', () => {
   const event = { seq: 58, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'preview', data: { n: 5, text: '버튼 글만\n줄여 주세요', intent: 'ask', to: ['plan'] } };
-  assert.equal(eventLine(event, state), 'openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)');
+  assert.equal(eventLine(event, state), 'openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (ask: 물음, 답을 기다림)');
   const moved = { seq: 59, type: 'ticket.moved', ticket: 'T-12', by: 'me', via: 'browser', data: { from: 'doing', to: 'review' } };
   assert.equal(eventLine(moved, state), 'openticket #59 ticket.moved T-12 me@browser :: 나: 로그인 화면 기획 진행 중 → 확인 필요');
   const changes = [{ id: 'T-10', field: 'due', from: '2026-12-10', to: '2026-12-11' }, { id: 'T-1', field: 'due', from: '2026-12-10', to: '2026-12-11' }];

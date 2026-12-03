@@ -7,6 +7,7 @@ import { listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
 import { localStamp } from '../core/time.js';
+import { langOf, setLang } from '../i18n.js';
 import { findBoard, loadBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
@@ -64,6 +65,7 @@ export async function promptText(flags = {}) {
   const input = hookInput();
   const state = await loadBoard(dir);
   const { config } = state;
+  setLang(langOf(config));
   // 서버가 받지 않는 설정이면(서버가 뜰 때와 같은 검사) 보드의 글을 대화에 붙이지 않음
   if (checkConfig(config)) return null;
   const session = input.session_id || process.env.CLAUDE_CODE_SESSION_ID;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { basename, extname } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { langOf, setLang } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { eventLine, talkOf, waitingOf } from '../core/events.js';
@@ -13,7 +14,7 @@ import { askDecision, pickDecision } from '../core/decisions.js';
 import { addImage, sizeText, toWebp } from '../core/images.js';
 import { listRequests } from '../core/requests.js';
 import { localStamp } from '../core/time.js';
-import { loadBoard, readConfig } from '../store/board.js';
+import { findBoard, loadBoard, readConfig } from '../store/board.js';
 import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
@@ -151,16 +152,24 @@ const TEXT = {
   unchanged: (who) => `바뀐 것 없음: ${who}`,
 };
 
-// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태는 받는 차례대로(자기 대화가 깨어 있으면 그 상태, 맡겼으면 맡은 대화, 아니면 쉬는 중 · 대화 없음),
-// 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
+// 역할의 대화 상태는 받는 차례대로: 자기 대화가 깨어 있으면(듣는 중 · 적는 중) 그 상태, 아니고 맡겼으면 맡은 역할의 대화(by)가 대신 받음,
+// 아니면 자기 것(쉬는 중 · 대화 없음). 보기 줄과 --json 의 talk 가 같이 씀
+function talkFor(state, p, at) {
+  const own = talkOf(state, p.id, at);
+  return p.host && !['listening', 'writing'].includes(own) ? { by: p.host, talk: talkOf(state, p.host, at) } : { by: p.id, talk: own };
+}
+// --json 의 talk: 빼지 않은 AI 역할마다 대화 상태(맡겨서 대신 받는 역할은 대신 받는 대화의 상태)
+const talksOf = (state, at) => Object.fromEntries(state.config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => [p.id, talkFor(state, p, at).talk]));
+
+// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
 function peopleText(state, at) {
   const who = (id) => `${personOf(state.config, id)?.name ?? id}(${id})`;
   const waiting = waitingOf(state);
   return state.config.people.filter((p) => !p.handover).map((p) => {
     if (p.kind === 'human') return `${who(p.id)} 사람`;
-    const own = talkOf(state, p.id, at);
-    const talk = p.host && !['listening', 'writing'].includes(own) ? `${who(p.host)} 대화가 대신 받음` : TALK_NAMES[own];
-    return [`${who(p.id)} ${slotText(p)}`, talk, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)].filter(Boolean).join(' · ');
+    const { by, talk } = talkFor(state, p, at);
+    return [`${who(p.id)} ${slotText(p)}`, by === p.id ? TALK_NAMES[talk] : `${who(by)} 대화가 대신 받음`, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)]
+      .filter(Boolean).join(' · ');
   }).join('\n');
 }
 
@@ -213,7 +222,7 @@ const COMMANDS = {
       const config = conn.base ? await call(conn, flags, 'GET', '/api/board') : await readConfig(conn.dir);
       const sample = config.sample === true;
       return {
-        data: { statuses: config.statuses, notices: config.notices, sample },
+        data: { statuses: config.statuses, notices: config.notices, sample, lang: langOf(config) },
         text: [sample && SAMPLE_LINE, columnsText(config.statuses), modeText(config.notices.approveDone)].filter(Boolean).join('\n'),
       };
     }
@@ -226,7 +235,8 @@ const COMMANDS = {
   async people([action, id, value], flags) {
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
-      return { data: { people: state.config.people, waiting: waitingOf(state) }, text: peopleText(state, localStamp(new Date())) };
+      const at = localStamp(new Date());
+      return { data: { people: state.config.people, waiting: waitingOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
     }
     // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
     const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', PEOPLE_USAGE));
@@ -431,6 +441,9 @@ const COMMANDS = {
 
 async function main(argv) {
   const { values: flags, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true });
+  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko)
+  const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  if (board) setLang(langOf(await readConfig(board).catch(() => ({}))));
   const [command, ...args] = positionals;
   if (flags.help) return console.log(USAGE);
   const run = COMMANDS[command] ?? fail('bad_request', `모르는 명령: ${command ?? '(없음)'}\n${USAGE}`);

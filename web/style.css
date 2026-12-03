@@ -268,7 +268,8 @@ button { cursor: pointer; }
   border-radius: 0 0 11px 11px;
   transition: background-color .12s ease;
 }
-.cards:empty::before { content: "비어 있음"; padding: 4px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+/* 빈 목록 글: 글은 언어 묶음에서 JS 가 data-empty 에 넣음(data-t-empty) */
+.cards:empty::before { content: attr(data-empty); padding: 4px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .column.is-target .cards {
   background: color-mix(in srgb, var(--brand-me) 7%, transparent);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--brand-me) 45%, transparent);

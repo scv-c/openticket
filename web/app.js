@@ -11,6 +11,7 @@ import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { startTour, shouldAutoStart } from './tour.js';
 import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml } from './ui.js';
 import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderPhrase, tourSteps } from './model.js';
+import { bootLang, setBoardLang, applyText } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const board = $('#board');
@@ -48,9 +49,10 @@ function buildBoard(columns) {
     return `
     <section class="column${col.id === null ? ' is-lost' : ''}" data-status="${escapeHtml(col.id ?? '')}" aria-labelledby="head-${key}">
       <h2 class="column-head" id="head-${key}">${escapeHtml(col.name)} <span class="count"></span></h2>
-      <div class="cards"></div>
+      <div class="cards" data-t-empty="board.empty"></div>
     </section>`;
   }).join('');
+  applyText(board);
 }
 
 function render() {
@@ -194,6 +196,7 @@ async function reloadBoard() {
     return;
   }
   if (isDragging() || state.reject) { state.reloadWaiting = true; return; }
+  setBoardLang(data);
   const first = !state.data;
   state.data = data;
   render();
@@ -413,6 +416,8 @@ window.addEventListener('resize', placeReject);
 
 /* ── 시작 ─────────────────────────────────────────────── */
 
+// 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
+bootLang();
 const topbar = mountTopbar({
   board: () => state.data,
   unread: () => cards().reduce((sum, card) => sum + unreadOf(card), 0),

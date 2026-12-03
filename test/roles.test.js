@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localStamp } from '../src/core/time.js';
 import { startServer } from '../src/server/server.js';
-import { DEFAULT_CONFIG, initBoard } from '../src/store/board.js';
+import { DEFAULT_CONFIG, initBoard, writeRun } from '../src/store/board.js';
 import { sampleBoard, tempDir } from './helpers.js';
 
 // 역할 연결(규격 Ⅳ-4 의 받을 역할, Ⅴ-3 의 받기): 새 보드는 나 + AI. 역할을 더하면 그 역할 앞의 사람 글은 그 역할 몫으로 남았다가
@@ -63,7 +64,7 @@ test('흐름 한 장의 여섯 걸음: 더한 역할 앞의 글은 그 역할 �
   // 5: 새 대화가 디자이너로 듣기를 걸자마자 쌓인 글을 받음
   const design = await wait(as('design')).done;
   assert.equal(design.length, 2);
-  assert.match(design[0], /comment\.added T-1 me@browser :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요\?" \(물음, 답을 기다림\)$/);
+  assert.match(design[0], /comment\.added T-1 me@browser :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요\?" \(ask: 물음, 답을 기다림\)$/);
   assert.deepEqual((await api('GET', '/api/board')).data.waiting, { ai: 0, design: 0 });
   // 6: 다음 글부터는 디자이너 대화로 바로. AI 대화는 여전히 안 깸
   const designAgain = wait(as('design'));
@@ -106,7 +107,10 @@ test('흐름 한 장의 여섯 걸음: 더한 역할 앞의 글은 그 역할 �
   await pause();
   const removed = await api('POST', '/api/people', { action: 'remove', id: 'design', to: 'ai' }, as('ai'));
   assert.deepEqual(removed.data.moved, ['T-1']);
-  assert.deepEqual(await designWaiting.done, ['openticket wait: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai']);
+  // 끊긴 기다리기의 끝 줄은 오류 한 줄(Ⅴ-5 의 모양): 명령이 이 줄을 role_removed 오류로 바꿔 끝냄
+  assert.deepEqual((await designWaiting.done).map((line) => JSON.parse(line)), [{
+    ok: false, error: { code: 'role_removed', message: '뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai', details: { role: 'design', to: 'ai' } },
+  }]);
   assert.equal((await api('GET', '/api/board')).data.listeners.find((l) => l.session === 'S-design').state, 'resting');
   assert.equal((await api('GET', `/api/tickets/${ticket}`)).data.owner, 'ai');
   const aiTurn = (await api('GET', '/api/requests?to=ai&state=waiting')).data.map((r) => r.id);
@@ -114,9 +118,100 @@ test('흐름 한 장의 여섯 걸음: 더한 역할 앞의 글은 그 역할 �
   assert.deepEqual((await api('GET', '/api/board')).data.waiting, { ai: 0, docs: 0 });
   const refused = await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: as('design', 'S-design2') }, (res) => {
     let body = '';
-    res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(JSON.parse(body)));
+    res.on('data', (chunk) => (body += chunk)).on('end', () => resolve({ status: res.statusCode, ...JSON.parse(body) }));
   }));
-  assert.deepEqual([refused.error.code, refused.error.message], ['bad_request', '뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요']);
+  assert.deepEqual([refused.status, refused.error], [409, { code: 'role_removed', message: '뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요', details: { role: 'design', to: 'ai' } }]);
+});
+
+// 명령 wait · watch 를 시험 프로세스 안의 서버에 붙여 돌림(기다리지 않고 돌려야 서버가 답함). 끝나면 [종료 코드, 표준 출력, 표준 오류].
+// prepare 는 서버가 뜨기 전에 보드 폴더를 고침
+async function ownBoard(prepare = async () => {}) {
+  const own = join(await tempDir(), 'openticket');
+  await initBoard(own);
+  await prepare(own);
+  const ownServer = await startServer({ dir: own, port: 0 });
+  const call = (method, path, body, headers = BROWSER) => fetch(`http://127.0.0.1:${ownServer.port}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const run = (session, ...args) => new Promise((resolve) => execFile(process.execPath, [MAIN, ...args, '--board', own], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: session } },
+    (error, stdout, stderr) => resolve([error?.code ?? 0, stdout, stderr])));
+  const listening = async (n) => {
+    for (let i = 0; i < 100 && (await call('GET', '/api/board')).data.listeners.filter((l) => l.state === 'listening').length < n; i++) await pause(50);
+  };
+  return { dir: own, call, run, listening, close: () => ownServer.close() };
+}
+
+test('명령 wait --json: 기록은 어떤 칸으로 시작하든 기록 줄로 찍고 종료 0. 오류로 끝내는 줄은 칸이 ok · error 둘뿐인 줄만', async () => {
+  const base = { at: '2026-12-01T09:00:00+09:00', type: 'comment.added', ticket: 'T-1', by: 'me', via: 'browser', session: null, to: null, for: ['ai'], wake: 'now' };
+  const records = [
+    { ok: false, error: { code: 'role_removed', message: '기록 속 글', details: { role: 'ai', to: 'other' } }, seq: 1, ...base, data: { n: 1, text: '첫 기록', intent: 'note', to: ['ai'] } },
+    { ok: false, seq: 2, ...base, data: { n: 2, text: '둘째 기록', intent: 'ask', to: ['ai'] } },
+  ];
+  const { run, close } = await ownBoard((own) => writeFile(join(own, 'events.jsonl'), records.map((r) => `${JSON.stringify(r)}\n`).join('')));
+  try {
+    const [code, out, err] = await run('S-j', 'wait', '--as', 'ai', '--json');
+    assert.deepEqual([code, out.trim().split('\n').map((line) => JSON.parse(line)), err], [0, records, '']);
+  } finally {
+    await close();
+  }
+});
+
+test('뺀 역할로 다시 걸 때와 끊길 때: 글과 details 의 역할 번호는 번호 꼴로 다듬어 실음(꼴이 아니면 -)', async () => {
+  const odd = 'x y; z';
+  const { dir, run, listening, close } = await ownBoard(async (own) => {
+    const config = JSON.parse(await readFile(join(own, 'config.json'), 'utf8'));
+    config.people.push({ id: odd, name: '이상한 번호', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: odd }, { id: 'design', name: '디자이너', kind: 'ai' });
+    await writeFile(join(own, 'config.json'), JSON.stringify(config));
+  });
+  try {
+    const refused = { ok: false, error: { code: 'role_removed', message: '뺀 역할로는 들을 수 없음: old. 넘겨받은 역할 - 로 들어 주세요', details: { role: 'old', to: '-' } } };
+    assert.deepEqual(await run('S-o', 'wait', '--as', 'old', '--json'), [1, `${JSON.stringify(refused)}\n`, '']);
+    // 듣는 중에 설정을 손으로 고쳐 디자이너를 그 번호로 넘김
+    const waiting = run('S-d', 'wait', '--as', 'design');
+    await listening(1);
+    const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+    config.people.find((p) => p.id === 'design').handover = odd;
+    await writeFile(join(dir, 'config.json'), JSON.stringify(config));
+    assert.deepEqual(await waiting, [1, '', 'openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as - (role_removed)\n']);
+  } finally {
+    await close();
+  }
+});
+
+test('명령 wait: 서버가 찍은 줄을 그대로(글 줄과 맺는 줄, --json 은 봉투 한 줄씩) 찍고 종료 0', async () => {
+  const { call, run, listening, close } = await ownBoard();
+  try {
+    await call('POST', '/api/people', { action: 'add', id: 'design', name: '디자이너' });
+    const ticket = (await call('POST', '/api/tickets', { level: 'task', title: '첫 화면' }, as('ai'))).data.id;
+    const [text, json] = [run('S-t', 'wait', '--as', 'ai'), run('S-j', 'wait', '--as', 'design', '--json')];
+    await listening(2);
+    await call('POST', `/api/tickets/${ticket}/comments`, { text: '색은요?', intent: 'ask', to: ['ai'] });
+    await call('POST', `/api/tickets/${ticket}/comments`, { text: '글꼴은요?', intent: 'note', to: ['design'] });
+    const [code, out, err] = await text;
+    assert.deepEqual([code, out.split('\n').map((line) => line.replace(/#\d+/g, '#n')), err],
+      [0, ['openticket #n comment.added T-1 me@browser :: 나 → AI: "색은요?" (ask: 물음, 답을 기다림)', 'openticket wait: 1건 · 마지막 #n · 다시 걸기: openticket wait', ''], '']);
+    const [jsonCode, jsonOut] = await json;
+    assert.deepEqual([jsonCode, jsonOut.trim().split('\n').map((line) => JSON.parse(line).data.text)], [0, ['글꼴은요?']]);
+  } finally {
+    await close();
+  }
+});
+
+// 뺀 역할의 표지(규격 Ⅴ-5 의 role_removed): 기다리다 끊길 때와 다시 걸 때 둘 다 같은 오류 코드, 글은 지금 글 그대로
+test('명령 wait · watch: 듣던 역할이 빠지면 role_removed(종료 1)로 끝남. --json 은 오류 모양 한 줄, 뺀 역할로 다시 걸어도 role_removed', async () => {
+  const { call, run, listening, close } = await ownBoard();
+  try {
+    await call('POST', '/api/people', { action: 'add', id: 'design', name: '디자이너' });
+    const runs = [run('S-t', 'wait', '--as', 'design'), run('S-j', 'wait', '--as', 'design', '--json'), run('S-w', 'watch', '--as', 'design')];
+    await listening(3);
+    await call('POST', '/api/people', { action: 'remove', id: 'design', to: 'ai' });
+    const [text, json, watched] = await Promise.all(runs);
+    const error = (command) => ({ code: 'role_removed', message: `뺀 역할(design)이라 끊음 · 다시 걸기: openticket ${command} --as ai`, details: { role: 'design', to: 'ai' } });
+    assert.deepEqual(text, [1, '', 'openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai (role_removed)\n']);
+    assert.deepEqual([json[0], JSON.parse(json[1]), json[2]], [1, { ok: false, error: error('wait') }, '']);
+    assert.deepEqual(watched, [1, '', 'openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket watch --as ai (role_removed)\n']);
+    assert.deepEqual(await run('S-t', 'wait', '--as', 'design'), [1, '', 'openticket: 뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요 (role_removed)\n']);
+  } finally {
+    await close();
+  }
 });
 
 test('듣는 중에 맡기면: 기다리던 대화가 맡은 역할 몫으로 남은 글을 곧바로 받음', async () => {
@@ -307,4 +402,24 @@ test('명령 people 의 역할 정의 · 하는 일: add --harness --about, peop
   assert.equal(out('people', 'harness', 'design', '--none'), '지움: 디자인(design)의 역할 정의\n');
   assert.equal(out('people', 'about', 'design', '--none'), '지움: 디자인(design)의 하는 일\n');
   assert.equal(cli(project, 'people').stdout.split('\n')[2], '디자인(design) 자리 2 · 대화 없음');
+});
+
+test('명령 people --json 의 talk: 빼지 않은 AI 역할마다 대화 상태(보기 줄과 같은 셈). 맡긴 역할은 자기 대화가 깨어 있지 않으면 대신 받는 대화의 것', async () => {
+  const project = dirname(join(await tempDir(), 'openticket', 'x'));
+  const board = join(project, 'openticket');
+  await initBoard(board);
+  for (const args of [['add', 'design', '디자이너', '--host', 'ai'], ['add', 'writer', '작가'], ['add', 'editor', '편집'], ['add', 'docs', '문서', '--host', 'writer'],
+    ['add', 'qa', '검수', '--host', 'ai'], ['add', 'old', '옛 역할'], ['remove', 'old', '--to', 'ai']]) cli(project, 'people', ...args, '--as', 'ai');
+  const ago = (minutes) => localStamp(new Date(Date.now() - minutes * 60_000));
+  // 적는 중으로 10분이 넘으면 쉬는 중(작가). 검수는 맡겼어도 자기 대화가 깨어 있어 자기 것
+  await writeRun(board, 'listeners', [
+    { session: 'S-ai', as: 'ai', mode: 'once', state: 'listening', since: ago(1) },
+    { session: 'S-w', as: 'writer', mode: 'once', state: 'writing', since: ago(20) },
+    { session: 'S-e', as: 'editor', mode: 'once', state: 'writing', since: ago(1) },
+    { session: 'S-q', as: 'qa', mode: 'once', state: 'writing', since: ago(1) },
+  ]);
+  const { data } = JSON.parse(cli(project, 'people', '--json').stdout);
+  assert.deepEqual(data.talk, { ai: 'listening', design: 'listening', writer: 'resting', editor: 'writing', docs: 'resting', qa: 'writing' });
+  assert.deepEqual(cli(project, 'people').stdout.split('\n').slice(1, 7).map((line) => line.split(' · ')[1]),
+    ['듣는 중', 'AI(ai) 대화가 대신 받음', '쉬는 중', '적는 중', '작가(writer) 대화가 대신 받음', '적는 중']);
 });

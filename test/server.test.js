@@ -31,11 +31,14 @@ const api = async (method, path, body, headers = { 'x-openticket-via': 'browser'
   return res.json();
 };
 
-// 오래 걸리는 GET(wait, stream)의 몸통을 모음. until 이 참이 되면 끊음
+// 오래 걸리는 GET(wait, stream)의 몸통을 모음. until 이 참이 되면 끊음. ready 는 서버가 그 기다리기 · 줄을 받아 들인 때(첫 답이 옴)
 function open(path, headers, until) {
-  return new Promise((resolve) => {
+  let opened;
+  const ready = new Promise((resolve) => (opened = resolve));
+  const done = new Promise((resolve) => {
     let text = '';
     const req = http.get(base + path, { headers }, (res) => {
+      opened();
       res.on('data', (chunk) => {
         text += chunk;
         if (until?.(text)) req.destroy();
@@ -44,6 +47,7 @@ function open(path, headers, until) {
       res.on('close', () => resolve(text));
     });
   });
+  return Object.assign(done, { ready });
 }
 
 const PLAN = { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-plan', 'x-openticket-as': 'plan' };
@@ -52,7 +56,7 @@ const PAGE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; st
 
 test('사람이 카드를 옮기면 plan 의 기다리기가 규격 모양의 줄을 찍고 끝남', async () => {
   const waiting = open('/api/wait', PLAN);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waiting.ready;
   const moved = await api('POST', '/api/tickets/T-12/move', { status: 'review' });
   assert.equal(moved.ok, true);
   assert.equal(moved.data.ticket.status, 'review');
@@ -66,11 +70,12 @@ test('사람이 카드를 옮기면 plan 의 기다리기가 규격 모양의 �
 
 test('사람의 댓글은 바로 깨우고, AI 가 명령으로 단 댓글은 SSE 로만 나감', async () => {
   const waiting = open('/api/wait', { ...PLAN, 'x-openticket-as': '' });
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waiting.ready;
   await api('POST', '/api/tickets/T-12/comments', { text: '버튼 글만 줄여 주세요', intent: 'ask', to: ['plan'] });
-  assert.match(await waiting, /comment\.added T-12 me@browser :: 나 → 기획자: "버튼 글만 줄여 주세요" \(물음, 답을 기다림\)/);
+  assert.match(await waiting, /comment\.added T-12 me@browser :: 나 → 기획자: "버튼 글만 줄여 주세요" \(ask: 물음, 답을 기다림\)/);
 
   const stream = open('/api/stream', {}, (text) => text.includes('comment.added'));
+  await stream.ready;
   const reply = await api('POST', '/api/tickets/T-12/comments', { text: '줄였어요', intent: 'note', to: ['me'], replyTo: 5 }, PLAN);
   assert.equal(reply.data.n, 6);
   const sse = await stream;
@@ -145,8 +150,8 @@ test('들여오기: 담당 역할이 듣고 있어도 깨우지 않음(to null �
   // 앞 시험에서 웹 몫으로 남은 사람의 글은 먼저 받아 둠(웹으로 듣기를 걸면 곧바로 받으므로)
   if ((await api('GET', '/api/board')).data.waiting.web) await open('/api/wait', WEB);
   const waiting = open('/api/wait', WEB);
-  await new Promise((resolve) => setTimeout(resolve, 50));
   const stream = open('/api/stream', {}, (text) => text.includes('"imported":true'));
+  await Promise.all([waiting.ready, stream.ready]);
   const result = await api('POST', '/api/imports', [{ ref: 'reset', level: 'task', title: '비밀번호 찾기', parent: 'T-10', owner: 'web' }]);
   assert.deepEqual(result.data.created.map((c) => c.ref), ['reset']);
   assert.match(await stream, /"type":"ticket\.created"/);

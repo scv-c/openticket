@@ -3,7 +3,7 @@
 기다리기(`openticket wait`)와 감시(`openticket watch`)가 찍는 줄. 한 줄 = 앞의 다섯 토막 + ` :: ` + 사람이 읽는 글.
 
 ```
-openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)
+openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (ask: 물음, 답을 기다림)
            ^차례 ^종류          ^티켓 ^누가@어디서   ^사람이 읽는 글
 openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 ```
@@ -11,7 +11,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 - 누가: `me` 는 사람, 그 밖은 AI 역할(`ai`, `plan`, `design` …), `-` 는 모름(파일 직접 고침)
 - 어디서: `preview`(세션의 미리보기 창, 주소에 `?session=`), `browser`(따로 띄운 화면), `cli`(명령), `file`(파일 직접), `server`(서버가 한 일: 보드 점검, 자동으로 끝냄)
 - 칸 이름(`진행 중 → 할 일`)은 보드 설정의 것이라 보드마다 다르다
-- 한 번 대기(`wait`)는 마지막에 `openticket wait:` 줄을 찍고 끝난다. 감시(`watch`)는 맺는 줄 없이 이어 찍는다
+- 한 번 대기(`wait`)는 마지막에 `openticket wait:` 줄을 찍고 끝난다. 감시(`watch`)는 맺는 줄 없이 이어 찍는다. 듣던 역할이 보드에서 빠지면 둘 다 오류 `role_removed`(종료 1)로 끝난다(SKILL.md 2장)
 - 세션이 그 역할로 처음 걸 때는 기록 줄이 아닌 역할 줄이 먼저 올 수 있다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 그 역할이나 맡은 역할에 역할 정의 · 하는 일이 있을 때만, 세션마다 한 번. 한 번 대기는 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 로 끝난다. 할 일은 SKILL.md 17장의 9
 - `--json` 을 붙여 걸면 줄 대신 기록 한 건(JSON 봉투: `seq`, `at`, `type`, `ticket`, `by`, `via`, `session`, `to`, `for`, `wake`, `data`)씩 찍힌다. `for` 는 받을 역할들(사람이 한 일에만)
 
@@ -36,7 +36,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 
 | 종류 | 사람이 한 일 | 깨움 | 할 일 |
 |---|---|---|---|
-| `comment.added` | 댓글. 글 끝에 `(물음, 답을 기다림)` 또는 `(알림)` | 바로 | 나에게 온 물음이면 답(`--reply-to <n>`). 알림은 읽기만 |
+| `comment.added` | 댓글. 글 끝 괄호가 `(ask: 물음, 답을 기다림)` 이면 물음, `(note: 알림)` 이면 알림. 사람이 대화에서 한 답을 AI 가 옮겨 적은 것도 알림: `(note: 알림, 기획자 옮겨 적음)`. 가르는 것은 `ask` · `note`(봉투는 `data.intent`, 댓글 번호는 `data.n`)이고 콜론 뒤는 읽는 글 | 바로 | 나에게 온 물음이면 답(`--reply-to <n>`). 알림은 읽기만 |
 | `ticket.rejected` | 반려: `반려(확인 필요 → 진행 중): "이유"`. 끝난 일을 이유와 함께 되돌린 것도 같은 종류: `반려(끝남 → 진행 중): "이유"` | 바로 | 이유를 받아 적고 고침. 고친 뒤 근거를 채워 다시 올림(`move <id> done`) |
 | `ticket.approved` | 승인: `승인(확인 필요 → 끝남)` | 바로 | 가만있음 |
 | `ticket.approved`(`-@server`) | 사람이 아니라 서버가 함. 확인 방식이 `notify` · `off` 라 AI 가 올린 일이 끝남: `… 자동으로 끝남` | 안 깨움 | 맥락. 다른 일로 깰 때 함께 찍힘. 그 일을 끝낸 세션이 이미 알렸으니 다시 알리지 않음 |

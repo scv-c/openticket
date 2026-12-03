@@ -51,7 +51,9 @@ test('서버가 떠 있으면 서버가 적은 가리키기 파일을 읽음(서
   try {
     const res = await fetch(`http://127.0.0.1:${server.port}/api/pointer`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{"ticket":"T-13"}' });
     assert.equal((await res.json()).data.me.ticket, 'T-13');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // 서버는 가리키기 파일을 따로 씀: 써질 때까지(2초 안) 짧게 되풀이해 본 뒤 훅을 부름
+    const pointed = async () => JSON.parse(await readFile(join(dir, 'run', 'pointer.json'), 'utf8').catch(() => '{}')).me?.ticket;
+    for (let i = 0; i < 80 && (await pointed()) !== 'T-13'; i++) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.match(hook(dirname(dir), '{}'), /사람이 보는 티켓 T-13 로그인 화면 구현\(0분 전\)/);
   } finally {
     await server.close();

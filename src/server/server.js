@@ -16,6 +16,7 @@ import { importTickets } from '../core/imports.js';
 import { aboutText, changePeople, harnessText, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
 import { listReports, listRequests } from '../core/requests.js';
 import { localStamp } from '../core/time.js';
+import { langOf, setLang } from '../i18n.js';
 import {
   acquireLock, commit, loadBoard, readConfig, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
 } from '../store/board.js';
@@ -57,6 +58,8 @@ export const COMMAND = `node ${shellWord(fileURLToPath(new URL('../cli/main.js',
  */
 export async function startServer({ dir, port: wanted, allowDelivery = false }) {
   const state = await loadBoard(dir);
+  // 서버의 글(오류, 깨운 줄, 점검)은 이 보드의 언어. 설정이 바뀌면 configChanged 가 다시 고름
+  setLang(langOf(state.config));
   const gate = deliveryGate(state.local, allowDelivery);
   state.local = gate.local;
   if (gate.notice) console.error(gate.notice);
@@ -131,18 +134,22 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     waiter.timer = setTimeout(() => flush(waiter), Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
   }
 
-  // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
-  // 뺀 역할로 듣던 대화는 다시 걸 역할을 한 줄로 알리고 끊음(그 대화의 듣기는 쉬는 중으로). 맡기기 · 빼기로 기다리는 대화가 받는 역할이
-  // 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
+  // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
+  // 뺀 역할로 듣던 대화는 오류 한 줄(role_removed, 오류의 모양 그대로. 글에 다시 걸 역할)로 끊음(그 대화의 듣기는 쉬는 중으로).
+  // 글과 details 의 역할 번호는 역할 줄처럼 번호 꼴이 아니면 -.
+  // 명령은 이 줄을 찍지 않고 그 오류로 끝남. 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
   const configChanged = () => {
     const { levels, statuses, people, notices } = state.config;
-    broadcast({ kind: 'config', config: { levels, statuses, people, notices } });
+    const lang = langOf(state.config);
+    setLang(lang);
+    broadcast({ kind: 'config', config: { levels, statuses, people, notices, lang } });
     const handover = (role) => people.find((p) => p.id === role)?.handover;
     for (const waiter of [...waiters.values()].filter((w) => handover(w.as))) {
       waiters.delete(waiter.session);
       clearTimeout(waiter.timer);
-      const command = `openticket ${waiter.mode === 'watch' ? 'watch' : 'wait'}`;
-      waiter.res.end(waiter.json ? '' : `${command}: 뺀 역할(${waiter.as})이라 끊음 · 다시 걸기: ${command} --as ${handover(waiter.as)}\n`);
+      const [command, role, to] = [`openticket ${waiter.mode === 'watch' ? 'watch' : 'wait'}`, idText(waiter.as), idText(handover(waiter.as))];
+      const error = { code: 'role_removed', message: `뺀 역할(${role})이라 끊음 · 다시 걸기: ${command} --as ${to}`, details: { role, to } };
+      waiter.res.end(`${JSON.stringify({ ok: false, error })}\n`);
     }
     for (const l of state.listeners.filter((l) => handover(l.as) && l.state !== 'resting')) setListener(l.session, { state: 'resting', since: now() });
     for (const waiter of [...waiters.values()]) wakeOwed(waiter);
@@ -199,14 +206,17 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about))
     .map((p) => TEXT.role([`${lineText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, harnessText(p), aboutText(p)].filter(Boolean).join(' · ')));
 
-  // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음.
+  // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음(역할 번호는 번호 꼴이 아니면 -).
   // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에).
   // 세션이 이 역할로 처음 걸면(듣는 대화 목록에 이 역할로 든 적이 없으면) 역할 줄을 먼저: 한 번 대기는 역할 줄과 맺는 줄만 찍고 끝남(다시 걸면 안 찍음),
   // 계속 감시는 찍고 이어 감. --json 은 봉투만이라 안 찍음
   function listen(req, res, ctx, mode, query) {
     if (!ctx.session) fail('bad_request', '세션 번호가 없음(CLAUDE_CODE_SESSION_ID)');
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
-    if (handover) fail('bad_request', `뺀 역할로는 들을 수 없음: ${ctx.as}. 넘겨받은 역할 ${handover} 로 들어 주세요`);
+    if (handover) {
+      const [role, to] = [idText(ctx.as), idText(handover)];
+      fail('role_removed', `뺀 역할로는 들을 수 없음: ${role}. 넘겨받은 역할 ${to} 로 들어 주세요`, { role, to });
+    }
     const since = query.has('since') ? Number(query.get('since')) : null;
     if (since !== null && !Number.isInteger(since)) fail('bad_request', 'since는 차례 번호');
     const old = waiters.get(ctx.session);

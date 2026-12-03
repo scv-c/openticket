@@ -14,6 +14,7 @@ import { setupThread, closeThread, toggleThread, threadId, threadEvent, placeThr
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { enableDrag, isDragging, near } from './drag.js';
 import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml } from './ui.js';
+import { bootLang, setBoardLang, applyText } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const peopleEl = $('#people');
@@ -83,13 +84,14 @@ function buildWorkers() {
       </header>
       ${ai ? `<div class="howto" id="how-${id}" hidden></div>` : ''}
       ${turns}
-      <div class="cards"></div>
+      <div class="cards" data-t-empty="people.empty"></div>
       <div class="fold" hidden>
         <button class="fold-btn" type="button" aria-expanded="false">${ICON.chevron}끝난 일 <span><b></b>건</span></button>
-        <div class="cards" hidden></div>
+        <div class="cards" data-t-empty="board.empty" hidden></div>
       </div>
     </section>`;
   }).join('') + '<section class="add-role"></section>';
+  applyText(peopleEl);
   const box = peopleEl.querySelector('.turns');
   myTurns = box && turnList(box, { board: () => state.data, onChange: scheduleReload });
   myTurns?.refresh();
@@ -296,6 +298,7 @@ async function reload() {
   }
   if (seq !== reloadSeq) return;
   if (isDragging()) { state.reloadWaiting = true; return; }
+  setBoardLang(data);
   const first = !state.data;
   state.data = data;
   render();
@@ -425,6 +428,8 @@ async function handOver(id, owner) {
 
 /* ── 시작 ─────────────────────────────────────────────── */
 
+// 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
+bootLang();
 const topbar = mountTopbar({
   board: () => state.data,
   unread: () => cards().reduce((sum, card) => sum + (threadId() === card.id ? 0 : card.unread || 0), 0),

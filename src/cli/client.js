@@ -122,7 +122,15 @@ export async function write(flags, method, path, body, plan, answer) {
   }
 }
 
-// 기다리기 · 감시는 node:http 로 받음(fetch 는 몸통 없이 5분이 지나면 끊음). 서버가 찍은 줄을 그대로 내보냄
+// 서버가 듣기를 끊으며 보낸 오류 한 줄이면 그 error: 칸이 ok · error 둘뿐인 실패 답(기록의 봉투는 늘 seq 가 있어 이 꼴이 아님). 아니면 null
+function failureOf(line) {
+  if (!line.startsWith('{"ok":false')) return null;
+  const answer = JSON.parse(line);
+  return Object.keys(answer).join() === 'ok,error' ? answer.error : null;
+}
+
+// 기다리기 · 감시는 node:http 로 받음(fetch 는 몸통 없이 5분이 지나면 끊음). 서버가 찍은 줄을 줄마다 그대로 내보냄.
+// 오류 한 줄(failureOf: 듣던 역할이 빠져 끊김)은 찍지 않고 그 오류로 끝냄(다른 오류와 같이 찍히고 종료 코드도 그 코드의 것)
 export async function listen(flags, path) {
   const conn = await connect(flags);
   if (!conn.base) fail('server_down', '서버가 꺼져 있음: openticket serve 로 띄운 뒤 다시 걸어 주세요');
@@ -130,15 +138,27 @@ export async function listen(flags, path) {
   await new Promise((done, reject) => {
     const req = http.get(`${conn.base}/api/${path}?${query}`, { headers: headers(flags) }, (res) => {
       let got = '';
+      let rest = '';
+      let failed = null;
+      res.setEncoding('utf8');
       res.on('data', (chunk) => {
         got += chunk;
-        if (res.statusCode === 200) process.stdout.write(chunk);
+        if (res.statusCode !== 200) return;
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop();
+        for (const line of lines) {
+          const failure = failureOf(line);
+          if (failure) failed = failure;
+          else process.stdout.write(`${line}\n`);
+        }
       });
       res.on('end', () => {
         if (res.statusCode !== 200) {
           const { error } = JSON.parse(got);
           return reject(new OtError(error.code, error.message, error.details));
         }
+        if (rest) process.stdout.write(rest);
+        if (failed) return reject(new OtError(failed.code, failed.message, failed.details));
         if (!got) return reject(new OtError('server_down', '기다리기가 끊김: 서버가 꺼졌거나 이 세션이 다시 걸었음'));
         done();
       });

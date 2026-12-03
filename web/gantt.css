@@ -254,7 +254,7 @@
 
 /* 읽는 법: 판 아래 한 줄 */
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 10px 16px 12px; font-size: var(--brand-size-xs); color: var(--brand-text-muted); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .key-bar {
   width: 22px; height: 10px; border-radius: 3px;
   border: 1px solid color-mix(in srgb, var(--brand-text) 30%, var(--brand-line));

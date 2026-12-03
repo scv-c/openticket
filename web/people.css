@@ -112,8 +112,7 @@
 }
 .worker .asks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
 
-/* 카드 자리: 보드의 칸 안과 같음. 끌어 올 때 받을 구역은 옅게 칠함 */
-.worker > .cards:empty::before { content: "맡은 일 없음"; }
+/* 카드 자리: 보드의 칸 안과 같음(빈 자리 글 '맡은 일 없음'은 people.js 가 data-empty 로). 끌어 올 때 받을 구역은 옅게 칠함 */
 .worker.is-target > .cards {
   background: color-mix(in srgb, var(--brand-me) 7%, transparent);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--brand-me) 45%, transparent);

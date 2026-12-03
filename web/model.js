@@ -1,12 +1,15 @@
 /* 보드 규칙(화면용 순수 함수): DOM 도 서버도 모름. 다음 화면(일정 · 담당별)도 같이 씀 */
+import { t } from './i18n.js';
+import ko from './i18n/ko.js';
 
 /* 상태 칸(규격 Ⅳ-1): 보드 답의 statuses 를 왼쪽부터. 칸마다 종류 하나(todo 시작 전 · doing 하는 중 · review 사람 확인 · done 끝남),
-   규칙은 칸 번호나 이름이 아니라 종류를 봄. 칸이 없는 답(옛 서버)은 기본 넷. board 는 보드 답(statuses · notices 를 읽음) */
+   규칙은 칸 번호나 이름이 아니라 종류를 봄. 칸이 없는 답(옛 서버)은 기본 넷: 옛 서버의 보드는 언어 칸이 없어 한국어라 이름은 한국어 묶음의 글.
+   board 는 보드 답(statuses · notices 를 읽음) */
 export const DEFAULT_STATUSES = [
-  { id: 'todo', name: '할 일', kind: 'todo' },
-  { id: 'doing', name: '진행 중', kind: 'doing' },
-  { id: 'review', name: '확인 필요', kind: 'review' },
-  { id: 'done', name: '끝남', kind: 'done' },
+  { id: 'todo', name: t('word.status.todo', {}, 'ko'), kind: 'todo' },
+  { id: 'doing', name: t('word.status.doing', {}, 'ko'), kind: 'doing' },
+  { id: 'review', name: t('word.status.review', {}, 'ko'), kind: 'review' },
+  { id: 'done', name: t('word.status.done', {}, 'ko'), kind: 'done' },
 ];
 /**
  * 상태 칸 목록(왼쪽부터).
@@ -459,14 +462,14 @@ function colorOf(id, color) {
 }
 
 /* 받침에 따라 이 · 가: "기획자가", "검수인이" / 을 · 를: "로그인 방식을" / 은 · 는: "검수인은", "법무는" / 과 · 와: "디자인과", "디자이너와" /
-   로 · 으로: "끝남으로", "완료로"(ㄹ 받침과 한글이 아닌 끝은 로) */
-const finalOf = word => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code < 11172 ? code % 28 : 0; };
-const hasFinal = word => finalOf(word) > 0;
-export const subjectParticle = word => (hasFinal(word) ? '이' : '가');
-export const objectParticle = word => (hasFinal(word) ? '을' : '를');
-export const topicParticle = word => (hasFinal(word) ? '은' : '는');
-export const andParticle = word => (hasFinal(word) ? '과' : '와');
-export const towardParticle = word => (hasFinal(word) && finalOf(word) !== 8 ? '으로' : '로');
+   로 · 으로: "끝남으로", "완료로"(ㄹ 받침과 한글이 아닌 끝은 로).
+   셈은 한국어 묶음의 꾸밈(i18n/ko.js 의 rules.mods) 하나. 글을 묶음으로 옮기면 글 속 {name:이/가} 가 이 함수들을 대신함 */
+const { mods } = ko.rules;
+export const subjectParticle = word => mods['이/가'](word);
+export const objectParticle = word => mods['을/를'](word);
+export const topicParticle = word => mods['은/는'](word);
+export const andParticle = word => mods['과/와'](word);
+export const towardParticle = word => mods['으로/로'](word);
 
 /**
  * 댓글 시각: 방금, n분 전, 오늘은 시:분, 어제 시:분, 그 전은 월-일 시:분.

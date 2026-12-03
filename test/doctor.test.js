@@ -141,15 +141,16 @@ test('자동 점검: 문제가 생기면 듣는 세션을 깨우고, 다 풀리�
   const { dir, state } = await sampleBoard();
   const { server, api, open } = await serve(dir, 3);
   try {
-    // 처음부터 문제가 없으면 뜰 때 점검해도 아무것도 안 남김
-    await settle();
-    const clean = (await api('GET', '/api/board')).data.check;
+    // 처음부터 문제가 없으면 뜰 때 점검해도 아무것도 안 남김(뜰 때의 점검이 끝날 때까지 2초 안에서 되풀이해 봄)
+    let clean;
+    for (let i = 0; i < 80 && typeof (clean = (await api('GET', '/api/board')).data.check).at !== 'string'; i++) await settle(25);
     assert.deepEqual([clean.count, clean.problems, clean.seq, typeof clean.at], [0, [], null, 'string']);
     assert.equal((await checkedOf(api)).length, 0);
 
-    // 옛 PNG 그림을 손으로 넣음(티켓 파일을 고쳐 file.changed). AI 댓글 둘로 기록이 3건이 되면 점검이 문제를 찾아 듣는 세션을 깨움
+    // 옛 PNG 그림을 손으로 넣음(티켓 파일을 고쳐 file.changed). AI 댓글 둘로 기록이 3건이 되면 점검이 문제를 찾아 듣는 세션을 깨움.
+    // 기다리기가 서버에 걸린 것(듣는 중)을 본 뒤에 시작
     const waiting = open('/api/wait', WEB);
-    await settle(50);
+    for (let i = 0; i < 80 && !(await api('GET', '/api/board')).data.listeners.some((l) => l.session === 'S-web' && l.state === 'listening'); i++) await settle(25);
     await withOldPng(dir, state);
     await until(api, (events) => events.some((e) => e.type === 'file.changed'));
     for (const n of [1, 2]) assert.equal((await note(api, n)).ok, true);

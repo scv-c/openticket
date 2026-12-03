@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open ticket 보드 설정</title>
+<title data-t="page.settings"></title>
+<!-- 글: 이 파일에는 열쇠(data-t · data-t-aria …)만 두고, i18n.js 가 보드의 언어로 채움(언어 묶음 i18n/<언어>.js) -->
 <!-- 아이콘: 탭(옛 브라우저는 ico, 요즘 브라우저는 svg) · 홈 화면 · 설치 정보. scripts/web-icons.js 가 마크 판으로 만듦 -->
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -23,7 +24,7 @@
 <header class="topbar" id="topbar"></header>
 
 <!-- 보드 설정: settings.js 가 채움(쪽 머리, 역할 구역, 칸과 끝난 일). 내용 폭 720px 까지 가운데 -->
-<main class="settings" id="settings"><p class="settings-wait">보드 설정을 읽는 중</p></main>
+<main class="settings" id="settings"><p class="settings-wait" data-t="settings.loading"></p></main>
 
 <!-- 꼬리말: 자료 자리 한 줄(topbar.js 가 넣음) + 저작권 한 줄(네 화면 같음) -->
 <footer class="footer">Copyright © 2026 scv-c</footer>

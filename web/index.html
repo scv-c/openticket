@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open ticket 보드</title>
+<title data-t="page.board"></title>
+<!-- 글: 이 파일에는 열쇠(data-t · data-t-aria …)만 두고, i18n.js 가 보드의 언어로 채움(언어 묶음 i18n/<언어>.js) -->
 <!-- 아이콘: 탭(옛 브라우저는 ico, 요즘 브라우저는 svg) · 홈 화면 · 설치 정보. scripts/web-icons.js 가 마크 판으로 만듦 -->
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -22,28 +23,28 @@
 <!-- 맨 위 막대: topbar.js 가 채움(네 화면 같음) -->
 <header class="topbar" id="topbar"></header>
 
-<nav class="groups" id="groups" aria-label="상위 일로 거르기"></nav>
+<nav class="groups" id="groups" data-t-aria="board.groups"></nav>
 
 <!-- 빈 보드 글: 놓을 카드가 없을 때만(app.js 가 채움) -->
 <section class="start" id="start" hidden><div class="start-box"></div></section>
 
-<main class="board" id="board" aria-label="작업 보드"><p class="board-note">보드를 읽는 중</p></main>
+<main class="board" id="board" data-t-aria="board.label"><p class="board-note" data-t="board.loading"></p></main>
 
 <!-- 꼬리말: 자료 자리 한 줄(topbar.js 가 넣음) + 저작권 한 줄(네 화면 같음) -->
 <footer class="footer">Copyright © 2026 scv-c</footer>
 
 <!-- 되돌리는 이유: 확인 필요 → 진행 중으로 옮길 때 보내기 전에 물음 -->
-<section class="pop" id="reject" role="dialog" aria-label="되돌리는 이유" hidden>
+<section class="pop" id="reject" role="dialog" data-t-aria="board.reject.reason" hidden>
   <div class="pop-head">
     <span class="id"></span><span class="title"></span>
-    <button class="icon-btn" type="button" data-close aria-label="그만두기">
+    <button class="icon-btn" type="button" data-close data-t-aria="board.reject.cancel">
       <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>
   </div>
   <form class="reply" id="reject-form">
     <div class="reply-row">
-      <textarea id="reject-text" rows="1" placeholder="되돌리는 이유를 한 줄로" aria-label="되돌리는 이유"></textarea>
-      <button class="send" type="submit" disabled>되돌리기</button>
+      <textarea id="reject-text" rows="1" data-t-placeholder="board.reject.placeholder" data-t-aria="board.reject.reason"></textarea>
+      <button class="send" type="submit" data-t="board.reject.send" disabled></button>
     </div>
   </form>
 </section>
