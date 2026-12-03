@@ -6,26 +6,28 @@ import { t } from '../i18n.js';
 // 모르는 절은 UNKNOWN 에 글 그대로 두었다가 다시 씀(JSON 에는 안 나감)
 const HEAD = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'start', 'due', 'createdAt', 'createdBy',
   'doneAt', 'archivedAt', 'summary', 'summaryBy', 'summaryAt'];
-// 값의 꼴(규격 Ⅳ-3): 머리 칸과 꼬리 칸마다 [맞는지, 틀렸을 때의 글]. null 이거나 없는 칸은 보지 않음(빠진 칸은 점검이 짚음)
+// 값의 꼴(규격 Ⅳ-3): 머리 칸과 꼬리 칸마다 [맞는지, 틀렸을 때의 글(언어 묶음의 열쇠, 칸 이름이 {key})]. null 이거나 없는 칸은 보지 않음(빠진 칸은 점검이 짚음)
 const isText = (value) => typeof value === 'string';
 const isLine = (value) => isText(value) && value.trim() !== '' && !value.includes('\n');
-const DAY = [isDay, 'YYYY-MM-DD 날짜(1970~2200년)'];
-const STAMP = [isStamp, '시각(2026-12-03T11:02:10+09:00 꼴)'];
-const WORD = [isWord, '빈칸 · 꺾쇠 · 따옴표 없는 한 낱말'];
-const TEXT = [isText, '글'];
+const DAY = [isDay, 'err.form.day'];
+const STAMP = [isStamp, 'err.form.stamp'];
+const WORD = [isWord, 'err.form.word'];
+const TEXT = [isText, 'err.form.text'];
+const COUNT = [isCount, 'err.form.count'];
+const BOOLEAN = [(v) => typeof v === 'boolean', 'err.form.boolean'];
 const FORMS = {
-  id: [isTicketId, '티켓 번호(M-1, T-12 꼴)'], level: WORD, title: [isLine, '한 줄 글'], status: WORD, owner: WORD,
-  parent: [isTicketId, '티켓 번호(M-1, T-12 꼴)'], order: [Number.isFinite, '수'], start: DAY, due: DAY,
+  id: [isTicketId, 'err.form.ticketId'], level: WORD, title: [isLine, 'err.form.line'], status: WORD, owner: WORD,
+  parent: [isTicketId, 'err.form.ticketId'], order: [Number.isFinite, 'err.form.number'], start: DAY, due: DAY,
   createdAt: STAMP, createdBy: WORD, doneAt: STAMP, archivedAt: STAMP, summary: TEXT, summaryBy: WORD, summaryAt: STAMP,
 };
-const STEP = { doneAt: DAY, waitsForDecision: [(v) => typeof v === 'boolean', 'true 나 false'] };
-const CHECK = { images: [(v) => Array.isArray(v) && v.every(isCount), '그림 번호(1 이상의 정수) 목록'] };
-const DECISION = { note: TEXT, askedBy: WORD, askedAt: STAMP, picked: [(v) => isText(v) && /^\w$/.test(v), '선택지 한 글자'], pickedBy: WORD, pickedAt: STAMP };
-const OPTION = { recommended: [(v) => typeof v === 'boolean', 'true 나 false'], what: TEXT, risk: TEXT };
-const IMAGE = { n: [isCount, '1 이상의 정수'], by: WORD, at: STAMP };
+const STEP = { doneAt: DAY, waitsForDecision: BOOLEAN };
+const CHECK = { images: [(v) => Array.isArray(v) && v.every(isCount), 'err.form.images'] };
+const DECISION = { note: TEXT, askedBy: WORD, askedAt: STAMP, picked: [(v) => isText(v) && /^\w$/.test(v), 'err.form.choice'], pickedBy: WORD, pickedAt: STAMP };
+const OPTION = { recommended: BOOLEAN, what: TEXT, risk: TEXT };
+const IMAGE = { n: COUNT, by: WORD, at: STAMP };
 const COMMENT = {
-  intent: [(v) => v === 'ask' || v === 'note', 'ask 나 note'], to: [(v) => Array.isArray(v) && v.every(isWord), '참여자 번호 목록'],
-  replyTo: [isCount, '1 이상의 정수'], writtenBy: WORD,
+  intent: [(v) => v === 'ask' || v === 'note', 'err.form.intent'], to: [(v) => Array.isArray(v) && v.every(isWord), 'err.form.people'],
+  replyTo: COUNT, writtenBy: WORD,
 };
 // 그림 주소: /images/<티켓 번호>/<n>.<확장자>(옛 그림의 png · jpg · gif 도)
 const IMAGE_URL = /^\/images\/[MT]-\d+\/\d+\.(webp|png|jpe?g|gif)$/i;
@@ -33,7 +35,7 @@ const IMAGE_URL = /^\/images\/[MT]-\d+\/\d+\.(webp|png|jpe?g|gif)$/i;
 // 값 묶음의 꼴 검사. 틀린 첫 칸을 'key 는 …' 한 줄로, 다 맞으면 null
 function formProblem(values, forms) {
   for (const [key, [fits, want]] of Object.entries(forms)) {
-    if (values[key] != null && !fits(values[key])) return `${key} 는 ${want}`;
+    if (values[key] != null && !fits(values[key])) return t(want, { key });
   }
   return null;
 }
@@ -103,12 +105,12 @@ const omit = (object, keys) => Object.fromEntries(Object.entries(object).filter(
 // 꼬리는 줄 앞부분에서 읽은 칸(글, 끝남 · 확인 표시, 선택지의 key · name, 그림의 이름 · 주소)을 덮지 못함
 const READ = {
   overview: (items, broken) => Object.fromEntries(items.map(({ line, i }) => {
-    const match = line.match(/^- (\w+): ?(.*)$/) ?? broken(i, '`- what: 글` 모양이 아님');
+    const match = line.match(/^- (\w+): ?(.*)$/) ?? broken(i, t('err.file.overview'));
     return [match[1], match[2]];
   })),
   // 작업 순서의 꼬리는 doneAt · waitsForDecision 만 받음(규격 Ⅳ-2 의 steps)
   steps: (items, broken) => items.map(({ line, i }) => {
-    const box = line.match(/^- \[([ xX])\] /) ?? broken(i, '`- [ ] 글` 모양이 아님');
+    const box = line.match(/^- \[([ xX])\] /) ?? broken(i, t('err.file.step'));
     const { text, tail } = readItem(`- ${line.slice(box[0].length)}`);
     const { doneAt, waitsForDecision } = tail;
     const problem = formProblem({ doneAt, waitsForDecision }, STEP);
@@ -116,7 +118,7 @@ const READ = {
     return { text, done: box[1] !== ' ', ...(doneAt != null && { doneAt }), ...(waitsForDecision != null && { waitsForDecision }) };
   }),
   checks: (items, broken) => items.map(({ line, i }) => {
-    const box = line.match(/^- \[([ xX])\] /) ?? broken(i, '`- [x] 글` 모양이 아님');
+    const box = line.match(/^- \[([ xX])\] /) ?? broken(i, t('err.file.check'));
     const { text, tail } = readItem(`- ${line.slice(box[0].length)}`);
     const more = omit(tail, ['text', 'verified']);
     const problem = formProblem(more, CHECK);
@@ -124,9 +126,9 @@ const READ = {
     return { text, verified: box[1] !== ' ', images: [], ...more };
   }),
   decision: (items, broken) => {
-    const [first, ...rest] = items.map(({ line, i }) => (line.startsWith('- ') ? { ...readItem(line), i } : broken(i, '`- 글` 모양이 아님')));
+    const [first, ...rest] = items.map(({ line, i }) => (line.startsWith('- ') ? { ...readItem(line), i } : broken(i, t('err.file.item'))));
     const options = rest.map(({ text, tail, i }) => {
-      const match = text.match(/^\((\w)\) (.*)$/) ?? broken(i, '`- (A) 이름` 모양이 아님');
+      const match = text.match(/^\((\w)\) (.*)$/) ?? broken(i, t('err.file.option'));
       const more = omit(tail, ['key', 'name']);
       const problem = formProblem(more, OPTION);
       if (problem) broken(i, problem);
@@ -140,9 +142,9 @@ const READ = {
   },
   images: (items, broken) => items.map(({ line, i }) => {
     const { text, tail } = readItem(line);
-    const [name, url] = imageParts(text) ?? broken(i, '`- ![이름](../images/T-1/1.webp)` 모양이 아님');
-    if (!IMAGE_URL.test(url)) broken(i, '그림 주소는 ../images/<티켓 번호>/<n>.webp 꼴');
-    const problem = isCount(tail.n) ? formProblem(tail, IMAGE) : 'n 은 1 이상의 정수';
+    const [name, url] = imageParts(text) ?? broken(i, t('err.file.image'));
+    if (!IMAGE_URL.test(url)) broken(i, t('err.file.imageUrl'));
+    const problem = isCount(tail.n) ? formProblem(tail, IMAGE) : t('err.file.imageN');
     if (problem) broken(i, problem);
     return { ...tail, name, url };
   }),
@@ -176,18 +178,18 @@ const unescapeText = (lines) => lines.map((line) => (/^ ## \S+$/.test(line) ? li
 export function parseTicket(text, path) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const broken = (i, why) => {
-    throw new OtError('broken_file', `${path} ${i + 1}째 줄: ${why}`, { path, line: i + 1 });
+    throw new OtError('broken_file', t('err.file.line', { path, line: i + 1, why }), { path, line: i + 1 });
   };
-  if (lines[0] !== '---') broken(0, '맨 위가 ---가 아님');
+  if (lines[0] !== '---') broken(0, t('err.file.top'));
   const end = lines.indexOf('---', 1);
-  if (end < 0) broken(0, '머리를 닫는 ---가 없음');
+  if (end < 0) broken(0, t('err.file.headEnd'));
 
   const ticket = {};
   for (let i = 1; i < end; i++) {
     if (!lines[i].trim()) continue;
-    const match = lines[i].match(/^(\w+):(.*)$/) ?? broken(i, '`칸: 값` 모양이 아님');
+    const match = lines[i].match(/^(\w+):(.*)$/) ?? broken(i, t('err.file.headLine'));
     // 모든 객체가 물려받는 이름(constructor, toString, __proto__ …)은 칸 이름으로 못 씀(그 줄이 깨진 줄)
-    if (match[1] in Object.prototype) broken(i, `${match[1]} 는 칸 이름으로 쓸 수 없음(객체가 물려받는 이름)`);
+    if (match[1] in Object.prototype) broken(i, t('err.file.inherited', { name: match[1] }));
     ticket[match[1]] = readValue(match[2].trim());
     const problem = FORMS[match[1]] && formProblem({ [match[1]]: ticket[match[1]] }, { [match[1]]: FORMS[match[1]] });
     if (problem) broken(i, problem);
@@ -252,13 +254,13 @@ export function parseComments(text, path) {
     const match = line.match(/^### (\d+) (\S+) (\S+)(?: (\{.*\}))?\s*$/);
     if (match) {
       const broken = (why) => {
-        throw new OtError('broken_file', `${path} ${i + 1}째 줄: ${why}`, { path, line: i + 1 });
+        throw new OtError('broken_file', t('err.file.line', { path, line: i + 1, why }), { path, line: i + 1 });
       };
       const tail = readValue(match[4] ?? '{}');
-      if (!tail || typeof tail !== 'object' || Array.isArray(tail)) broken('꼬리가 JSON 객체가 아님');
+      if (!tail || typeof tail !== 'object' || Array.isArray(tail)) broken(t('err.file.tail'));
       // 꼬리는 머리의 n · by · at 과 글을 덮지 못함
       const more = omit(tail, ['n', 'by', 'at', 'text']);
-      const problem = formProblem({ n: Number(match[1]), by: match[2], at: match[3] }, { n: [isCount, '1 이상의 정수'], by: WORD, at: STAMP })
+      const problem = formProblem({ n: Number(match[1]), by: match[2], at: match[3] }, { n: COUNT, by: WORD, at: STAMP })
         ?? formProblem(more, COMMENT);
       if (problem) broken(problem);
       // 번호는 앞 댓글보다 커야 함(같은 번호 · 줄어드는 번호가 든 파일은 깨진 파일: 번호로 찾는 답글 · 읽음 · 들어온 길이 다른 댓글을 가리키지 않게)
@@ -267,7 +269,7 @@ export function parseComments(text, path) {
     } else if (comments.length) {
       comments.at(-1).text.push(line.startsWith(' ###') ? line.slice(1) : line);
     } else if (line.trim()) {
-      throw new OtError('broken_file', `${path} ${i + 1}째 줄: 댓글이 \`### <n> <by> <at>\` 줄로 시작하지 않음`, { path, line: i + 1 });
+      throw new OtError('broken_file', t('err.file.commentHead', { path, line: i + 1 }), { path, line: i + 1 });
     }
   });
   for (const comment of comments) comment.text = comment.text.join('\n').trimEnd();

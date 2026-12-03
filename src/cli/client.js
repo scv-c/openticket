@@ -8,6 +8,7 @@ import { toFull } from '../core/cards.js';
 import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
+import { t } from '../i18n.js';
 import { acquireLock, claimRun, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
 
@@ -22,7 +23,7 @@ export function readInput(file) {
   try {
     return readFileSync(file);
   } catch (error) {
-    fail('not_found', `파일을 읽지 못함: ${file} (${error.code ?? error.message})`);
+    fail('not_found', t('err.cli.readFile', { file, why: error.code ?? error.message }));
   }
 }
 
@@ -34,7 +35,7 @@ export function readInput(file) {
  */
 export async function connect(flags) {
   const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
-  if (!dir) fail('not_found', '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요');
+  if (!dir) fail('not_found', t('err.cli.noBoard'));
   // 못 읽는 서버 표(모양이 틀림, 링크, 보통 파일이 아님)는 떠 있는 서버가 없는 것으로
   const server = await readRun(dir, 'server', null).catch(() => null);
   // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로.
@@ -69,7 +70,7 @@ export async function call(conn, flags, method, path, body) {
   try {
     res = await fetch(conn.base + path, { method, headers: { ...headers(flags), 'content-type': type }, body: raw ? body : body && JSON.stringify(body) });
   } catch {
-    fail('server_down', '서버에 닿지 않음: openticket serve 로 띄워 주세요');
+    fail('server_down', t('err.cli.unreachable'));
   }
   const payload = await res.json();
   if (!payload.ok) throw new OtError(payload.error.code, payload.error.message, payload.error.details);
@@ -109,12 +110,12 @@ export async function write(flags, method, path, body, plan, answer) {
     const claimed = await claimRun(state);
     if (claimed) console.error(claimed);
     const as = actorOf(state, { via: 'cli', session: session(), as: flags.as });
-    if (!as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as 를 붙여 주세요');
+    if (!as) fail('bad_request', t('err.cli.as'));
     // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음
     const gate = deliveryGate(state.local, deliveryAllowed());
     state.local = gate.local;
     if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(printText(gate.notice));
-    if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 도구보다 새 판(${state.config.spec})이라 읽기만 됨`);
+    if (state.config.spec > SPEC) fail('spec_too_new', t('err.cli.spec', { spec: state.config.spec }));
     checkTextSize(body, state.config.content.maxBytes);
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
     const stamped = await commit(state, result);
@@ -139,7 +140,7 @@ function failureOf(line) {
 export async function listen(flags, path) {
   const shown = (line) => (flags.json ? jsonText(line) : printText(line));
   const conn = await connect(flags);
-  if (!conn.base) fail('server_down', '서버가 꺼져 있음: openticket serve 로 띄운 뒤 다시 걸어 주세요');
+  if (!conn.base) fail('server_down', t('err.cli.waitDown'));
   const query = new URLSearchParams(defined({ since: flags.since, json: flags.json ? '1' : undefined }));
   await new Promise((done, reject) => {
     const req = http.get(`${conn.base}/api/${path}?${query}`, { headers: headers(flags) }, (res) => {
@@ -165,11 +166,11 @@ export async function listen(flags, path) {
         }
         if (rest) process.stdout.write(shown(rest));
         if (failed) return reject(new OtError(failed.code, failed.message, failed.details));
-        if (!got) return reject(new OtError('server_down', '기다리기가 끊김: 서버가 꺼졌거나 이 세션이 다시 걸었음'));
+        if (!got) return reject(new OtError('server_down', t('err.cli.waitCut')));
         done();
       });
     });
-    req.on('error', () => reject(new OtError('server_down', '서버와 끊김: openticket serve 를 확인하고 다시 걸어 주세요')));
+    req.on('error', () => reject(new OtError('server_down', t('err.cli.waitLost'))));
   });
 }
 
@@ -186,7 +187,7 @@ export async function patchList(flags, id, field, edit) {
   const conn = await connect(flags);
   const current = conn.base
     ? await call(conn, flags, 'GET', `/api/tickets/${id}`)
-    : await readDirect(conn, flags, (state) => state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`));
+    : await readDirect(conn, flags, (state) => state.tickets[id] ?? fail('not_found', t('err.ticket.missing', { id })));
   const patch = { [field]: edit(current[field] ?? []), ...(flags.confirm && { confirm: flags.confirm }) };
   return write(flags, 'PATCH', `/api/tickets/${id}`, patch,
     (state, ctx) => updateTicket(state, id, patch, ctx), (state, r, viewer) => ({ ticket: toFull(state, r.ticket, viewer), changes: r.changes }));

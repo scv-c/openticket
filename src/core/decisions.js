@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { bad, checkKeys, isLine, ticketToWrite } from './tickets.js';
@@ -15,12 +16,12 @@ export function askDecision(state, id, input, ctx) {
   checkKeys(input, ['ask', 'note', 'options']);
   const { ask, note = null, options } = input;
   const ticket = ticketToWrite(state, id);
-  if (!isLine(ask)) bad('ask', '물음은 한 줄 글');
-  if (note !== null && typeof note !== 'string') bad('note', '덧붙임은 글이나 null');
+  if (!isLine(ask)) bad('ask', t('err.decision.ask'));
+  if (note !== null && typeof note !== 'string') bad('note', t('err.decision.note'));
   const keys = Array.isArray(options) ? options.map((o) => o?.key) : [];
   const valid = (o) => o && /^[A-Z]$/.test(o.key) && isLine(o.name) && ['what', 'risk'].every((f) => o[f] == null || typeof o[f] === 'string');
   if (keys.length < 2 || !options.every(valid) || new Set(keys).size !== keys.length) {
-    bad('options', '선택지는 둘 이상의 {key, name, what?, risk?, recommended?}. key는 A~Z 한 글자, 겹치지 않게');
+    bad('options', t('err.decision.options'));
   }
   const decision = {
     ask: ask.trim(), ...(note?.trim() && { note: note.trim() }), askedBy: ctx.by, askedAt: ctx.at, picked: null,
@@ -38,8 +39,8 @@ export function askDecision(state, id, input, ctx) {
 export function pickDecision(state, id, input, ctx) {
   checkKeys(input, ['key']);
   const ticket = ticketToWrite(state, id);
-  if (!ticket.decision) fail('not_found', `${id}에 정하실 것이 없음`);
-  const option = ticket.decision.options.find((o) => o.key === input.key) ?? bad('key', `없는 선택지: ${input.key}`);
+  if (!ticket.decision) fail('not_found', t('err.decision.none', { id }));
+  const option = ticket.decision.options.find((o) => o.key === input.key) ?? bad('key', t('err.decision.option', { key: input.key }));
   const decision = { ...ticket.decision, picked: option.key, pickedBy: ctx.by, pickedAt: ctx.at };
   // 받을 역할: 정하실 것을 올린 AI(사람이 올렸으면 담당)
   const askedBy = state.config.people.find((p) => p.id === ticket.decision.askedBy)?.kind === 'ai' ? ticket.decision.askedBy : ticket.owner;

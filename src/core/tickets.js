@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { checkConfirm, checkDate, planDates, requireConfirm } from './dates.js';
@@ -18,9 +19,9 @@ const CREATABLE = ['level', 'title', 'parent', 'owner', 'start', 'due'];
 // 단계 설정 검사: 4~7개, 단계마다 한 낱말 번호와 글 이름, 첫째 milestone, 끝 task. 틀리면 까닭 한 줄
 export function checkLevels(levels) {
   const list = Array.isArray(levels) ? levels : [];
-  if (list.length < 4 || list.length > 7) return `단계는 4~7개여야 함(지금 ${list.length}개)`;
-  if (!list.every((level) => isWord(level?.id) && typeof level.name === 'string' && level.name.trim())) return '단계마다 번호(한 낱말)와 이름(글)이 있어야 함';
-  if (list[0].id !== 'milestone' || list.at(-1).id !== 'task') return '단계의 첫째는 milestone, 끝은 task여야 함';
+  if (list.length < 4 || list.length > 7) return t('config.check.levelCount', { n: list.length });
+  if (!list.every((level) => isWord(level?.id) && typeof level.name === 'string' && level.name.trim())) return t('config.check.levelShape');
+  if (list[0].id !== 'milestone' || list.at(-1).id !== 'task') return t('config.check.levelEnds');
   return null;
 }
 
@@ -37,19 +38,19 @@ const between = (value, low, high) => Number.isInteger(value) && value >= low &&
  * 값의 크기: 손을 멈춘 뒤 깨우는 시간 0~60000ms, 자동 점검 0~1000000건마다(0 은 끔), 내용 하나의 한도 1B~64MB
  */
 export const CONFIG_CHECKS = {
-  spec: (config) => (between(config.spec, 1, 1000) ? null : 'spec은 1 이상의 정수여야 함'),
+  spec: (config) => (between(config.spec, 1, 1000) ? null : t('config.check.spec')),
   levels: (config) => checkLevels(config.levels),
   statuses: (config) => checkStatuses(config.statuses),
   people: (config) => checkPeople(config.people),
   notices: (config) => {
     const notices = config.notices ?? {};
     const odd = Object.entries(NOTICE_VALUES).find(([kind, values]) => !values.includes(notices[kind]));
-    if (odd) return `notices.${odd[0]}은 ${odd[1].join(', ')} 가운데 하나`;
-    return notices.approveDone === 'ask' && !firstOf(config, 'review') ? '사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함' : null;
+    if (odd) return t('config.check.notice', { kind: odd[0], values: odd[1].join(', ') });
+    return notices.approveDone === 'ask' && !firstOf(config, 'review') ? t('config.check.approveDone') : null;
   },
-  check: (config) => (between(config.check?.everyEdits, 0, 1_000_000) ? null : 'check.everyEdits는 0 이상의 정수여야 함(0이면 자동 점검을 끔)'),
-  content: (config) => (between(config.content?.maxBytes, 1, 64 * 1024 * 1024) ? null : 'content.maxBytes는 1 이상 64MB 이하의 정수(바이트)여야 함'),
-  wake: (config) => (between(config.wake?.debounceMs, 0, 60_000) ? null : 'wake.debounceMs는 0~60000 의 정수(밀리초)여야 함'),
+  check: (config) => (between(config.check?.everyEdits, 0, 1_000_000) ? null : t('config.check.everyEdits')),
+  content: (config) => (between(config.content?.maxBytes, 1, 64 * 1024 * 1024) ? null : t('config.check.maxBytes')),
+  wake: (config) => (between(config.wake?.debounceMs, 0, 60_000) ? null : t('config.check.debounce')),
 };
 
 /**
@@ -77,11 +78,11 @@ export function checkParent(state, level, parentId) {
   if (parentId == null) return;
   // 까닭에 되돌려 보이는 값은 한 줄로 펴서 20자까지(점검 줄에도 실림)
   const parent = isTicketId(parentId) && Object.hasOwn(state.tickets, parentId) ? state.tickets[parentId]
-    : fail('invalid_field', `없는 상위 티켓: ${lineText(parentId, 20)}`, { field: 'parent' });
-  if (parent.level === 'task') fail('leaf_level', 'task 아래에는 티켓을 달 수 없음', { parent: parentId });
+    : fail('invalid_field', t('err.parent.missing', { id: lineText(parentId, 20) }), { field: 'parent' });
+  if (parent.level === 'task') fail('leaf_level', t('err.parent.leaf'), { parent: parentId });
   const ids = state.config.levels.map((l) => l.id);
   if (level !== 'task' && ids.indexOf(level) !== ids.indexOf(parent.level) + 1) {
-    fail('level_not_allowed', `${lineText(level, 20)}은(는) ${lineText(parent.level, 20)} 아래에 올 수 없음`, { level, parent: parentId });
+    fail('level_not_allowed', t('err.parent.level', { level: lineText(level, 20), parent: lineText(parent.level, 20) }), { level, parent: parentId });
   }
 }
 
@@ -90,8 +91,8 @@ export function checkParent(state, level, parentId) {
  * @returns {object} 티켓. 깨졌으면 broken_file, 없으면 not_found 를 던짐
  */
 export function ticketToWrite(state, id) {
-  if (state.broken[id]) fail('broken_file', `티켓 파일 모양이 틀려 고쳐 쓸 수 없음: ${state.broken[id].path}`, state.broken[id]);
-  return state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`);
+  if (state.broken[id]) fail('broken_file', t('err.ticket.broken', { path: state.broken[id].path }), state.broken[id]);
+  return state.tickets[id] ?? fail('not_found', t('err.ticket.missing', { id }));
 }
 
 // 새 번호 = 파일과 기록에 나온 가장 큰 수 + 1. 마일스톤 M 과 나머지 T 를 따로 셈
@@ -123,27 +124,27 @@ export function bad(field, message) {
 
 // 고칠 칸마다 값 검사와 다듬기. 틀리면 invalid_field
 const FIELDS = {
-  title: (state, ticket, value) => (isLine(value) ? value.trim() : bad('title', '제목은 한 줄 글')),
-  summary: (state, ticket, value) => (value === null || isLine(value) ? value?.trim() ?? null : bad('summary', '요약은 한 줄 글이나 null')),
-  owner: (state, ticket, value) => (value === null || isPerson(state, value) ? value : bad('owner', `없는 참여자: ${value}`)),
+  title: (state, ticket, value) => (isLine(value) ? value.trim() : bad('title', t('err.field.title'))),
+  summary: (state, ticket, value) => (value === null || isLine(value) ? value?.trim() ?? null : bad('summary', t('err.field.summary'))),
+  owner: (state, ticket, value) => (value === null || isPerson(state, value) ? value : bad('owner', t('err.person.missing', { id: value }))),
   parent: (state, ticket, value) => (checkParent(state, ticket.level, value), value),
   start: (state, ticket, value) => checkDate('start', value),
   due: (state, ticket, value) => checkDate('due', value),
-  progress: (state, ticket, value) => (isText(value) ? value?.trim() || null : bad('progress', '진행은 글이나 null')),
-  blocked: (state, ticket, value) => (isText(value) ? value?.trim() || null : bad('blocked', '막힌 점은 글이나 null')),
+  progress: (state, ticket, value) => (isText(value) ? value?.trim() || null : bad('progress', t('err.field.progress'))),
+  blocked: (state, ticket, value) => (isText(value) ? value?.trim() || null : bad('blocked', t('err.field.blocked'))),
   overview: (state, ticket, value) => {
     if (value === null) return null;
     if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.entries(value).every(([key, text]) => /^\w+$/.test(key) && isLine(text))) {
-      bad('overview', '개요는 {what, why, scope}처럼 칸마다 한 줄 글');
+      bad('overview', t('err.field.overview'));
     }
     return Object.fromEntries(Object.entries(value).map(([key, text]) => [key, text.trim()]));
   },
   steps: (state, ticket, value, at) => {
     if (!Array.isArray(value) || !value.every((s) => s && isLine(s.text) && typeof s.done === 'boolean')) {
-      bad('steps', '작업 순서는 {text, done}의 배열');
+      bad('steps', t('err.field.steps'));
     }
     if (!value.every((s) => (s.doneAt == null || isDay(s.doneAt)) && (s.waitsForDecision == null || typeof s.waitsForDecision === 'boolean'))) {
-      bad('steps', '작업 순서의 doneAt 은 YYYY-MM-DD 날짜, waitsForDecision 은 true 나 false');
+      bad('steps', t('err.field.stepsForm'));
     }
     // 받는 칸은 규격 Ⅳ-2 의 넷(text · done · doneAt · waitsForDecision)뿐. 끝난 줄은 끝난 날을 채우고, 되돌린 줄은 비움
     return value.map(({ text, done, doneAt, waitsForDecision }) => ({
@@ -153,7 +154,7 @@ const FIELDS = {
   checks: (state, ticket, value) => {
     const numbers = (images) => images === undefined || (Array.isArray(images) && images.every((n) => Number.isInteger(n) && n > 0));
     if (!Array.isArray(value) || !value.every((c) => c && isLine(c.text) && typeof c.verified === 'boolean' && numbers(c.images))) {
-      bad('checks', '확인 항목은 {text, verified, images?}의 배열(images는 그림 번호들)');
+      bad('checks', t('err.field.checks'));
     }
     return value.map((check) => ({ ...check, text: check.text.trim(), images: check.images ?? [] }));
   },
@@ -166,8 +167,8 @@ const FIELDS = {
  * @returns {string[]} 몸통의 confirm(checkConfirm 을 거친 것, 없으면 [])
  */
 export function checkKeys(input, allowed) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', '몸통은 JSON 객체여야 함');
-  for (const key of Object.keys(input)) if (!allowed.includes(key) && key !== 'confirm') bad(key, `모르는 칸: ${key}`);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', t('err.body.notObject'));
+  for (const key of Object.keys(input)) if (!allowed.includes(key) && key !== 'confirm') bad(key, t('err.field.unknown', { key }));
   return checkConfirm(input.confirm);
 }
 
@@ -182,7 +183,7 @@ export function checkTextSize(body, maxBytes) {
   const values = [body];
   for (const value of values) {
     const bytes = typeof value === 'string' ? Buffer.byteLength(value) : 0;
-    if (bytes > maxBytes) fail('too_large', `글이 너무 큼(${bytes}바이트): 글 하나는 보드의 한도(${maxBytes}바이트)까지`, { bytes, maxBytes });
+    if (bytes > maxBytes) fail('too_large', t('err.text.tooLarge', { bytes, maxBytes }), { bytes, maxBytes });
     if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) for (const inner of Object.values(value)) values.push(inner);
   }
 }
@@ -197,9 +198,9 @@ export function checkTextSize(body, maxBytes) {
 export function createTicket(state, input, ctx) {
   const confirm = checkKeys(input, CREATABLE);
   const { level, title, parent = null, owner = null, start = null, due = null } = input;
-  if (!state.config.levels.some((l) => l.id === level)) bad('level', `없는 단계: ${level}`);
-  if (!isLine(title)) bad('title', '제목은 한 줄 글');
-  if (owner !== null && !isPerson(state, owner)) bad('owner', `없는 참여자: ${owner}`);
+  if (!state.config.levels.some((l) => l.id === level)) bad('level', t('err.level.missing', { level }));
+  if (!isLine(title)) bad('title', t('err.field.title'));
+  if (owner !== null && !isPerson(state, owner)) bad('owner', t('err.person.missing', { id: owner }));
   checkParent(state, level, parent);
   const id = nextId(state, level);
   // 새 티켓은 첫 시작 전 칸으로
@@ -230,8 +231,8 @@ export function createTicket(state, input, ctx) {
  */
 export function updateTicket(state, id, patch, ctx) {
   const confirm = checkKeys(patch, [...EDITABLE, 'archived', 'dryRun']);
-  if ('dryRun' in patch && typeof patch.dryRun !== 'boolean') bad('dryRun', 'dryRun은 true나 false');
-  if ('archived' in patch && typeof patch.archived !== 'boolean') bad('archived', 'archived는 true나 false');
+  if ('dryRun' in patch && typeof patch.dryRun !== 'boolean') bad('dryRun', t('err.field.dryRun'));
+  if ('archived' in patch && typeof patch.archived !== 'boolean') bad('archived', t('err.field.archived'));
   const ticket = ticketToWrite(state, id);
   const changed = {};
   for (const field of EDITABLE) {
@@ -284,8 +285,8 @@ export function moveTicket(state, id, input, ctx) {
   const { order = null, reason = null } = input;
   const ticket = ticketToWrite(state, id);
   const { config } = state;
-  const status = findStatus(config, input.status) ?? bad('status', `없는 상태: ${input.status}`);
-  if (order !== null && !Number.isFinite(order)) bad('order', '순서는 수');
+  const status = findStatus(config, input.status) ?? bad('status', t('err.status.missing', { status: input.status }));
+  if (order !== null && !Number.isFinite(order)) bad('order', t('err.field.order'));
   if (ticket.status === status) {
     if (order === null || order === ticket.order) return { ticket, tickets: [], events: [] };
     const reordered = { ...ticket, order };
@@ -308,7 +309,7 @@ export function moveTicket(state, id, input, ctx) {
   const closing = raise || (ai && from === 'review' && to === 'done' && mode !== 'ask');
   if (from === 'review' && to === 'done' && !closing) return put(status, [event('ticket.approved', {})]);
   if (to === 'doing' && (from === 'review' || (from === 'done' && why))) {
-    if (from === 'review' && !why && config.notices.rejectReason !== 'off') fail('reason_required', '반려 이유를 한 줄 적어 주세요');
+    if (from === 'review' && !why && config.notices.rejectReason !== 'off') fail('reason_required', t('err.move.reason'));
     return put(status, [event('ticket.rejected', { reason: why || null, from: ticket.status, to: status })]);
   }
   if ((to === 'review' || raise) && !ticket.checks?.length) requireConfirm(state, ctx, ['evidenceForReview'], confirm);
@@ -339,13 +340,13 @@ export function addComment(state, id, input, ctx) {
   checkKeys(input, ['text', 'intent', 'to', 'replyTo']);
   const { text, intent, to = [], replyTo = null } = input;
   const ticket = ticketToWrite(state, id);
-  if (ctx.via === 'cli' && !intent) fail('bad_request', '명령으로 다는 댓글은 --ask나 --note를 밝혀 주세요');
-  if (typeof text !== 'string' || !text.trim()) bad('text', '댓글 글이 비었음');
-  if (intent != null && !['ask', 'note'].includes(intent)) bad('intent', 'intent는 ask나 note');
-  if (!Array.isArray(to) || !to.every((p) => isPerson(state, p))) bad('to', `받는 사람은 참여자 번호의 배열: ${to}`);
-  if (ctx.via === 'cli' && intent === 'ask' && !to.length) fail('bad_request', '물을 때는 --to로 받는 사람을 밝혀 주세요');
+  if (ctx.via === 'cli' && !intent) fail('bad_request', t('err.comment.intentCli'));
+  if (typeof text !== 'string' || !text.trim()) bad('text', t('err.comment.empty'));
+  if (intent != null && !['ask', 'note'].includes(intent)) bad('intent', t('err.comment.intent'));
+  if (!Array.isArray(to) || !to.every((p) => isPerson(state, p))) bad('to', t('err.comment.to', { to }));
+  if (ctx.via === 'cli' && intent === 'ask' && !to.length) fail('bad_request', t('err.comment.askTo'));
   const comments = state.comments[id] ?? [];
-  if (replyTo !== null && !comments.some((c) => c.n === replyTo)) bad('replyTo', `없는 댓글: ${replyTo}`);
+  if (replyTo !== null && !comments.some((c) => c.n === replyTo)) bad('replyTo', t('err.comment.replyTo', { n: replyTo }));
   const comment = {
     n: Math.max(0, ...comments.map((c) => c.n)) + 1, by: ctx.by, at: ctx.at, text: text.trim(),
     intent: intent ?? 'note', to, ...(replyTo !== null && { replyTo }),
@@ -371,9 +372,9 @@ export function answerAsk(state, id, input, ctx) {
   const { n, text } = input;
   const ticket = ticketToWrite(state, id);
   const comments = state.comments[id] ?? [];
-  const ask = comments.find((c) => c.n === n && c.intent === 'ask') ?? bad('n', `없는 물음: #${n}`);
-  if (typeof text !== 'string' || !text.trim()) bad('text', '답 글이 비었음');
-  const answerer = addressedTo(state, ticket, ask).find((p) => isHuman(state, p)) ?? bad('n', `사람에게 온 물음이 아님: #${n}`);
+  const ask = comments.find((c) => c.n === n && c.intent === 'ask') ?? bad('n', t('err.answer.missing', { n }));
+  if (typeof text !== 'string' || !text.trim()) bad('text', t('err.answer.empty'));
+  const answerer = addressedTo(state, ticket, ask).find((p) => isHuman(state, p)) ?? bad('n', t('err.answer.notHuman', { n }));
   const comment = {
     n: Math.max(0, ...comments.map((c) => c.n)) + 1, by: answerer, at: ctx.at, text: text.trim(),
     intent: 'note', to: [ask.by], replyTo: n, ...(ctx.by !== answerer && { writtenBy: ctx.by }),

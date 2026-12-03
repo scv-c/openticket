@@ -55,7 +55,7 @@ export function listRequests(state) {
       add(ticket, 'review', {
         kind: 'approve', by: entered?.by ?? ticket.owner, to: humans, ask: ticket.summary ?? ticket.title,
         state: waiting ? 'waiting' : 'done', at: entered?.at ?? ticket.summaryAt ?? ticket.createdAt,
-        ...(!waiting && { answer: settled.type === 'ticket.approved' ? '승인' : settled.data?.reason ?? '반려', doneAt: settled.at }),
+        ...(!waiting && { answer: settled.type === 'ticket.approved' ? t('event.answer.approved') : settled.data?.reason ?? t('event.answer.rejected'), doneAt: settled.at }),
       });
     }
 

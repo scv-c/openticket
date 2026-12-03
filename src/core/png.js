@@ -1,14 +1,16 @@
 import { inflateSync } from 'node:zlib';
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 
 // PNG 읽기: 바이트 → { width, height, pixels(ARGB 한 칸에 한 픽셀), icc(색 프로필 또는 null) }.
 // 색 종류 다섯(회색, RGB, 팔레트, 회색+투명, RGBA), 깊이 1 ~ 16, 비월(Adam7) 모두. 16비트는 위 8비트만
-// 화소 수는 MAX_PIXELS 까지: 작게 눌린 거대한 그림이 메모리를 다 먹지 않게 풀기 전에 막음
+// 화소 수는 MAX_PIXELS 까지: 작게 눌린 거대한 그림이 메모리를 다 먹지 않게 풀기 전에 막음(바꾸면 글 image.png.pixels 의 한도도)
 export const MAX_PIXELS = 25_000_000;
 const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
 
-const broken = (why) => fail('unsupported_type', `PNG를 읽지 못함: ${why}`);
+// 못 읽는 까닭(언어 묶음의 열쇠와 그 값)
+const broken = (key, values) => fail('unsupported_type', t('image.png.broken', { why: t(key, values) }));
 
 /**
  * PNG 바이트 → 픽셀.
@@ -32,8 +34,8 @@ export function decodePng(bytes) {
     else if (kind === 'IEND') break;
   }
   const channels = CHANNELS[type];
-  if (!width || !height || !channels || ![1, 2, 4, 8, 16].includes(depth) || (type === 3 && !palette)) broken('머리가 틀림');
-  if (width * height > MAX_PIXELS) fail('too_large', `그림이 너무 큼: ${width}×${height}(${MAX_PIXELS / 1e4}만 화소까지)`);
+  if (!width || !height || !channels || ![1, 2, 4, 8, 16].includes(depth) || (type === 3 && !palette)) broken('image.png.head');
+  if (width * height > MAX_PIXELS) fail('too_large', t('image.png.pixels', { width, height }));
 
   // 줄마다 거르기 1바이트 + 줄 바이트. 비월이면 일곱 쪽의 작은 그림이 잇달아 있음
   const passes = (interlace ? ADAM7 : [[0, 0, 1, 1]])
@@ -45,7 +47,7 @@ export function decodePng(bytes) {
   try {
     raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected + (1 << 20) });
   } catch {
-    broken('그림 데이터가 깨짐');
+    broken('image.png.data');
   }
 
   const pixels = new Uint32Array(width * height);
@@ -58,7 +60,7 @@ export function decodePng(bytes) {
     const stride = strideOf(w);
     let prior = new Uint8Array(stride);
     for (let y = 0; y < h; y++) {
-      if (offset + 1 + stride > raw.length) broken('그림 데이터가 모자람');
+      if (offset + 1 + stride > raw.length) broken('image.png.short');
       const row = raw.subarray(offset + 1, offset + 1 + stride);
       unfilter(raw[offset], row, prior, bpp);
       offset += 1 + stride;
@@ -75,7 +77,7 @@ export function decodePng(bytes) {
         let a = 255, r, g, b;
         if (type === 3) {
           const i = sample();
-          if (i * 3 + 2 >= palette.length) broken('팔레트 밖의 색');
+          if (i * 3 + 2 >= palette.length) broken('image.png.palette');
           r = palette[i * 3];
           g = palette[i * 3 + 1];
           b = palette[i * 3 + 2];
@@ -121,5 +123,5 @@ function unfilter(filter, row, prior, bpp) {
       const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
       row[i] = (row[i] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 0xff;
     }
-  } else if (filter !== 0) broken(`모르는 거르기 ${filter}`);
+  } else if (filter !== 0) broken('image.png.filter', { filter });
 }

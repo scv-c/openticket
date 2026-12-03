@@ -18,16 +18,8 @@ const OLD_SLOTS = { server: 1, plan: 2, web: 3, legal: 4 };
 const ACTIONS = ['add', 'rename', 'host', 'remove', 'harness', 'about'];
 const FIELDS = ['action', 'id', 'name', 'host', 'to', 'harness', 'about'];
 
-// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 하는 일 · 역할 정의의 오류 글, 역할 줄 꼬리의 두 토막
-const TEXT = {
-  harnessProblem: (value) => `역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): ${value}`,
-  aboutProblem: '하는 일은 60자 안의 한 줄 글',
-  harness: (name) => `역할 정의 ${name}`,
-  about: (text) => `하는 일: ${text}`,
-};
-
-const idProblem = (id) => `역할 번호는 영어 소문자 2~16자, ${RESERVED.join(' · ')} 은 못 씀: ${id}`;
-const nameProblem = (id) => `참여자 ${id}의 이름은 12자 안의 한 줄 글`;
+const idProblem = (id) => t('err.people.idFormat', { reserved: RESERVED.join(' · '), id });
+const nameProblem = (id) => t('err.people.nameFormat', { id });
 const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && [...name.trim()].length <= 12;
 
 // 역할의 하는 일(about) · 역할 정의(harness), 둘 다 선택 칸. 보드는 역할 정의의 이름만 가짐(정의의 글은 쓰는 사람의 컴퓨터에만).
@@ -79,8 +71,8 @@ export function cleanPeople(people) {
 }
 
 // 역할 줄 꼬리의 두 토막(명령 people · 듣기 시작할 때의 줄 · 훅 글이 함께 씀): "역할 정의 researcher-agent", "하는 일: 화면 디자인과 문구". 칸이 없으면 null
-export const harnessText = (person) => (person?.harness ? TEXT.harness(person.harness) : null);
-export const aboutText = (person) => (person?.about ? TEXT.about(person.about) : null);
+export const harnessText = (person) => (person?.harness ? t('people.harnessNote', { name: person.harness }) : null);
+export const aboutText = (person) => (person?.about ? t('people.aboutNote', { text: person.about }) : null);
 
 // 이 컴퓨터의 화면 · 명령에서 저장한 역할 정의 · 하는 일: 들어온 길의 표시가 있는 config.changed 마다, 그 기록이 정한 칸의 값('<역할>\n<칸>' → 값).
 // 정한 칸 = 새로 더하거나 다시 더한 역할의 두 칸, 전과 값이 달라진 칸, 같은 값을 다시 저장한 칸(kept). 나중 기록이 앞을 덮음.
@@ -143,24 +135,24 @@ export const heldLine = (role, withheld) => (!withheld.length ? null
 export function checkPeople(people) {
   const list = Array.isArray(people) ? people : [];
   const humans = list.filter((p) => p?.kind === 'human');
-  if (humans.length !== 1 || humans[0].id !== 'me') return '사람 참여자는 me 하나여야 함';
+  if (humans.length !== 1 || humans[0].id !== 'me') return t('config.check.human');
   // 까닭에 되돌려 보이는 받은 값(번호 · 넘겨받는 역할 · 맡는 역할)은 한 줄로 펴서 20자까지(점검 줄 · 깨운 줄에 실림)
   const shown = (value) => lineText(value, 20);
   for (const p of list) {
-    if (p?.kind !== 'human' && p?.kind !== 'ai') return `참여자 ${shown(p?.id)}의 kind는 human이나 ai`;
-    if (typeof p.id !== 'string' || !p.id.trim()) return '참여자 번호가 빔';
-    if (typeof p.name !== 'string' || !p.name.trim()) return `참여자 ${shown(p.id)}의 이름이 빔`;
-    if (p.color != null && (typeof p.color !== 'string' || !isColor(p.color))) return `참여자 ${shown(p.id)}의 색은 role-1 ~ role-6 이나 CSS 색`;
+    if (p?.kind !== 'human' && p?.kind !== 'ai') return t('config.check.personKind', { id: shown(p?.id) });
+    if (typeof p.id !== 'string' || !p.id.trim()) return t('config.check.personId');
+    if (typeof p.name !== 'string' || !p.name.trim()) return t('config.check.personName', { id: shown(p.id) });
+    if (p.color != null && (typeof p.color !== 'string' || !isColor(p.color))) return t('config.check.personColor', { id: shown(p.id) });
   }
   const ids = list.map((p) => p.id);
   const twice = ids.find((id, i) => ids.indexOf(id) !== i);
-  if (twice) return `참여자 번호가 겹침: ${shown(twice)}`;
+  if (twice) return t('config.check.personTwice', { id: shown(twice) });
   const active = list.filter((p) => p.kind === 'ai' && !p.handover);
-  if (!active.length) return 'AI 역할이 하나는 남아야 함';
+  if (!active.length) return t('config.check.noAi');
   for (const p of list.filter((person) => person.kind === 'ai')) {
-    if (p.handover != null && !active.some((a) => a.id === p.handover && a.id !== p.id)) return `역할 ${shown(p.id)}을(를) 넘겨받는 역할 ${shown(p.handover)}이(가) 없거나 이미 빠짐`;
+    if (p.handover != null && !active.some((a) => a.id === p.handover && a.id !== p.id)) return t('config.check.handover', { id: shown(p.id), to: shown(p.handover) });
     const host = p.host == null ? null : active.find((a) => a.id === p.host);
-    if (p.host != null && (!host || host.id === p.id || host.host || p.handover)) return `역할 ${shown(p.id)}을(를) 맡는 역할 ${shown(p.host)}은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`;
+    if (p.host != null && (!host || host.id === p.id || host.host || p.handover)) return t('config.check.host', { id: shown(p.id), host: shown(p.host) });
   }
   return null;
 }
@@ -237,10 +229,10 @@ export function nextSlot(people) {
  *   kept 는 같은 값을 다시 저장해 기록만 남긴 칸('harness' · 'about'), listening 은 이 역할로 듣는 중인 대화가 있나
  */
 export function changePeople(state, input, ctx) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', '몸통은 JSON 객체여야 함');
-  for (const key of Object.keys(input)) if (!FIELDS.includes(key)) fail('invalid_field', `모르는 칸: ${key}`, { field: key });
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', t('err.body.notObject'));
+  for (const key of Object.keys(input)) if (!FIELDS.includes(key)) fail('invalid_field', t('err.field.unknown', { key }), { field: key });
   const { action, id, name, host = null, to = null } = input;
-  if (!ACTIONS.includes(action)) fail('bad_request', `action은 ${ACTIONS.join(', ')} 가운데 하나`);
+  if (!ACTIONS.includes(action)) fail('bad_request', t('err.people.action', { actions: ACTIONS.join(', ') }));
   const before = state.config.people;
   const old = before.find((p) => p.id === id);
   const bad = (reason, message) => fail('invalid_field', message, { field: 'people', reason });
@@ -248,22 +240,22 @@ export function changePeople(state, input, ctx) {
   const compact = (person) => Object.fromEntries(Object.entries(person).filter(([, value]) => value != null));
   const set = (patch) => before.map((p) => (p.id === id ? compact({ ...p, ...patch }) : p));
   // 몸통의 역할 정의 · 하는 일(없으면 null: 지움). 꼴이 틀리면 harness_format · about_format
-  const harnessIn = () => (input.harness == null ? null : harnessOf(input.harness) ?? bad('harness_format', TEXT.harnessProblem(lineText(input.harness, 80))));
-  const aboutIn = () => (input.about == null ? null : aboutOf(input.about) ?? bad('about_format', TEXT.aboutProblem));
+  const harnessIn = () => (input.harness == null ? null : harnessOf(input.harness) ?? bad('harness_format', t('err.people.harnessFormat', { value: lineText(input.harness, 80) })));
+  const aboutIn = () => (input.about == null ? null : aboutOf(input.about) ?? bad('about_format', t('err.people.aboutFormat')));
   // 이 역할이 대신 받고 있는 역할들(맡기기 · 빼기를 막음)
   const hosted = before.filter((p) => p.host === id && !p.handover).map((p) => p.id);
   let after;
   if (action === 'add') {
     if (typeof id !== 'string' || !ID.test(id)) bad('id_format', idProblem(id));
     if (RESERVED.includes(id)) bad('id_reserved', idProblem(id));
-    if (old && !old.handover) bad('id_taken', `이미 있는 역할: ${id}`);
+    if (old && !old.handover) bad('id_taken', t('err.people.taken', { id }));
     if (!isName(name)) bad('name_format', nameProblem(id));
     const [harness, about] = [harnessIn(), aboutIn()];
     after = old ? set({ name: name.trim(), handover: null, host, harness, about })
       : [...before, compact({ id, name: name.trim(), kind: 'ai', color: nextSlot(before), host, harness, about })];
   } else {
-    if (!old || old.kind !== 'ai') fail('not_found', `없는 역할: ${id}`, { reason: 'id_unknown' });
-    if (old.handover) bad('id_removed', `이미 뺀 역할: ${id}`);
+    if (!old || old.kind !== 'ai') fail('not_found', t('err.people.missing', { id }), { reason: 'id_unknown' });
+    if (old.handover) bad('id_removed', t('err.people.removed', { id }));
     if (action === 'rename') {
       if (!isName(name)) bad('name_format', nameProblem(id));
       after = set({ name: name.trim() });
@@ -274,9 +266,9 @@ export function changePeople(state, input, ctx) {
     } else if (action === 'about') {
       after = set({ about: aboutIn() });
     } else {
-      if (!before.some((p) => p.kind === 'ai' && !p.handover && p.id !== id)) bad('last_ai', '마지막 AI 역할은 뺄 수 없음');
-      if (hosted.length) bad('hosting', `${id}은(는) 다른 역할을 맡고 있음: ${hosted.join(', ')}. 먼저 people host 로 옮겨 주세요`);
-      if (to == null) bad('handover_missing', '넘겨받을 역할을 --to 로 밝혀 주세요');
+      if (!before.some((p) => p.kind === 'ai' && !p.handover && p.id !== id)) bad('last_ai', t('err.people.lastAi'));
+      if (hosted.length) bad('hosting', t('err.people.hosting', { id, hosted: hosted.join(', ') }));
+      if (to == null) bad('handover_missing', t('err.people.handoverMissing'));
       // 이 역할로 넘겨져 있던 뺀 역할도 새로 넘겨받는 역할로(넘김은 한 걸음)
       after = set({ handover: to, host: null }).map((p) => (p.handover === id ? { ...p, handover: to } : p));
     }

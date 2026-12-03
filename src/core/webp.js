@@ -1,3 +1,5 @@
+import { t } from '../i18n.js';
+
 // WebP 쓰기(무손실 VP8L, RFC 9649): { width, height, pixels(ARGB), icc } → .webp 바이트. 다른 꾸러미 없이.
 // 화면 캡처는 같은 색 · 같은 글자 모양이 되풀이되어 "앞에 나온 것 다시 쓰기"(LZ77)와 색 캐시로 거의 다 줄어듦.
 // 되풀이가 적은 그림(사진)은 예측(주변 픽셀과의 차이)을 더한 판도 만들어 작은 쪽을 씀. 색이 256 개 이하면 팔레트
@@ -405,7 +407,7 @@ function container(data, width, height, alpha, icc) {
  * @returns {Buffer} .webp 파일 바이트
  */
 export function encodeWebp({ width, height, pixels, icc = null }) {
-  if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) throw new RangeError(`WebP는 한 변이 1 ~ ${MAX_SIDE}: ${width}×${height}`);
+  if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) throw new RangeError(t('image.webpSide', { max: MAX_SIDE, width, height }));
   let alpha = false;
   for (let i = 0; i < pixels.length && !alpha; i++) alpha = pixels[i] < 0xff000000;
   const colors = paletteOf(pixels);

@@ -24,8 +24,9 @@ export async function appendSavedNotes(dir, people) {
   await appendLocalEvents(dir, [event]);
 }
 
-// 시험용 PNG: rows = 줄마다 표본 바이트(거르기 없음). 색 종류 · 깊이 · 비월 · 팔레트 · 투명 · 색 프로필을 골라 만듦
-export function makePng({ width, height, rows, depth = 8, type = 6, interlace = 0, palette = null, trns = null, icc = null }) {
+// 시험용 PNG: rows = 줄마다 표본 바이트(거르기 없음). 색 종류 · 깊이 · 비월 · 팔레트 · 투명 · 색 프로필을 골라 만듦.
+// level 은 그림 바이트의 압축 수준(기본은 zlib 의 기본값). 0 이면 압축하지 않아 파일 크기가 압축 라이브러리의 판 · 기계에 기대지 않음
+export function makePng({ width, height, rows, depth = 8, type = 6, interlace = 0, palette = null, trns = null, icc = null, level = -1 }) {
   const chunk = (name, data) => {
     const head = Buffer.alloc(8);
     head.writeUInt32BE(data.length, 0);
@@ -46,15 +47,15 @@ export function makePng({ width, height, rows, depth = 8, type = 6, interlace = 
     ...(icc ? [chunk('iCCP', Buffer.concat([Buffer.from('test\0\0', 'latin1'), deflateSync(icc)]))] : []),
     ...(palette ? [chunk('PLTE', Buffer.from(palette))] : []),
     ...(trns ? [chunk('tRNS', Buffer.from(trns))] : []),
-    chunk('IDAT', deflateSync(Buffer.concat(rows.map((row) => Buffer.from([0, ...row]))))),
+    chunk('IDAT', deflateSync(Buffer.concat(rows.map((row) => Buffer.from([0, ...row]))), { level })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
 
-// 시험용 RGBA PNG: color(x, y) → [r, g, b, a]
-export function pngOf(width, height, color) {
+// 시험용 RGBA PNG: color(x, y) → [r, g, b, a]. level 은 makePng 와 같음
+export function pngOf(width, height, color, level) {
   const rows = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => color(x, y)).flat());
-  return makePng({ width, height, rows });
+  return makePng({ width, height, rows, level });
 }
 
 // 시험용 임시 폴더(openticket-*): 시험 프로세스가 끝날 때 지움

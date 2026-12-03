@@ -1,6 +1,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { OtError } from '../core/errors.js';
 import { imageType, toWebp } from '../core/images.js';
+import { currentLang, setLang, t } from '../i18n.js';
 
 // 바꾸기는 한 번에 하나씩: 큰 그림 한 장에 스레드가 수백 MB 를 쓰므로, 여러 장이 한꺼번에 와도 앞의 스레드가 끝난 뒤 다음 것을 시작
 let queue = Promise.resolve();
@@ -21,10 +22,10 @@ export function toWebpAside(bytes, maxBytes) {
 }
 
 // 스레드 하나로 바꾸고, 스레드가 끝난 뒤에 답함(다음 바꾸기는 앞의 스레드가 메모리를 놓은 뒤에).
-// 답 없이 끝나면(메모리가 모자라 죽는 등) 요청이 매달리지 않게 internal
+// 스레드의 오류 글도 서버와 같은 언어로(언어를 넘김). 답 없이 끝나면(메모리가 모자라 죽는 등) 요청이 매달리지 않게 internal
 function convertAside(bytes, maxBytes) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { bytes, maxBytes } });
+    const worker = new Worker(new URL(import.meta.url), { workerData: { bytes, maxBytes, lang: currentLang() } });
     let answer = null;
     worker.once('message', (message) => {
       answer = message;
@@ -33,13 +34,14 @@ function convertAside(bytes, maxBytes) {
     worker.once('exit', (code) => {
       if (answer?.error) reject(new OtError(answer.error.code, answer.error.message, answer.error.details));
       else if (answer) resolve({ ...answer.result, bytes: Buffer.from(answer.result.bytes.buffer, answer.result.bytes.byteOffset, answer.result.bytes.length) });
-      else reject(new OtError('internal', `그림을 바꾸다 멈춤(종료 코드 ${code})`));
+      else reject(new OtError('internal', t('image.convertStopped', { code })));
     });
   });
 }
 
 if (!isMainThread && workerData?.maxBytes) {
-  const { bytes, maxBytes } = workerData;
+  const { bytes, maxBytes, lang } = workerData;
+  setLang(lang);
   try {
     parentPort.postMessage({ result: toWebp(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length), maxBytes) });
   } catch (error) {

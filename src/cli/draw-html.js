@@ -1,4 +1,5 @@
 import { slotOf } from '../core/people.js';
+import { t } from '../i18n.js';
 
 // draw --format html(규격 Ⅴ-4): 대화창 그림 도구에 넣을 조각 하나. 스크립트와 바깥 주소 없음, 규칙은 모두 .ot-draw 아래.
 // 색은 화면(web/style.css)의 --brand-* 토큰과 같은 값을 조각 안에 둠(그림 도구에는 화면의 CSS 가 없어서).
@@ -109,43 +110,58 @@ function card(c, people) {
     + `<div class="meta">${owner(c, people)}${due(c)}${c.stepsTotal ? `<span class="ratio">${c.stepsDone}/${c.stepsTotal}</span>` : ''}</div>${progress(c)}</div>`;
 }
 
+// 묶음의 글은 escape 를 거쳐 끼움(맨 글이라)
+const say = (key, values) => escape(t(key, values));
+// 내 차례의 요청 종류(화면과 같은 낱말)와 할 일
+const KIND = { choose: 'word.kind.choose', approve: 'word.kind.approve', answer: 'word.kind.answer' };
+const VERB = { choose: 'draw.verb.choose', approve: 'draw.verb.approve', answer: 'draw.verb.answer' };
+
 const VIEWS = {
   board: (m, people) => `<div class="lanes">${m.columns.map((col) => `<section class="lane"><div class="lane-head">${escape(col.name)}<b>${col.cards.length}</b></div>`
-    + `<div class="cards">${col.cards.length ? col.cards.map((c) => card(c, people)).join('') : '<div class="empty">비어 있음</div>'}</div></section>`).join('')}</div>`,
+    + `<div class="cards">${col.cards.length ? col.cards.map((c) => card(c, people)).join('') : `<div class="empty">${say('draw.empty')}</div>`}</div></section>`).join('')}</div>`,
 
-  ticket({ ticket: t, fileMark }, people) {
-    const p = presence(t, people);
-    const head = `<div class="card ${p.classes}"${p.style}>${p.marks}${idLine(t)} <span class="chip">${escape(t.levelName)}</span> <span class="chip">${escape(t.statusName)}</span>${t.archivedAt ? ' <span class="chip">보관함</span>' : ''}`
-      + `<h1>${escape(t.title)}</h1>${t.summary ? `<p class="sum">${escape(t.summary)}</p>` : ''}`
-      + `<div class="meta">${owner(t, people)}${t.start || t.due ? `<span>${escape(t.start?.slice(5) ?? '?')} ~ ${escape(t.due?.slice(5) ?? '?')}</span>` : ''}${due(t)}${t.stepsTotal ? `<span class="ratio">${t.stepsDone}/${t.stepsTotal}</span>` : ''}</div>${progress(t)}</div>`;
-    const d = t.decision;
-    const decision = d ? `<section class="box${d.picked ? '' : ' is-pending'}"><h3>정하실 것</h3><div class="title">${escape(d.ask)}</div>${d.note ? `<p class="sum">${escape(d.note)}</p>` : ''}`
-      + d.options.map((o) => `<div class="option${d.picked === o.key ? ' is-picked' : ''}"><b>${escape(o.key)}</b> ${escape(o.name)}${o.recommended ? '<span class="rec">추천</span>' : ''}${d.picked === o.key ? '<span class="rec">고름</span>' : ''}`
-        + `${o.what ? `<div class="sum">${escape(o.what)}</div>` : ''}${o.risk ? `<div class="sum">걸림: ${escape(o.risk)}</div>` : ''}</div>`).join('') + '</section>' : '';
+  ticket({ ticket, fileMark }, people) {
+    const p = presence(ticket, people);
+    const head = `<div class="card ${p.classes}"${p.style}>${p.marks}${idLine(ticket)} <span class="chip">${escape(ticket.levelName)}</span> <span class="chip">${escape(ticket.statusName)}</span>`
+      + `${ticket.archivedAt ? ` <span class="chip">${say('draw.archived')}</span>` : ''}`
+      + `<h1>${escape(ticket.title)}</h1>${ticket.summary ? `<p class="sum">${escape(ticket.summary)}</p>` : ''}`
+      + `<div class="meta">${owner(ticket, people)}${ticket.start || ticket.due ? `<span>${escape(ticket.start?.slice(5) ?? '?')} ~ ${escape(ticket.due?.slice(5) ?? '?')}</span>` : ''}${due(ticket)}`
+      + `${ticket.stepsTotal ? `<span class="ratio">${ticket.stepsDone}/${ticket.stepsTotal}</span>` : ''}</div>${progress(ticket)}</div>`;
+    const d = ticket.decision;
+    const decision = d ? `<section class="box${d.picked ? '' : ' is-pending'}"><h3>${say('draw.decision')}</h3><div class="title">${escape(d.ask)}</div>${d.note ? `<p class="sum">${escape(d.note)}</p>` : ''}`
+      + d.options.map((o) => `<div class="option${d.picked === o.key ? ' is-picked' : ''}"><b>${escape(o.key)}</b> ${escape(o.name)}${o.recommended ? `<span class="rec">${say('draw.recommended')}</span>` : ''}`
+        + `${d.picked === o.key ? `<span class="rec">${say('draw.picked')}</span>` : ''}`
+        + `${o.what ? `<div class="sum">${escape(o.what)}</div>` : ''}${o.risk ? `<div class="sum">${say('draw.risk', { risk: o.risk })}</div>` : ''}</div>`).join('') + '</section>' : '';
     const list = (title, items) => `<section class="box"><h3>${title}</h3>${items}</section>`;
-    const steps = t.steps.length ? list(`작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}`, `<ul>${t.steps.map((s, i) => `<li class="${s.done ? 'is-done' : ''}">${i + 1}. ${escape(s.text)}</li>`).join('')}</ul>`) : '';
-    const work = list('진행', `<div>${escape(t.progress ?? '없음')}</div><h3 style="margin-top:10px">막힌 점</h3><div>${escape(t.blocked ?? '없음')}</div>`);
-    const checks = (verified) => t.checks.filter((c) => c.verified === verified).map((c) => `<li>${escape(c.text)}${c.images.length ? ` <span class="muted">그림 ${escape(c.images.join(', '))}</span>` : ''}</li>`).join('') || '<li class="muted">없음</li>';
-    const evidence = t.checks.length ? list('확인한 것', `<ul>${checks(true)}</ul><h3 style="margin-top:10px">못 한 것</h3><ul>${checks(false)}</ul>`) : '';
-    const images = t.images.length ? list('그림', `<ul>${t.images.map((image) => `<li>${escape(image.n)}. ${escape(image.name)}</li>`).join('')}</ul>`) : '';
-    const comments = list(`댓글 ${t.comments.length || ''}`.trim(), t.comments.length ? t.comments.map((c) => `<div class="comment"><div class="comment-head"><span class="who" style="--who: ${color(people, c.by)}">${initial(c.byName)}</span>`
-      + `<b>${escape(c.byName)}</b>${c.toNames.length ? ` → ${escape(c.toNames.join(', '))}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${escape(c.at.slice(5, 16).replace('T', ' '))}${c.unread ? ' <span class="mark">!</span>' : ''}`
-      + `${c.origin === 'file' ? ` <span class="chip">${escape(fileMark)}</span>` : ''}</div>`
-      + `<div>${escape(c.text).replace(/\n/g, '<br>')}</div></div>`).join('') : '<div class="empty">아직 댓글이 없어요</div>');
+    const steps = ticket.steps.length ? list(say('cli.steps', { done: ticket.steps.filter((s) => s.done).length, total: ticket.steps.length }),
+      `<ul>${ticket.steps.map((s, i) => `<li class="${s.done ? 'is-done' : ''}">${i + 1}. ${escape(s.text)}</li>`).join('')}</ul>`) : '';
+    const work = list(say('word.field.progress'), `<div>${escape(ticket.progress ?? t('word.none'))}</div><h3 style="margin-top:10px">${say('word.field.blocked')}</h3><div>${escape(ticket.blocked ?? t('word.none'))}</div>`);
+    const checks = (verified) => ticket.checks.filter((c) => c.verified === verified)
+      .map((c) => `<li>${escape(c.text)}${c.images.length ? ` <span class="muted">${say('draw.imageNumbers', { list: c.images.join(', ') })}</span>` : ''}</li>`).join('')
+      || `<li class="muted">${say('word.none')}</li>`;
+    const evidence = ticket.checks.length ? list(say('word.field.checks'), `<ul>${checks(true)}</ul><h3 style="margin-top:10px">${say('draw.unverified')}</h3><ul>${checks(false)}</ul>`) : '';
+    const images = ticket.images.length ? list(say('word.field.images'), `<ul>${ticket.images.map((image) => `<li>${escape(image.n)}. ${escape(image.name)}</li>`).join('')}</ul>`) : '';
+    const comments = list(ticket.comments.length ? say('draw.comments', { n: ticket.comments.length }) : say('draw.commentsTitle'), ticket.comments.length
+      ? ticket.comments.map((c) => `<div class="comment"><div class="comment-head"><span class="who" style="--who: ${color(people, c.by)}">${initial(c.byName)}</span>`
+        + `<b>${escape(c.byName)}</b>${c.toNames.length ? ` → ${escape(c.toNames.join(', '))}` : ''} · ${say(c.intent === 'ask' ? 'cli.comment.ask' : 'cli.comment.note')} · ${escape(c.at.slice(5, 16).replace('T', ' '))}`
+        + `${c.unread ? ' <span class="mark">!</span>' : ''}${c.origin === 'file' ? ` <span class="chip">${escape(fileMark)}</span>` : ''}</div>`
+        + `<div>${escape(c.text).replace(/\n/g, '<br>')}</div></div>`).join('')
+      : `<div class="empty">${say('draw.noComments')}</div>`);
     return head + decision + steps + work + evidence + images + comments;
   },
 
   turn(m, people) {
     const file = m.fileLine ? `<p class="muted">${escape(m.fileLine)}</p>` : '';
-    if (!m.items.length) return `<h2>${escape(m.title)}</h2><div class="empty">지금은 내 차례가 없어요</div>${m.fyi.length ? `<div class="empty">참고 ${m.fyi.length}건</div>` : ''}${file}`;
-    const VERB = { choose: '골라 주세요', approve: '승인하거나 되돌려 주세요', answer: '답해 주세요' };
-    const KIND = { choose: '고르기', approve: '승인', answer: '답하기' };
-    const item = (r) => `<div class="card is-pending"><div class="comment-head"><span class="chip">${KIND[r.kind]}</span><span class="who" style="--who: ${color(people, r.by)}">${initial(r.byPerson.name)}</span>`
+    if (!m.items.length) {
+      return `<h2>${escape(m.title)}</h2><div class="empty">${say('cli.turnEmpty')}</div>${m.fyi.length ? `<div class="empty">${say('draw.fyi', { n: m.fyi.length })}</div>` : ''}${file}`;
+    }
+    const item = (r) => `<div class="card is-pending"><div class="comment-head"><span class="chip">${say(KIND[r.kind])}</span><span class="who" style="--who: ${color(people, r.by)}">${initial(r.byPerson.name)}</span>`
       + `<b>${escape(r.byPerson.name)}</b> · ${escape(r.ticket)} ${escape(r.title)}</div><div class="title">${escape(r.ask)}</div>`
-      + (r.kind === 'choose' ? r.options.map((o) => `<div class="option"><b>${escape(o.key)}</b> ${escape(o.name)}${o.recommended ? '<span class="rec">추천</span>' : ''}</div>`).join('') : '')
-      + (r.kind === 'approve' && r.card ? `<div class="meta">확인한 것 ${r.card.checksVerified} · 못 한 것 ${r.card.checksTotal - r.card.checksVerified} · 그림 ${r.card.imageCount}</div>` : '')
-      + `<div class="meta">${VERB[r.kind]}</div></div>`;
-    return `<h2>${escape(m.title)} · ${m.items.length}건</h2><div class="rows">${m.items.map(item).join('')}</div>${m.fyi.length ? `<div class="empty" style="margin-top:10px">참고 ${m.fyi.length}건(할 일 없음)</div>` : ''}${file}`;
+      + (r.kind === 'choose' ? r.options.map((o) => `<div class="option"><b>${escape(o.key)}</b> ${escape(o.name)}${o.recommended ? `<span class="rec">${say('draw.recommended')}</span>` : ''}</div>`).join('') : '')
+      + (r.kind === 'approve' && r.card ? `<div class="meta">${say('draw.evidence', { verified: r.card.checksVerified, open: r.card.checksTotal - r.card.checksVerified, images: r.card.imageCount })}</div>` : '')
+      + `<div class="meta">${say(VERB[r.kind])}</div></div>`;
+    return `<h2>${say('draw.turnCount', { title: m.title, n: m.items.length })}</h2><div class="rows">${m.items.map(item).join('')}</div>`
+      + `${m.fyi.length ? `<div class="empty" style="margin-top:10px">${say('draw.fyiIdle', { n: m.fyi.length })}</div>` : ''}${file}`;
   },
 
   gantt(m) {
@@ -156,10 +172,12 @@ const VIEWS = {
         + `<span class="muted">${escape(r.id)}</span> ${escape(r.title)}${r.late ? ` <span class="late">${escape(r.dueLabel?.text.split(' · ')[1] ?? '')}</span>` : ''}</div>`;
       const span = r.start && r.due ? `<span class="g-bar${r.done ? ' is-done' : ''}" style="left: ${at(r.start)}; width: calc(${at(r.due, true)} - ${at(r.start)})"></span>` : '';
       const late = r.late ? `<span class="g-late" style="left: ${at(r.due, true)}; width: calc(${at(m.today, true)} - ${at(r.due, true)})"></span>` : '';
-      const target = r.level === 'milestone' && r.due ? `<span class="g-target" style="left: calc(${at(r.due, true)} + 4px)">◆ 목표 ${escape(r.due.slice(5))}</span>` : '';
+      const target = r.level === 'milestone' && r.due ? `<span class="g-target" style="left: calc(${at(r.due, true)} + 4px)">◆ ${say('draw.target', { date: r.due.slice(5) })}</span>` : '';
       return `${name}<div class="g-track">${span}${late}${target}${today}</div>`;
     };
-    return `<h2>${escape(m.title)} · ${escape(m.from.slice(5))} ~ ${escape(m.to.slice(5))}</h2>${m.clipped ? `<p class="muted">${escape(m.clipped)}</p>` : ''}<div class="gantt"><div class="g-name g-head">일</div><div class="g-track g-head">${escape(m.from.slice(5))} · 오늘 ${escape(m.today.slice(5))} · ${escape(m.to.slice(5))}</div>${m.rows.map(row).join('')}</div>`;
+    return `<h2>${escape(m.title)} · ${escape(m.from.slice(5))} ~ ${escape(m.to.slice(5))}</h2>${m.clipped ? `<p class="muted">${escape(m.clipped)}</p>` : ''}`
+      + `<div class="gantt"><div class="g-name g-head">${say('draw.ganttHead')}</div><div class="g-track g-head">${escape(m.from.slice(5))} · ${say('draw.today', { date: m.today.slice(5) })} · ${escape(m.to.slice(5))}</div>`
+      + `${m.rows.map(row).join('')}</div>`;
   },
 };
 

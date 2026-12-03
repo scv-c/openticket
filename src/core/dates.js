@@ -1,10 +1,18 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { isDay } from './forms.js';
+import { lineText } from './text.js';
 
 // 날짜 규칙(규격 Ⅵ-1)과 알림 설정(Ⅵ-2). 상위의 기간은 늘 하위의 기간을 담음. 셈하는 날짜는 start 와 due 만
 export const NOTICE_KINDS = ['cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview'];
-export const DATE_NAMES = { start: '시작', due: '마감' };
-export const monthDay = (date) => date?.slice(5) ?? '없음';
+// 날짜 칸마다의 글(언어 묶음의 열쇠): 틀린 값, 함께 바뀐 날짜 한 토막(번호들과), 기간 한 토막
+const DATE_KEYS = {
+  start: { bad: 'err.date.start', change: 'event.change.start', span: 'event.span.start' },
+  due: { bad: 'err.date.due', change: 'event.change.due', span: 'event.span.due' },
+};
+export const monthDay = (date) => date?.slice(5) ?? t('word.none');
+// 기간 한 토막: "마감 12-10 → 12-11"(깨운 줄의 날짜 바뀜)
+export const spanText = (field, from, to) => t(DATE_KEYS[field].span, { from: monthDay(from), to: monthDay(to) });
 
 const first = (dates) => dates.filter(Boolean).sort()[0] ?? null;
 const last = (dates) => dates.filter(Boolean).sort().at(-1) ?? null;
@@ -18,7 +26,7 @@ const kidsOf = (tickets, id) => Object.values(tickets).filter((t) => t.parent ==
  * @returns {string|null} 맞으면 value 그대로. 틀리면 invalid_field 를 던짐
  */
 export function checkDate(field, value) {
-  if (value !== null && !isDay(value)) fail('invalid_field', `${DATE_NAMES[field]}은 YYYY-MM-DD 날짜(1970~2200년)나 null`, { field });
+  if (value !== null && !isDay(value)) fail('invalid_field', t(DATE_KEYS[field].bad), { field });
   return value;
 }
 
@@ -33,7 +41,7 @@ export function checkDate(field, value) {
  */
 export function planDates(before, edited) {
   if (edited.start && edited.due && edited.start > edited.due) {
-    fail('invalid_dates', `시작(${edited.start})이 마감(${edited.due})보다 늦음`, { id: edited.id, start: edited.start, due: edited.due });
+    fail('invalid_dates', t('err.dates.order', { start: edited.start, due: edited.due }), { id: edited.id, start: edited.start, due: edited.due });
   }
   const after = { ...before, [edited.id]: edited };
   const touched = [];
@@ -84,8 +92,8 @@ export function planDates(before, edited) {
     .filter((field) => (before[id][field] ?? null) !== (after[id][field] ?? null))
     .map((field) => ({ id, field, from: before[id][field] ?? null, to: after[id][field] ?? null })));
   for (const { id } of changes) {
-    const t = after[id];
-    if (t.start && t.due && t.start > t.due) fail('invalid_dates', `${id}의 시작이 마감보다 늦어짐`, { id, start: t.start, due: t.due });
+    const ticket = after[id];
+    if (ticket.start && ticket.due && ticket.start > ticket.due) fail('invalid_dates', t('err.dates.cascade', { id }), { id, start: ticket.start, due: ticket.due });
   }
   const ids = new Set(changes.map((c) => c.id));
   const kinds = [...(clamped && ids.size ? ['shrinkOutside'] : []), ...(ids.size ? ['cascadeDates'] : [])];
@@ -100,13 +108,14 @@ export function planDates(before, edited) {
 export function checkConfirm(confirm) {
   if (confirm == null) return [];
   if (!Array.isArray(confirm) || !confirm.every((kind) => NOTICE_KINDS.includes(kind))) {
-    fail('invalid_field', `confirm은 알림 종류의 목록: ${NOTICE_KINDS.join(', ')}`, { field: 'confirm' });
+    fail('invalid_field', t('err.confirm.kinds', { kinds: NOTICE_KINDS.join(', ') }), { field: 'confirm' });
   }
   return confirm;
 }
 
 /**
  * 함께 바뀐 날짜를 사람이 읽는 토막으로: "T-10, T-1 마감 12-10 → 12-11". 같은 바뀜끼리 묶음.
+ * 칸 이름이 start · due 가 아니면(손으로 적은 기록의 data.changes) 그 이름을 한 줄로 펴서 20자까지 그대로.
  * @param {{id: string, field: 'start'|'due', from: string|null, to: string|null}[]} changes planDates 의 changes
  * @returns {string[]} 바뀜 묶음마다 한 토막. 한 줄로 잇는 것은 부르는 쪽(', ' · ' · ')
  */
@@ -118,15 +127,13 @@ export function changesText(changes) {
   }
   return [...groups.values()].map((group) => {
     const { field, from, to } = group[0];
-    return `${group.map((c) => c.id).join(', ')} ${DATE_NAMES[field]} ${monthDay(from)} → ${monthDay(to)}`;
+    const values = { ids: group.map((c) => c.id).join(', '), from: monthDay(from), to: monthDay(to) };
+    return Object.hasOwn(DATE_KEYS, field) ? t(DATE_KEYS[field].change, values) : t('event.change.other', { ...values, field: lineText(field, 20) });
   });
 }
 
-const WHY = {
-  shrinkOutside: '하위가 기간 밖으로 나가 하위도 맞춰야 함',
-  cascadeDates: '다른 티켓의 날짜도 함께 바뀜',
-  evidenceForReview: '확인한 것과 못 한 것이 비어 있음',
-};
+// 확인이 필요한 까닭(알림 종류마다)
+const WHY = { shrinkOutside: 'err.confirm.shrinkOutside', cascadeDates: 'err.confirm.cascadeDates', evidenceForReview: 'err.confirm.evidenceForReview' };
 
 /**
  * 알림 설정(규격 Ⅵ-2): ask 인 종류는 확인 표시가 없으면 needs_confirm. 명령에는 팝업이 없어 cascadeDates 의 ask 는 notify 처럼.
@@ -142,5 +149,5 @@ export function requireConfirm(state, ctx, kinds, confirm, changes = []) {
     && !(kind === 'cascadeDates' && ctx.via === 'cli'));
   if (!needed.length) return;
   const list = changesText(changes).join(' · ');
-  fail('needs_confirm', `${needed.map((kind) => WHY[kind]).join(' · ')}${list ? `: ${list}` : ''}`, { kinds: needed, changes });
+  fail('needs_confirm', `${needed.map((kind) => t(WHY[kind])).join(' · ')}${list ? `: ${list}` : ''}`, { kinds: needed, changes });
 }

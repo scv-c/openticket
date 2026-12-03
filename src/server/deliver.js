@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { makeEvent } from '../core/events.js';
 import { personOf, roleNotes } from '../core/people.js';
 import { lineText, printText } from '../core/text.js';
+import { t } from '../i18n.js';
 
 /**
  * 보내기 허락: 띄우는 명령의 --allow-delivery, 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1(서버 없이 치는 명령 · 미리보기 설정에서).
@@ -26,14 +27,14 @@ export function deliveryGate(local, allowed) {
   const shown = (name, value) => `${name}: ${typeof value === 'string' ? `"${lineText(value, 80)}"` : lineText(JSON.stringify(value) ?? 'null', 80)}`;
   if (allowed) {
     const used = mode === 'llm' || mode === 'api' ? shown(mode, mode === 'llm' ? local.llmCommand : local.apiUrl) : null;
-    return { local, notice: used && `openticket: config.local.json 의 보내기를 씀(${used})`, blocked: false };
+    return { local, notice: used && t('config.deliveryUsed', { used }), blocked: false };
   }
   const armed = [['llm', local.llmCommand], ['api', local.apiUrl]].filter(([name, value]) => value || mode === name);
   if (!armed.length) return { local, notice: null, blocked: false };
   const target = armed.map(([name, value]) => shown(name, value)).join(', ');
   return {
     local: { ...local, defaultMode: 'session', llmCommand: null, apiUrl: null },
-    notice: `openticket: config.local.json 의 보내기(${target})는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1`,
+    notice: t('config.deliveryBlocked', { target }),
     blocked: true,
   };
 }
@@ -46,8 +47,8 @@ export function deliveryGate(local, allowed) {
  * @returns {Promise<string|null>} 실패의 까닭 한 줄. 보냈거나 llm · api 앞이 아니면 null
  */
 export function deliver(local, event) {
-  if (event.to === 'llm') return local.llmCommand ? runCommand(local.llmCommand, event) : Promise.resolve('llmCommand가 비어 있음');
-  if (event.to === 'api') return local.apiUrl ? post(local.apiUrl, event) : Promise.resolve('apiUrl이 비어 있음');
+  if (event.to === 'llm') return local.llmCommand ? runCommand(local.llmCommand, event) : Promise.resolve(t('event.delivery.noCommand'));
+  if (event.to === 'api') return local.apiUrl ? post(local.apiUrl, event) : Promise.resolve(t('event.delivery.noUrl'));
   return Promise.resolve(null);
 }
 
@@ -61,7 +62,9 @@ function runCommand(command, event) {
       stderr = (stderr + chunk).slice(-500);
     });
     child.on('error', (error) => resolve(error.message));
-    child.on('close', (code, signal) => resolve(code === 0 ? null : `종료 코드 ${code ?? signal}${stderr.trim() ? `: ${stderr.trim().split('\n').at(-1)}` : ''}`));
+    const last = () => stderr.trim().split('\n').at(-1);
+    child.on('close', (code, signal) => resolve(code === 0 ? null
+      : stderr.trim() ? t('event.delivery.exitWhy', { code: code ?? signal, why: last() }) : t('event.delivery.exit', { code: code ?? signal })));
     // 표준 입력을 안 읽고 끝나는 명령이면 EPIPE 가 남. 결과는 종료 코드로 봄
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify(event) + '\n');
@@ -104,7 +107,7 @@ export async function deliverAll(state, stamped, at) {
   const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state, event) })));
   return sent.flatMap((event, i) => {
     if (!messages[i]) return [];
-    console.error(printText(`openticket: 받는 곳(${event.to})에 #${event.seq} 을 보내지 못함: ${lineText(messages[i], 200)}`));
+    console.error(printText(t('event.delivery.failedLine', { to: event.to, seq: event.seq, message: lineText(messages[i], 200) })));
     return [deliveryFailed(state, event, messages[i], at())];
   });
 }
