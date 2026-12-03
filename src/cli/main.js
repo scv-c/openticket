@@ -99,6 +99,22 @@ const changedText = (changes) => (changes?.length ? ` · ${t('cli.changed', { li
 const MODE_NAMES = { ask: 'word.approve.ask', notify: 'word.approve.notify', off: 'word.approve.off' };
 const columnsText = (statuses) => t('config.columns', { columns: statuses.map((s) => `${lineText(s.name)}(${s.id}, ${t(KIND_LABELS[s.kind])})`).join(' · ') });
 const modeText = (mode) => t('config.mode', { mode, name: t(MODE_NAMES[mode]) });
+// 보기의 나머지 줄(규격 Ⅴ-2): 언어, 먼저 묻기 넷, 깨우기 지연, 자동 점검, 파일 하나의 한도, 단계(이름이 번호와 다를 때만 괄호에 번호).
+// 그 칸을 모르는 옛 서버의 답이면 그 줄은 뺌
+const ASK_KINDS = ['cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview'];
+function settingsText(config) {
+  const { notices, wake, check, content, levels } = config;
+  const lang = langOf(config);
+  const level = (l) => (l.name === l.id ? lineText(l.name) : `${lineText(l.name)}(${lineText(l.id)})`);
+  return [
+    t('config.lang', { lang, name: LANGS[lang] }),
+    t('config.asks', { list: ASK_KINDS.map((kind) => `${kind} ${lineText(notices[kind] ?? '-', 20)}`).join(' · ') }),
+    wake && t('config.debounce', { ms: wake.debounceMs }),
+    check && (check.everyEdits ? t('config.everyEdits', { n: check.everyEdits }) : t('config.checkOff')),
+    content && t('config.maxBytes', { size: sizeText(content.maxBytes), bytes: content.maxBytes }),
+    levels && t('config.levels', { levels: levels.map(level).join(' › ') }),
+  ];
+}
 
 // 바꾼 결과 글: 무엇이 바뀌었나(깨운 줄과 같은 토막), 새 칸, 언어를 바꾸며 함께 바꾼 처음 이름, 옮긴 티켓, 자동으로 바꾸며 끝낸 일과 머문 일.
 // 미리 묻기(--dry-run)는 첫 줄만 다르고, 한도를 줄이면 넘는 파일 수
@@ -225,7 +241,7 @@ const COMMANDS = {
       const sample = config.sample === true;
       return {
         data: { statuses, notices, sample, lang: langOf(config), wake, check, content, levels },
-        text: [sample && t('config.sampleLine'), columnsText(statuses), modeText(notices.approveDone)].filter(Boolean).join('\n'),
+        text: [sample && t('config.sampleLine'), columnsText(statuses), modeText(notices.approveDone), ...settingsText(config)].filter(Boolean).join('\n'),
       };
     }
     // 미리 보기: 쓰지 않고 바뀔 것만. 서버가 꺼져 있으면 보드를 직접 읽어 같은 셈(잠금 · 들어온 길 표시 없이)

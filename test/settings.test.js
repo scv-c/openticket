@@ -255,6 +255,12 @@ test('명령 config 의 새 옵션: 묻기 넷 · 숫자 셋 · --lang, 바꾼 �
   assert.equal(changed.stdout.split('\n')[0], '설정 바꿈: 묻기 rejectReason ask → off, 깨우기 지연 3000ms → 10000ms');
   const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
   assert.deepEqual([config.notices.rejectReason, config.wake.debounceMs], ['off', 10000]);
+  // 보기에 새 설정의 줄
+  const view = (await run(project, 'config')).stdout.trim().split('\n');
+  assert.deepEqual(view.slice(3), [
+    '언어: ko(한국어)', '먼저 묻기: cascadeDates ask · shrinkOutside ask · rejectReason off · evidenceForReview ask', '깨우기 지연: 10000ms(wake.debounceMs)',
+    '자동 점검: 기록 10건마다(check.everyEdits, 0이면 끔)', '파일 하나의 한도: 1MB(content.maxBytes 1048576)', '단계: 마일스톤(milestone) › epic › feature › task',
+  ]);
 
   await mkdir(join(dir, 'images', 'T-12'), { recursive: true });
   await writeFile(join(dir, 'images', 'T-12', '9.webp'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(70_000)]));
@@ -275,6 +281,9 @@ test('명령 config 의 새 옵션: 묻기 넷 · 숫자 셋 · --lang, 바꾼 �
   assert.match(en.stdout, /^Changed settings: language ko → en/);
   assert.match(en.stdout, /\nAlso renamed 10 default names: To do · Doing · Review · Done · milestone · Me · Planner · Frontend · Backend · Legal$/m);
   assert.equal(JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')).lang, 'en');
+  const english = await run(project, 'config');
+  assert.doesNotMatch(english.stdout, HANGUL);
+  assert.match(english.stdout, /\nLanguage: en \(English\)\n/);
 });
 
 test('init --lang: 새 보드를 그 언어로(lang 칸과 처음 이름), 보드가 없을 때의 글도 그 언어. 없으면 지금처럼 한국어, 보드가 있으면 그대로 둠', async () => {
