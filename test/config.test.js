@@ -107,17 +107,24 @@ const api = async (method, path, body, headers = { 'x-openticket-via': 'browser'
   return res.json();
 };
 // 화면 줄을 until 이 참이 될 때까지 모음(1초가 지나도 안 오면 모은 것만)
-const stream = (until) => new Promise((resolve) => {
-  let text = '';
-  const req = http.get(`${base}/api/stream`, (res) => {
-    res.on('data', (chunk) => {
-      text += chunk;
-      if (until(text)) req.destroy();
+// 화면 줄(SSE)을 열어 until 이 참이 되면(아니면 2초 뒤) 끊고 받은 글. ready 는 서버가 줄을 받아 들인 때(첫 답이 옴): 그 뒤에 일을 시킴
+const stream = (until) => {
+  let opened;
+  const ready = new Promise((resolve) => (opened = resolve));
+  const done = new Promise((resolve) => {
+    let text = '';
+    const req = http.get(`${base}/api/stream`, (res) => {
+      opened();
+      res.on('data', (chunk) => {
+        text += chunk;
+        if (until(text)) req.destroy();
+      });
+      res.on('close', () => resolve(text));
     });
-    res.on('close', () => resolve(text));
+    setTimeout(() => req.destroy(), 2000);
   });
-  setTimeout(() => req.destroy(), 1000);
-});
+  return Object.assign(done, { ready });
+};
 const messages = (text) => text.split('\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6)));
 const waitFor = async (check) => {
   for (let i = 0; i < 40; i++) {
@@ -130,7 +137,7 @@ const waitFor = async (check) => {
 
 test('PATCH /api/config: config.json 에 쓰고 화면 줄에 config, 보드 답에 칸 목록. 자동으로 끝난 일은 GET /api/reports, 보면 POST /api/reports/read', async () => {
   const sse = stream((text) => text.includes('"kind":"config"'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await sse.ready;
   const changed = await api('PATCH', '/api/config', { statuses: FIVE, notices: { approveDone: 'notify' } });
   assert.deepEqual([changed.data.statuses, changed.data.notices.approveDone, changed.data.spec, changed.data.done], [FIVE, 'notify', 2, ['T-15']]);
   const config = messages(await sse).find((m) => m.kind === 'config').config;
@@ -165,12 +172,12 @@ test('본 것 표시는 화면 줄에 seen 으로 나가 같은 사람의 다른
 
   // 탭 둘이 화면 줄을 연 채, 한 탭이 본 것으로 침
   const tabs = [1, 2].map(() => stream((text) => text.includes('"kind":"seen"')));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await Promise.all(tabs.map((tab) => tab.ready));
   await api('POST', '/api/reports/read', { seq: report.seq });
   for (const tab of await Promise.all(tabs)) assert.deepEqual(messages(tab).find((m) => m.kind === 'seen'), { kind: 'seen', seen: { me: report.seq } });
 
   const quiet = stream((text) => text.includes('"kind":"seen"'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await quiet.ready;
   await api('POST', '/api/reports/read', { seq: report.seq - 1 });
   assert.equal(messages(await quiet).some((m) => m.kind === 'seen'), false);
   assert.equal((await api('GET', '/api/board')).data.reportCount, 0);
@@ -180,18 +187,18 @@ test('config.json 을 손으로 고치면 다시 읽음: 맞으면 화면 줄에
   const path = join(dir, 'config.json');
   const good = JSON.parse(await readFile(path, 'utf8'));
   let sse = stream((text) => text.includes('"kind":"config"'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await sse.ready;
   await writeFile(path, JSON.stringify({ ...good, notices: { ...good.notices, approveDone: 'off' } }, null, 2));
   assert.equal(messages(await sse).find((m) => m.kind === 'config').config.notices.approveDone, 'off');
   const event = await waitFor(async () => (await api('GET', '/api/events')).data.findLast((e) => e.type === 'file.changed' && e.data.path === 'config.json'));
   assert.deepEqual([event.ticket, event.by, event.via], [null, null, 'file']);
 
   sse = stream((text) => text.includes('"kind":"error"'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await sse.ready;
   await writeFile(path, JSON.stringify({ ...good, statuses: FIVE.slice(0, 2) }));
   assert.deepEqual(messages(await sse).find((m) => m.kind === 'error').error, { code: 'invalid_field', message: 'config.json: 상태 칸은 3~7개여야 함(지금 2개)', details: { path: 'config.json' } });
   sse = stream((text) => text.includes('"kind":"error"'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await sse.ready;
   await writeFile(path, '{ 깨진 설정');
   assert.equal(messages(await sse).find((m) => m.kind === 'error').error.code, 'broken_file');
   const board = (await api('GET', '/api/board')).data;

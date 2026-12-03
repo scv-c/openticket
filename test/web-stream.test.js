@@ -85,8 +85,7 @@ test('같은 주소의 탭 셋이 줄 하나를 나눠 받고, 이끄는 탭이 
   assert.equal(calls.length, first + 2, '탭이 넷이어도 줄은 하나');
 
   for (const tab of [...tabs.slice(1), late]) tab.leave();
-  await sleep(50);
-  assert.ok(calls.slice(first).every((call) => call.aborted), '다 떠나면 줄도 놓음');
+  await until(() => calls.slice(first).every((call) => call.aborted), '다 떠나면 줄도 놓음');
 });
 
 test('숨은 탭은 이끌지 않음: 이끄는 탭이 숨으면 보이는 탭이 이어받고, 다 숨었다가 다시 보이면 마지막 번호부터 받음', async (t) => {
@@ -106,7 +105,7 @@ test('숨은 탭은 이끌지 않음: 이끄는 탭이 숨으면 보이는 탭�
   b.hide(true);
   await sleep(100);
   assert.equal(calls.length, first + 2, '다 숨으면 줄을 새로 열지 않음');
-  assert.ok(calls.slice(first).every((call) => call.aborted), '다 숨으면 줄이 없음');
+  await until(() => calls.slice(first).every((call) => call.aborted), '다 숨으면 줄이 없음');
 
   a.hide(false);
   await until(() => calls.length === first + 3, '다시 보인 A 가 줄을 엶');

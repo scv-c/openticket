@@ -143,10 +143,15 @@ test('서버: 보드 답 · 화면 줄 config 의 lang 은 보일 언어. 뜰 �
     assert.equal((await call('GET', '/api/board')).data.lang, 'en');
     assert.equal(t('word.status.todo'), 'To do');
     assert.deepEqual((await call('POST', '/api/checks')).data.problems.map((p) => p.message), ['Unknown language: zh-Hans. Shown in English']);
-    // 화면 줄의 config 에도 lang(설정을 바꾼 쓰기)
+    // 화면 줄의 config 에도 lang(설정을 바꾼 쓰기). 서버가 줄을 받아 들인 뒤(첫 답이 온 뒤)에 바꿈
     let streamed = '';
-    const stream = http.get(`${base}/api/stream`, (res) => res.on('data', (chunk) => (streamed += chunk)));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    let stream;
+    await new Promise((resolve) => {
+      stream = http.get(`${base}/api/stream`, (res) => {
+        resolve();
+        res.on('data', (chunk) => (streamed += chunk));
+      });
+    });
     await call('PATCH', '/api/config', { notices: { approveDone: 'notify' } });
     for (let i = 0; i < 100 && !streamed.includes('"kind":"config"'); i++) await new Promise((resolve) => setTimeout(resolve, 20));
     stream.destroy();
