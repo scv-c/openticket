@@ -311,7 +311,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 | 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |
 |---|---|---|
-| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, lang, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
+| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, lang, tickets: [카드], pointer, listeners, waiting, fromFile, delivery, myTurnCount, reportCount, lastSeq, check}` |
 | `GET /api/tickets/<id>` | 티켓 한 장 | → 티켓(Ⅳ-2) |
 | `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?}` → 티켓 |
 | `POST /api/imports` | 들여오기(명령 `import`): 여러 장을 한 번에 | `[초안]` → `{created, changes}` |
