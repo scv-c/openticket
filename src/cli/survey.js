@@ -81,12 +81,14 @@ function outline(text) {
       continue;
     }
     if (fence) continue;
-    const heading = line.match(/^(#{1,6})\s+(.*\S)/);
+    // 제목 글은 빈칸 뒤의 첫 글자부터 줄 끝까지(끝의 빈칸은 뺌). 빈칸만 긴 줄도 줄 길이에 비례한 시간에 지나가게 되짚지 않는 꼴로
+    const heading = line.match(/^(#{1,6})\s+(\S.*)/);
     if (heading) {
       const level = heading[1].length;
+      const title = heading[2].trimEnd();
       if (todo && level <= todo) todo = 0;
-      if (!todo && TODO_HEADING.test(heading[2])) todo = level;
-      if (level <= 2) headings.push(clip(heading[2], 60));
+      if (!todo && TODO_HEADING.test(title)) todo = level;
+      if (level <= 2) headings.push(clip(title, 60));
       continue;
     }
     // 할 일 · 계획 제목 아래는 맨 앞 목록만(들여 쓴 줄은 풀이)

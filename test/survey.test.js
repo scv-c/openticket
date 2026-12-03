@@ -95,6 +95,16 @@ test('git 저장소의 문서가 심볼릭 링크면(프로젝트 밖의 파일�
   assert.deepEqual(data.docs.map((doc) => doc.path), ['README.md']);
 });
 
+test('문서의 제목 줄 찾기는 줄 길이에 비례한 시간에: # 뒤가 빈칸뿐인 아주 긴 줄도 금방 지나감. 제목 끝의 빈칸은 뺌', async () => {
+  const plain = await tempDir('openticket-survey-heading-');
+  writeFileSync(join(plain, 'README.md'), `# 앞 제목  \n#${' '.repeat(80_000)}\n## 진짜 제목\n`);
+  const started = performance.now();
+  const docs = JSON.parse(cli(plain, 'survey', '--json')).data.docs;
+  const took = performance.now() - started;
+  assert.ok(took < 2000, `${Math.round(took)}ms`);
+  assert.deepEqual(docs[0].headings, ['앞 제목', '진짜 제목']);
+});
+
 test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () => {
   const copy = await tempDir('openticket-survey-plain-');
   cpSync(project, copy, { recursive: true });
