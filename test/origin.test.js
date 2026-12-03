@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile, spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/server/server.js';
@@ -200,6 +200,30 @@ test('남의 run/ 의 받은 데 · 읽음이 큰 값이어도: 새로 시작할
     const got = await Promise.race([wait('S-1').done, pause(3000).then(() => 'timeout')]);
     assert.match(got, /^openticket #3 comment\.added T-1 me@cli :: 나 → AI: "명령으로 쓴 물음"/);
   });
+});
+
+test('남의 run/ 의 파일 자리에 링크가 있어도: 따라가지 않고 그 링크만 지운 뒤 새로 시작함(서버가 뜨고 명령이 씀, 가리키던 밖의 파일은 그대로)', async () => {
+  const outside = join(await tempDir(), 'outside.json');
+  writeFileSync(outside, '{"ai":999999}');
+  const names =['write.lock', 'origin.jsonl', 'server.json', 'listeners.json', 'received.json', 'read.json'];
+  const handed = async () => {
+    const dir = await newBoard();
+    plantMessages(dir);
+    for (const name of names) {
+      rmSync(join(dir, 'run', name), { force: true });
+      symlinkSync(outside, join(dir, 'run', name));
+    }
+    return dir;
+  };
+  const served = await handed();
+  await serving(served, async ({ lines }) => assert.match(lines.join('\n'), /새로 시작함/));
+  const written = await handed();
+  assert.equal(cli(written, ['comment', 'T-1', '명령으로 쓴 물음', '--ask', '--to', 'ai']).status, 0);
+  for (const dir of [served, written]) {
+    for (const name of names) assert.equal(lstatSync(join(dir, 'run', name), { throwIfNoEntry: false })?.isSymbolicLink() ?? false, false, name);
+    for (const name of ['origin.jsonl', 'received.json', 'read.json']) assert.equal(lstatSync(join(dir, 'run', name)).isFile(), true, name);
+  }
+  assert.equal(readFileSync(outside, 'utf8'), '{"ai":999999}');
 });
 
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {

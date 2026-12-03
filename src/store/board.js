@@ -118,6 +118,7 @@ export async function initBoard(dir) {
 // 들어온 길의 표시(규격 Ⅳ-5, core/origin.js): run/origin.jsonl. 첫 줄은 {"owner": 표시}(이 run/ 을 이 컴퓨터가 만들었다는 표시),
 // 그 뒤는 이 컴퓨터의 서버 · 명령이 쓴 기록마다 {"seq", "mark"}, 댓글마다 {"ticket", "n", "mark"}. 덧붙이기만 함
 const ORIGIN = 'origin.jsonl';
+const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'received', 'seen', 'read'].map((name) => `${name}.json`)];
 
 /**
  * 표시의 열쇠: 이 컴퓨터의 사용자 번호 · 홈 폴더와, 보드 폴더가 이 디스크에 만들어질 때 받은 inode 번호를 sha256 으로 묶음.
@@ -168,7 +169,7 @@ export async function readOrigin(dir) {
 
 /**
  * 이 컴퓨터의 표시가 없는 run/(받은 폴더에 들어 있던 것, 표시가 생기기 전의 보드)을 이 컴퓨터의 것으로 새로 시작함:
- * 듣는 대화 · 읽은 데(cursors) · 가리키기 · 서버 표를 지우고 표시 파일을 첫 줄만으로 새로 씀. 받은 데 · 읽음 · 본 것은 지금 파일에 있는 데까지로
+ * 이 도구가 쓰는 자리의 링크 · 보통 파일이 아닌 것과 듣는 대화 · 읽은 데(cursors) · 가리키기 · 서버 표를 지우고 표시 파일을 첫 줄만으로 새로 씀. 받은 데 · 읽음 · 본 것은 지금 파일에 있는 데까지로
  * 줄여 다시 적음(받은 데 · 본 것은 마지막 기록 번호, 읽음은 그 티켓의 마지막 댓글 번호까지. 지난 글의 셈은 그대로 두고, 남이 적은 큰 값이 앞으로
  * 이 컴퓨터에서 쓸 글을 받은 · 읽은 것으로 만들지 않게). 그때까지 파일에 있던 기록 · 댓글은 표시가 없어 사람의 말로 전하지 않음.
  * 서버 · 명령이 쓰기 잠금을 쥔 뒤에 부름
@@ -178,8 +179,14 @@ export async function readOrigin(dir) {
 export async function claimRun(state) {
   state.origin ??= await readOrigin(state.dir);
   if (state.origin.owned) return null;
-  for (const name of ['listeners', 'cursors', 'pointer', 'server']) await removeRun(state.dir, name).catch(() => {});
   await mkdir(join(state.dir, 'run'), { recursive: true });
+  // 링크는 따라가지 않고 링크 자체를 지움. run/ 이 보드 안의 진짜 폴더일 때만(아니면 broken_file)
+  const run = await insideBoard(state.dir, join(state.dir, 'run'));
+  for (const name of RUN_FILES) {
+    const entry = await lstat(join(run, name)).catch(() => null);
+    if (entry && !entry.isFile()) await rm(join(run, name), { recursive: true, force: true });
+  }
+  for (const name of ['listeners', 'cursors', 'pointer', 'server']) await removeRun(state.dir, name).catch(() => {});
   await writeAtomic(state.dir, join(state.dir, 'run', ORIGIN), `${JSON.stringify({ owner: ownerMark(state.origin.key) })}\n`);
   Object.assign(state, { listeners: [], cursors: table(), pointer: table() });
   const lastComment = (id) => Math.max(0, ...(state.comments?.[id] ?? []).map((c) => c.n));
@@ -521,8 +528,9 @@ export const isAlive = (pid) => {
  * @returns {Promise<void>} 못 쥐면 locked 를 던짐. 놓는 것은 releaseLock
  */
 export async function acquireLock(dir, waitMs = 10_000) {
-  const path = await insideBoard(dir, join(dir, 'run', 'write.lock'));
+  // run/ 은 보드 안의 진짜 폴더여야 함(아니면 broken_file). 잠금 자리의 링크는 따라가지 않고 보통 파일이 아닌 잠금처럼 지움(받은 폴더에 들어 있던 것).
   // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄
+  const path = join(await insideBoard(dir, join(dir, 'run')), 'write.lock');
   const key = await originKey(dir);
   const deadline = Date.now() + waitMs;
   for (;;) {
@@ -531,9 +539,9 @@ export async function acquireLock(dir, waitMs = 10_000) {
       return;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      // 보통 파일이 아닌 잠금(이름 붙은 파이프 등)은 읽지 않고 지움(읽다가 멈추지 않게)
+      // 보통 파일이 아닌 잠금(링크 · 이름 붙은 파이프 · 폴더 등)은 읽지 않고 그 자리만 지움(읽다가 멈추지 않게)
       if (!(await lstat(path).catch(() => null))?.isFile()) {
-        await rm(path, { force: true });
+        await rm(path, { recursive: true, force: true });
         continue;
       }
       const [pid, mark] = (await readFile(path, 'utf8').catch(() => '')).trim().split(' ');
