@@ -25,7 +25,12 @@ const SOURCES = new WeakMap();
 export function listRequests(state) {
   const humans = humansOf(state);
   const requests = [];
-  const add = (ticket, key, fields, source) => requests.push({ id: `${ticket.id}:${key}`, ticket: ticket.id, answer: null, doneAt: null, ...fields, source });
+  // 요청 한 건. 칸 차례는 규격의 예와 같게(id, kind, ticket, by, to, ask, state, at, answer, doneAt). source 는 그 요청을 만든 댓글
+  const add = (ticket, key, f, source) => {
+    const request = { id: `${ticket.id}:${key}`, kind: f.kind, ticket: ticket.id, by: f.by, to: f.to, ask: f.ask, state: f.state, at: f.at, answer: f.answer ?? null, doneAt: f.doneAt ?? null };
+    if (source) SOURCES.set(request, source);
+    requests.push(request);
+  };
   // 기록을 티켓별로 한 번 묶음(기록 차례 그대로. 티켓마다 기록 전체를 훑지 않게). 셀 때마다 새로 만들고 버림
   const eventsOf = Map.groupBy(state.events, (e) => e.ticket);
 
@@ -75,14 +80,8 @@ export function listRequests(state) {
       }
     }
   }
-  // 칸 차례를 규격의 예와 같게 맞추고, 오래된 것부터
-  return requests
-    .map(({ id, kind, ticket, by, to, ask, state: s, at, answer, doneAt, source }) => {
-      const request = { id, kind, ticket, by, to, ask, state: s, at, answer, doneAt };
-      if (source) SOURCES.set(request, source);
-      return request;
-    })
-    .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
+  // 오래된 것부터
+  return requests.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
 }
 
 /**
