@@ -201,7 +201,7 @@ export default {
 
     'event.said.ask': 'ask: question, waiting for an answer',
     'event.said.askWritten': 'ask: question, waiting for an answer, written down by {writer}',
-    'event.said.note': 'note',
+    'event.said.note': 'note: notice',
     'event.said.noteWritten': 'note: written down by {writer}',
     'event.along.grown': 'Also extended: {list}',
     'event.along.shrunk': 'Also shortened: {list}',

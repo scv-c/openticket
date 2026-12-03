@@ -240,7 +240,7 @@ test('고정 토막: 줄머리 · 끝 괄호의 ask · note · 글 속의 명령
   }
   for (const [lang, pack] of Object.entries(PACKS)) {
     for (const key of ['event.said.ask', 'event.said.askWritten']) for (const text of forms(pack.text[key])) assert.match(text, /^ask: /, `${lang} ${key}`);
-    for (const key of ['event.said.note', 'event.said.noteWritten']) for (const text of forms(pack.text[key])) assert.match(text, /^note\b/, `${lang} ${key}`);
+    for (const key of ['event.said.note', 'event.said.noteWritten']) for (const text of forms(pack.text[key])) assert.match(text, /^note: /, `${lang} ${key}`);
   }
 });
 
