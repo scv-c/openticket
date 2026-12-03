@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../src/core/text.js';
@@ -73,3 +73,11 @@ test('명령 출력(list · show · events · people · turn · draw · config �
   assert.match(run('people').stdout, /^AI둘\(ai\) /m);
 });
 
+
+test('소스(src/)에는 안 보이는 글자를 글자 그대로 적지 않음(글자 번호 꼴로): 보이는 글과 실제 글이 같게', () => {
+  const root = fileURLToPath(new URL('../src/', import.meta.url));
+  const hidden = /[\p{Cf}\p{Co}\u115F\u1160\u3164\uFFA0\u2028\u2029]/u;
+  const found = readdirSync(root, { recursive: true }).filter((path) => path.endsWith('.js'))
+    .flatMap((path) => readFileSync(join(root, path), 'utf8').split('\n').map((line, i) => (hidden.test(line) ? `${path}:${i + 1}` : null)).filter(Boolean));
+  assert.deepEqual(found, []);
+});

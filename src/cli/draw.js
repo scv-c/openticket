@@ -115,7 +115,7 @@ function model(state, { what, id, viewer, today }) {
 }
 
 // 터미널 칸 폭: 한글 · 한자 · 전각은 두 칸
-const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
+const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/u;
 export const width = (text) => [...text].reduce((sum, ch) => sum + (WIDE.test(ch) ? 2 : 1), 0);
 /**
  * 터미널 칸 폭 size 에 맞춤: 넘치면 자르고 끝에 …, 모자라면 빈칸으로 채움.
