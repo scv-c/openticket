@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { fileEventsOf, talkOf, waitingOf } from '../core/events.js';
 import { aboutText, harnessText, hostOf, personOf, rolesHeardBy } from '../core/people.js';
 import { fromFileRequest, listRequests, myTurn, unseenReports } from '../core/requests.js';
-import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
+import { firstOf, kindOf, statusName } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
 import { idText, lineText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
@@ -18,7 +18,7 @@ import { findBoard, loadBoard } from '../store/board.js';
 // init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
 // 보드 폴더의 글(설정, run/ 파일)은 글만 받아 한 줄로 편 뒤에 자름(text.js 의 lineText. 글이 아닌 값은 빈 글)
 const clip = (text, size) => (typeof text === 'string' ? lineText(text, size) : '');
-// 규칙 줄 · 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자): 보드 설정의 글이 규칙 줄을 길게 바꾸지 못하게
+// 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자). 규칙 줄은 정해진 글만(보드 설정의 글을 싣지 않음)
 const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
 
 // 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣는 역할의 역할 줄. "역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구"
@@ -87,12 +87,11 @@ export async function promptText(flags = {}) {
     piled && `쌓인 글 ${clip(piled, 60)}`,
     fromFile && t('hook.fromFile', { n: fromFile }),
   ];
-  const raise = toward(columnName(config, firstOf(config, 'review') ? 'review' : 'done'));
   const person = role ? personOf(config, role) : null;
   const notes = person?.kind === 'ai' && !person.handover ? [harnessText(person), aboutText(person)].filter(Boolean) : [];
   return printText([
     `Open ticket: 이 프로젝트는 ${lineText(basename(dir))}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
-    `규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 ${raise} 올림. 물음이나 잡담이면 티켓을 만들지 않음`,
+    firstOf(config, 'review') ? t('hook.ruleReview') : t('hook.ruleDone'),
     notes.length && clip(TEXT.role(`${lineText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
     `지금: ${now.filter(Boolean).join(' · ')}`,
   ].filter(Boolean).join('\n'));

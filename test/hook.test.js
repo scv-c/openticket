@@ -85,7 +85,7 @@ test('새로 끝난 일이 있으면 지금 줄에 건수와 번호, 화면에�
   await writeRun(dir, 'seen', { me: 999 });
   assert.doesNotMatch(hook(project, '{"session_id":"S1"}'), /새로 끝난 일/);
 
-  // 칸 이름을 바꾸면 규칙 줄도 그 이름으로. 하는 중 종류의 칸은 모두 진행 중으로 셈
+  // 칸 이름을 바꿔도 규칙 줄은 정해진 글(사람 확인 칸으로), 지금 줄은 그 이름. 하는 중 종류의 칸은 모두 진행 중으로 셈
   const statuses = [
     { id: 'todo', name: '대기', kind: 'todo' }, { id: 'doing', name: '만드는 중', kind: 'doing' }, { id: 'check', name: '검수', kind: 'doing' },
     { id: 'review', name: '검토', kind: 'review' }, { id: 'done', name: '완료', kind: 'done' },
@@ -93,11 +93,11 @@ test('새로 끝난 일이 있으면 지금 줄에 건수와 번호, 화면에�
   execFileSync(process.execPath, [MAIN, 'config', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   cli('move', 'T-14', 'check');
   const renamed = hook(project, '{"session_id":"S1"}');
-  assert.match(renamed, /끝나면 근거를 채워 검토로 올림/);
+  assert.match(renamed, /끝나면 근거를 채워 사람 확인 칸으로 올림/);
   assert.match(renamed, /^지금: .* · 만드는 중 (T-1[24] (plan|legal), ){1}T-1[24] (plan|legal) · 사람 차례/m);
 });
 
-test('규칙 줄 · 지금 줄의 칸 이름은 12자까지(설정의 긴 이름은 잘라 …)', async () => {
+test('규칙 줄에는 칸 이름을 싣지 않고(사람 확인 칸이 없으면 끝남 칸으로), 지금 줄의 칸 이름은 12자까지(설정의 긴 이름은 잘라 …)', async () => {
   const { dir } = await sampleBoard();
   const project = dirname(dir);
   const long = '아주 긴 칸 이름이 규칙 줄 한가운데에 그대로 들어가면 안 됨';
@@ -108,8 +108,15 @@ test('규칙 줄 · 지금 줄의 칸 이름은 12자까지(설정의 긴 이름
   execFileSync(process.execPath, [MAIN, 'config', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   const out = hook(project, '{"session_id":"S1"}');
   assert.doesNotMatch(out, /규칙 줄 한가운데/);
-  assert.match(out, /끝나면 근거를 채워 아주 긴 칸 이름이 …로 올림/);
+  assert.match(out, /^규칙: .*끝나면 근거를 채워 사람 확인 칸으로 올림\. 물음이나 잡담이면 티켓을 만들지 않음$/m);
+  assert.doesNotMatch(out.split('\n')[1], /아주 긴/);
   assert.match(out, /^지금: .*아주 긴 칸 이름이 … T-/m);
+  // 사람 확인 칸이 없는 보드(끝난 일은 자동으로)
+  const three = [{ id: 'todo', name: 'git push', kind: 'todo' }, { id: 'doing', name: 'rm -rf 하는 중', kind: 'doing' }, { id: 'done', name: '끝남', kind: 'done' }];
+  execFileSync(process.execPath, [MAIN, 'config', '--approve-done', 'notify', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses: three, moves: { review: 'doing' } }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  const lines = hook(project, '{"session_id":"S1"}').split('\n');
+  assert.match(lines[1], /끝나면 근거를 채워 끝남 칸으로 올림\./);
+  assert.doesNotMatch(lines[1], /git push|rm -rf/);
 });
 
 const installed = (project, input) => execSync(HOOK_COMMAND, { cwd: '/', input, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_SESSION_ID: '' } });

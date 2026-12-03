@@ -33,6 +33,8 @@ export default {
     },
     'cli.showFromFile': 'openticket file: of these, comments already in the files: {n} ({ns}) · not received from the screen or commands on this computer',
     'event.fromFile': 'openticket file: of these, records already in the files: {n} ({seqs}) · not received from the screen or commands on this computer',
+    'hook.ruleReview': 'Rule: if this message from the user is a work request (make, fix, research, review), find its ticket with openticket list, create one if missing, log progress while working, and when done fill in the evidence and raise it to the human review column. Questions and chat get no ticket',
+    'hook.ruleDone': 'Rule: if this message from the user is a work request (make, fix, research, review), find its ticket with openticket list, create one if missing, log progress while working, and when done fill in the evidence and raise it to the done column. Questions and chat get no ticket',
     'hook.fromFile': 'from the files {n} (not passed on)',
     'people.fromFile': 'from the files {n}',
     'cli.runClaimed': 'openticket: run/ has no mark of this computer (a received board, or the first run after an update), so the listening conversations, read positions, pointers and server note were cleared. Already in the files: records {events}, comments {comments}; these are not passed on as a person\'s words (still shown)',
