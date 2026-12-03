@@ -6,7 +6,7 @@ import { changesText } from '../core/dates.js';
 import { checkBoard, problemLine } from '../core/doctor.js';
 import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
-import { idText, oneLine } from '../core/text.js';
+import { idText, lineText, oneLine } from '../core/text.js';
 import { t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
@@ -15,7 +15,7 @@ import { call, connect, readDirect, readInput, readJsonArg, session, write } fro
 import { promptText } from './hook.js';
 import { hookDiffers, inProject, installHook, installPreview, installSkill, previewDiffers, skillDiffers } from './install.js';
 import { writeSample } from './sample.js';
-import { survey } from './survey.js';
+import { git, survey, unknownConfig } from './survey.js';
 
 // 프로젝트에 깔고 옮겨 오고 돌보는 명령: init(보드 · 스킬 · 미리보기 · 훅), hook prompt(말할 때마다 대화에 붙는 글, hook.js),
 // survey(이미 진행 중인 프로젝트를 옮길 재료), import(초안 여러 장을 한 번에), doctor(보드 점검), webp(그림을 WebP 로)
@@ -46,18 +46,34 @@ function importTree(state, { tickets, created, changes }) {
   ].join('\n');
 }
 
-// 보드 폴더의 .gitignore 에 이 컴퓨터에만 둘 것(run/ · config.local.json)의 줄이 있는지, 프로젝트의 .claude/ 항목(스킬 · 미리보기 · 훅)이 이 도구가 까는 것과 같은지.
+// .gitignore 의 한 줄(글롭)이 보드 폴더 안의 경로를 가리키는가: ** 는 아무 데나, * · ? 는 / 를 넘지 않음, / 로 시작하거나 가운데 / 가 있으면 맨 위에서만,
+// / 로 끝나면 폴더(그 아래)만
+function ignoreMatches(pattern, path) {
+  const body = pattern.replace(/^\//, '').replace(/\/$/, '');
+  const glob = body.split('**').map((part) => [...part].map((ch) => (ch === '*' ? '[^/]*' : ch === '?' ? '[^/]' : ch.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')).join('.*');
+  const anchored = pattern.startsWith('/') || body.includes('/');
+  return new RegExp(`^${anchored ? '' : '(.*/)?'}${glob}${pattern.endsWith('/') ? '/.*' : '(/.*)?'}$`).test(path);
+}
+
+// 보드 폴더의 .gitignore 에 이 컴퓨터에만 둘 것(run/ · config.local.json)의 줄이 있는지, 그것을 되돌리는 ! 줄이 없는지, git 이 이미 따라가는 그 파일이 없는지,
+// 프로젝트의 .claude/ 항목(스킬 · 미리보기 · 훅)이 이 도구가 까는 것과 같은지. git 은 survey 와 같이 저장소 설정이 받는 목록의 칸뿐일 때만 부름(아니면 그 점검만 건너뜀).
 // 점검의 문제 모양({code, path, ticket, message}). 자리는 .gitignore 는 보드 폴더에서, .claude/ 항목은 프로젝트에서 본 경로
 async function projectProblems(dir) {
   const project = dirname(dir);
   const problems = [];
+  const add = (path, message) => problems.push({ code: 'invalid_field', path, ticket: null, message });
   const path = join(dir, '.gitignore');
   const stat = lstatSync(path, { throwIfNoEntry: false });
   const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
   const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
-  if (missing.length) problems.push({ code: 'invalid_field', path: '.gitignore', ticket: null, message: t('doctor.gitignore', { lines: missing.join(' · ') }) });
+  if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
+  const negated = lines.filter((line) => line.startsWith('!') && ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target)));
+  if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
+  const tracked = unknownConfig(project).length ? null : git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]);
+  const files = (tracked ?? '').split('\0').filter(Boolean);
+  if (files.length) add('.gitignore', t('doctor.tracked', { paths: lineText(`${files.slice(0, 3).join(' · ')}${files.length > 3 ? ' …' : ''}`, 120) }));
   for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project)], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
-    if (what.length) problems.push({ code: 'invalid_field', path: item, ticket: null, message: t('doctor.claudeDiffers', { what: what.join(' · ') }) });
+    if (what.length) add(item, t('doctor.claudeDiffers', { what: what.join(' · ') }));
   }
   return problems;
 }

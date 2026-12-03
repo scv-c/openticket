@@ -66,6 +66,9 @@ export default {
     'init.differs.command': '명령 {value}',
     'doctor.claudeDiffers': '이 도구가 까는 것과 다름(고치지 않음): {what}',
     'doctor.gitignore': '{lines} 줄이 없음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음',
+    'doctor.gitignoreNegated': '되돌리는 줄 {lines} 이 있음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음',
+    'doctor.tracked': 'git 이 이미 따라가는 파일 {paths}: .gitignore 줄로는 빠지지 않음(git rm --cached 로 빼 주세요)',
+    'init.differs.entry': '{n}번째 항목의 {what}',
     // 그리기: 일정의 기간이 길어 잘라 그림
     'draw.ganttClipped': '기간이 길어 {from} ~ {to}({days}일)만 그림 · 전체 {allFrom} ~ {allTo}({all}일)',
     'draw.fromFile': '파일에 있던 글',

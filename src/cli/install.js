@@ -27,12 +27,13 @@ export const inProject = (project, path) => insideBoard(project, path).catch(() 
 // 받은 프로젝트의 .claude/ 에 든 항목이 이 도구의 것인 척 그대로 남지 않게(미리보기 · 훅은 그 명령을 돌리고, 스킬은 AI 가 읽음)
 const shortList = (names) => `${names.slice(0, 3).join(' · ')}${names.length > 3 ? ' …' : ''}`;
 
-// 폴더 아래 파일들: 경로 → 보통 파일이면 그 자리, 링크 · 보통 파일이 아닌 것은 null(읽지 않고 다른 것으로). 시험 폴더 evals 는 뺌
-async function filesOf(root) {
+// 폴더 아래 파일들: 경로 → 보통 파일이면 그 자리, 링크 · 보통 파일이 아닌 것은 null(읽지 않고 다른 것으로).
+// 이 도구의 스킬은 시험 폴더 evals 를 빼고(깔 때 안 옮김), 프로젝트의 스킬 폴더는 다 셈(그 안의 evals/ 도 다른 파일로)
+async function filesOf(root, skipEvals) {
   const files = new Map();
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true }).catch(() => [])) {
     const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/');
-    if (path === 'evals' || path.startsWith('evals/') || entry.isDirectory()) continue;
+    if ((skipEvals && (path === 'evals' || path.startsWith('evals/'))) || entry.isDirectory()) continue;
     files.set(path, entry.isFile() ? join(entry.parentPath, entry.name) : null);
   }
   return files;
@@ -59,7 +60,7 @@ export async function skillDiffers(project) {
   const stat = await lstat(path).catch(() => null);
   if (!stat) return [];
   if (!stat.isDirectory()) return [t('init.differs.link')];
-  const [ours, theirs] = await Promise.all([filesOf(SKILL), filesOf(path)]);
+  const [ours, theirs] = await Promise.all([filesOf(SKILL, true), filesOf(path, false)]);
   const differ = [];
   for (const name of [...new Set([...ours.keys(), ...theirs.keys()])].sort()) {
     const [a, b] = [ours.get(name), theirs.get(name)];
@@ -71,20 +72,22 @@ export async function skillDiffers(project) {
 
 /**
  * .claude/launch.json 의 openticket 항목이 이 도구가 까는 것(node <이 도구의 main.js> serve --board <보드>)과 같은지. 포트는 보지 않음.
+ * 이름이 openticket 인 항목이 여럿이면 모두 견줌(앱이 어느 것을 쓸지 모름): 다른 것 앞에 "<n>번째 항목의"
  * @param {string} project 프로젝트 맨 위
  * @param {string} board 보드 폴더
  * @returns {Promise<string[]>} 다른 것(실행 파일, 인자, 더 적힌 칸). 같거나 항목이 없으면 빈 목록
  */
 export async function previewDiffers(project, board) {
   const launch = await readJsonIn(project, join(project, '.claude', 'launch.json'));
-  const entry = Array.isArray(launch?.configurations) ? launch.configurations.find((c) => c?.name === 'openticket') : null;
-  if (!entry || typeof entry !== 'object') return [];
-  const extra = Object.keys(entry).filter((key) => !['name', 'runtimeExecutable', 'runtimeArgs', 'port'].includes(key));
-  return [
-    entry.runtimeExecutable !== 'node' && t('init.differs.executable', { value: lineText(entry.runtimeExecutable ?? null, 40) }),
-    JSON.stringify(entry.runtimeArgs) !== JSON.stringify([MAIN, 'serve', '--board', relative(project, board)]) && t('init.differs.args', { value: lineText(entry.runtimeArgs ?? null, 80) }),
-    extra.length && t('init.differs.keys', { keys: lineText(shortList(extra), 60) }),
-  ].filter(Boolean);
+  const entries = Array.isArray(launch?.configurations) ? launch.configurations.filter((c) => c && typeof c === 'object' && c.name === 'openticket') : [];
+  return entries.flatMap((entry, i) => {
+    const extra = Object.keys(entry).filter((key) => !['name', 'runtimeExecutable', 'runtimeArgs', 'port'].includes(key));
+    return [
+      entry.runtimeExecutable !== 'node' && t('init.differs.executable', { value: lineText(entry.runtimeExecutable ?? null, 40) }),
+      JSON.stringify(entry.runtimeArgs) !== JSON.stringify([MAIN, 'serve', '--board', relative(project, board)]) && t('init.differs.args', { value: lineText(entry.runtimeArgs ?? null, 80) }),
+      extra.length && t('init.differs.keys', { keys: lineText(shortList(extra), 60) }),
+    ].filter(Boolean).map((what) => (entries.length > 1 ? t('init.differs.entry', { n: i + 1, what }) : what));
+  });
 }
 
 /**

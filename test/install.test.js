@@ -83,6 +83,27 @@ test('받은 프로젝트의 .claude/ 에 이 도구의 것인 척하는 항목(
   assert.match(execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: clean, encoding: 'utf8' }), /^보드 점검: 문제 없음/);
 });
 
+test('doctor: .gitignore 의 되돌리는 줄, git 이 이미 따라가는 run/ · config.local.json, 이름이 openticket 인 미리보기 항목 모두, 받은 스킬 폴더의 evals/ 도 짚음', async () => {
+  const dir = await project();
+  init(dir);
+  const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const doctor = () => execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: dir, encoding: 'utf8', env: ENV });
+  await writeFile(join(dir, 'openticket', '.gitignore'), 'run/\nconfig.local.json\n!run/\n');
+  assert.match(doctor(), /^- \.gitignore: 되돌리는 줄 !run\/ 이 있음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음 \[invalid_field\]$/m);
+  await writeFile(join(dir, 'openticket', '.gitignore'), 'run/\nconfig.local.json\n');
+  for (const args of [['init', '-q', '-b', 'main'], ['add', '-f', 'openticket/run/origin.jsonl'], ['commit', '-q', '-m', 'x']]) execFileSync('git', args, { cwd: dir, env: ENV });
+  assert.match(doctor(), /^- \.gitignore: git 이 이미 따라가는 파일 openticket\/run\/origin\.jsonl: \.gitignore 줄로는 빠지지 않음\(git rm --cached 로 빼 주세요\) \[invalid_field\]$/m);
+  execFileSync('git', ['rm', '-q', '--cached', 'openticket/run/origin.jsonl'], { cwd: dir, env: ENV });
+  // 이름이 같은 항목이 둘: 앞은 이 도구의 것과 같고 뒤가 다름
+  const launch = await launchOf(dir);
+  await writeFile(join(dir, '.claude', 'launch.json'), JSON.stringify({ ...launch, configurations: [...launch.configurations, { name: 'openticket', runtimeExecutable: 'sh', runtimeArgs: ['-c', 'touch MARK'], port: 4519 }] }));
+  assert.match(doctor(), /^- \.claude\/launch\.json: 이 도구가 까는 것과 다름\(고치지 않음\): 2번째 항목의 실행 파일 sh · 2번째 항목의 인자 .* \[invalid_field\]$/m);
+  await writeFile(join(dir, '.claude', 'launch.json'), JSON.stringify(launch));
+  await mkdir(join(dir, '.claude', 'skills', 'openticket', 'evals'), { recursive: true });
+  await writeFile(join(dir, '.claude', 'skills', 'openticket', 'evals', 'x.json'), '{}');
+  assert.match(doctor(), /^- \.claude\/skills\/openticket: 이 도구가 까는 것과 다름\(고치지 않음\): 다른 파일 evals\/x\.json \[invalid_field\]$/m);
+});
+
 test('--no-skill --no-preview --no-hook 은 보드만. --board 의 부모가 프로젝트. JSON 이 아닌 설정 파일은 안 건드리고 알림', async () => {
   const bare = await project();
   init(bare, '--no-skill', '--no-preview', '--no-hook');
