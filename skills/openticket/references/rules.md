@@ -4,7 +4,7 @@
 
 ## 단계
 
-- 차례: `milestone`(마일스톤) › `epic` › `feature` › `task`. 보드 설정 `config.json` 의 `levels` 로 바뀔 수 있음(첫째는 늘 `milestone`, 끝은 늘 `task`, 4~7개)
+- 차례: `milestone`(마일스톤) › `epic` › `feature` › `task`. 보드 설정 `config.json` 의 `levels` 로 바뀔 수 있음(첫째는 늘 `milestone`, 끝은 늘 `task`, 4~7개). 명령 · 화면으로는 이름만 바꿈(`config --from -` 의 `levels`, 번호 · 차례 · 수는 그대로. SKILL.md 16장)
 - task 는 맨 아래: task 아래에 티켓을 달면 `leaf_level`
 - task 는 어느 단계 아래에나 달 수 있음. 나머지는 바로 위 단계 아래에만(feature 는 epic 아래). 어기면 `level_not_allowed`
 - 마일스톤은 상위가 없음. 상위는 비워도 됨
@@ -71,24 +71,31 @@ AI 가 일을 사람 확인이나 끝남 칸으로 올리면 서버가 이 값�
 
 ## 알림 설정 (`config.json` 의 `notices`)
 
-| 종류 | 언제 | 명령에서 |
-|---|---|---|
-| `cascadeDates` | 고친 티켓 말고 다른 티켓의 날짜도 바뀜 | 묻지 않고 바꾸고 출력에 알림 |
-| `shrinkOutside` | 상위를 줄여 하위가 밖으로 나감 | `ask` 면 `needs_confirm` |
-| `rejectReason` | 반려 | `ask` 면 이유 필수(`reason_required`) |
-| `evidenceForReview` | 근거 없이 일을 올림(사람 확인이나 끝남으로) | `ask` 면 `needs_confirm` |
-| `approveDone` | AI 가 일을 올림 | 위의 '끝난 일의 확인 방식' |
+| 종류 | 언제 | 명령에서 | 바꾸는 옵션 |
+|---|---|---|---|
+| `cascadeDates` | 고친 티켓 말고 다른 티켓의 날짜도 바뀜 | 묻지 않고 바꾸고 출력에 알림(`ask` 면 화면만 먼저 물음) | `--cascade-dates ask\|off` |
+| `shrinkOutside` | 상위를 줄여 하위가 밖으로 나감 | `ask` 면 `needs_confirm` | `--shrink-outside ask\|off` |
+| `rejectReason` | 반려 | `ask` 면 이유 필수(`reason_required`) | `--reject-reason ask\|off` |
+| `evidenceForReview` | 근거 없이 일을 올림(사람 확인이나 끝남으로) | `ask` 면 `needs_confirm` | `--evidence-for-review ask\|off` |
+| `approveDone` | AI 가 일을 올림 | 위의 '끝난 일의 확인 방식' | `--approve-done ask\|notify\|off` |
 
-값은 `ask`(묻기) · `notify`(하고 알리기) · `off`(하기만). 기본은 `ask`(`approveDone` 만 새 보드에서 `notify`). `approveDone` 은 사람이 말하면 명령 `config` 로 바꾸고, 나머지는 사람이 `config.json` 에서 바꾼다.
+값은 `ask`(묻기) · `notify`(하고 알리기) · `off`(하기만). 기본은 `ask`(`approveDone` 만 새 보드에서 `notify`). 명령 `config` 와 화면의 보드 설정은 앞의 넷(먼저 묻기)을 `ask` · `off` 로, `approveDone` 을 셋 가운데 하나로 바꾼다. 파일에 적힌 `notify`(`cascadeDates` · `shrinkOutside` · `evidenceForReview`)는 지금 `off` 와 같게 돈다. 사람이 이 대화에서 말할 때만 바꾸고, 일이 막혔다고 끄지 않는다(SKILL.md 16장).
 
-## 점검과 한도 (`config.json` 의 `check` · `content`)
+## 깨우기 지연 · 점검 · 한도 (`config.json` 의 `wake` · `check` · `content`)
 
-| 칸 | 기본 | 뜻 |
-|---|---|---|
-| `check.everyEdits` | `10` | 기록이 이만큼 쌓일 때마다 서버가 보드를 점검. `0` 이면 끔 |
-| `content.maxBytes` | `1048576`(1MB) | 그림 · 티켓 · 댓글 파일 하나의 한도. 그림은 붙일 때 이 안으로 줄이고, 점검은 넘는 파일을 짚음 |
+| 칸 | 기본 | 뜻 | 바꾸는 옵션(받는 값) |
+|---|---|---|---|
+| `wake.debounceMs` | `3000`(3초) | 사람의 손짓(옮기기 · 날짜 · 담당 등)을 이만큼 묶어 한 번에 깨움. 댓글 · 승인 · 반려 · 고르기는 바로 | `--debounce-ms`(0~60000 밀리초) |
+| `check.everyEdits` | `10` | 기록이 이만큼 쌓일 때마다 서버가 보드를 점검. `0` 이면 끔 | `--every-edits`(0~1000) |
+| `content.maxBytes` | `1048576`(1MB) | 그림 · 티켓 · 댓글 파일 하나의 한도. 그림은 붙일 때 이 안으로 줄이고, 점검은 넘는 파일을 짚음 | `--max-bytes`(65536~10485760 바이트) |
 
-그 칸이 없는 보드도 기본값으로 돈다. 보드의 그림은 모두 WebP 다.
+그 칸이 없는 보드도 기본값으로 돈다. 명령 · 화면은 위 범위의 정수만 받는다(손으로 고친 값은 더 넓게 읽음). 점검을 켜거나 켠 채 주기 · 한도를 바꾸면 바로 한 번 점검한다. 바꾸는 것은 사람이 이 대화에서 말할 때만(SKILL.md 16장). 보드의 그림은 모두 WebP 다.
+
+## 언어 (`config.json` 의 `lang`)
+
+- `ko` · `en`. 칸이 없으면 `ko`. 화면 · 명령 · 깨운 줄 · 훅 글 · 오류의 글이 이 언어로 찍힌다. 가르는 열쇠(줄머리, 깨운 줄의 앞 다섯 토막, `(ask: …)` · `(note: …)`, 오류 코드, `--json` 의 칸)는 그대로(SKILL.md 0장)
+- 새 보드는 `init --lang`, 있는 보드는 `config --lang`(SKILL.md 16장). 바꾸면 처음 이름 그대로인 칸 넷(`todo` · `doing` · `review` · `done`), 마일스톤, 나, 옛 역할 넷(`plan` · `web` · `server` · `legal`)의 이름도 함께 바뀐다. 사람이 지은 이름과 티켓 · 댓글의 글은 그대로
+- 목록 밖의 값(손으로 적은 `zh-Hans` 등)은 영어로 보이고 값은 그대로 둔다. 점검이 `invalid_field` 로 짚음(`Unknown language: zh-Hans. Shown in English`)
 
 ## 오류 코드
 
@@ -97,11 +104,11 @@ AI 가 일을 사람 확인이나 끝남 칸으로 올리면 서버가 이 값�
 | 코드 | 종료 | 뜻 | 할 일 |
 |---|---|---|---|
 | `bad_request` | 2 | 명령을 잘못 씀(옵션, 모양, `--ask`/`--note` 빠짐, 역할 모름, `없는 참여자`) | 메시지대로 고쳐 다시. 역할을 모르면 `--as <역할>`, 없는 역할이면 `openticket people` 로 봄 |
-| `invalid_field` | 1 | 칸 값이 틀림(`details.field`). `없는 상태: …`, 설정 검사에 걸린 칸 · 확인 방식 · 역할의 번호 · 이름 · 맡기기 · 역할 정의 · 하는 일 · 빼기(까닭 한 줄) | 값을 고쳐 다시(날짜는 `YYYY-MM-DD`, 상태는 `openticket config` 의 칸 `id` 나 종류 이름). 설정 · 역할이면 그 까닭으로 사람에게 되물음. 점검(`doctor`)이 짚은 자리 `.gitignore` · `.claude/…` 는 고치지 않고 사람에게 알림(SKILL.md 15장) |
+| `invalid_field` | 1 | 칸 값이 틀림(`details.field`). `없는 상태: …`, 설정 검사에 걸린 칸 · 확인 방식 · 역할의 번호 · 이름 · 맡기기 · 역할 정의 · 하는 일 · 빼기(까닭 한 줄). 설정 바꾸기는 `details.field`(`lang`, `notices.rejectReason`, `wake.debounceMs` 등)와 `details.reason`(`lang_unknown`, `notice_value`, `out_of_range`, `unknown_field` 등) | 값을 고쳐 다시(날짜는 `YYYY-MM-DD`, 상태는 `openticket config` 의 칸 `id` 나 종류 이름). 설정 · 역할이면 그 까닭으로 사람에게 되물음. 점검(`doctor`)이 짚은 자리 `.gitignore` · `.claude/…` 는 고치지 않고 사람에게 알림(SKILL.md 15장) |
 | `invalid_dates` | 1 | 시작이 마감보다 늦음 | 날짜를 고치거나 사람에게 물음 |
 | `not_found` | 1 | 없는 티켓 · 그림 · 역할, 또는 보드 폴더를 못 찾음 | 번호를 `list` · `people` 로 확인. 보드가 없으면 `init` 또는 `--board` |
-| `needs_confirm` | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) | 사람에게 묻고, 받아들이면 `--confirm <종류>` 를 붙여 다시 |
-| `reason_required` | 1 | 반려 이유가 없음 | 반려는 사람의 일. 사람에게 이유를 받음 |
+| `needs_confirm` | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) | 사람에게 묻고, 받아들이면 `--confirm <종류>` 를 붙여 다시. `evidenceForReview` 는 묻지 않고 근거부터 채움(SKILL.md 9장). 그 알림을 꺼서 피하지 않음(SKILL.md 16장) |
+| `reason_required` | 1 | 반려 이유가 없음 | 반려는 사람의 일. 사람에게 이유를 받음. `--reject-reason off` 로 풀지 않음(SKILL.md 16장) |
 | `level_not_allowed` · `leaf_level` | 1 | 단계 차례에 안 맞는 상위 · task 아래 | 맞는 상위를 고르거나 단계를 바꿈 |
 | `broken_file` | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음(`details.path`, `line`. 댓글 번호가 앞 댓글보다 크지 않은 댓글 파일도), 또는 위로 찾은 보드 폴더가 이 프로젝트 밖을 가리키는 링크(`보드 폴더(…)가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음. …`) | 사람에게 그 줄을 알림. 내가 직접 고친 것이면 되돌림. 보드 링크면 스스로 `--board` 를 붙이지 않고 사람이 그 보드를 쓰라고 할 때만(SKILL.md 19장의 3) |
 | `locked` | 1 | 다른 곳이 보드에 쓰는 중, 또는 서버가 이미 떠 있음 | 잠시 뒤 다시. 서버가 떠 있으면 그대로 씀 |
