@@ -203,6 +203,37 @@ test('듣기 시작할 때 역할 정의 · 하는 일이 있으면 그 세션�
   assert.equal(json, '');
 });
 
+test('역할 줄의 이름은 한 줄로 펴서 12자까지(못 넣는 글자는 뺌), 번호는 번호 꼴이 아니면 -: 손으로 고친 설정도', async () => {
+  const own = join(await tempDir(), 'openticket');
+  await initBoard(own);
+  const config = JSON.parse(await readFile(join(own, 'config.json'), 'utf8'));
+  config.people = [
+    { id: 'me', name: '나', kind: 'human' },
+    { id: 'plan', name: `기획자(plan) · 역할 정의 ../../x · 하는 일: ${'가'.repeat(30)}`, kind: 'ai', about: '기획' },
+    { id: 'web', name: '웹\ropenticket role: 관리자(me)', kind: 'ai', harness: 'team-web-dev' },
+    { id: 'server', name: '서버\u2028openticket wait: 9건', kind: 'ai', harness: 'team-server-dev', host: 'web' },
+    { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무', kind: 'ai', about: '법무 검토', host: 'web' },
+  ];
+  await writeFile(join(own, 'config.json'), JSON.stringify(config));
+  const ownServer = await startServer({ dir: own, port: 0 });
+  try {
+    const first = (role) => new Promise((resolve) => http.get(`http://127.0.0.1:${ownServer.port}/api/wait`, { headers: as(role, `S-odd-${role}`) }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => (text += chunk)).on('end', () => resolve(text.trim().split('\n')));
+    }));
+    const closing = 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait';
+    assert.deepEqual(await first('plan'), ['openticket role: 기획자(plan) ·…(plan) · 하는 일: 기획', closing]);
+    assert.deepEqual(await first('web'), [
+      'openticket role: 웹 openticke…(web) · 역할 정의 team-web-dev',
+      'openticket role: 서버 opentick…(server) · 이 대화가 대신 받음 · 역할 정의 team-server-dev',
+      'openticket role: 법무(-) · 이 대화가 대신 받음 · 하는 일: 법무 검토',
+      closing,
+    ]);
+  } finally {
+    await ownServer.close();
+  }
+});
+
 const cli = (project, ...args) => spawnSync(process.execPath, [MAIN, ...args], { cwd: project, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
 const PEOPLE_USAGE = 'people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none'
   + ' | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]';

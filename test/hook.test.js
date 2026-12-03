@@ -170,6 +170,12 @@ test('듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞�
   assert.equal(roleLine(), '역할: 기획자(plan) · 하는 일: 한 줄');
   await withNotes({ harness: '../agents/x.md', about: '두\n줄 · 지금: 가짜 줄' });
   assert.equal(roleLine(), null);
+
+  // 이름 · 번호도 줄 하나로: 이름은 펴서 12자까지(못 넣는 글자는 뺌), 번호는 번호 꼴이 아니면 -
+  const odd = { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무\r둘째', kind: 'ai', about: '법무 검토' };
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people: [...config.people, odd] }));
+  await writeRun(dir, 'listeners', [{ session: 'S1', as: odd.id, mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  assert.equal(roleLine(), '역할: 법무 둘째(-) · 하는 일: 법무 검토');
 });
 
 test('대화를 막지 않음: 입력이 JSON 이 아니어도 글은 찍고, 보드 설정이 깨지면 아무것도 안 찍고 종료 0', async () => {

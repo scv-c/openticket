@@ -13,8 +13,8 @@ import { checkBoard } from '../core/doctor.js';
 import { isCount, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
-import { aboutText, changePeople, harnessText, personOf, rolesHeardBy } from '../core/people.js';
-import { listReports, listRequests, oneLine } from '../core/requests.js';
+import { aboutText, changePeople, harnessText, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
+import { listReports, listRequests } from '../core/requests.js';
 import { localStamp } from '../core/time.js';
 import {
   acquireLock, commit, loadBoard, readConfig, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
@@ -193,10 +193,11 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   }
 
-  // 듣기 시작할 때의 역할 줄(규격 Ⅴ-3): 듣는 역할을 먼저, 맡은 역할은 "이 대화가 대신 받음"을 붙여 줄마다. 역할 정의나 하는 일이 있는 역할만(뺀 역할은 뺌)
+  // 듣기 시작할 때의 역할 줄(규격 Ⅴ-3): 듣는 역할을 먼저, 맡은 역할은 "이 대화가 대신 받음"을 붙여 줄마다. 역할 정의나 하는 일이 있는 역할만(뺀 역할은 뺌).
+  // 이름은 훅 글처럼 한 줄로 펴서 12자까지, 번호는 번호 꼴이 아니면 -(손으로 고친 설정의 이름 · 번호가 줄의 다른 토막이 되지 않게)
   const roleLines = (as) => [as, ...rolesHeardBy(state.config, as).filter((id) => id !== as)].map((id) => personOf(state.config, id))
     .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about))
-    .map((p) => oneLine(TEXT.role([`${p.name}(${p.id})`, p.id !== as && TEXT.hosted, harnessText(p), aboutText(p)].filter(Boolean).join(' · '))));
+    .map((p) => TEXT.role([`${lineText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, harnessText(p), aboutText(p)].filter(Boolean).join(' · ')));
 
   // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음.
   // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에).

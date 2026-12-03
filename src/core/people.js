@@ -29,9 +29,9 @@ const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name
 // 역할의 하는 일(about) · 역할 정의(harness), 둘 다 선택 칸. 보드는 역할 정의의 이름만 가짐(정의의 글은 쓰는 사람의 컴퓨터에만).
 // 역할 정의: 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
 // 하는 일 같은 한 줄 글에 못 넣는 글자: 조절 문자(줄바꿈 포함), 안 보이는 글자 · 방향을 바꾸는 글자(서식 문자), 짝 없는 대리 · 사용자 정의 글자,
-// 줄 · 문단 나눔, 한글 채움 글자
+// 줄 · 문단 나눔, 한글 채움 글자, 그 밖에 보이지 않는 글자(글자 잇기 · 크메르 모음 둘 · 점자 빈칸 · 변형 선택자. 그림 글자에 붙는 U+FE0F 는 받음)
 const HARNESS = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/u;
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFE00-\uFE0E\uFFA0\u{E0100}-\u{E01EF}]/u;
 
 /**
  * 받은 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺌(부르는 꼴 /researcher-agent 를 붙여 넣어도 되게). 대문자는 고치지 않고 거절.
@@ -79,12 +79,15 @@ export function cleanPeople(people) {
 export const harnessText = (person) => (person?.harness ? TEXT.harness(person.harness) : null);
 export const aboutText = (person) => (person?.about ? TEXT.about(person.about) : null);
 
-// 오류 글에 되돌려 보이는 받은 값: 한 줄로 펴고 못 넣는 글자를 뺀 뒤 80자까지
+// 줄에 실을 글(오류 글에 되돌려 보이는 받은 값, 역할 줄의 이름): 빈칸류(줄바꿈 · 줄 나눔 포함)를 한 칸으로 펴고 못 넣는 글자를 뺀 뒤
+// size 자까지(넘으면 …). 글이 아닌 값은 JSON 글로
 const UNSAFE_ALL = new RegExp(UNSAFE.source, 'gu');
-const shown = (value) => {
-  const line = [...String(value).replace(/\s+/g, ' ').replace(UNSAFE_ALL, '').trim()];
-  return line.length > 80 ? `${line.slice(0, 79).join('')}…` : line.join('');
+export const lineText = (value, size) => {
+  const line = [...(typeof value === 'string' ? value : JSON.stringify(value) ?? String(value)).replace(/\s+/g, ' ').replace(UNSAFE_ALL, '').trim()];
+  return line.length > size ? `${line.slice(0, size - 1).join('')}…` : line.join('');
 };
+// 줄에 그대로 실어도 되는 번호: 영어 · 숫자 · '_' · '-' 로 된 한 낱말(손으로 적은 옛 번호도). 아니면 '-'
+export const idText = (id) => (typeof id === 'string' && /^[\w-]{1,64}$/.test(id) ? id : '-');
 
 /**
  * 참여자 검사(설정 검사의 한 부분). 번호 · 이름의 모양 규칙(영어 소문자 2~16자, 12자 안의 한 줄)은
@@ -197,7 +200,7 @@ export function changePeople(state, input, ctx) {
   const compact = (person) => Object.fromEntries(Object.entries(person).filter(([, value]) => value != null));
   const set = (patch) => before.map((p) => (p.id === id ? compact({ ...p, ...patch }) : p));
   // 몸통의 역할 정의 · 하는 일(없으면 null: 지움). 꼴이 틀리면 harness_format · about_format
-  const harnessIn = () => (input.harness == null ? null : harnessOf(input.harness) ?? bad('harness_format', TEXT.harnessProblem(shown(input.harness))));
+  const harnessIn = () => (input.harness == null ? null : harnessOf(input.harness) ?? bad('harness_format', TEXT.harnessProblem(lineText(input.harness, 80))));
   const aboutIn = () => (input.about == null ? null : aboutOf(input.about) ?? bad('about_format', TEXT.aboutProblem));
   // 이 역할이 대신 받고 있는 역할들(맡기기 · 빼기를 막음)
   const hosted = before.filter((p) => p.host === id && !p.handover).map((p) => p.id);

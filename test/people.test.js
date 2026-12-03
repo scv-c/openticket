@@ -227,10 +227,11 @@ test('역할 정의는 이름 꼴만: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나
 });
 
 test('하는 일은 앞뒤 빈칸을 뺀 한 줄 1~60자: 줄바꿈 · 조절 · 안 보이는 · 방향을 바꾸는 글자가 들면 null', () => {
-  assert.deepEqual(['화면 시안을 그림', '  화면 디자인과 문구  ', '가'.repeat(60), '👍'.repeat(60), '끝에 줄바꿈\n'].map(aboutOf),
-    ['화면 시안을 그림', '화면 디자인과 문구', '가'.repeat(60), '👍'.repeat(60), '끝에 줄바꿈']);
+  assert.deepEqual(['화면 시안을 그림', '  화면 디자인과 문구  ', '가'.repeat(60), '👍'.repeat(60), '끝에 줄바꿈\n', '좋아요 \u2764\uFE0F'].map(aboutOf),
+    ['화면 시안을 그림', '화면 디자인과 문구', '가'.repeat(60), '👍'.repeat(60), '끝에 줄바꿈', '좋아요 \u2764\uFE0F']);
   const refused = ['', '   ', '가'.repeat(61), 'a\nb', 'a\rb', 'a\tb', 'a\u0000b', 'a\u200Bb', 'a\u200Db', 'a\u202Eb', 'a\u2066b', 'a\u2028b',
-    'a\u3164b', 'a\u00ADb', 'a\uFEFFb', 'a\uD800b', 5, {}, null];
+    'a\u3164b', 'a\u00ADb', 'a\uFEFFb', 'a\uD800b', 'a\u034Fb', 'a\u17B4b', 'a\u17B5b', 'a\u2800b', 'a\uFE00b', 'a\uFE0Eb',
+    'a\u{E0100}b', 'a\u{E01EF}b', 5, {}, null];
   assert.deepEqual(refused.map(aboutOf), refused.map(() => null));
 });
 
@@ -310,6 +311,8 @@ test('하는 일 · 역할 정의가 틀리면 아무것도 안 바뀌고 까닭
     reason(() => changePeople(board, { action: 'harness', id: 'design', harness: 'Researcher' }, ctx('ai'))),
     reason(() => changePeople(board, { action: 'harness', id: 'design', harness: '~/agents\n/x' }, ctx('ai'))),
     reason(() => changePeople(board, { action: 'harness', id: 'design', harness: 5 }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'harness', id: 'design', harness: { toString: 'x' } }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'about', id: 'design', about: { toString: 'x' } }, ctx('ai'))),
     reason(() => changePeople(board, { action: 'about', id: 'design', about: '가'.repeat(61) }, ctx('ai'))),
     reason(() => changePeople(board, { action: 'about', id: 'design', about: 'a\u202Eb' }, ctx('ai'))),
     reason(() => changePeople(board, { action: 'harness', id: 'nobody', harness: 'x' }, ctx('ai'))),
@@ -319,6 +322,8 @@ test('하는 일 · 역할 정의가 틀리면 아무것도 안 바뀌고 까닭
     ['invalid_field', 'harness_format', harnessProblem('Researcher')],
     ['invalid_field', 'harness_format', harnessProblem('~/agents /x')],
     ['invalid_field', 'harness_format', harnessProblem('5')],
+    ['invalid_field', 'harness_format', harnessProblem('{"toString":"x"}')],
+    ['invalid_field', 'about_format', '하는 일은 60자 안의 한 줄 글'],
     ['invalid_field', 'about_format', '하는 일은 60자 안의 한 줄 글'],
     ['invalid_field', 'about_format', '하는 일은 60자 안의 한 줄 글'],
     ['not_found', 'id_unknown', '없는 역할: nobody'],
@@ -362,11 +367,11 @@ test('POST /api/people 의 두 칸: 보드 답 · 화면 줄(config)의 people �
       const { error } = await call('POST', '/api/people', body);
       return [error.code, error.details.reason, error.details.field];
     };
-    for (const harness of ['.claude/agents/x.md', 'Upper', 'a b', '~/x', 'x'.repeat(65), 'a:b:c']) {
-      assert.deepEqual(await why({ action: 'harness', id: 'design', harness }), ['invalid_field', 'harness_format', 'people'], harness);
+    for (const harness of ['.claude/agents/x.md', 'Upper', 'a b', '~/x', 'x'.repeat(65), 'a:b:c', { toString: 'x' }]) {
+      assert.deepEqual(await why({ action: 'harness', id: 'design', harness }), ['invalid_field', 'harness_format', 'people'], JSON.stringify(harness));
     }
-    for (const about of ['가'.repeat(61), 'a\u202Eb', '두\n줄', '   ']) {
-      assert.deepEqual(await why({ action: 'about', id: 'design', about }), ['invalid_field', 'about_format', 'people'], about);
+    for (const about of ['가'.repeat(61), 'a\u202Eb', '두\n줄', '   ', { toString: 'x' }]) {
+      assert.deepEqual(await why({ action: 'about', id: 'design', about }), ['invalid_field', 'about_format', 'people'], JSON.stringify(about));
     }
     assert.deepEqual(await why({ action: 'add', id: 'dev', name: '개발', harness: 'x.md' }), ['invalid_field', 'harness_format', 'people']);
     assert.deepEqual(await why({ action: 'harness', id: 'nobody', harness: 'x' }), ['not_found', 'id_unknown', undefined]);

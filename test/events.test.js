@@ -154,6 +154,17 @@ test('기록 한 줄의 모양이 틀려 글로 못 옮기면 다섯 토막 + �
   assert.equal(odd('ticket.moved', { toString: 1 }, { from: 'todo', to: 'doing' }), `openticket #63 ticket.moved - me@browser :: ${PLAIN}`);
 });
 
+test('기록의 참여자 바뀜에 든 역할 정의는 이름 꼴일 때만 그 이름을 찍고, 아니면 바뀌었다고만', () => {
+  const changed = (harness) => eventLine({
+    seq: 64, type: 'config.changed', ticket: null, by: 'me', via: 'browser',
+    data: { people: [[{ id: 'a', name: 'A', kind: 'ai' }], [{ id: 'a', name: 'A', kind: 'ai', harness }]] },
+  }, state);
+  const head = 'openticket #64 config.changed - me@browser :: 나: 설정 바꿈: 참여자 ';
+  assert.equal(changed('team-a'), `${head}역할 정의 A(a) → team-a`);
+  assert.equal(changed('/team-a'), `${head}역할 정의 A(a) → team-a`);
+  for (const odd of ['../../etc/passwd', 'Upper', 'a b · 하는 일: x', 5]) assert.equal(changed(odd), `${head}역할 정의 바꿈 A(a)`, String(odd));
+});
+
 test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글, 한 줄', () => {
   const event = { seq: 58, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'preview', data: { n: 5, text: '버튼 글만\n줄여 주세요', intent: 'ask', to: ['plan'] } };
   assert.equal(eventLine(event, state), 'openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)');
