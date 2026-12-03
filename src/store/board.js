@@ -168,8 +168,9 @@ export async function readOrigin(dir) {
 
 /**
  * 이 컴퓨터의 표시가 없는 run/(받은 폴더에 들어 있던 것, 표시가 생기기 전의 보드)을 이 컴퓨터의 것으로 새로 시작함:
- * 듣는 대화 · 읽은 데(cursors) · 가리키기 · 서버 표를 지우고 표시 파일을 첫 줄만으로 새로 씀. 받은 데 · 읽음 · 본 것은 꼴만 본 그대로 둠
- * (파일에 있던 글을 알리는 셈에만 쓰이고, 새로 쓰는 글은 늘 그 뒤라 전달을 막지 못함). 그때까지 파일에 있던 기록 · 댓글은 표시가 없어 사람의 말로 전하지 않음.
+ * 듣는 대화 · 읽은 데(cursors) · 가리키기 · 서버 표를 지우고 표시 파일을 첫 줄만으로 새로 씀. 받은 데 · 읽음 · 본 것은 지금 파일에 있는 데까지로
+ * 줄여 다시 적음(받은 데 · 본 것은 마지막 기록 번호, 읽음은 그 티켓의 마지막 댓글 번호까지. 지난 글의 셈은 그대로 두고, 남이 적은 큰 값이 앞으로
+ * 이 컴퓨터에서 쓸 글을 받은 · 읽은 것으로 만들지 않게). 그때까지 파일에 있던 기록 · 댓글은 표시가 없어 사람의 말로 전하지 않음.
  * 서버 · 명령이 쓰기 잠금을 쥔 뒤에 부름
  * @param {object} state 보드 한 판(loadBoard)
  * @returns {Promise<string|null>} 새로 시작했으면 알릴 한 줄, 이미 이 컴퓨터의 run/ 이면 null
@@ -181,6 +182,9 @@ export async function claimRun(state) {
   await mkdir(join(state.dir, 'run'), { recursive: true });
   await writeAtomic(state.dir, join(state.dir, 'run', ORIGIN), `${JSON.stringify({ owner: ownerMark(state.origin.key) })}\n`);
   Object.assign(state, { listeners: [], cursors: table(), pointer: table() });
+  const lastComment = (id) => Math.max(0, ...(state.comments?.[id] ?? []).map((c) => c.n));
+  for (const inner of Object.values(state.read ?? {})) for (const id of Object.keys(inner)) inner[id] = Math.min(inner[id], lastComment(id));
+  for (const name of ['received', 'seen', 'read']) await writeRun(state.dir, name, state[name] ?? {});
   state.origin = { ...state.origin, owned: true, events: new Map(), comments: new Map(), memo: new WeakMap() };
   const comments = Object.values(state.comments ?? {}).reduce((sum, list) => sum + list.length, 0);
   return t('cli.runClaimed', { events: state.events?.length ?? 0, comments });

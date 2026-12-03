@@ -185,6 +185,23 @@ test('표시가 생기기 전의 보드(run/ 에 표시 파일이 없음): 한 �
   assert.deepEqual([Object.keys(marks[0]), marks.slice(1).map((m) => m.seq ?? `${m.ticket}:${m.n}`)], [['owner'], ['T-1:2', 3]]);
 });
 
+test('남의 run/ 의 받은 데 · 읽음이 큰 값이어도: 새로 시작할 때 지금 파일에 있는 데까지로 줄여 적어, 그 뒤 이 컴퓨터에서 쓴 글은 전과 같이 감', async () => {
+  const dir = await newBoard();
+  plantMessages(dir);
+  rmSync(join(dir, 'run', 'origin.jsonl'));
+  writeFileSync(join(dir, 'run', 'received.json'), '{"ai":999999}');
+  writeFileSync(join(dir, 'run', 'read.json'), '{"ai":{"T-1":999}}');
+  // 서버 없이 친 명령의 물음 · 참고(첫 명령이 run/ 을 새로 시작함)
+  assert.equal(cli(dir, ['comment', 'T-1', '명령으로 쓴 물음', '--ask', '--to', 'ai']).status, 0);
+  assert.equal(cli(dir, ['comment', 'T-1', '명령으로 쓴 참고', '--note', '--to', 'ai']).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'run', 'received.json'), 'utf8')), { ai: 2 });
+  assert.match(cli(dir, ['turn', '--as', 'ai', '--all']).stdout, /^참고 T-1:c3 me: 명령으로 쓴 참고$/m);
+  await serving(dir, async ({ wait }) => {
+    const got = await Promise.race([wait('S-1').done, pause(3000).then(() => 'timeout')]);
+    assert.match(got, /^openticket #3 comment\.added T-1 me@cli :: 나 → AI: "명령으로 쓴 물음"/);
+  });
+});
+
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {
   const dir = await newBoard();
   writeFileSync(join(dir, 'tickets', 'T-2.md'), `---\nid: T-2\nlevel: task\ntitle: 가입 화면\nstatus: todo\nowner: ai\norder: 2\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);
