@@ -25,10 +25,16 @@
 .role-list { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--brand-line); }
 .role { border-bottom: 1px solid var(--brand-line); }
 .role-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 8px 0; }
-.role-info { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; margin: 0; }
+.role-main { flex: 1 1 auto; min-width: 0; }
+.role-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; }
 .role-info i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--who); }
 .role-name { font-size: var(--brand-size-body); font-weight: 600; overflow-wrap: anywhere; }
 .role-meta { font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+/* 이름 아래 흐린 한 줄: 역할 정의 · 하는 일과 [고치기](둘 다 없으면 두 칸 이름). 이름과 같은 자리에서 시작(색 점 8px + 틈 6px).
+   단추도 흐린 글자(밑줄), 마우스를 올리면 글자색 */
+.role-def { margin: 2px 0 0 14px; font-size: var(--brand-size-small); color: var(--brand-text-muted); overflow-wrap: anywhere; }
+.role-def .link-btn { color: inherit; }
+.role-def .link-btn:hover:not(:disabled) { color: var(--brand-text); }
 .role-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 559px) { .role-actions { flex-basis: 100%; } }
 

@@ -6,7 +6,7 @@ import { boardOf } from '../src/core/cards.js';
 import { activeRole, kindOf } from '../web/model.js';
 import {
   TEXT, RESERVED_IDS, idProblem, nameProblem, addProblem, revivedRole, sameInitialOf, layerOf, hostChoices, suggestHost,
-  removeProblem, handoverOf, problemText, refusalText,
+  removeProblem, handoverOf, problemText, refusalText, fieldValue, harnessName,
 } from '../web/roles.js';
 import { ctx, sampleBoard } from './helpers.js';
 
@@ -76,6 +76,77 @@ test('더하기 미리 검사: 같은 표를 화면과 서버에 넣으면 같�
     assert.equal(serverReason(state, { action: 'rename', id: 'legal', name }), reason, `서버 ${JSON.stringify(name)}`);
     assert.equal(nameProblem(name), reason, `화면 ${JSON.stringify(name)}`);
   }
+});
+
+// 역할 정의: [보낼 값, 까닭]. 맨 앞의 / 나 @ 하나와 앞뒤 빈칸은 떼고 받음, 경로 · 점 · 빈칸 · 대문자 · 64자 넘음은 거절
+const HARNESS_TABLE = [
+  ['researcher-agent', null],
+  ['/researcher-agent', null],
+  ['@team-designer', null],
+  ['  /researcher-agent  ', null],
+  ['plugin:skill-name', null],
+  ['a1-b2', null],
+  ['x'.repeat(64), null],
+  ['x'.repeat(65), 'harness_format'],
+  ['Researcher', 'harness_format'],
+  ['.claude/agents/x.md', 'harness_format'],
+  ['../x', 'harness_format'],
+  ['~x', 'harness_format'],
+  ['x.md', 'harness_format'],
+  ['a b', 'harness_format'],
+  ['a--b', 'harness_format'],
+  ['-a', 'harness_format'],
+  ['a:b:c', 'harness_format'],
+  ['a:', 'harness_format'],
+  ['//x', 'harness_format'],
+  ['/@x', 'harness_format'],
+  ['디자인', 'harness_format'],
+  ['', 'harness_format'],
+  ['   ', 'harness_format'],
+];
+// 하는 일: [보낼 값, 까닭]. 앞뒤 빈칸을 뺀 한 줄 1~60자, 줄바꿈 · 조절 · 안 보이는 · 방향을 바꾸는 글자 · 한글 채움 글자는 거절
+const ABOUT_TABLE = [
+  ['화면 디자인과 문구', null],
+  ['  앞뒤 빈칸  ', null],
+  ['가'.repeat(60), null],
+  ['가'.repeat(61), 'about_format'],
+  ['두\n줄', 'about_format'],
+  ['탭\t글', 'about_format'],
+  ['안 보이는\u{200B}글', 'about_format'],
+  ['\u{202E}거꾸로', 'about_format'],
+  ['\u{3164}', 'about_format'],
+  ['\u{1F469}\u{200D}\u{1F4BB} 개발', 'about_format'],
+  ['', 'about_format'],
+  ['   ', 'about_format'],
+];
+
+test('역할 정의 · 하는 일 미리 검사: 같은 표를 화면과 서버(더하기 · 고치기)에 넣으면 같은 까닭, 받아 둔 값도 같음', () => {
+  const state = board();
+  for (const [harness, reason] of HARNESS_TABLE) {
+    assert.equal(serverReason(state, { action: 'add', id: 'qa', name: '검수', harness }), reason, `서버 더하기 ${JSON.stringify(harness)}`);
+    assert.equal(serverReason(state, { action: 'harness', id: 'legal', harness }), reason, `서버 고치기 ${JSON.stringify(harness)}`);
+    assert.equal(addProblem({ id: 'qa', name: '검수', harness, people: PEOPLE }), reason, `화면 ${JSON.stringify(harness)}`);
+    if (!reason) assert.equal(changePeople(state, { action: 'harness', id: 'legal', harness }, ctx('me')).answer.person.harness, harnessName(harness), `받아 둔 이름 ${JSON.stringify(harness)}`);
+  }
+  for (const [about, reason] of ABOUT_TABLE) {
+    assert.equal(serverReason(state, { action: 'add', id: 'qa', name: '검수', about }), reason, `서버 더하기 ${JSON.stringify(about)}`);
+    assert.equal(serverReason(state, { action: 'about', id: 'legal', about }), reason, `서버 고치기 ${JSON.stringify(about)}`);
+    assert.equal(addProblem({ id: 'qa', name: '검수', about, people: PEOPLE }), reason, `화면 ${JSON.stringify(about)}`);
+    if (!reason) assert.equal(changePeople(state, { action: 'about', id: 'legal', about }, ctx('me')).answer.person.about, about.trim(), `받아 둔 글 ${JSON.stringify(about)}`);
+  }
+  // 차례: 번호 · 이름 · 역할 정의 · 하는 일
+  for (const [input, reason] of [[{ harness: 'X', about: '\n' }, 'harness_format'], [{ name: '', harness: 'X' }, 'name_format'], [{ harness: 'x', about: '\n' }, 'about_format']]) {
+    const body = { id: 'qa', name: '검수', ...input };
+    assert.equal(serverReason(state, { action: 'add', ...body }), reason);
+    assert.equal(addProblem({ ...body, people: PEOPLE }), reason);
+  }
+  // 칸이 빈칸뿐이면 화면은 없는 값(null)으로 봄: 더하기에서는 안 보내고, 고치기에서는 null 로 지움
+  assert.deepEqual([fieldValue(''), fieldValue('   '), fieldValue(' x '), harnessName(null)], [null, null, ' x ', null]);
+  assert.equal(addProblem({ id: 'qa', name: '검수', harness: null, about: null, people: PEOPLE }), null);
+  const added = changePeople(state, { action: 'add', id: 'qa', name: '검수', harness: '/researcher-agent', about: ' 화면 디자인과 문구 ' }, ctx('me'));
+  assert.deepEqual([added.answer.person.harness, added.answer.person.about], ['researcher-agent', '화면 디자인과 문구']);
+  const cleared = changePeople({ ...state, config: added.config }, { action: 'harness', id: 'qa', harness: null }, ctx('me'));
+  assert.deepEqual(['harness' in cleared.answer.person, cleared.answer.person.about], [false, '화면 디자인과 문구']);
 });
 
 test('이름 첫 글자가 같은 역할: 서버가 더한 답에 싣는 것과 같음', () => {
@@ -191,8 +262,12 @@ test('까닭 이름의 화면 글: 서버가 실을 수 있는 까닭 모두에 
   assert.equal(problemText('last_ai'), '마지막 AI 역할이라 뺄 수 없어요');
   assert.equal(problemText('hosting', { name: '디자인', hosted: ['개발'], action: 'host' }), '디자인은 개발을 대신 받고 있어 맡길 수 없어요');
   assert.equal(problemText('hosting', { name: '디자인', hosted: ['개발'], action: 'remove' }), '디자인이 대신 받던 개발부터 다른 대화로 옮겨 주세요');
-  const values = { id: 'qa', name: '검수', count: 3, hosted: ['개발'] };
-  for (const reason of ['id_format', 'id_reserved', 'id_taken', 'name_format', 'id_unknown', 'id_removed', 'host_invalid', 'hosting', 'last_ai', 'handover_missing', 'handover_invalid', 'people_invalid']) {
+  assert.equal(problemText('harness_format', { harness: '.claude/agents/x.md' }), "이름만 적어 주세요. 영어 소문자, 숫자, '-'만 쓰고 경로와 점은 못 써요");
+  assert.equal(problemText('harness_format', { harness: `/${'x'.repeat(70)}` }), '64자 안으로 적어 주세요(지금 70자)');
+  assert.equal(problemText('about_format', { about: '가'.repeat(72) }), '60자 안으로 적어 주세요(지금 72자)');
+  assert.equal(problemText('about_format', { about: '안 보이는\u{200B}글' }), '안 보이는 글자는 빼고 적어 주세요');
+  const values = { id: 'qa', name: '검수', count: 3, hosted: ['개발'], harness: 'X', about: '\n' };
+  for (const reason of ['id_format', 'id_reserved', 'id_taken', 'name_format', 'id_unknown', 'id_removed', 'host_invalid', 'hosting', 'last_ai', 'handover_missing', 'handover_invalid', 'people_invalid', 'harness_format', 'about_format']) {
     assert.ok(problemText(reason, values), reason);
     assert.doesNotMatch(problemText(reason, values), /--|people (add|host|rename|remove)/, reason);
   }
@@ -211,6 +286,11 @@ test('까닭 이름의 화면 글: 서버가 실을 수 있는 까닭 모두에 
   const missing = refusal(board(), { action: 'remove', id: 'legal' });
   assert.match(missing.message, /--to/);
   assert.equal(refusalText(missing), '넘겨받을 역할을 골라 주세요');
+  const path = refusal(board(), { action: 'harness', id: 'legal', harness: '.claude/agents/x.md' });
+  assert.match(path.message, /^역할 정의는 이름만 적어 주세요/);
+  assert.equal(refusalText(path, { harness: '.claude/agents/x.md' }), "이름만 적어 주세요. 영어 소문자, 숫자, '-'만 쓰고 경로와 점은 못 써요");
+  assert.equal(refusalText(refusal(board(), { action: 'about', id: 'legal', about: '가'.repeat(72) }), { about: '가'.repeat(72) }), '60자 안으로 적어 주세요(지금 72자)');
+  assert.equal(refusalText(refusal(board(), { action: 'about', id: 'nobody', about: '글' })), '그사이 역할이 바뀌었어요. 지금 목록을 보고 다시 해 주세요');
   assert.equal(refusalText(refusal(board(), { action: 'rename', id: 'nobody', name: '누구' })), '그사이 역할이 바뀌었어요. 지금 목록을 보고 다시 해 주세요');
   assert.equal(refusalText({ code: 'offline', message: '서버에 닿지 않아요' }), TEXT.offline);
   assert.equal(refusalText({ code: 'locked', message: '다른 곳이 보드에 쓰는 중' }), '다른 곳이 보드에 쓰는 중');

@@ -1,5 +1,6 @@
 /* openticket 보드 설정 쪽(settings.html, 맨 위 막대의 톱니 단추로 옴).
    역할 구역: 살아 있는 AI 역할이 하나면 'AI 하나'의 모습(이름 바꾸기 · 역할 더하기만), 둘 이상이면 역할마다 이름 바꾸기 · 어떻게 받나 · 빼기와 '더 알아보기'.
+   역할마다 이름 아래 흐린 한 줄(역할 정의 · 하는 일)과 [고치기](칸 둘). 더하기 폼에도 같은 칸 둘.
    더하면 폼 자리에 다음 걸음 상자(대신 받기 먼저, 새 대화의 한 줄 다음). 빼기는 확인 창(넘어갈 카드 · 물음, 넘겨받을 역할).
    칸과 끝난 일은 보기만. 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
    서버와 이어지지 않으면 바꾸는 단추를 막고 한 줄. 미리 검사 · 셈 · 화면 글은 roles.js */
@@ -8,7 +9,7 @@ import { mountTopbar } from './topbar.js';
 import { personOf, boardCards, statusesOf, seatOf, seatText, listenLine, folderPhrase, countOf } from './model.js';
 import {
   TEXT, layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
-  removeProblem, handoverOf, problemText, refusalText,
+  removeProblem, handoverOf, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem,
 } from './roles.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml } from './ui.js';
 
@@ -99,13 +100,16 @@ function rowOf(id) {
     row.className = 'role';
     row.dataset.id = id;
     row.panelId = `f${++uid}`;
-    row.innerHTML = `<div class="role-line"><p class="role-info"></p><div class="role-actions"></div></div><div class="role-panel" id="${row.panelId}" hidden></div>`;
+    row.innerHTML = `<div class="role-line"><div class="role-main"><p class="role-info"></p>`
+      + `<p class="role-def"><span class="role-def-text"></span><button class="link-btn" type="button" data-act="define" aria-expanded="false" aria-controls="${row.panelId}"></button></p></div>`
+      + `<div class="role-actions"></div></div><div class="role-panel" id="${row.panelId}" hidden></div>`;
     rows.set(id, row);
   }
   return rows.get(id);
 }
 
-/* 한 줄: 색 점 · 이름 · 번호 · 대화 자리(담당별 구역 머리와 같은 글, 쌓인 글은 뒤에). 단추는 층 1 이면 이름 바꾸기만, 층 2 면 어떻게 받나 · 빼기도 */
+/* 한 줄: 색 점 · 이름 · 번호 · 대화 자리(담당별 구역 머리와 같은 글, 쌓인 글은 뒤에), 이름 아래 흐린 한 줄(역할 정의 · 하는 일과 [고치기]).
+   단추는 층 1 이면 이름 바꾸기만, 층 2 면 어떻게 받나 · 빼기도. 두 칸의 값은 남이 건넨 보드의 글일 수 있어 글로만 넣음 */
 function renderRow(role, layer) {
   const row = rows.get(role.id);
   const p = person(role.id);
@@ -113,10 +117,13 @@ function renderRow(role, layer) {
   row.style.setProperty('--who', p.color);
   setHtml(row.querySelector('.role-info'), `<i></i><b class="role-name">${escapeHtml(p.name)}</b> `
     + `<span class="role-meta">· ${escapeHtml(role.id)} · ${escapeHtml(seatText(seat, person))}${seat.waiting ? ` · ${escapeHtml(TEXT.waiting(seat.waiting))}` : ''}</span>`);
+  const def = [role.harness && TEXT.harnessLine(role.harness), role.about].filter(Boolean);
+  row.querySelector('.role-def-text').textContent = def.length ? `${def.join(' · ')} ` : '';
+  row.querySelector('[data-act="define"]').textContent = def.length ? TEXT.define : TEXT.defineEmpty;
   setHtml(row.querySelector('.role-actions'), (layer === 1 ? ['rename'] : ['rename', 'how', 'remove']).map(act => (act === 'remove'
     ? `<button class="chip" type="button" data-act="remove">${escapeHtml(TEXT.remove)}</button>`
     : `<button class="chip" type="button" data-act="${act}" aria-expanded="false" aria-controls="${row.panelId}">${escapeHtml(TEXT[act])}</button>`)).join(''));
-  for (const button of row.querySelectorAll('.role-actions button')) {
+  for (const button of row.querySelectorAll('.role-line button')) {
     button.disabled = locked();
     if (button.hasAttribute('aria-expanded')) button.setAttribute('aria-expanded', String(state.panel?.id === role.id && state.panel.kind === button.dataset.act));
   }
@@ -129,18 +136,29 @@ function renderPanel(row, role) {
   const panel = row.querySelector('.role-panel');
   const kind = state.panel?.id === role.id ? state.panel.kind : '';
   const { choices, hosted } = hostChoices({ role: role.id, people: state.data.people });
-  const key = kind === 'rename' ? kind : kind && `${kind}|${choices}|${hosted}|${role.host ?? ''}`;
+  const key = ['rename', 'define'].includes(kind) ? kind : kind && `${kind}|${choices}|${hosted}|${role.host ?? ''}`;
   if (panel.dataset.key !== key) {
     panel.dataset.key = key;
     panel.innerHTML = kind ? PANELS[kind](role) : '';
     panel.hidden = !kind;
   }
   if (kind === 'rename') checkRename(panel.querySelector('form'), role);
+  if (kind === 'define') checkDefine(panel.querySelector('form'), role);
   if (kind === 'how') checkHow(panel.querySelector('form'), role);
 }
 
 const actionsHtml = submit => `<div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(submit)}</button>`
   + `<button class="act" type="button" data-act="close">${escapeHtml(TEXT.cancel)}</button></div><p class="form-error" role="alert" hidden></p>`;
+/* 칸 하나: 이름표 · 입력 칸 · 칸 아래 한 줄(까닭이나 안내, 검사가 채움). 값은 서버가 준 글일 수 있어 이스케이프 */
+const fieldHtml = (field, label, placeholder, value = '') => {
+  const id = `f${++uid}`;
+  return `<div class="field"><label class="field-label" for="${id}">${escapeHtml(label)}</label>
+    <input class="field-input" id="${id}" data-field="${field}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="${id}-line">
+    <p class="field-line" id="${id}-line"></p></div>`;
+};
+/* 역할 정의 · 하는 일 칸 둘(더하기 폼 · 고치기 판이 같이 씀) */
+const defFieldsHtml = (role = {}) => fieldHtml('harness', TEXT.harnessLabel, TEXT.harnessPlaceholder, role.harness ?? '')
+  + fieldHtml('about', TEXT.aboutLabel, TEXT.aboutPlaceholder, role.about ?? '');
 /* 새 대화로 듣게 하기: 폴더 · Claude Code · 넣을 한 줄과 복사. 번호 · 이름이 받는 꼴이 아니면(listenLine) 없음 */
 const newTalkHtml = (name, id) => {
   const line = listenLine(name, id);
@@ -174,6 +192,10 @@ const PANELS = {
       ${talk ? `<div class="how-self" hidden>${talk}</div>` : ''}
       ${actionsHtml(TEXT.save)}</form>`;
   },
+  /* 역할 정의 · 하는 일 고치기: 칸 둘(지금 값을 넣어 둠). 비우고 저장하면 그 칸을 지움 */
+  define(role) {
+    return `<form class="role-form" data-form="define" novalidate>${defFieldsHtml(role)}${actionsHtml(TEXT.save)}</form>`;
+  },
   /* 못 빼는 까닭: 다른 역할을 대신 받고 있음 */
   blocked(role) {
     return `<p class="field-line is-error">${escapeHtml(problemText('hosting', { name: person(role.id).name, hosted: hostedNames(role.id), action: 'remove' }))}</p>`;
@@ -203,6 +225,27 @@ function checkRename(form, role) {
   const count = nameLength(input.value);
   showLine(input, problem && input.value.trim() ? problemText(problem, { count }) : '', TEXT.nameCount(count));
   form.querySelector('[type="submit"]').disabled = Boolean(problem) || input.value.trim() === person(role.id).name || locked();
+}
+
+/* 역할 정의 · 하는 일 칸 검사(서버와 같은 규칙): 비었거나 맞으면 안내, 틀리면 까닭.
+   돌려주는 것은 서버가 받아 둘 값(역할 정의는 앞의 / · @ 를 뗀 이름, 하는 일은 앞뒤 빈칸을 뺀 글, 빈 칸은 null)과 첫 까닭 */
+function checkDefFields(form) {
+  const harnessInput = form.querySelector('[data-field="harness"]');
+  const aboutInput = form.querySelector('[data-field="about"]');
+  const harness = fieldValue(harnessInput.value);
+  const about = fieldValue(aboutInput.value);
+  const harnessIssue = harnessProblem(harness);
+  const aboutIssue = aboutProblem(about);
+  showLine(harnessInput, harnessIssue ? problemText(harnessIssue, { harness }) : '', TEXT.harnessHint);
+  showLine(aboutInput, aboutIssue ? problemText(aboutIssue, { about }) : '', TEXT.aboutHint);
+  return { harness: harnessName(harness), about: about?.trim() ?? null, issue: harnessIssue ?? aboutIssue };
+}
+
+/* 역할 정의 · 하는 일 고치기 검사: 틀렸거나 바뀐 것이 없으면 [저장]을 막음(빗금을 붙인 같은 이름은 바뀐 것이 아님) */
+function checkDefine(form, role) {
+  const { harness, about, issue } = checkDefFields(form);
+  const changed = harness !== (role.harness ?? null) || about !== (role.about ?? null);
+  form.querySelector('[type="submit"]').disabled = Boolean(issue) || !changed || locked();
 }
 
 /* 어떻게 받나 검사: 고른 것이 지금과 같으면 [저장]을 막음. 대화 상태 글 · 고른 줄의 진하기 · 자기 대화의 한 줄을 맞춤 */
@@ -256,13 +299,14 @@ const addFormHtml = () => `
     <div class="field"><label class="field-label" for="add-name">${escapeHtml(TEXT.nameLabel)}</label>
       <input class="field-input" id="add-name" data-field="name" placeholder="${escapeHtml(TEXT.namePlaceholder)}" autocomplete="off" spellcheck="false" aria-describedby="add-name-line">
       <p class="field-line" id="add-name-line"></p></div>
+    ${defFieldsHtml()}
     <div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(TEXT.addButton)}</button><button class="act" type="button" data-act="add-close">${escapeHtml(TEXT.cancel)}</button></div>
     <p class="form-error" role="alert" hidden></p>
     <p class="field-line">${escapeHtml(TEXT.sayToAi)}</p>
   </form>`;
 
-/* 더하기 검사(서버와 같은 규칙): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 빈 칸이면 글 없이 단추만 막음.
-   칸에 까닭이 서면 폼 아래 서버의 거절 줄은 거둠(다른 곳에서 같은 번호를 더해 거절된 뒤 다시 읽으면 칸이 같은 까닭을 말함) */
+/* 더하기 검사(서버와 같은 규칙): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 번호 · 이름이 빈 칸이면 글 없이 단추만 막음,
+   역할 정의 · 하는 일은 없어도 됨. 칸에 까닭이 서면 폼 아래 서버의 거절 줄은 거둠(다른 곳에서 같은 번호를 더해 거절된 뒤 다시 읽으면 칸이 같은 까닭을 말함) */
 function checkAdd() {
   const form = el.add.querySelector('form');
   const idInput = form.querySelector('[data-field="id"]');
@@ -272,8 +316,9 @@ function checkAdd() {
   showLine(idInput, idIssue && idInput.value ? problemText(idIssue, { id: idInput.value }) : '', revived ? TEXT.revive(revived.name) : TEXT.idHint);
   const nameIssue = nameProblem(nameInput.value);
   showLine(nameInput, nameIssue && nameInput.value.trim() ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', TEXT.nameHint);
-  if (idIssue || nameIssue) showRefusal(form, '');
-  form.querySelector('[type="submit"]').disabled = Boolean(idIssue || nameIssue) || locked();
+  const { issue: defIssue } = checkDefFields(form);
+  if (idIssue || nameIssue || defIssue) showRefusal(form, '');
+  form.querySelector('[type="submit"]').disabled = Boolean(idIssue || nameIssue || defIssue) || locked();
 }
 
 /* 칸과 끝난 일(보기만): 상태 칸 이름(설정 차례), 끝난 일의 확인 방식 */
@@ -305,9 +350,10 @@ async function send(body) {
 async function addRole(form) {
   const id = form.querySelector('[data-field="id"]').value;
   const name = form.querySelector('[data-field="name"]').value;
-  if (addProblem({ id, name, people: state.data.people }) || locked()) return;
+  const { harness, about } = checkDefFields(form);
+  if (addProblem({ id, name, harness, about, people: state.data.people }) || locked()) return;
   try {
-    await send({ action: 'add', id, name });
+    await send({ action: 'add', id, name, ...(harness && { harness }), ...(about && { about }) });
     state.adding = false;
     state.added = { id };
     render();
@@ -315,8 +361,28 @@ async function addRole(form) {
     (el.next.querySelector('button[data-act="host"]') ?? el.add.querySelector('button')).focus();
   } catch (error) {
     render();
-    showRefusal(form, refusalText(error, { id, count: nameLength(name) }));
+    showRefusal(form, refusalText(error, { id, count: nameLength(name), harness, about }));
     form.querySelector('[data-field="id"]').focus();
+  }
+}
+
+/* 역할 정의 · 하는 일 고치기: 바뀐 칸만 보냄(서버의 action harness · about, 빈 칸은 null 로 지움).
+   역할 정의가 새로 서거나 바뀌면 '새로 듣는 대화부터 읽어요', 그 밖은 '바꿨어요'. 되면 판을 닫고 [고치기]로 초점 */
+async function defineRole(form, id) {
+  const role = roleById(id);
+  const { harness, about, issue } = checkDefFields(form);
+  if (!role || issue || locked()) return;
+  const newHarness = harness !== (role.harness ?? null);
+  try {
+    if (newHarness) await send({ action: 'harness', id, harness });
+    if (about !== (role.about ?? null)) await send({ action: 'about', id, about });
+    state.panel = null;
+    say(newHarness && harness ? TEXT.defined : TEXT.changed);
+    render();
+    focusAction(id, 'define');
+  } catch (error) {
+    render();
+    showRefusal(form, refusalText(error, { harness, about }));
   }
 }
 
@@ -423,7 +489,7 @@ function openRemove(id, info) {
 
 /* ── 펴고 접기 · 초점 ─────────────────────────────────── */
 
-const focusAction = (id, act) => rows.get(id)?.querySelector(`.role-actions [data-act="${act}"]`)?.focus();
+const focusAction = (id, act) => rows.get(id)?.querySelector(`.role-line [data-act="${act}"]`)?.focus();
 
 /* 줄 아래 판 펴기 · 접기(한 번에 하나). 펴면 이름 칸(글을 골라 둠)이나 고른 동그라미로 초점 */
 function togglePanel(id, kind) {
@@ -467,7 +533,7 @@ root.addEventListener('click', event => {
   if (!button || button.disabled) return;
   const id = button.dataset.id ?? button.closest('.role')?.dataset.id;
   const act = button.dataset.act;
-  if (act === 'rename' || act === 'how') togglePanel(id, act);
+  if (['rename', 'how', 'define'].includes(act)) togglePanel(id, act);
   else if (act === 'remove') askRemove(id);
   else if (act === 'close') closePanel();
   else if (act === 'add') openAdd();
@@ -481,6 +547,7 @@ root.addEventListener('submit', event => {
   const id = form.closest('.role')?.dataset.id;
   if (form.dataset.form === 'add') addRole(form);
   else if (form.dataset.form === 'rename') renameRole(form, id);
+  else if (form.dataset.form === 'define') defineRole(form, id);
   else if (form.dataset.form === 'how') hostRole(id, form.querySelector('input[type="radio"]:checked')?.value || null, form);
 });
 root.addEventListener('input', event => {
@@ -490,6 +557,7 @@ root.addEventListener('input', event => {
   const role = roleById(form.closest('.role')?.dataset.id);
   if (form.dataset.form === 'add') checkAdd();
   else if (form.dataset.form === 'rename' && role) checkRename(form, role);
+  else if (form.dataset.form === 'define' && role) checkDefine(form, role);
   else if (form.dataset.form === 'how' && role) checkHow(form, role);
 });
 root.addEventListener('keydown', event => {

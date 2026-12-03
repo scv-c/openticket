@@ -39,12 +39,56 @@ export function idProblem(id, people = []) {
  */
 export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && nameLength(name) <= NAME_MAX ? null : 'name_format');
 
+/* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
+   하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 조절 · 서식(안 보이는 · 방향을 바꾸는) 글자, 짝 없는 대리 · 사용자 정의 글자, 줄 · 문단 나눔, 한글 채움 글자는 못 넣음.
+   둘 다 서버(src/core/people.js 의 harnessOf · aboutOf)와 같은 규칙. 칸이 비면(빈칸뿐이면) 없는 값(null): 더하기에서는 안 보내고, 고치기에서는 지움 */
+const HARNESS_FORM = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{115F}\u{1160}\u{3164}\u{FFA0}]/u;
+export const HARNESS_MAX = 64;
+export const ABOUT_MAX = 60;
+
 /**
- * 더하기 몸통의 첫 까닭(서버와 같은 차례: 번호 다음 이름).
- * @param {{id: *, name: *, people?: object[]}} input
+ * 칸에 적은 글: 빈칸뿐이면 없는 값.
+ * @param {*} raw
  * @returns {string|null}
  */
-export const addProblem = ({ id, name, people = [] }) => idProblem(id, people) ?? nameProblem(name);
+export const fieldValue = raw => (typeof raw === 'string' && raw.trim() ? raw : null);
+
+/**
+ * 받을 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺌("/researcher-agent" → "researcher-agent"). 대문자는 고치지 않음(검사에서 거절).
+ * @param {string|null} value
+ * @returns {string|null} 없는 값이면 null
+ */
+export const harnessName = value => (typeof value === 'string' ? value.trim().replace(/^[/@]/, '') : null);
+
+/**
+ * 역할 정의 검사.
+ * @param {string|null} value 칸의 값(fieldValue). null 이면 없는 값이라 맞음
+ * @returns {'harness_format'|null}
+ */
+export function harnessProblem(value) {
+  if (value == null) return null;
+  const name = harnessName(value);
+  return name !== null && name.length <= HARNESS_MAX && HARNESS_FORM.test(name) ? null : 'harness_format';
+}
+
+/**
+ * 하는 일 검사.
+ * @param {string|null} value 칸의 값(fieldValue). null 이면 없는 값이라 맞음
+ * @returns {'about_format'|null}
+ */
+export function aboutProblem(value) {
+  if (value == null) return null;
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text !== '' && [...text].length <= ABOUT_MAX && !UNSAFE.test(text) ? null : 'about_format';
+}
+
+/**
+ * 더하기 몸통의 첫 까닭(서버와 같은 차례: 번호 · 이름 · 역할 정의 · 하는 일).
+ * @param {{id: *, name: *, harness?: string|null, about?: string|null, people?: object[]}} input
+ * @returns {string|null}
+ */
+export const addProblem = ({ id, name, harness = null, about = null, people = [] }) => idProblem(id, people) ?? nameProblem(name) ?? harnessProblem(harness) ?? aboutProblem(about);
 
 /**
  * 같은 번호의 뺀 역할: 더하면 되살아남(지난 댓글과 기록이 이어짐).
@@ -161,6 +205,19 @@ export const TEXT = {
   nameCount: count => `${count}/${NAME_MAX}`,
   renamed: '이름을 바꿨어요. 지난 기록도 새 이름으로 보여요.',
 
+  // 역할 정의 · 하는 일: 역할 줄 이름 아래 흐린 한 줄, [고치기](둘 다 없으면 두 칸 이름)를 누르면 칸 둘. 더하기 폼에도 같은 칸
+  harnessLabel: '역할 정의',
+  harnessPlaceholder: '예: researcher-agent',
+  harnessHint: 'Claude Code의 에이전트나 스킬 이름이에요. 이 역할로 새로 듣는 대화가 그 정의를 읽고 일해요. /researcher-agent처럼 붙여 넣어도 이름만 남아요.',
+  aboutLabel: '하는 일',
+  aboutPlaceholder: '예: 화면 디자인과 문구',
+  aboutHint: '역할을 알아보게 하는 한 줄이에요. 대화와 명령에 참고로 함께 가요.',
+  harnessLine: name => `역할 정의 ${name}`,
+  define: '고치기',
+  defineEmpty: '역할 정의 · 하는 일',
+  defined: '바꿨어요. 새로 듣는 대화부터 이 정의를 읽어요.',
+  changed: '바꿨어요.',
+
   // 역할 더하기 폼
   addTitle: '역할 더하기',
   addButton: '더하기',
@@ -222,6 +279,16 @@ const PROBLEM = {
   id_reserved: ({ id }) => `'${id}'는 Open ticket이 쓰는 낱말이라 못 써요`,
   id_taken: ({ id }) => `이미 있는 번호예요: ${id}`,
   name_format: ({ count = 0 }) => (count > NAME_MAX ? `12자 안으로 적어 주세요(지금 ${count}자)` : '12자 안으로 적어 주세요'),
+  // 역할 정의: 꼴은 맞는데 길기만 하면 글자 수, 그 밖은 이름 꼴. 하는 일: 길면 글자 수, 아니면 못 넣는 글자
+  harness_format: ({ harness }) => {
+    const name = harnessName(harness) ?? '';
+    return name.length > HARNESS_MAX && HARNESS_FORM.test(name) ? `${HARNESS_MAX}자 안으로 적어 주세요(지금 ${name.length}자)`
+      : "이름만 적어 주세요. 영어 소문자, 숫자, '-'만 쓰고 경로와 점은 못 써요";
+  },
+  about_format: ({ about }) => {
+    const count = [...String(about ?? '').trim()].length;
+    return count > ABOUT_MAX ? `${ABOUT_MAX}자 안으로 적어 주세요(지금 ${count}자)` : '안 보이는 글자는 빼고 적어 주세요';
+  },
   hosting: ({ name, hosted = [], action }) => (action === 'remove'
     ? `${name}${subjectParticle(name)} 대신 받던 ${list(hosted)}부터 다른 대화로 옮겨 주세요`
     : `${name}${topicParticle(name)} ${list(hosted)}${objectParticle(lastOf(hosted))} 대신 받고 있어 맡길 수 없어요`),
@@ -237,7 +304,8 @@ const PROBLEM = {
 /**
  * 까닭 이름의 화면 글.
  * @param {string} reason 까닭 이름(규격 Ⅴ-1 의 details.reason)
- * @param {object} [values={}] 끼울 값: id(번호), name(역할 이름), count(이름 글자 수), hosted(대신 받는 역할 이름들), action('host' · 'remove')
+ * @param {object} [values={}] 끼울 값: id(번호), name(역할 이름), count(이름 글자 수), hosted(대신 받는 역할 이름들), action('host' · 'remove'),
+ *   harness · about(칸에 적은 역할 정의 · 하는 일)
  * @returns {string} 모르는 까닭이면 ''
  */
 export const problemText = (reason, values = {}) => PROBLEM[reason]?.(values) ?? '';

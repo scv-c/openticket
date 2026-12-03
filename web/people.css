@@ -28,6 +28,12 @@
 }
 .worker-name { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--brand-size-lead); font-weight: 700; }
 .worker-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--who); }
+/* 하는 일: 이름 옆 흐린 12px 한 줄, 길면 말줄임(마우스를 올리면 다 보임). 자리가 10em 도 안 남으면 대화 자리가 다음 줄로 */
+.worker-about {
+  flex: 1 1 10em; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--brand-size-xs); color: var(--brand-text-muted);
+}
 .seat { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; }
 .session {
   display: inline-flex; align-items: center; gap: 8px;

@@ -47,7 +47,8 @@ const ownerSection = card => activeRole(state.data?.people ?? [], card.owner);
 
 function render() {
   if (!state.data) return;
-  const key = workers().map(worker => `${worker.id}:${worker.kind}`).join('|');
+  // 구역 틀은 참여자 · 이름 · 하는 일 · 역할 정의가 바뀔 때 다시 만듦(보드 설정에서 바꾸면 바로 보이게)
+  const key = JSON.stringify(workers().map(worker => [worker.id, worker.kind, worker.name, worker.about, worker.harness]));
   if (peopleEl.dataset.key !== key) {
     peopleEl.dataset.key = key;
     buildWorkers();
@@ -60,7 +61,8 @@ function render() {
   placeThread();
 }
 
-/* 구역 틀을 한 번 만듦(참여자가 바뀔 때만). 나의 구역에는 내 차례 자리, AI 역할에는 '연결하는 법' 단추와 펴는 자리. 맨 아래 역할 더하기 상자 */
+/* 구역 틀을 한 번 만듦(참여자가 바뀔 때만). 나의 구역에는 내 차례 자리, AI 역할에는 '연결하는 법' 단추와 펴는 자리. 맨 아래 역할 더하기 상자.
+   AI 역할의 이름 옆에 하는 일(흐린 한 줄, 길면 말줄임), 역할 정의는 이름에 마우스를 올리면. 두 값은 남이 건넨 보드의 글일 수 있어 글로만 넣음 */
 function buildWorkers() {
   peopleEl.innerHTML = workers().map(worker => {
     const p = person(worker.id);
@@ -69,10 +71,12 @@ function buildWorkers() {
       ? '<div class="turns-wrap"><h3 class="sub">내 차례 <span class="count" id="turn-count"></span></h3><div class="turns"></div></div>'
       : '';
     const ai = p.kind === 'ai';
+    const harness = ai && worker.harness ? ` title="${escapeHtml(TEXT.harnessLine(worker.harness))}"` : '';
+    const about = ai && worker.about ? `<span class="worker-about" title="${escapeHtml(worker.about)}">${escapeHtml(worker.about)}</span>` : '';
     return `
     <section class="worker${p.kind === 'human' ? ' is-human' : ''}" data-owner="${id}" style="--who:${escapeHtml(p.color)}" aria-labelledby="name-${id}">
       <header class="worker-head">
-        <h2 class="worker-name" id="name-${id}"><i></i>${escapeHtml(p.name)}</h2>
+        <h2 class="worker-name" id="name-${id}"${harness}><i></i>${escapeHtml(p.name)}</h2>${about}
         <div class="seat"><span class="session" hidden></span>${ai
           ? `<button class="howto-btn" type="button" aria-expanded="false" aria-controls="how-${id}" hidden>연결하는 법${ICON.chevron}</button>` : ''}</div>
         <div class="worker-meta"><span class="counts"></span><button class="looking" type="button" hidden></button></div>
