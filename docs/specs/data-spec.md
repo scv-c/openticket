@@ -311,6 +311,23 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - 보드 답의 `check` 는 마지막 점검 결과 `{count, problems, at, seq}`: `count` · `problems` 는 `board.checked` 의 `data` 와 같고, `at` 은 마지막으로 점검한 때, `seq` 는 그 결과를 알린 `board.checked` 의 차례 번호(점검 전이면 `at` · `seq` 가 null)
 - 보드 답의 `sample` · `place` · `command`(위 표의 칸에 더해): `sample` 은 시연 보드면 `true`(Ⅳ-1). `place` 는 `{project, board, path}`(프로젝트 폴더 이름, 보드 폴더 이름, 보드 폴더의 절대 경로), `command` 는 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분(`node /…/src/cli/main.js`, 셸이 가르는 글자가 든 경로는 작은따옴표로 감쌈. 뒤에 명령과 인자를 붙여 그대로 침). 둘은 서버가 뜰 때 셈하고 파일에는 안 적음. 화면이 자료 자리와 복사할 명령을 그리는 재료. 이 답도 위의 `Host` · `Origin` 검사를 거쳐 다른 출처의 페이지는 못 받음
 - 참여자 바꾸기의 `id` 는 바꿀 역할. 더하기는 `name`(그리고 `host`), 이름 바꾸기는 `name`, 맡기기는 `host`, 빼기는 `to`(넘겨받을 역할, 꼭). 더하면 색 자리를 매김. 빼면 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 번호 차례로 `to` 에게 옮김(답의 `moved`). 답의 `before` 는 바꾸기 전 줄(새로 더하면 null), `sameInitial` 은 이름 첫 글자가 같은 다른 AI 역할(더할 때만), `listening` 은 그 역할로 듣는 중인 대화가 있나. 못 빼는 것: 마지막 AI 역할, 다른 역할을 맡고 있는 역할. 화면 줄로 `config` 가 나감
+- 참여자 바꾸기는 명령 `people` 과 화면(보드 설정)이 함께 부름. 화면에서 부르면 한 사람은 `me`, 기록은 `config.changed`(아무도 안 깨움). 틀리면 `details.reason` 에 까닭 이름(아래 표, `invalid_field` 는 `details.field` 가 `people`)을 실음: 화면은 이 이름으로 자기 글을 고르고, `message` 는 명령에 찍는 글 그대로(`--to` 같은 명령 꼴이 섞일 수 있음). 몸통의 모양이 틀린 것(`bad_request`, 모르는 칸의 `invalid_field`)에는 까닭 이름이 없음
+
+| `details.reason` | 언제 | `code` |
+|---|---|---|
+| `id_format` | 더하기: 번호가 영어 소문자 2~16자가 아님 | `invalid_field` |
+| `id_reserved` | 더하기: 못 쓰는 번호(Ⅰ의 5) | `invalid_field` |
+| `id_taken` | 더하기: 빼지 않은 역할과 번호가 겹침(뺀 역할의 번호면 되살림) | `invalid_field` |
+| `name_format` | 더하기 · 이름 바꾸기: 이름이 빈 글이거나 여러 줄이거나 12자를 넘음 | `invalid_field` |
+| `id_unknown` | 이름 바꾸기 · 맡기기 · 빼기: 없는 역할(사람 `me` 도) | `not_found` |
+| `id_removed` | 이름 바꾸기 · 맡기기 · 빼기: 이미 뺀 역할 | `invalid_field` |
+| `host_invalid` | 더하기 · 맡기기: 맡을 역할이 없거나 뺐거나 자기 자신이거나, 그 역할도 맡겨져 있음 | `invalid_field` |
+| `hosting` | 맡기기 · 빼기: 이 역할이 다른 역할을 대신 받고 있음 | `invalid_field` |
+| `last_ai` | 빼기: 마지막 AI 역할 | `invalid_field` |
+| `handover_missing` | 빼기: 넘겨받을 역할(`to`)이 없음 | `invalid_field` |
+| `handover_invalid` | 빼기: 넘겨받을 역할이 없거나 뺐거나 자기 자신이거나 사람 | `invalid_field` |
+| `people_invalid` | 바꾸기 전의 참여자가 이미 틀림(손으로 고친 `config.json`. 서버는 그런 설정으로 뜨지 않아 서버 없이 친 명령에서만) | `invalid_field` |
+
 - 옮기기의 `status` 는 칸 번호나 종류 이름(그 종류의 첫 칸). 답의 `auto: true` 는 자동으로 끝남, `held: [{id, kind}]` 는 사람의 고르기 · 답하기가 남아 머묾(Ⅵ-2)
 - 설정 바꾸기의 `moves` 는 `{빠지는 칸: 옮길 칸}`. 없으면 같은 종류의 첫 칸으로, 둘 다 없으면 `invalid_field`. 답의 `changed` 는 `{statuses?, approveDone?}`(`[전, 후]`), `moved` 는 `[{id, from, to}]`, `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`
 - 들여오기의 초안 = `{ref, level, title, parent, status?, owner?, start?, due?, summary?, steps?, overview?, doneAt?}`. `ref` 는 초안끼리 겹치지 않는 이름(번호 모양은 안 됨), `parent` 는 앞줄 초안의 `ref` 나 이미 있는 번호, `status` 는 칸 번호나 종류 이름(없으면 첫 시작 전 칸, 끝남 종류면 끝난 때를 `doneAt` · 마감 · 지금 차례로 채움). 규칙은 만들기 · 고치기와 같고, 한 장이라도 틀리면 아무것도 안 만듦(`details.errors` 에 줄마다 까닭). 답의 `created` 는 `[{ref, id}]`, `changes` 는 날짜가 함께 바뀐 기존 티켓
