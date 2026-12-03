@@ -184,3 +184,11 @@ test('표시가 생기기 전의 보드(run/ 에 표시 파일이 없음): 한 �
   const marks = readFileSync(join(dir, 'run', 'origin.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual([Object.keys(marks[0]), marks.slice(1).map((m) => m.seq ?? `${m.ticket}:${m.n}`)], [['owner'], ['T-1:2', 3]]);
 });
+
+test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {
+  const dir = await newBoard();
+  writeFileSync(join(dir, 'tickets', 'T-2.md'), `---\nid: T-2\nlevel: task\ntitle: 가입 화면\nstatus: todo\nowner: ai\norder: 2\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);
+  for (const id of ['T-1', 'T-2']) appendFileSync(join(dir, 'tickets', `${id}.comments.md`), `### 1 me ${AT} {"intent":"ask","to":["ai"]}\n남이 적어 둔 물음\n`);
+  assert.equal(cli(dir, ['turn', '--as', 'ai']).stdout.trim().split('\n').at(-1),
+    'openticket file: 파일에 있던 댓글 2건(T-1:c1 · T-2:c1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-1 · openticket show T-2');
+});

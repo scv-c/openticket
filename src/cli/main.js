@@ -388,13 +388,14 @@ const COMMANDS = {
       return { viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)) };
     });
     const mine = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
-    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고 끝에 한 줄(--json 은 맨 위 칸 fromFile 에 그 번호들)
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고 끝에 한 줄(--json 은 맨 위 칸 fromFile 에 그 번호들).
+    // 읽는 길은 티켓마다(셋까지) openticket show 명령 하나씩
     const shown = mine.filter((r) => !fromFile.has(r.id));
     const skipped = mine.filter((r) => fromFile.has(r.id));
     const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).map(idText).join(', ')}`);
     const line = (r) => `${KIND_NAMES[r.kind]} ${r.id} ${idText(r.by)}${hosted(r)}: ${oneLine(r.ask)}`;
     const notice = skipped.length && t('cli.turnFromFile', {
-      n: skipped.length, ids: skipped.slice(0, 5).map((r) => r.id).join(' · ') + (skipped.length > 5 ? ' …' : ''), tickets: [...new Set(skipped.map((r) => r.ticket))].slice(0, 3).join(' · '),
+      n: skipped.length, ids: skipped.slice(0, 5).map((r) => r.id).join(' · ') + (skipped.length > 5 ? ' …' : ''), tickets: [...new Set(skipped.map((r) => r.ticket))].slice(0, 3).join(' · openticket show '),
     });
     return {
       data: shown, ...(skipped.length && { more: { fromFile: skipped.map((r) => r.id) } }),
