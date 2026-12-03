@@ -181,3 +181,19 @@ test('보통 파일이 아닌 티켓 · 기록 · 잠금 파일(이름 붙은 �
   const broken = cli(dir, 'list');
   assert.deepEqual([broken.status, broken.stderr.trim()], [1, 'openticket: 보통 파일이 아니라 읽지 않음: events.jsonl (broken_file)']);
 });
+
+test('tickets/ 폴더가 없는 보드(빈 폴더는 git 이 안 실음): 읽는 명령은 티켓 없이, 쓰는 명령은 폴더를 만들고 씀, 서버도 뜸', async () => {
+  const { dir } = await sampleBoard();
+  rmSync(join(dir, 'tickets'), { recursive: true });
+  rmSync(join(dir, 'images'), { recursive: true });
+  const listed = cli(dir, 'list');
+  assert.deepEqual([listed.status, listed.stderr], [0, '']);
+  const made = cli(dir, 'new', 'task', '빈 보드의 첫 일');
+  assert.deepEqual([made.status, made.stderr], [0, ''], made.stderr);
+  assert.match(cli(dir, 'list').stdout, /빈 보드의 첫 일/);
+  rmSync(join(dir, 'tickets'), { recursive: true });
+  await quiet(async () => {
+    const server = await startServer({ dir, port: 0 });
+    await server.close();
+  });
+});

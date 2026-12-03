@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { existsSync, lstatSync, realpathSync, watch } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative as relativePath, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -349,7 +349,9 @@ export async function loadBoard(dir) {
     ...(!origin.owned && { listeners: [], cursors: table(), pointer: table() }),
   };
   await mkdir(join(dir, 'run'), { recursive: true });
-  for (const name of await readdir(join(dir, 'tickets'))) await reloadFile(state, name);
+  // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 없이 읽음. 쓸 때 만듦(commit)
+  const names = await readdir(join(dir, 'tickets')).catch((error) => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
+  for (const name of names) await reloadFile(state, name);
   return state;
 }
 
@@ -446,6 +448,7 @@ export async function commit(state, { config = null, tickets = [], comments = []
     await mkdir(join(state.dir, 'images', ticket), { recursive: true });
     await writeAtomic(state.dir, join(state.dir, 'images', ticket, file), bytes);
   }
+  if (tickets.length || comments.length) await mkdir(join(state.dir, 'tickets'), { recursive: true });
   for (const ticket of tickets) {
     const path = join(state.dir, 'tickets', `${ticket.id}.md`);
     const text = formatTicket(ticket);
@@ -590,6 +593,8 @@ export function watchConfig(dir, onChange) {
  */
 export function watchTickets(dir, onChange) {
   const timers = new Map();
+  // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)면 만들고 지켜봄
+  mkdirSync(join(dir, 'tickets'), { recursive: true });
   return watch(join(dir, 'tickets'), (type, name) => {
     if (!name || !TICKET_FILE.test(name)) return;
     clearTimeout(timers.get(name));
