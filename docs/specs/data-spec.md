@@ -301,7 +301,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `GET /api/requests?to=&state=` · `/api/events?since=&ticket=` | 요청과 "내 차례"(Ⅳ-6) · 기록(티켓 상세의 기록도) | → `[요청]` · `[봉투]` |
 | `GET` · `PUT /api/pointer` | 가리키기 | `{ticket}`(있는 티켓 번호나 null. 아니면 `not_found`) → 가리키기 |
 | `GET /api/stream`, `/api/wait`, `/api/watch` | 화면 실시간 줄(SSE) · 기다리기(명령 전용, Ⅴ-3) | 아래 |
-| `GET /images/<id>/<파일>` · `/` | 그림 보기(보드의 `images/` 안만) · 화면 파일(`web/`). 화면 파일의 모든 답(글꼴, 없는 파일의 404 도)에 `Content-Security-Policy: script-src 'self'; frame-ancestors 'none'` 과 `X-Frame-Options: DENY`(스크립트는 같은 출처의 파일만, 인라인 손잡이도 막힘. 다른 출처의 페이지가 화면을 틀 안에 그리지 못함). 글꼴 묶음(받는 파일이 `web/fonts/` 안)은 `Cache-Control: public, max-age=604800` 과 `ETag`, `If-None-Match` 가 같으면 304. 그 밖의 화면 파일은 캐시 머리 없음 | |
+| `GET /images/<id>/<파일>` · `/` | 그림 보기(보드의 `images/` 안만) · 화면 파일(`web/`). 화면 파일의 모든 답(글꼴, 없는 파일의 404 도)에 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'` 과 `X-Frame-Options: DENY`(스크립트 · 그림 · 글꼴 · 요청은 같은 출처의 것만이라 화면이 바깥 주소로 아무것도 보내지 않음. 인라인 손잡이도 막힘. style 요소는 같은 출처의 파일만, style 속성은 받음. 다른 출처의 페이지가 화면을 틀 안에 그리지 못함). 글꼴 묶음(받는 파일이 `web/fonts/` 안)은 `Cache-Control: public, max-age=604800` 과 `ETag`, `If-None-Match` 가 같으면 304. 그 밖의 화면 파일은 캐시 머리 없음 | |
 
 - `confirm` 은 사람이 받아들인 알림 종류의 목록(`["shrinkOutside", "cascadeDates"]`), `dryRun: true` 는 쓰지 않고 `changes` 만 돌려받기(확인 검사는 그대로 해서 `needs_confirm` 도 옴). `needs_confirm` 의 `details.kinds` 에는 아직 확인이 필요한 종류만 담음. 댓글의 `intent` · `to` 가 빠지면 `note` · `[]`
 - 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠

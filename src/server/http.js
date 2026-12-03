@@ -20,8 +20,10 @@ const FONT_CACHE = 'public, max-age=604800';
 // 모든 답에: 다른 출처의 페이지가 이 답을 그림 · 스크립트 · object 로 불러 쓰지 못하게(브라우저가 막음, 있든 없든 같게)
 export const SAME_ORIGIN = { 'cross-origin-resource-policy': 'same-origin' };
 // 화면 파일의 정책(화면 파일의 모든 답에, 글꼴 답도): 스크립트는 같은 출처의 파일만(화면에 보드의 글이 잘못 끼어도 스크립트로 돌지 않게.
-// 인라인 손잡이도 막힘), 다른 출처의 페이지가 화면을 틀(frame) 안에 그리지 못하게. X-Frame-Options: DENY 는 frame-ancestors 를 모르는 브라우저용
-const PAGE_HEADERS = { 'content-security-policy': "script-src 'self'; frame-ancestors 'none'", 'x-frame-options': 'DENY', ...SAME_ORIGIN };
+// 인라인 손잡이도 막힘), 그림 · 글꼴 · 요청 · 그 밖의 것도 같은 출처만(화면이 바깥 주소로 아무것도 보내지 않게), style 요소는 같은 출처의 파일만이고
+// style 속성(화면이 색 · 자리를 넣는 곳)은 받음, 다른 출처의 페이지가 화면을 틀(frame) 안에 그리지 못하게. X-Frame-Options: DENY 는 frame-ancestors 를 모르는 브라우저용
+const PAGE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'";
+const PAGE_HEADERS = { 'content-security-policy': PAGE_POLICY, 'x-frame-options': 'DENY', ...SAME_ORIGIN };
 const MAX_BODY = 1_000_000;
 
 export const send = (res, status, payload) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...SAME_ORIGIN }).end(JSON.stringify(payload));

@@ -45,6 +45,8 @@ function open(path, headers, until) {
 }
 
 const PLAN = { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-plan', 'x-openticket-as': 'plan' };
+// 화면 파일의 정책: 스크립트 · 그림 · 글꼴 · 요청은 같은 출처의 것만, style 요소는 같은 출처의 파일만 · style 속성은 받음, 틀 안에 안 그려짐
+const PAGE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'";
 
 test('사람이 카드를 옮기면 plan 의 기다리기가 규격 모양의 줄을 찍고 끝남', async () => {
   const waiting = open('/api/wait', PLAN);
@@ -176,7 +178,7 @@ test('화면 파일: 글꼴은 font/woff2 에 한 주 캐시와 ETag, 같은 것
   assert.deepEqual([page.headers.get('content-type'), page.headers.get('cache-control'), page.headers.get('etag')], ['text/javascript; charset=utf-8', null, null]);
   await page.text();
   const index = await fetch(`${base}/`);
-  assert.equal(index.headers.get('content-security-policy'), "script-src 'self'; frame-ancestors 'none'");
+  assert.equal(index.headers.get('content-security-policy'), PAGE_POLICY);
   await index.text();
   assert.deepEqual((await api('GET', '/api/board')).data.delivery, { defaultSession: null, defaultMode: 'session' });
 });
@@ -193,16 +195,16 @@ test('파일을 직접 고쳐도 같은 날짜 셈: 맞닿은 상위가 따라 �
   assert.match(await readFile(join(dir, 'tickets', 'T-8.md'), 'utf8'), /^due: 2026-12-09$/m);
 });
 
-test('화면 파일은 다른 출처의 페이지 틀(frame) 안에 그려지지 않음: frame-ancestors \'none\' 과 X-Frame-Options: DENY. 스크립트 정책은 그대로', async () => {
-  for (const path of ['/', '/detail.html', '/app.js']) {
+test('화면 파일의 정책: 바깥 주소로 그림 · 요청 · 글꼴을 보내지 못함(같은 출처만, style 속성은 받음). 다른 출처의 페이지 틀(frame) 안에 그려지지 않음', async () => {
+  for (const path of ['/', '/detail.html', '/gantt.html', '/people.html', '/app.js']) {
     const page = await fetch(base + path);
-    assert.deepEqual([page.status, page.headers.get('content-security-policy'), page.headers.get('x-frame-options')], [200, "script-src 'self'; frame-ancestors 'none'", 'DENY'], path);
+    assert.deepEqual([page.status, page.headers.get('content-security-policy'), page.headers.get('x-frame-options')], [200, PAGE_POLICY, 'DENY'], path);
     await page.text();
   }
 });
 
 test('화면 파일의 모든 답에 정책 머리글(글꼴 답, 없는 파일의 404 도). 글꼴의 캐시 머리글은 받은 파일이 글꼴 묶음일 때만, 전과 같게', async () => {
-  const POLICY = ["script-src 'self'; frame-ancestors 'none'", 'DENY'];
+  const POLICY = [PAGE_POLICY, 'DENY'];
   const policy = (res) => [res.headers.get('content-security-policy'), res.headers.get('x-frame-options')];
   for (const path of ['/fonts/..%2f/people.html', '/fonts/..%2Fdetail.html']) {
     const page = await fetch(base + path);
