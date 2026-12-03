@@ -74,10 +74,12 @@ test('표시가 든 문장: Html 로 끝나는 열쇠만 표시(b · span · cod
     assert.ok(tagsOf(ko.text[key])[0], `${key}: 표시가 없음`);
     for (const tags of tagsOf(en.text[key])) assert.equal(tags, tagsOf(ko.text[key])[0], key);
   }
-  // 부르는 길: Html 열쇠는 tHtml( 의 첫 인자로만, tHtml 에는 Html 열쇠만
+  // 부르는 길: Html 열쇠는 tHtml( 의 첫 인자로만, tHtml 에는 Html 열쇠만.
+  // tHtml · tSplit 의 열쇠는 따옴표 글로만(변수로 부르면 앞의 둘이 못 보고, tHtml 은 없는 열쇠를 이스케이프 없이 그대로 돌려줌)
   const code = await webCode();
   for (const match of code.matchAll(/'([a-z]+(?:\.[A-Za-z0-9]+)+Html)'/g)) assert.match(code.slice(match.index - 6, match.index), /tHtml\($/, match[1]);
   for (const [, key] of code.matchAll(/\btHtml\(\s*'([^']+)'/g)) assert.ok(isHtmlKey(key), key);
+  assert.deepEqual([...code.matchAll(/(?<!function )\bt(?:Html|Split)\(\s*(?![\s'])[^\n]{0,40}/g)].map(match => match[0]), []);
 });
 
 test('tHtml: 묶음의 표시는 그대로, 끼운 값과 그 조사는 이스케이프', () => {
@@ -206,8 +208,9 @@ const htmlTemplatesOf = src => templatesOf(src).filter(template => HTML_TAG.test
 const unescapedIn = src => htmlTemplatesOf(src).flatMap(template => template.exprs.filter(expr => UNESCAPED_T.test(expr)));
 
 // 화면 글은 맨 글이라, HTML 문자열 틀(innerHTML · setHtml 로 들어갈 템플릿 글)에 넣을 때는 escapeHtml(t(…)) 로 감싼다는 약속을 지키게 함.
-// 한계(가장 단순한 규칙): 템플릿 글만 봄(+ 로 잇거나 배열을 join 한 HTML 은 못 봄), t 의 글을 변수에 담아 끼우면 못 봄,
-// t 를 다른 이름으로 불러오거나 escapeHtml( t( 처럼 띄워 쓰면 잘못 봄. 그래서 틀 안에서 바로 escapeHtml(t(…)) 로 씀
+// 한계(가장 단순한 규칙): 템플릿 글만 봄(+ 로 잇거나 배열을 join 한 HTML, 틀 글 없이 innerHTML = t(…) 로 넣는 것은 못 봄),
+// t 의 글을 변수에 담거나 그 글을 돌려주는 글 함수(heldLabel 같은)의 결과를 끼우면 못 봄,
+// t 를 다른 이름으로 불러오거나 escapeHtml( t( 처럼 띄워 쓰면 잘못 봄. 그래서 틀 안에서 바로 escapeHtml(t(…)) 로 쓰고, 변수 · 글 함수의 결과도 escapeHtml 로 감쌈
 test('HTML 틀 글 안의 화면 글은 escapeHtml(t(…)) 로만: 틀의 글과 끼운 값이 마크업으로 풀리지 않게', async ctx => {
   // 셈이 맞는지 먼저: 걸러야 할 것과 넘겨야 할 것
   assert.equal(unescapedIn("a = `<b>${t('x')}</b>`;").length, 1);

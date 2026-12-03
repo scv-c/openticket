@@ -114,7 +114,7 @@ function cardBodyHtml(card) {
     <div class="card-id">${parent ? `<span class="parent">${escapeHtml(shownName(parent.title))}</span><span class="sep">›</span>` : ''}${escapeHtml(card.id)}</div>
     <h3 class="card-title">${escapeHtml(card.title)}</h3>
     ${card.summary ? `<p class="card-sum">${escapeHtml(card.summary)}</p>` : ''}
-    <div class="card-meta">${held ? `<span class="held">${held}</span>` : ''}${owner ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i>${escapeHtml(owner.name)}</span>` : ''}${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>
+    <div class="card-meta">${held ? `<span class="held">${escapeHtml(held)}</span>` : ''}${owner ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i>${escapeHtml(owner.name)}</span>` : ''}${due ? `<span class="due${due.late ? ' late' : ''}">${escapeHtml(due.text)}</span>` : ''}${total ? `<span class="ratio">${done}/${total}</span>` : ''}</div>
     ${total ? `<div class="bar" aria-hidden="true">${segments}</div>` : ''}`;
 }
 
