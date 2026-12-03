@@ -15,7 +15,7 @@ import { isCount, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { aboutText, changePeople, harnessText, personOf, rolesHeardBy } from '../core/people.js';
-import { listReports, listRequests } from '../core/requests.js';
+import { fromFileRequest, listReports, listRequests } from '../core/requests.js';
 import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
@@ -381,11 +381,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const result = every() ? await queueCheck() : await scanFiles(state).then((files) => ({ problems: checkBoard(state, files), images: files.filter((file) => file.head).length }));
       return ok(res, { problems: result.problems, tickets: Object.keys(state.tickets).length, images: result.images, maxBytes: state.config.content.maxBytes });
     }
-    // 요청과 내 차례(/api/requests), 새로 끝난 일(/api/reports, 요청과 같은 모양에 kind report · seq). 둘 다 ?to=&state= 로 거름
+    // 요청과 내 차례(/api/requests), 새로 끝난 일(/api/reports, 요청과 같은 모양에 kind report · seq). 둘 다 ?to=&state= 로 거름.
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에서 온 답하기 · 참고에는 댓글과 같은 칸 origin: 'file'
     if (route === 'GET /api/requests' || route === 'GET /api/reports') {
       const [to, want] = [url.searchParams.get('to'), url.searchParams.get('state')];
       if (want && !['waiting', 'done'].includes(want)) fail('bad_request', 'state는 waiting이나 done');
-      const list = route === 'GET /api/reports' ? listReports(state) : listRequests(state);
+      const list = route === 'GET /api/reports' ? listReports(state) : listRequests(state).map((r) => (fromFileRequest(state, r) ? { ...r, origin: 'file' } : r));
       return ok(res, list.filter((r) => (!to || r.to.includes(to)) && (!want || r.state === want)));
     }
     // 새로 끝난 일을 봄: 그 사람이 본 차례 번호를 run/seen.json 에(댓글 읽음과 같이 git 에 안 올라감). 줄어들지 않음.

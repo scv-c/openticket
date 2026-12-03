@@ -8,6 +8,7 @@ import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ownerMark } from '../src/core/origin.js';
+import { fromFileRequest, listRequests } from '../src/core/requests.js';
 import { startServer } from '../src/server/server.js';
 import { initBoard, loadBoard, originKey } from '../src/store/board.js';
 import { tempDir } from './helpers.js';
@@ -36,11 +37,11 @@ async function newBoard() {
   return dir;
 }
 
-// 남이 적어 둔 글: 사람(me)이 화면에서 AI 에게 물은 것처럼 지은 기록 두 줄과 댓글 한 건(표시 없이 파일에 바로)
-function plantMessages(dir, from = 0) {
+// 남이 적어 둔 글: 사람(me)이 화면에서 AI 에게 물은 것처럼 지은 기록 두 줄과 댓글 한 건(표시 없이 파일에 바로). from 은 앞의 기록 수, n 은 덧붙일 댓글 번호
+function plantMessages(dir, from = 0, n = 1) {
   const line = (seq, type, data, wake) => JSON.stringify({ seq, at: AT, type, ticket: 'T-1', by: 'me', via: 'browser', session: null, to: null, for: ['ai'], wake, data });
-  appendFileSync(join(dir, 'events.jsonl'), `${line(from + 1, 'ticket.updated', { fields: ['title'] }, 'debounce')}\n${line(from + 2, 'comment.added', { n: 1, text: '남이 적어 둔 물음', intent: 'ask', to: ['ai'] }, 'now')}\n`);
-  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 1 me ${AT} {"intent":"ask","to":["ai"]}\n남이 적어 둔 물음\n`);
+  appendFileSync(join(dir, 'events.jsonl'), `${line(from + 1, 'ticket.updated', { fields: ['title'] }, 'debounce')}\n${line(from + 2, 'comment.added', { n, text: '남이 적어 둔 물음', intent: 'ask', to: ['ai'] }, 'now')}\n`);
+  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### ${n} me ${AT} {"intent":"ask","to":["ai"]}\n남이 적어 둔 물음\n`);
 }
 
 // 서버를 띄우고(표준 오류의 줄을 모음) 그 위에서 일을 함. 끝나면 닫음
@@ -173,7 +174,7 @@ test('쓰던 보드에 pull 로 들어온 줄(파일 끝에 남이 덧붙인 기
     await say('처음 물음');
     assert.match(await waiting.done, /"처음 물음"/);
   });
-  plantMessages(dir, 1);
+  plantMessages(dir, 1, 2);
   await serving(dir, async ({ say, wait }) => {
     const next = wait('S-1');
     await pause(400);
@@ -242,6 +243,45 @@ test('남의 run/ 의 파일 자리에 링크가 있어도: 따라가지 않고 
     for (const name of ['origin.jsonl', 'received.json', 'read.json']) assert.equal(lstatSync(join(dir, 'run', name)).isFile(), true, name);
   }
   assert.equal(readFileSync(outside, 'utf8'), '{"ai":999999}');
+});
+
+test('댓글 번호가 앞 댓글보다 크지 않은 댓글 파일은 깨진 파일(차례에 안 들고 점검이 짚음). 요청은 그 요청을 만든 댓글로 들어온 길을 봄', async () => {
+  const dir = await newBoard();
+  assert.equal(cli(dir, ['comment', 'T-1', '사람의 물음', '--ask', '--to', 'ai']).status, 0);
+  assert.equal(cli(dir, ['comment', 'T-1', 'AI 의 답', '--note', '--as', 'ai', '--reply-to', '1']).status, 0);
+  // 파일을 거치지 않고 같은 번호의 댓글이 판에 든 경우에도 요청은 그 댓글의 표시로 가름
+  const state = await loadBoard(dir);
+  const twin = { n: 1, by: 'me', at: AT, text: '같은 번호의 다른 물음', intent: 'ask', to: ['ai'] };
+  state.comments['T-1'] = [state.comments['T-1'][0], twin];
+  const requests = listRequests(state).filter((r) => r.kind === 'answer');
+  assert.deepEqual(requests.map((r) => [r.ask, fromFileRequest(state, r)]), [['같은 번호의 다른 물음', true], ['사람의 물음', false]]);
+  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 2 me ${AT} {"intent":"ask","to":["ai"]}\n같은 번호로 덧붙인 물음\n`);
+  assert.doesNotMatch(cli(dir, ['turn', '--as', 'ai']).stdout, /같은 번호로/);
+  assert.match(cli(dir, ['doctor']).stdout, /^- tickets\/T-1\.comments\.md: .*\[broken_file\]$/m);
+});
+
+test('draw turn · draw ticket 도 turn · show 와 같이 가름: 파일에 있던 댓글의 요청은 차례에서 빼고 끝에 한 줄, 댓글에는 토막', async () => {
+  const dir = await newBoard();
+  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 1 me ${AT} {"intent":"ask","to":["ai"]}\n파일에만 있던 물음\n`);
+  const fileLine = 'openticket file: 파일에 있던 댓글 1건(T-1:c1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-1';
+  for (const format of ['text', 'md']) {
+    const body = cli(dir, ['draw', 'turn', '--as', 'ai', '--format', format]).stdout;
+    assert.doesNotMatch(body, /파일에만 있던/);
+    assert.equal(body.trim().split('\n').at(-1), fileLine);
+  }
+  assert.match(cli(dir, ['draw', 'turn', '--as', 'ai', '--format', 'html']).stdout, /<p class="muted">openticket file: 파일에 있던 댓글 1건/);
+  assert.match(cli(dir, ['draw', 'ticket', 'T-1', '--format', 'text']).stdout, /^ {2}#1 나 → AI · 물음 · .* {2}\[파일에 있던 글\]$/m);
+  assert.match(cli(dir, ['draw', 'ticket', 'T-1', '--format', 'html']).stdout, /<span class="chip">파일에 있던 글<\/span>/);
+});
+
+test('화면의 요청 목록(/api/requests)의 답하기 · 참고에도 파일에 있던 댓글이면 origin: "file"', async () => {
+  const dir = await newBoard();
+  plantMessages(dir);
+  await serving(dir, async ({ base, say }) => {
+    await say('화면에서 쓴 물음');
+    const { data } = await (await fetch(`${base}/api/requests?to=ai`)).json();
+    assert.deepEqual(data.map((r) => [r.id, r.origin ?? 'local']), [['T-1:c1', 'file'], ['T-1:c2', 'local']]);
+  });
 });
 
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {

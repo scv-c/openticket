@@ -13,7 +13,7 @@ import { changeConfig } from '../core/config.js';
 import { changesText } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { addImage, sizeText, toWebp } from '../core/images.js';
-import { fromFileRequest, listRequests } from '../core/requests.js';
+import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js';
 import { isStamp, isTicketId } from '../core/forms.js';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
@@ -394,9 +394,7 @@ const COMMANDS = {
     const skipped = mine.filter((r) => fromFile.has(r.id));
     const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).map(idText).join(', ')}`);
     const line = (r) => `${KIND_NAMES[r.kind]} ${r.id} ${idText(r.by)}${hosted(r)}: ${oneLine(r.ask)}`;
-    const notice = skipped.length && t('cli.turnFromFile', {
-      n: skipped.length, ids: skipped.slice(0, 5).map((r) => r.id).join(' · ') + (skipped.length > 5 ? ' …' : ''), tickets: [...new Set(skipped.map((r) => r.ticket))].slice(0, 3).join(' · openticket show '),
-    });
+    const notice = turnFileLine(skipped);
     return {
       data: shown, ...(skipped.length && { more: { fromFile: skipped.map((r) => r.id) } }),
       text: [shown.map(line).join('\n') || '지금은 내 차례가 없어요', notice].filter(Boolean).join('\n'),

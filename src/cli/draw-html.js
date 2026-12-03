@@ -113,7 +113,7 @@ const VIEWS = {
   board: (m, people) => `<div class="lanes">${m.columns.map((col) => `<section class="lane"><div class="lane-head">${escape(col.name)}<b>${col.cards.length}</b></div>`
     + `<div class="cards">${col.cards.length ? col.cards.map((c) => card(c, people)).join('') : '<div class="empty">비어 있음</div>'}</div></section>`).join('')}</div>`,
 
-  ticket({ ticket: t }, people) {
+  ticket({ ticket: t, fileMark }, people) {
     const p = presence(t, people);
     const head = `<div class="card ${p.classes}"${p.style}>${p.marks}${idLine(t)} <span class="chip">${escape(t.levelName)}</span> <span class="chip">${escape(t.statusName)}</span>${t.archivedAt ? ' <span class="chip">보관함</span>' : ''}`
       + `<h1>${escape(t.title)}</h1>${t.summary ? `<p class="sum">${escape(t.summary)}</p>` : ''}`
@@ -129,13 +129,15 @@ const VIEWS = {
     const evidence = t.checks.length ? list('확인한 것', `<ul>${checks(true)}</ul><h3 style="margin-top:10px">못 한 것</h3><ul>${checks(false)}</ul>`) : '';
     const images = t.images.length ? list('그림', `<ul>${t.images.map((image) => `<li>${escape(image.n)}. ${escape(image.name)}</li>`).join('')}</ul>`) : '';
     const comments = list(`댓글 ${t.comments.length || ''}`.trim(), t.comments.length ? t.comments.map((c) => `<div class="comment"><div class="comment-head"><span class="who" style="--who: ${color(people, c.by)}">${initial(c.byName)}</span>`
-      + `<b>${escape(c.byName)}</b>${c.toNames.length ? ` → ${escape(c.toNames.join(', '))}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${escape(c.at.slice(5, 16).replace('T', ' '))}${c.unread ? ' <span class="mark">!</span>' : ''}</div>`
+      + `<b>${escape(c.byName)}</b>${c.toNames.length ? ` → ${escape(c.toNames.join(', '))}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${escape(c.at.slice(5, 16).replace('T', ' '))}${c.unread ? ' <span class="mark">!</span>' : ''}`
+      + `${c.origin === 'file' ? ` <span class="chip">${escape(fileMark)}</span>` : ''}</div>`
       + `<div>${escape(c.text).replace(/\n/g, '<br>')}</div></div>`).join('') : '<div class="empty">아직 댓글이 없어요</div>');
     return head + decision + steps + work + evidence + images + comments;
   },
 
   turn(m, people) {
-    if (!m.items.length) return `<h2>${escape(m.title)}</h2><div class="empty">지금은 내 차례가 없어요</div>${m.fyi.length ? `<div class="empty">참고 ${m.fyi.length}건</div>` : ''}`;
+    const file = m.fileLine ? `<p class="muted">${escape(m.fileLine)}</p>` : '';
+    if (!m.items.length) return `<h2>${escape(m.title)}</h2><div class="empty">지금은 내 차례가 없어요</div>${m.fyi.length ? `<div class="empty">참고 ${m.fyi.length}건</div>` : ''}${file}`;
     const VERB = { choose: '골라 주세요', approve: '승인하거나 되돌려 주세요', answer: '답해 주세요' };
     const KIND = { choose: '고르기', approve: '승인', answer: '답하기' };
     const item = (r) => `<div class="card is-pending"><div class="comment-head"><span class="chip">${KIND[r.kind]}</span><span class="who" style="--who: ${color(people, r.by)}">${initial(r.byPerson.name)}</span>`
@@ -143,7 +145,7 @@ const VIEWS = {
       + (r.kind === 'choose' ? r.options.map((o) => `<div class="option"><b>${escape(o.key)}</b> ${escape(o.name)}${o.recommended ? '<span class="rec">추천</span>' : ''}</div>`).join('') : '')
       + (r.kind === 'approve' && r.card ? `<div class="meta">확인한 것 ${r.card.checksVerified} · 못 한 것 ${r.card.checksTotal - r.card.checksVerified} · 그림 ${r.card.imageCount}</div>` : '')
       + `<div class="meta">${VERB[r.kind]}</div></div>`;
-    return `<h2>${escape(m.title)} · ${m.items.length}건</h2><div class="rows">${m.items.map(item).join('')}</div>${m.fyi.length ? `<div class="empty" style="margin-top:10px">참고 ${m.fyi.length}건(할 일 없음)</div>` : ''}`;
+    return `<h2>${escape(m.title)} · ${m.items.length}건</h2><div class="rows">${m.items.map(item).join('')}</div>${m.fyi.length ? `<div class="empty" style="margin-top:10px">참고 ${m.fyi.length}건(할 일 없음)</div>` : ''}${file}`;
   },
 
   gantt(m) {

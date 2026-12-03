@@ -23,6 +23,7 @@ export default {
     'event.why.field': 'field {field} has the wrong shape',
     'event.brokenLines': '{n} broken record lines (events.jsonl lines {lines}): left out of delivery and counts · details: openticket doctor',
     'err.file.selfParent': '{path}: the parent is the ticket itself',
+    'err.file.commentOrder': 'comment number {n} is not greater than the number before it ({before})',
     'wait.fromFile': {
       one: 'openticket file: 1 record already in the files ({seqs}) · not received from the screen or commands on this computer, not passed on as a person\'s words · read: openticket events --since {since}',
       other: 'openticket file: {n} records already in the files ({seqs}) · not received from the screen or commands on this computer, not passed on as a person\'s words · read: openticket events --since {since}',
@@ -50,6 +51,7 @@ export default {
     'doctor.claudeDiffers': 'differs from what this tool installs (left as is): {what}',
     'doctor.gitignore': 'no {lines} line: files meant to stay on this computer may get committed',
     'draw.ganttClipped': 'Long span: only {from} to {to} ({days} days) drawn · whole span {allFrom} to {allTo} ({all} days)',
+    'draw.fromFile': 'from the files',
     'survey.gitSkipped': '== git: the repository settings (.git/config) name commands, git not run: {names} ==',
     'err.file.notRegular': 'Not a regular file, not read: {path}',
   },

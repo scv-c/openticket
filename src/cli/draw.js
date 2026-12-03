@@ -1,7 +1,7 @@
 import { fail } from '../core/errors.js';
 import { kindOf, statusName, statusOf } from '../core/statuses.js';
 import { toCards, toFull } from '../core/cards.js';
-import { listRequests, myTurn } from '../core/requests.js';
+import { fromFileRequest, listRequests, myTurn, turnFileLine } from '../core/requests.js';
 import { blockText, lineText, oneLine } from '../core/text.js';
 import { t } from '../i18n.js';
 import { drawHtml } from './draw-html.js';
@@ -66,10 +66,16 @@ function model(state, { what, id, viewer, today }) {
     const full = toFull(state, ticket, viewer);
     const read = state.read[viewer]?.[id] ?? 0;
     const comments = full.comments.map((c) => ({ ...c, byName: name(c.by), toNames: c.to.map(name), unread: c.n > read && c.by !== viewer }));
-    return { title: `${id} ${oneLine(ticket.title)}`, ticket: { ...full, ...card, comments, levelName: lineText(state.config.levels.find((l) => l.id === ticket.level)?.name ?? ticket.level) } };
+    return {
+      title: `${id} ${oneLine(ticket.title)}`, fileMark: fileMark(),
+      ticket: { ...full, ...card, comments, levelName: lineText(state.config.levels.find((l) => l.id === ticket.level)?.name ?? ticket.level) },
+    };
   }
   if (what === 'turn') {
-    const requests = listRequests(state).filter((r) => r.to.includes(viewer));
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 명령 turn 과 같이 빼고 끝에 한 줄(fileLine)
+    const mine = listRequests(state).filter((r) => r.to.includes(viewer));
+    const requests = mine.filter((r) => !fromFileRequest(state, r));
+    const skipped = mine.filter((r) => r.state === 'waiting' && fromFileRequest(state, r));
     const item = (r) => {
       const ticket = state.tickets[r.ticket];
       const card = cards.find((c) => c.id === r.ticket);
@@ -79,6 +85,7 @@ function model(state, { what, id, viewer, today }) {
       title: `내 차례 · ${name(viewer)}`, who: name(viewer),
       items: myTurn(requests, viewer).map(item),
       fyi: requests.filter((r) => r.kind === 'fyi' && r.state === 'waiting').map(item),
+      fileLine: turnFileLine(skipped),
     };
   }
   if (what === 'gantt') {
@@ -132,6 +139,8 @@ function columns(rows, limits = []) {
 }
 
 const bar = (done, total) => (total ? `${'#'.repeat(done)}${'-'.repeat(total - done)} ${done}/${total}` : '');
+// 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 토막
+export const fileMark = () => t('draw.fromFile');
 const tagsText = (tags) => tags.map((p) => `[보는 중: ${p.name}]`).join(' ');
 const pinText = (pin) => (pin ? `[댓글 ${pin.count}${pin.unread ? `, 안 읽음 ${pin.unread}` : ''}]` : '');
 const parentId = (c) => (c.parentTitle ? `${c.parentTitle} › ${c.id}` : c.id);
@@ -167,18 +176,18 @@ const TEXT = {
     if (t.children.length) out.push(`하위: ${t.children.join(', ')}`);
     out.push('', t.comments.length ? `댓글 ${t.comments.length}` : '아직 댓글이 없어요');
     for (const c of t.comments) {
-      out.push(`  #${c.n} ${c.byName}${c.toNames.length ? ` → ${c.toNames.join(', ')}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${c.at.slice(5, 16).replace('T', ' ')}${c.unread ? '  [안 읽음]' : ''}`,
+      out.push(`  #${c.n} ${c.byName}${c.toNames.length ? ` → ${c.toNames.join(', ')}` : ''} · ${c.intent === 'ask' ? '물음' : '알림'} · ${c.at.slice(5, 16).replace('T', ' ')}${c.unread ? '  [안 읽음]' : ''}${c.origin === 'file' ? `  [${fileMark()}]` : ''}`,
         ...blockText(c.text).split('\n').map((line) => `     ${line}`));
     }
     return out.join('\n');
   },
   turn(m) {
-    if (!m.items.length) return `${m.title}\n  지금은 내 차례가 없어요${m.fyi.length ? `\n참고 ${m.fyi.length}건` : ''}`;
+    if (!m.items.length) return [`${m.title}\n  지금은 내 차례가 없어요${m.fyi.length ? `\n참고 ${m.fyi.length}건` : ''}`, m.fileLine].filter(Boolean).join('\n');
     const rows = m.items.map((r) => [KIND_NAMES[r.kind], `${r.ticket} ${r.title}`, r.byPerson.name, `"${r.ask}"`]);
     const extra = (r) => (r.kind === 'choose' ? `     ${r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ' 추천' : ''}`).join(' · ')}`
       : r.kind === 'approve' && r.card ? `     확인한 것 ${r.card.checksVerified} · 못 한 것 ${r.card.checksTotal - r.card.checksVerified} · 그림 ${r.card.imageCount}` : null);
     const lines = columns(rows, [6, 24, 12]);
-    return [`${m.title} · ${m.items.length}건`, ...m.items.flatMap((r, i) => [`  ${lines[i]}`, extra(r)].filter(Boolean)), ...(m.fyi.length ? [`참고 ${m.fyi.length}건(할 일 없음)`] : [])].join('\n');
+    return [`${m.title} · ${m.items.length}건`, ...m.items.flatMap((r, i) => [`  ${lines[i]}`, extra(r)].filter(Boolean)), ...(m.fyi.length ? [`참고 ${m.fyi.length}건(할 일 없음)`] : []), ...(m.fileLine ? [m.fileLine] : [])].join('\n');
   },
   gantt(m) {
     // 하루 = 두 칸. = 기간, / 끝난 일, ! 마감 지남, | 오늘
@@ -208,9 +217,10 @@ const MD = {
     return ['```text', TEXT.ticket(m), '```'].join('\n');
   },
   turn(m) {
-    if (!m.items.length) return `**${md(m.title)}**: 지금은 내 차례가 없어요`;
+    const file = m.fileLine ? ['', m.fileLine] : [];
+    if (!m.items.length) return [`**${md(m.title)}**: 지금은 내 차례가 없어요`, ...file].join('\n');
     const rows = m.items.map((r) => `| ${KIND_NAMES[r.kind]} | ${r.ticket} ${md(r.title)} | ${md(r.byPerson.name)} | ${md(r.ask)}${r.kind === 'choose' ? `<br>${md(r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ' 추천' : ''}`).join(' · '))}` : ''} |`);
-    return [`**${md(m.title)}** · ${m.items.length}건`, '', '| 할 일 | 티켓 | 보낸 사람 | 물음 |', '|---|---|---|---|', ...rows, ...(m.fyi.length ? ['', `참고 ${m.fyi.length}건(할 일 없음)`] : [])].join('\n');
+    return [`**${md(m.title)}** · ${m.items.length}건`, '', '| 할 일 | 티켓 | 보낸 사람 | 물음 |', '|---|---|---|---|', ...rows, ...(m.fyi.length ? ['', `참고 ${m.fyi.length}건(할 일 없음)`] : []), ...file].join('\n');
   },
   gantt(m) {
     const rows = m.rows.map((r) => `| ${'· '.repeat(r.depth)}${r.id} ${md(r.title)} | ${md(r.owner?.name ?? '')} | ${r.start?.slice(5) ?? ''} | ${r.due?.slice(5) ?? ''} | ${r.done ? md(r.statusName) : r.late ? `**${dueLabel(r.due, m.today).text.split(' · ')[1]}**` : ''} |`);
