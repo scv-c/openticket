@@ -471,8 +471,11 @@ const COMMANDS = {
 
 async function main(argv) {
   const { values: flags, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true });
-  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko)
-  const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko). 보드를 못 쓰는 까닭(프로젝트 밖으로 풀리는 링크 등)은 명령이 보드를 찾을 때 알림
+  let board = null;
+  try {
+    board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  } catch {}
   if (board) setLang(langOf(await readConfig(board).catch(() => ({}))));
   const [command, ...args] = positionals;
   if (flags.help) return console.log(USAGE);
