@@ -10,8 +10,8 @@
 훅이 이미 있어 그대로 둠: <tmp>/myapp/.claude/settings.json (UserPromptSubmit)
 ▶ --help
 쓰는 법: openticket <명령> [옵션]
-  init [--sample] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠)
+  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]
                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함
@@ -23,8 +23,11 @@
   serve [--port <n>] [--allow-delivery]
                              서버 띄우기(--allow-delivery: config.local.json 의 llm · api 보내기를 허락)
   url                        이 세션의 미리보기 주소
-  config [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->]
-                             설정 보기 · 바꾸기: 끝난 일의 확인 방식, 상태 칸({"statuses": [...], "moves": {...}})
+  config [--lang ko|en] [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->] [--dry-run]
+         [--cascade-dates|--shrink-outside|--reject-reason|--evidence-for-review ask|off]
+         [--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>]
+                             설정 보기 · 바꾸기: 언어, 끝난 일의 확인 방식, 먼저 묻기 넷, 깨우기 지연(밀리초), 자동 점검(기록 n건마다, 0이면 끔),
+                             파일 하나의 한도(바이트), 상태 칸 · 단계 이름({"statuses": [...], "moves": {...}, "levels": [...]}). --dry-run 은 바꿀 것만 보여 줌
   people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none
           | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]
                              AI 역할 보기 · 더하기 · 이름 바꾸기 · 맡기기(다른 역할의 대화가 대신 받음) · 역할 정의(에이전트 · 스킬 이름) · 하는 일(한 줄) · 빼기(넘겨받을 역할)
@@ -128,6 +131,12 @@ task · 할 일 · 담당 legal · 상위 M-1 › T-1 › T-8 · 2026-11-30 ~ 20
 시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것
 상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)
 끝난 일의 확인: ask(사람이 승인)
+언어: ko(한국어)
+먼저 묻기: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask
+깨우기 지연: 3000ms(wake.debounceMs)
+자동 점검: 기록 10건마다(check.everyEdits, 0이면 끔)
+파일 하나의 한도: 1MB(content.maxBytes 1048576)
+단계: 마일스톤(milestone) › epic › feature › task
 ▶ events
 (기록 없음)
 ▶ draw board --format text
@@ -307,8 +316,8 @@ README.md · 2026-12-03 고침
 ▶ frobnicate
 ! openticket: 모르는 명령: frobnicate
 ! 쓰는 법: openticket <명령> [옵션]
-!   init [--sample] [--no-skill] [--no-preview] [--no-hook]
-!                              보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠)
+!   init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+!                              보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
 !   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
 !   survey [--since <날짜>] [--max <줄 수>]
 !                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함
@@ -320,8 +329,11 @@ README.md · 2026-12-03 고침
 !   serve [--port <n>] [--allow-delivery]
 !                              서버 띄우기(--allow-delivery: config.local.json 의 llm · api 보내기를 허락)
 !   url                        이 세션의 미리보기 주소
-!   config [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->]
-!                              설정 보기 · 바꾸기: 끝난 일의 확인 방식, 상태 칸({"statuses": [...], "moves": {...}})
+!   config [--lang ko|en] [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->] [--dry-run]
+!          [--cascade-dates|--shrink-outside|--reject-reason|--evidence-for-review ask|off]
+!          [--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>]
+!                              설정 보기 · 바꾸기: 언어, 끝난 일의 확인 방식, 먼저 묻기 넷, 깨우기 지연(밀리초), 자동 점검(기록 n건마다, 0이면 끔),
+!                              파일 하나의 한도(바이트), 상태 칸 · 단계 이름({"statuses": [...], "moves": {...}, "levels": [...]}). --dry-run 은 바꿀 것만 보여 줌
 !   people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none
 !           | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]
 !                              AI 역할 보기 · 더하기 · 이름 바꾸기 · 맡기기(다른 역할의 대화가 대신 받음) · 역할 정의(에이전트 · 스킬 이름) · 하는 일(한 줄) · 빼기(넘겨받을 역할)
@@ -438,6 +450,12 @@ T-14 고침: 약관 검토
 시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것
 상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 검토(review, 사람 확인) · 끝남(done, 끝남)
 끝난 일의 확인: notify(자동으로 끝내고 보고)
+언어: ko(한국어)
+먼저 묻기: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask
+깨우기 지연: 3000ms(wake.debounceMs)
+자동 점검: 기록 10건마다(check.everyEdits, 0이면 끔)
+파일 하나의 한도: 1MB(content.maxBytes 1048576)
+단계: 마일스톤(milestone) › epic › feature › task
 ▶ attach T-16 <tmp>/inputs/shot.png --as web
 T-16 그림 1 붙임: shot (/images/T-16/1.webp) · WebP 1KB
 ▶ webp <tmp>/inputs/shot.png
@@ -605,10 +623,8 @@ openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait
 ▶ comment T-12 버튼 글도요 --ask --to plan
 T-12 댓글 #6
 ▶ wait --as plan
-openticket #29 config.changed - me@cli :: 나: 설정 바꿈: 확인 방식 ask → notify
-openticket #31 config.changed - me@cli :: 나: 설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검토 · 끝남
 openticket #35 comment.added T-12 me@cli :: 나 → 기획자: "버튼 글도요" (ask: 물음, 답을 기다림)
-openticket wait: 3건 · 마지막 #35 · 다시 걸기: openticket wait
+openticket wait: 1건 · 마지막 #35 · 다시 걸기: openticket wait
 ▶ point T-12 --as plan
 me: T-12 (2026-12-03T11:30:00+09:00)
 server: T-15 (2026-12-03T10:58:00+09:00)
@@ -633,6 +649,12 @@ AI(ai) 자리 1 · 대화 없음
 ▶ config
 상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)
 끝난 일의 확인: notify(자동으로 끝내고 보고)
+언어: ko(한국어)
+먼저 묻기: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask
+깨우기 지연: 3000ms(wake.debounceMs)
+자동 점검: 기록 10건마다(check.everyEdits, 0이면 끔)
+파일 하나의 한도: 1MB(content.maxBytes 1048576)
+단계: 마일스톤(milestone) › epic › feature › task
 ▶ list
 (티켓 없음)
 ▶ turn

@@ -138,7 +138,7 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   assert.deepEqual(keys(empty), ['columns', 'turn', 'listen', 'people', 'settings', 'start']);
   assert.deepEqual(tourSteps(empty).map((s) => s.title), ['칸', '내 차례', 'AI 연결', '담당별', '보드 설정', '시작하기']);
   assert.equal(tourSteps(empty)[3].text, '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할마다 대화를 잇는 법도 여기 있어요.');
-  assert.equal(tourSteps(empty)[4].text, '역할을 더하고 이름을 바꾸는 곳이에요. 칸과 끝난 일의 확인 방식도 여기서 봐요.');
+  assert.equal(tourSteps(empty)[4].text, '역할과 칸, 끝난 일의 확인 방식처럼 이 보드의 설정을 바꾸는 곳이에요.');
   assert.equal(tourSteps(empty).at(-1).text, '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 보드 설정에서 역할을 더하면 돼요.');
   assert.equal(tourSteps({ ...empty, listeners: [listen('s', 'ai')] }).at(-1).text, 'AI가 대화창에서 이어서 물어봐요. 답하면 첫 카드가 생겨요.');
   // 카드가 있는 보드

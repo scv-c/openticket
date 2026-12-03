@@ -166,7 +166,11 @@ export default {
     'err.answer.missing': 'No such question: #{n}',
     'err.answer.empty': 'The answer is empty',
     'err.answer.notHuman': 'Not a question to a person: #{n}',
-    'err.config.notices': 'The only notice config changes is approveDone',
+    'err.config.shape': '{field} must be an object',
+    'err.config.dryRun': 'dryRun must be true or false',
+    'err.config.lang': 'lang must be one of {langs}',
+    'err.config.range': '{field} must be a whole number from {min} to {max}',
+    'err.config.levels': 'Only level names can change: keep the IDs, order and count, and use different one-line names of up to 12 characters',
     'err.config.moves': 'moves is {column leaving: column to move to}',
     'err.config.moveTarget': 'No column to move to: {from} → {to}',
     'err.config.noTarget': 'Tickets in the removed columns have nowhere to go: {list}. Add moves {"{first}": "<column id>"}',
@@ -234,6 +238,12 @@ export default {
     'event.config.approveDone': 'check on finished work {modes}',
     'event.config.statuses': 'columns {columns}',
     'event.config.people': 'participants {changes}',
+    'event.config.lang': 'language {langs}',
+    'event.config.levels': 'level names {changes}',
+    'event.config.notice': 'ask first {kind} {values}',
+    'event.config.debounce': 'wake delay {values}',
+    'event.config.everyEdits': 'auto check {values}',
+    'event.config.maxBytes': 'file limit {values}',
     'event.person.added': 'added {who}',
     'event.person.removed': 'removed {who} → {to}',
     'event.person.restored': 'added back {who}',
@@ -441,8 +451,8 @@ export default {
     'err.draw.format': '--format is html, md or text',
 
     'cli.usage': `Usage: openticket <command> [options]
-  init [--sample] [--no-skill] [--no-preview] [--no-hook]
-                             Set up the board folder, plus the skill, preview settings and hook in the project (existing ones stay as they are)
+  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+                             Set up the board folder, plus the skill, preview settings and hook in the project (existing ones stay as they are). --lang is the new board's language (Korean if left out)
   hook prompt                Hook text: the rules and a few lines of current state when there is a board (Claude Code calls it on every message)
   survey [--since <date>] [--max <lines>]
                              Material for moving an ongoing project in (folders, docs, git history). Read-only
@@ -454,8 +464,11 @@ export default {
   serve [--port <n>] [--allow-delivery]
                              Start the server (--allow-delivery: allow the llm and api delivery in config.local.json)
   url                        Preview address for this session
-  config [--approve-done ask|notify|off] [--from <JSON file or ->]
-                             Show or change settings: check on finished work, columns ({"statuses": [...], "moves": {...}})
+  config [--lang ko|en] [--approve-done ask|notify|off] [--from <JSON file or ->] [--dry-run]
+         [--cascade-dates|--shrink-outside|--reject-reason|--evidence-for-review ask|off]
+         [--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>]
+                             Show or change settings: language, check on finished work, the four ask-first notices, wake delay (ms), auto check (every n records, 0 turns it off),
+                             file limit (bytes), columns and level names ({"statuses": [...], "moves": {...}, "levels": [...]}). --dry-run only shows what would change
   people [add <id> <name> [--host <role>] [--harness <name>] [--about <text>] | rename <id> <name> | host <id> <role> | host <id> --none
           | harness <id> <name> | harness <id> --none | about <id> <text> | about <id> --none | remove <id> --to <role>]
                              AI roles: show, add, rename, cover (another role's conversation takes the messages), agent or skill (a name), what it does (one line), remove (the role taking over)
@@ -478,7 +491,8 @@ export default {
   wait [--since <n>]         Wait once: print the lines when something wakes this session, then exit
   watch                      Keep watching
 Common: --json --as <participant> --board <board folder>; write commands take --confirm <notice kind>`,
-    'cli.usage.config': 'config [--approve-done ask|notify|off] [--from <JSON file or ->]',
+    'cli.usage.config': 'config [--lang ko|en] [--approve-done ask|notify|off] [--cascade-dates|--shrink-outside|--reject-reason|--evidence-for-review ask|off] '
+      + '[--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>] [--from <JSON file or ->] [--dry-run]',
     'cli.usage.stepAdd': 'step <id> add <text>',
     'cli.usage.step': 'step <id> add <text> | done <n> | undo <n>',
     'cli.usage.check': 'check <id> <text> [--image <n>] [--unverified]',
@@ -522,6 +536,13 @@ Common: --json --as <participant> --board <board folder>; write commands take --
     'config.sampleLine': 'Demo board: the tickets, comments and roles are made up for show',
     'config.columns': 'Columns: {columns}',
     'config.mode': 'Check on finished work: {mode} ({name})',
+    'config.lang': 'Language: {lang} ({name})',
+    'config.asks': 'Ask first: {list}',
+    'config.debounce': 'Wake delay: {ms}ms (wake.debounceMs)',
+    'config.everyEdits': { one: 'Auto check: every {n} record (check.everyEdits, 0 turns it off)', other: 'Auto check: every {n} records (check.everyEdits, 0 turns it off)' },
+    'config.checkOff': 'Auto check: off (check.everyEdits 0)',
+    'config.maxBytes': 'File limit: {size} (content.maxBytes {bytes})',
+    'config.levels': 'Levels: {levels}',
     'config.unchanged': 'Nothing changed',
     'config.changed': 'Changed settings: {what}',
     'config.changedStatuses': 'columns',
@@ -532,6 +553,9 @@ Common: --json --as <participant> --board <board folder>; write commands take --
       other: 'Closed {n} tickets from {review} into {done} and reported them as recently finished: {list}',
     },
     'config.held': { one: 'Held {n} ticket with open questions: {list}', other: 'Held {n} tickets with open questions: {list}' },
+    'config.dryRun': 'Would change (not changed yet): {what}',
+    'config.renamed': { one: 'Also renamed {n} default name: {names}', other: 'Also renamed {n} default names: {names}' },
+    'config.tooLarge': { one: '{n} file is over the limit (not deleted or shrunk)', other: '{n} files are over the limit (not deleted or shrunk)' },
     'people.usage': 'people [add <id> <name> [--host <role>] [--harness <name>] [--about <text>] | rename <id> <name> | host <id> <role> | host <id> --none | harness <id> <name> | harness <id> --none | about <id> <text> | about <id> --none | remove <id> --to <role>]',
     'people.human': '{who} human',
     'people.slot': 'slot {n}',

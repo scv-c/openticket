@@ -1,6 +1,6 @@
-/* 보드 설정 쪽(settings.js). 한 단: 내용 폭 720px 까지 가운데(상세의 한 단과 같음), 좌우 16px(1000px 부터 24px). 구역 상자 둘.
+/* 보드 설정 쪽(settings.js). 한 단: 내용 폭 720px 까지 가운데(상세의 한 단과 같음), 좌우 16px(1000px 부터 24px). 구역 상자 여섯.
    맨 위 막대 · 칩 · 떠 있는 창(.pop) · 복사 줄 · 오류 한 줄 · 라디오(.aim-option)는 style.css, 단추(.act) · 접기 단추(.fold-btn)는 turn.css 그대로.
-   값은 토큰 이름으로만 씀 */
+   값은 토큰 이름으로만 씀. 새 색 없음 */
 .settings { display: grid; gap: 16px; max-width: 720px; margin: 0 auto; padding: 20px 16px 12px; }
 .footer { max-width: 720px; margin: 0 auto; }
 @media (min-width: 1000px) {
@@ -9,7 +9,7 @@
 }
 .settings-wait { margin: 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 
-/* 쪽 머리: 제목 21px · 700, 한 줄 13px 보조 글자. 서버와 끊기면 그 아래 한 줄(진하게) */
+/* 쪽 머리: 제목 21px · 700, 한 줄 13px 보조 글자. 서버와 끊기거나 옛 서버면 그 아래 한 줄(진하게) */
 .settings-title { margin: 0; font-size: var(--brand-size-h1); font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
 .settings-lead { margin: 4px 0 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .settings-offline { margin: 8px 0 0; font-size: var(--brand-size-small); font-weight: 600; }
@@ -18,7 +18,7 @@
 /* 구역: 면 · 선 · 큰 모서리, 안쪽 16px. 제목 15px · 700, 설명 13px 보조 글자 */
 .settings-box { min-width: 0; padding: 16px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg); background: var(--brand-surface); }
 .box-title { margin: 0; font-size: var(--brand-size-lead); font-weight: 700; line-height: 1.35; }
-.box-lead p, .box-note { margin: 4px 0 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.box-lead p { margin: 4px 0 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 
 /* 역할 줄: 최소 높이 48px, 줄 사이 선. 색 점 8px · 이름 14px · 600 · 번호와 대화 자리 13px 보조 글자.
    단추는 칩(32px, 13px). 560px 아래에서는 단추 줄이 이름 줄 아래로 */
@@ -68,9 +68,9 @@
 .how-self[hidden] { display: none; }
 .how-self p { margin: 0; }
 
-/* 끝난 일 한 줄(이름을 바꿨어요 등): 역할 목록 아래, 비면 숨김 */
-.role-done { margin: 12px 0 0; font-size: var(--brand-size-small); font-weight: 600; }
-.role-done:empty { display: none; }
+/* 끝난 한 줄(이름을 바꿨어요, 칸을 바꿨어요, 서버가 거절한 글): 구역 맨 아래(역할 구역은 목록 아래), 비면 숨김. 알림 빨강은 안 씀 */
+.role-done, .box-done { margin: 12px 0 0; font-size: var(--brand-size-small); font-weight: 600; }
+.role-done:empty, .box-done:empty { display: none; }
 
 /* 다음 걸음 상자(더한 뒤 폼 자리): 대신 받기 단추가 먼저, 새 대화의 한 줄과 복사가 다음 */
 .role-next {
@@ -102,12 +102,102 @@
 .more-list { display: grid; gap: 4px; margin: 4px 0 0; padding: 0 8px 4px 24px; list-style: none; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .more-list b { font-weight: 600; color: var(--brand-text); }
 
-/* 칸과 끝난 일(보기만): 이름표와 값 */
+/* 언어(쪽 맨 위): 제목 · 풀이 왼쪽, 고르기 오른쪽(560px 아래는 아래로), 끝난 한 줄은 아래 한 줄 전체 */
+.lang-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; }
+.lang-box > .box-done { grid-column: 1 / -1; margin: 0; }
+
+/* 설정 줄: 이름 14px · 600 + 풀이 · 값 13px(왼쪽), 고르기 · 칩(오른쪽, 560px 아래는 아래로). 줄 사이 선, 위아래 12px.
+   고르기는 빼기 확인 창의 고르기와 같은 입력 칸(.field-input, 높이 36px), 폭 180px(선택지 글이 더 길면 그만큼, 좁으면 줄 전체) */
+.set-list { margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--brand-line); }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--brand-line); }
+.set-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.set-row.is-stack { grid-template-columns: minmax(0, 1fr); }
+.set-name { margin: 0; font-size: var(--brand-size-body); font-weight: 600; line-height: 1.45; }
+.set-help, .set-value { margin: 2px 0 0; font-size: var(--brand-size-small); line-height: 1.45; overflow-wrap: anywhere; }
+.set-help { color: var(--brand-text-muted); }
+.set-select { width: auto; min-width: 180px; max-width: 100%; cursor: pointer; }
+.set-select:disabled { cursor: default; opacity: .5; }
+.set-panel { grid-column: 1 / -1; min-width: 0; }
+.set-panel[hidden], .set-select[hidden] { display: none; }
+@media (max-width: 559px) {
+  .lang-box, .set-row { grid-template-columns: minmax(0, 1fr); }
+  .set-select { width: 100%; }
+  .set-row > .chip { justify-self: start; }
+}
+
+/* 끝난 일의 확인: 동그라미 15px(댓글 칸의 보낼 곳 .aim-option 과 같은 동그라미) + 이름 14px · 600 + 풀이 13px. 셋 아래 한 줄 12px */
+.mode-list { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mode-list legend { margin-bottom: 4px; padding: 0; }
+.mode-option { display: grid; grid-template-columns: 15px minmax(0, 1fr); align-items: start; gap: 0 10px; min-height: 0; padding: 8px 0; font-size: var(--brand-size-body); color: var(--brand-text); }
+.mode-option input { margin-top: 3px; }
+.mode-option:has(input:disabled) { cursor: default; }
+.mode-option input:disabled { opacity: .5; cursor: default; }
+.mode-name { font-weight: 600; line-height: 1.45; }
+.mode-help { grid-column: 2; font-size: var(--brand-size-small); line-height: 1.45; color: var(--brand-text-muted); }
+.mode-note { margin: 2px 0 0 25px; font-size: var(--brand-size-xs); line-height: 1.45; color: var(--brand-text-muted); }
+
+/* 먼저 묻기: 체크 칸 20px(상세의 작업 순서 체크와 같은 모양, 켜면 주색 바탕. 체크 표시는 CSS 테두리로 그림) + 이름 · 풀이 */
+.check-row { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 0 10px; padding: 12px 0; border-bottom: 1px solid var(--brand-line); cursor: pointer; }
+.check-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.check-row:has(input:disabled) { cursor: default; }
+.check-row input {
+  position: relative; appearance: none; width: 20px; height: 20px; margin: 1px 0 0;
+  border: 1.5px solid color-mix(in srgb, var(--brand-text) 45%, var(--brand-line)); border-radius: 6px;
+  background: var(--brand-surface); cursor: pointer;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.check-row input:checked { border-color: var(--brand-primary); background: var(--brand-primary); }
+.check-row input:checked::after {
+  content: ""; position: absolute; left: 5.5px; top: 2px; width: 5px; height: 10px;
+  border-right: 2px solid var(--brand-on-primary); border-bottom: 2px solid var(--brand-on-primary); transform: rotate(45deg);
+}
+.check-row input:focus-visible { outline: 2px solid var(--brand-me); outline-offset: 2px; }
+.check-row input:disabled { opacity: .5; cursor: default; }
+.check-row .set-help { grid-column: 2; }
+
+/* 칸 고치기 · 단계 이름 판(줄 아래에 펼침): 더하기 폼과 같은 테두리 상자(안쪽 12px, 사이 10px). 제목 14px · 700, 풀이 13px */
+.cfg-editor { display: grid; gap: 10px; margin-top: 4px; padding: 12px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md); }
+.cfg-title { margin: 0; font-size: var(--brand-size-h2); font-weight: 700; }
+.cfg-lead { margin: -6px 0 0; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.cfg-changed { margin: 0; font-size: var(--brand-size-small); font-weight: 600; }
+.cfg-changed[hidden] { display: none; }
+/* 줄: 이름 칸 · 종류(글, 새 칸은 고르기 96px · 글이 길면 그만큼) · 단추(↑ ↓ 30px, 빼기 칩 32px). 열은 모든 줄이 같이 맞춤(subgrid). 이름 칸 아래 까닭 한 줄 */
+.col-list { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
+.col-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 4px; }
+.col-row .field-input { min-width: 0; }
+.col-row > select.field-input { width: auto; min-width: 96px; }
+.col-kind { font-size: var(--brand-size-small); color: var(--brand-text-muted); white-space: nowrap; }
+.col-acts { display: flex; align-items: center; gap: 2px; }
+.col-acts .icon-btn:disabled { opacity: .35; cursor: default; }
+.col-acts .icon-btn:disabled:hover { background: transparent; color: var(--brand-text-muted); }
+.col-acts .chip { margin-left: 4px; }
+.icon-btn.is-up svg { transform: rotate(180deg); }
+.col-line { grid-column: 1 / -1; }
+.col-line:empty { display: none; }
+/* 뺄 칸: 이름에 취소선 · 바탕 없음 · 보조 글자, 아래에 옮길 칸 줄(왼쪽 선 2px: 답하는 물음 줄과 같은 모양)과 되살리기 */
+.col-row.is-out > .field-input { color: var(--brand-text-muted); text-decoration: line-through; background: transparent; }
+.col-move {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 4px; padding-left: 9px;
+  border-left: 2px solid color-mix(in srgb, var(--brand-text) 30%, var(--brand-line));
+  font-size: var(--brand-size-small); color: var(--brand-text-muted);
+}
+.col-move select.field-input { width: auto; max-width: 100%; height: 32px; color: var(--brand-text); }
+.col-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.col-count { font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+.col-rules { margin: 0; font-size: var(--brand-size-xs); line-height: 1.45; color: var(--brand-text-muted); }
+
+/* 이 컴퓨터의 설정(보기만): 제목 옆 '보기만' 딱지(일정의 '보기 전용'과 같은 모양), 이름표와 값, 바꾸는 법 두 줄 */
+.box-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.box-tag {
+  padding: 0 7px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm);
+  font-size: var(--brand-size-xs); font-weight: 650; line-height: 20px; white-space: nowrap; color: var(--brand-text-muted);
+}
 .facts { display: grid; gap: 6px; margin: 12px 0 0; font-size: var(--brand-size-small); }
 .facts div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
-.facts dt { min-width: 7.5em; color: var(--brand-text-muted); }
+.facts dt { min-width: 10.5em; color: var(--brand-text-muted); }
 .facts dd { margin: 0; font-weight: 600; }
-.facts + .box-note { margin-top: 12px; }
+.facts .local-blocked { flex-basis: 100%; font-weight: 400; color: var(--brand-text-muted); }
+.local-note { margin: 8px 0 0; font-size: var(--brand-size-small); line-height: 1.45; color: var(--brand-text-muted); }
 
 /* 빼기 확인 창: 떠 있는 창(.pop, 되돌리는 이유 창)과 같은 모양의 모달. 뒤 화면은 경고 팝업과 같은 덮개, 넘치면 창 안에서 내림 */
 .remove-pop { max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; color: var(--brand-text); }

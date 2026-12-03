@@ -17,7 +17,7 @@ import { formatComment, formatTicket, parseComments, parseTicket } from './ticke
 // 설정 파일에 없는 칸은 이 값으로 읽음. statuses: 상태 칸(기본 넷), notices.approveDone: 끝난 일의 확인 방식(값이 없는 옛 보드는 ask, 지금 동작 그대로)
 // check.everyEdits: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(0 이면 끔). content.maxBytes: 그림 · 티켓 · 댓글 파일 하나의 한도(1MB)
 // 기본 이름(칸 넷 · 마일스톤 · 나 · 옛 역할 넷)의 정본은 언어 파일: 그 보드의 언어로 읽음(언어 칸이 없는 보드는 한국어).
-// DEFAULT_CONFIG 는 한국어 이름, 새 보드(init)도 아직 늘 한국어 이름으로 적음
+// DEFAULT_CONFIG 는 한국어 이름. 새 보드(init)는 --lang 의 언어 이름과 lang 칸, 없으면 지금처럼 한국어 이름에 lang 칸 없이
 export const namedDefaults = (lang) => ({
   levels: [
     { id: 'milestone', name: t('word.level.milestone', {}, lang) }, { id: 'epic', name: 'epic' },
@@ -40,11 +40,11 @@ export const DEFAULT_CONFIG = {
 };
 // 새 보드(init)가 적는 설정: 끝난 일은 자동으로 끝내고 보고(notify), 참여자는 나 + AI(색 자리 1). 역할은 AI 가 사람에게 물어 people 로 더함.
 // people 칸이 없는 옛 설정은 DEFAULT_CONFIG 의 다섯으로 읽음(옛 담당이 이름을 잃지 않게)
-const NEW_BOARD = {
-  ...DEFAULT_CONFIG,
-  people: [{ id: 'me', name: t('config.person.me', {}, 'ko'), kind: 'human' }, { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' }],
+const newBoard = (lang) => ({
+  ...DEFAULT_CONFIG, ...namedDefaults(lang),
+  people: [{ id: 'me', name: t('config.person.me', {}, lang), kind: 'human' }, { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' }],
   notices: { ...DEFAULT_CONFIG.notices, approveDone: 'notify' },
-};
+});
 export const DEFAULT_LOCAL = { defaultSession: null, defaultMode: 'session', llmCommand: null, apiUrl: null, port: 4519 };
 const TICKET_FILE = /^([MT]-\d+)(\.comments)?\.md$/;
 
@@ -110,11 +110,12 @@ export function findBoard(from) {
 }
 
 // 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음.
-// run/ 에는 이 컴퓨터의 표시 파일(들어온 길, 첫 줄만)을 둠
-export async function initBoard(dir) {
+// run/ 에는 이 컴퓨터의 표시 파일(들어온 길, 첫 줄만)을 둠. lang(지원 언어)을 주면 그 언어의 처음 이름과 lang 칸
+export async function initBoard(dir, lang = null) {
   if (existsSync(join(dir, 'config.json'))) return false;
   await mkdir(dir, { recursive: true });
-  const files = { 'config.json': json(NEW_BOARD), 'config.local.json': json(DEFAULT_LOCAL), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
+  const config = lang ? { ...newBoard(lang), lang } : newBoard('ko');
+  const files = { 'config.json': json(config), 'config.local.json': json(DEFAULT_LOCAL), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
   for (const path of [...['tickets', 'images', 'run'], ...Object.keys(files)].map((name) => join(dir, name))) await insideBoard(dir, path);
   for (const sub of ['tickets', 'images', 'run']) await mkdir(join(dir, sub), { recursive: true });
   files[`run/${ORIGIN}`] = `${JSON.stringify({ owner: ownerMark(await originKey(dir)) })}\n`;
@@ -501,6 +502,20 @@ export async function readImageFile(dir, url) {
   const path = await insideBoard(dir, join(dir, ...url.split('/').filter(Boolean)));
   const stat = await lstat(path).catch(() => null);
   return stat?.isFile() ? readFile(path).catch(() => null) : null;
+}
+
+/**
+ * 설정 바꾸기의 미리 묻기(core/config.js 의 changeConfig, dryRun)에서 한도를 줄이면 답에 tooLarge: 새 한도를 넘는 파일 수.
+ * 점검의 파일 훑기(scanFiles)와 같은 재료, 링크는 셈하지 않음
+ * @param {object} state 보드 한 판
+ * @param {{answer: object}} result changeConfig 의 답
+ * @returns {Promise<{answer: object}>} 미리 묻기가 아니거나 한도를 줄이지 않으면 그대로
+ */
+export async function withTooLarge(state, result) {
+  const [was, now] = result.answer.changed.maxBytes ?? [];
+  if (!result.answer.dryRun || !(now < was)) return result;
+  const over = (await scanFiles(state)).filter((file) => !file.link && file.size > now).length;
+  return { ...result, answer: { ...result.answer, tooLarge: over } };
 }
 
 /**

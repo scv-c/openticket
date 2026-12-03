@@ -189,7 +189,11 @@ export default {
     'err.answer.empty': '답 글이 비었음',
     'err.answer.notHuman': '사람에게 온 물음이 아님: #{n}',
     // 설정 바꾸기 · 정하실 것의 오류
-    'err.config.notices': 'config로 바꾸는 알림은 approveDone 뿐',
+    'err.config.shape': '{field:은/는} 객체여야 함',
+    'err.config.dryRun': 'dryRun은 true나 false',
+    'err.config.lang': 'lang은 {langs} 가운데 하나',
+    'err.config.range': '{field:은/는} {min}~{max}의 정수',
+    'err.config.levels': '단계는 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 12자 안의 한 줄로 겹치지 않게',
     'err.config.moves': 'moves는 {빠지는 칸: 옮길 칸}',
     'err.config.moveTarget': '옮길 칸이 없음: {from} → {to}',
     'err.config.noTarget': '빠지는 칸의 티켓을 옮길 곳이 없음: {list}. moves로 {"{first}": "<칸 번호>"}',
@@ -254,6 +258,12 @@ export default {
     'event.config.approveDone': '확인 방식 {modes}',
     'event.config.statuses': '상태 칸 {columns}',
     'event.config.people': '참여자 {changes}',
+    'event.config.lang': '언어 {langs}',
+    'event.config.levels': '단계 이름 {changes}',
+    'event.config.notice': '묻기 {kind} {values}',
+    'event.config.debounce': '깨우기 지연 {values}',
+    'event.config.everyEdits': '자동 점검 {values}',
+    'event.config.maxBytes': '한도 {values}',
     'event.person.added': '더함 {who}',
     'event.person.removed': '뺌 {who} → {to}',
     'event.person.restored': '다시 더함 {who}',
@@ -472,8 +482,8 @@ export default {
 
     // 명령(main): 쓰는 법, 티켓 · 목록 · 쓰기의 답, 오류
     'cli.usage': `쓰는 법: openticket <명령> [옵션]
-  init [--sample] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠)
+  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]
                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함
@@ -485,8 +495,11 @@ export default {
   serve [--port <n>] [--allow-delivery]
                              서버 띄우기(--allow-delivery: config.local.json 의 llm · api 보내기를 허락)
   url                        이 세션의 미리보기 주소
-  config [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->]
-                             설정 보기 · 바꾸기: 끝난 일의 확인 방식, 상태 칸({"statuses": [...], "moves": {...}})
+  config [--lang ko|en] [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->] [--dry-run]
+         [--cascade-dates|--shrink-outside|--reject-reason|--evidence-for-review ask|off]
+         [--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>]
+                             설정 보기 · 바꾸기: 언어, 끝난 일의 확인 방식, 먼저 묻기 넷, 깨우기 지연(밀리초), 자동 점검(기록 n건마다, 0이면 끔),
+                             파일 하나의 한도(바이트), 상태 칸 · 단계 이름({"statuses": [...], "moves": {...}, "levels": [...]}). --dry-run 은 바꿀 것만 보여 줌
   people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none
           | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]
                              AI 역할 보기 · 더하기 · 이름 바꾸기 · 맡기기(다른 역할의 대화가 대신 받음) · 역할 정의(에이전트 · 스킬 이름) · 하는 일(한 줄) · 빼기(넘겨받을 역할)
@@ -509,7 +522,8 @@ export default {
   wait [--since <n>]         한 번 대기: 깨우는 일이 오면 줄을 찍고 끝남
   watch                      계속 감시
 공통: --json --as <참여자> --board <보드 폴더>, 쓰기 명령은 --confirm <알림 종류>`,
-    'cli.usage.config': 'config [--approve-done ask|notify|off] [--from <JSON 파일 또는 ->]',
+    'cli.usage.config': 'config [--lang ko|en] [--approve-done ask|notify|off] [--cascade-dates|--shrink-outside|--reject-reason|--evidence-for-review ask|off] '
+      + '[--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>] [--from <JSON 파일 또는 ->] [--dry-run]',
     'cli.usage.stepAdd': 'step <id> add <글>',
     'cli.usage.step': 'step <id> add <글> | done <n> | undo <n>',
     'cli.usage.check': 'check <id> <글> [--image <n>] [--unverified]',
@@ -554,6 +568,13 @@ export default {
     'config.sampleLine': '시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것',
     'config.columns': '상태 칸: {columns}',
     'config.mode': '끝난 일의 확인: {mode}({name})',
+    'config.lang': '언어: {lang}({name})',
+    'config.asks': '먼저 묻기: {list}',
+    'config.debounce': '깨우기 지연: {ms}ms(wake.debounceMs)',
+    'config.everyEdits': '자동 점검: 기록 {n}건마다(check.everyEdits, 0이면 끔)',
+    'config.checkOff': '자동 점검: 끔(check.everyEdits 0)',
+    'config.maxBytes': '파일 하나의 한도: {size}(content.maxBytes {bytes})',
+    'config.levels': '단계: {levels}',
     'config.unchanged': '바뀐 것 없음',
     'config.changed': '설정 바꿈: {what}',
     'config.changedStatuses': '상태 칸',
@@ -561,6 +582,9 @@ export default {
     'config.closed': '{review}에 있던 {n}장을 {done:으로/로}: {list}',
     'config.closedNotify': '{review}에 있던 {n}장을 {done:으로/로}, 새로 끝난 일로 알림: {list}',
     'config.held': '물음이 남아 머묾 {n}장: {list}',
+    'config.dryRun': '바꿀 것(아직 안 바꿈): {what}',
+    'config.renamed': '처음 그대로였던 이름 {n}개도 함께 바꿈: {names}',
+    'config.tooLarge': '한도를 넘는 파일 {n}개(지우거나 줄이지 않음)',
     // 역할 글(people): 보기 줄의 토막, 바꾼 결과, 쓰는 법
     'people.usage': 'people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]',
     'people.human': '{who} 사람',

@@ -1,20 +1,29 @@
-/* openticket 보드 설정 쪽(settings.html, 맨 위 막대의 톱니 단추로 옴).
+/* openticket 보드 설정 쪽(settings.html, 맨 위 막대의 톱니 단추로 옴). 구역 여섯: 언어 · 역할 · 칸과 끝난 일 · 먼저 묻기 · 알리기와 점검 · 이 컴퓨터의 설정.
    역할 구역: 살아 있는 AI 역할이 하나면 'AI 하나'의 모습(이름 바꾸기 · 역할 더하기만), 둘 이상이면 역할마다 이름 바꾸기 · 어떻게 받나 · 빼기와 '더 알아보기'.
    역할마다 이름 아래 흐린 한 줄(역할 정의 · 하는 일)과 [고치기](칸 둘). 더하기 폼에도 같은 칸 둘.
    더하면 폼 자리에 다음 걸음 상자(대신 받기 먼저, 새 대화의 한 줄 다음). 빼기는 확인 창(넘어갈 카드 · 물음, 넘겨받을 역할).
-   칸과 끝난 일은 보기만. 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
-   서버와 이어지지 않으면 바꾸는 단추를 막고 한 줄. 미리 검사 · 셈 · 까닭의 글은 roles.js, 화면 글은 언어 묶음(settings.*) */
+   역할 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
+   설정 바꾸기는 PATCH /api/config: 고르는 것(언어 · 동그라미 · 켜고 끄기 · 고르는 상자)은 고르면 바로, 적는 것(칸 · 단계 이름)은 펼친 판의 [저장].
+   카드가 옮겨 가거나 기다리던 일이 끝나는 바꿈(칸 빼기, 사람이 승인 → 자동, 한도 줄이기)은 서버에 먼저 물어(dryRun) 확인 창.
+   GET /api/config 가 없는 옛 서버면 새 구역은 보기만. 서버와 이어지지 않으면 바꾸는 것을 다 막고 한 줄.
+   미리 검사 · 셈 · 까닭의 글은 roles.js(역할) · config.js(설정), 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
-import { personOf, boardCards, statusesOf, seatOf, seatText, listenLine, placeOf, countOf, ownEntry } from './model.js';
+import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, countOf, ownEntry, shownName } from './model.js';
 import {
   layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
   removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem, NAME_MAX,
 } from './roles.js';
+import {
+  ASKS, askOn, askBody, NUMBERS, numberBody, numberChoices, settingsOf, mergeAnswer, nameOf, LEVEL_SEP, modeText, kindText,
+  draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, isNew, columnsBody, columnIssues, removeState, addKinds, canAdd, columnsReady,
+  levelIssues, levelsBody, columnsConfirm, columnsDone, approveConfirm, approveDoneText, approveHelp, heldNote, sizeConfirm, langDone, configRefusal,
+  localRows, blockedText, confirmWrite,
+} from './config.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
-import { bootLang, setBoardLang, t, currentLang } from './i18n.js';
+import { bootLang, setBoardLang, t, currentLang, LANGS } from './i18n.js';
 
-/* 줄의 단추 이름(층 1 은 이름 바꾸기만, 층 2 는 어떻게 받나 · 빼기도), 더 알아보기의 네 줄 [이름, 글], 끝난 일의 확인 방식 */
+/* 줄의 단추 이름(층 1 은 이름 바꾸기만, 층 2 는 어떻게 받나 · 빼기도), 더 알아보기의 네 줄 [이름, 글] */
 const ACTION_TEXT = { rename: 'settings.rename', how: 'settings.how' };
 const MORE_LINES = [
   ['settings.more.one.label', 'settings.more.one'],
@@ -22,23 +31,39 @@ const MORE_LINES = [
   ['settings.more.each.label', 'settings.more.each'],
   ['settings.more.send.label', 'settings.more.send'],
 ];
-const APPROVE_TEXT = { ask: 'word.approve.ask', notify: 'word.approve.notify', off: 'word.approve.off' };
-const approveText = mode => { const key = ownEntry(APPROVE_TEXT, mode); return key ? t(key) : mode; };
+/* 새 구역의 글: 끝난 일의 확인 방식의 차례, 먼저 묻기 넷 · 숫자 셋의 [이름, 풀이] */
+const MODES = ['ask', 'notify', 'off'];
+const ASK_TEXT = {
+  cascadeDates: ['settings.ask.cascadeDates', 'settings.ask.cascadeDatesHelp'],
+  shrinkOutside: ['settings.ask.shrinkOutside', 'settings.ask.shrinkOutsideHelp'],
+  rejectReason: ['settings.ask.rejectReason', 'settings.ask.rejectReasonHelp'],
+  evidenceForReview: ['settings.ask.evidenceForReview', 'settings.ask.evidenceForReviewHelp'],
+};
+const NUMBER_TEXT = {
+  debounceMs: ['settings.wake.debounce', 'settings.wake.debounceHelp'],
+  everyEdits: ['settings.wake.every', 'settings.wake.everyHelp'],
+  maxBytes: ['settings.wake.maxBytes', 'settings.wake.maxBytesHelp'],
+};
 
 const root = document.getElementById('settings');
 const rows = new Map();  // 역할 번호 → 줄 노드(다시 그려도 펼친 판 · 적던 글 · 초점이 남게)
 let el = null;           // 틀의 자리들(처음 읽은 뒤 한 번 만듦)
 let uid = 0;             // 판 안의 칸 id(역할 번호는 손으로 적은 꼴일 수 있어 id 에 안 씀)
 
-/* 화면 상태: 서버가 준 보드 한 판(data) + 이 쪽에서만 쓰는 것 */
+/* 화면 상태: 서버가 준 보드 한 판(data) · 설정(config) + 이 쪽에서만 쓰는 것 */
 const state = {
   data: null,      // GET /api/board 의 data
+  config: null,    // GET /api/config 의 data(옛 서버면 null: 보드 답의 설정 칸으로 그림)
+  oldServer: false, // GET /api/config 가 없는 서버(새 구역은 보기만)
   live: true,      // 실시간 줄이 이어져 있나(끊기면 바꾸는 단추를 막음)
-  busy: false,     // 서버에 보내는 중
+  busy: false,     // 서버에 보내는 중(설정 바꾸기는 미리 묻기 · 확인 창 · 쓰기를 한 덩이로)
   panel: null,     // 펼친 줄 아래 판 {id, kind: 'rename' | 'how' | 'blocked'}
   adding: false,   // 역할 더하기 폼을 폈나
   added: null,     // 다음 걸음 상자: 방금 더한 {id}
   more: false,     // 더 알아보기를 폈나
+  editor: null,    // 펼친 설정 판 'columns' | 'levels'(역할의 판과 함께 쪽 전체에서 하나)
+  draft: null,     // 판에 적는 중인 것: 칸 줄들(config.js 의 draftOf) · 단계 이름들
+  draftBase: null, // 판을 연 때의 칸 · 단계(그사이 다른 곳이 바꿨는지 견줌)
 };
 
 /* 보드 데이터 읽기 도우미 */
@@ -48,23 +73,40 @@ const roleById = id => aiRoles().find(p => p.id === id) ?? null;
 const names = ids => ids.map(id => person(id).name);
 const hostedNames = id => names(hostChoices({ role: id, people: state.data.people }).hosted);
 const locked = () => !state.live || state.busy;
+/* 설정 쪽이 그리는 설정(옛 서버면 보드 답의 설정 칸), 새 구역의 바꾸기를 막을 때(끊김 · 보내는 중 · 옛 서버) */
+const settings = () => settingsOf(state.data, state.config);
+const fixed = () => locked() || state.oldServer;
+const approveMode = () => settings().notices?.approveDone ?? 'ask';
+/* 이 컴퓨터의 포트: 화면 자기 주소의 것(서버는 포트를 화면으로 내보내지 않음) */
+const port = () => location.port || (location.protocol === 'https:' ? '443' : '80');
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
-/* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄), 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기), 칸과 끝난 일.
-   언어가 바뀌면 다시 세움(줄 노드는 그대로 다시 꽂힘, 펼친 더하기 폼은 새로 만듦) */
+/* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄 · 옛 서버 줄), 언어, 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기),
+   칸과 끝난 일(칸 · 티켓 단계 줄과 그 아래 판, 동그라미 셋), 먼저 묻기(체크 넷), 알리기와 점검(고르는 상자 셋), 이 컴퓨터의 설정(보기만).
+   구역마다 맨 아래 끝난 한 줄(data-done: 쪽 전체에서 하나만). 고정 글은 여기서, 값은 render 가 씀.
+   언어가 바뀌면 다시 세움(줄 노드는 그대로 다시 꽂힘, 펼친 더하기 폼 · 설정 판은 새로 만듦) */
 function build() {
+  const id = `f${++uid}`;
   root.innerHTML = `
     <header class="settings-head">
       <h2 class="settings-title">${escapeHtml(t('settings.title'))}</h2>
       <p class="settings-lead">${escapeHtml(t('settings.lead'))}</p>
       <p class="settings-offline" role="status" hidden>${escapeHtml(t('settings.offline'))}</p>
+      <p class="settings-offline settings-old" role="status" hidden>${escapeHtml(t('settings.oldServer'))}</p>
     </header>
-    <section class="settings-box" aria-labelledby="roles-title">
+    <section class="settings-box lang-box" aria-labelledby="lang-title">
+      <div><h3 class="box-title" id="lang-title">${escapeHtml(t('settings.lang.title'))}</h3>
+        <div class="box-lead"><p>${escapeHtml(t('settings.lang.lead'))}</p></div></div>
+      <select class="field-input set-select" id="lang-select" data-set="lang" aria-label="${escapeHtml(t('settings.lang.label'))}">
+        ${Object.entries(LANGS).map(([code, name]) => `<option value="${escapeHtml(code)}">${escapeHtml(name)}</option>`).join('')}</select>
+      <p class="box-done" data-done="lang" role="status"></p>
+    </section>
+    <section class="settings-box" data-box="roles" aria-labelledby="roles-title">
       <h3 class="box-title" id="roles-title">${escapeHtml(t('settings.roles'))}</h3>
       <div class="box-lead"></div>
       <ul class="role-list"></ul>
-      <p class="role-done" role="status"></p>
+      <p class="role-done" data-done="roles" role="status"></p>
       <div class="role-next" role="group" aria-labelledby="next-title" hidden></div>
       <div class="role-add"></div>
       <div class="role-more" hidden>
@@ -74,11 +116,57 @@ function build() {
     </section>
     <section class="settings-box" aria-labelledby="columns-title">
       <h3 class="box-title" id="columns-title">${escapeHtml(t('settings.columns'))}</h3>
+      <ul class="set-list">
+        <li class="set-row">
+          <div><p class="set-name">${escapeHtml(t('settings.columns.name'))}</p><p class="set-value" data-value="columns"></p></div>
+          <button class="chip" type="button" data-cfg="columns" aria-expanded="false" aria-controls="${id}-columns">${escapeHtml(t('settings.columns.edit'))}</button>
+          <div class="set-panel" id="${id}-columns" data-panel="columns" hidden></div>
+        </li>
+        <li class="set-row">
+          <div><p class="set-name">${escapeHtml(t('settings.levels.name'))}</p><p class="set-value" data-value="levels"></p></div>
+          <button class="chip" type="button" data-cfg="levels" aria-expanded="false" aria-controls="${id}-levels">${escapeHtml(t('settings.levels.edit'))}</button>
+          <div class="set-panel" id="${id}-levels" data-panel="levels" hidden></div>
+        </li>
+        <li class="set-row is-stack">
+          <fieldset class="mode-list"><legend class="set-name">${escapeHtml(t('settings.approve'))}</legend>
+            ${MODES.map(mode => `<label class="aim-option mode-option"><input type="radio" name="${id}-mode" value="${mode}" data-set="approve">`
+              + `<span class="mode-name">${escapeHtml(modeText(mode))}</span><span class="mode-help"></span></label>`).join('')}
+          </fieldset>
+          <p class="mode-note"></p>
+        </li>
+      </ul>
+      <p class="box-done" data-done="columns" role="status"></p>
+    </section>
+    <section class="settings-box" aria-labelledby="ask-title">
+      <h3 class="box-title" id="ask-title">${escapeHtml(t('settings.ask.title'))}</h3>
+      <div class="box-lead"><p>${escapeHtml(t('settings.ask.lead'))}</p></div>
+      <div class="set-list">${ASKS.map(kind => `<label class="check-row"><input type="checkbox" value="${kind}" data-set="ask" aria-labelledby="${id}-${kind}" aria-describedby="${id}-${kind}-help">`
+        + `<span class="set-name" id="${id}-${kind}">${escapeHtml(t(ASK_TEXT[kind][0]))}</span><span class="set-help" id="${id}-${kind}-help">${escapeHtml(t(ASK_TEXT[kind][1]))}</span></label>`).join('')}</div>
+      <p class="box-done" data-done="ask" role="status"></p>
+    </section>
+    <section class="settings-box" aria-labelledby="wake-title">
+      <h3 class="box-title" id="wake-title">${escapeHtml(t('settings.wake.title'))}</h3>
+      <ul class="set-list">${Object.keys(NUMBERS).map(field => `<li class="set-row">
+        <div><p class="set-name" id="${id}-${field}">${escapeHtml(t(NUMBER_TEXT[field][0]))}</p><p class="set-help" id="${id}-${field}-help">${escapeHtml(t(NUMBER_TEXT[field][1]))}</p></div>
+        <select class="field-input set-select" data-set="number" data-number="${field}" aria-labelledby="${id}-${field}" aria-describedby="${id}-${field}-help" hidden></select></li>`).join('')}</ul>
+      <p class="box-done" data-done="wake" role="status"></p>
+    </section>
+    <section class="settings-box" aria-labelledby="local-title">
+      <div class="box-head"><h3 class="box-title" id="local-title">${escapeHtml(t('settings.local.title'))}</h3><span class="box-tag">${escapeHtml(t('settings.local.tag'))}</span></div>
+      <div class="box-lead"><p>${escapeHtml(t('settings.local.lead'))}</p></div>
       <dl class="facts"></dl>
-      <p class="box-note">${escapeHtml(t('settings.columns.note'))}</p>
+      <p class="local-note" data-local="how"></p>
+      <p class="local-note">${escapeHtml(t('settings.local.allow'))}</p>
     </section>`;
   const $ = selector => root.querySelector(selector);
-  el = { lang: currentLang(), offline: $('.settings-offline'), lead: $('.box-lead'), list: $('.role-list'), done: $('.role-done'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'), facts: $('.facts') };
+  el = {
+    lang: currentLang(), offline: $('.settings-offline'), old: $('.settings-old'),
+    lead: $('[data-box="roles"] .box-lead'), list: $('.role-list'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'),
+    langSelect: $('#lang-select'), columns: $('[data-value="columns"]'), levels: $('[data-value="levels"]'),
+    chips: { columns: $('[data-cfg="columns"]'), levels: $('[data-cfg="levels"]') }, panels: { columns: $('[data-panel="columns"]'), levels: $('[data-panel="levels"]') },
+    modes: [...root.querySelectorAll('[data-set="approve"]')], modeNote: $('.mode-note'), asks: [...root.querySelectorAll('[data-set="ask"]')],
+    numbers: [...root.querySelectorAll('[data-set="number"]')], facts: $('.facts'), how: $('[data-local="how"]'),
+  };
 }
 
 /* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
@@ -87,7 +175,8 @@ function render() {
   if (el?.lang !== currentLang()) build();
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
-  for (const draw of [() => renderRoles(layer), renderNext, renderAdd, renderFacts, () => topbar.render()]) safely(draw);
+  el.old.hidden = !state.oldServer;
+  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderEditors, renderAsk, renderWake, renderLocal, () => topbar.render()]) safely(draw);
   el.more.hidden = layer === 1;
 }
 
@@ -228,8 +317,11 @@ function showRefusal(form, text) {
   line.textContent = text;
   line.hidden = !text;
 }
-/* 끝난 일 한 줄(역할 목록 아래): 이름을 바꿨어요, OO를 뺐어요 … 다음 일을 시작하면 지움 */
-const say = text => { el.done.textContent = text; };
+/* 끝난 한 줄(구역 맨 아래): 이름을 바꿨어요, 칸을 바꿨어요, 서버가 거절한 글 … 쪽 전체에서 하나만 남김(다음 일을 시작하면 지움).
+   box 는 그 구역(roles · lang · columns · ask · wake) */
+const say = (text, box = 'roles') => {
+  for (const line of root.querySelectorAll('[data-done]')) line.textContent = line.dataset.done === box ? text : '';
+};
 
 /* 이름 바꾸기 검사: 빈 칸이면 글 없이 단추만 막음, 넘치면 까닭. 이름이 그대로면 [저장]을 막음 */
 function checkRename(form, role) {
@@ -335,12 +427,200 @@ function checkAdd() {
   form.querySelector('[type="submit"]').disabled = Boolean(idIssue || nameIssue || defIssue) || locked();
 }
 
-/* 칸과 끝난 일(보기만): 상태 칸 이름(설정 차례), 끝난 일의 확인 방식 */
-function renderFacts() {
-  const mode = state.data.notices?.approveDone ?? 'ask';
-  setHtml(el.facts, `
-    <div><dt>${escapeHtml(t('settings.statuses'))}</dt><dd>${escapeHtml(statusesOf(state.data).map(status => status.name).join(' · '))}</dd></div>
-    <div><dt>${escapeHtml(t('settings.approve'))}</dt><dd>${escapeHtml(approveText(mode))}</dd></div>`);
+/* ── 그리기: 설정 구역 ────────────────────────────────── */
+
+/* 고르는 것은 보내는 동안 사람이 고른 그대로 두고, 그 밖에는 늘 서버의 값으로(실패하면 되돌아 보임) */
+
+/* 언어: 고르는 상자는 이 쪽의 언어(= 보드의 언어) */
+function renderLang() {
+  el.langSelect.disabled = fixed();
+  if (!state.busy) el.langSelect.value = currentLang();
+}
+
+/* 칸과 끝난 일: 칸 이름(' · ')과 단계 이름(' › ')의 줄, 판을 여는 칩(옛 서버면 숨김),
+   동그라미 셋(사람 확인 칸이 없으면 '사람이 승인'을 막고 풀이 자리에 까닭)과 그 아래 한 줄. 보드의 이름은 글로만 넣음 */
+function renderColumns() {
+  const { statuses, levels } = settings();
+  el.columns.textContent = statuses.map(nameOf).join(t('word.sep'));
+  el.levels.textContent = levels.map(nameOf).join(LEVEL_SEP);
+  for (const [kind, chip] of Object.entries(el.chips)) {
+    chip.hidden = state.oldServer;
+    chip.disabled = locked();
+    chip.setAttribute('aria-expanded', String(state.editor === kind));
+  }
+  const mode = approveMode();
+  const hasReview = statuses.some(status => status.kind === 'review');
+  for (const radio of el.modes) {
+    radio.disabled = fixed() || (radio.value === 'ask' && !hasReview);
+    if (!state.busy) radio.checked = radio.value === mode;
+    radio.closest('label').querySelector('.mode-help').textContent = approveHelp(radio.value, statuses);
+  }
+  el.modeNote.textContent = heldNote(statuses);
+}
+
+/* 먼저 묻기: 켜고 끄기 넷(지금 도는 대로 보임) */
+function renderAsk() {
+  const notices = settings().notices ?? {};
+  for (const box of el.asks) {
+    box.disabled = fixed();
+    if (!state.busy) box.checked = askOn(box.value, notices[box.value]);
+  }
+}
+
+/* 알리기와 점검: 고르는 상자 셋. 값을 모르면(옛 서버) 상자를 숨김. 선택지는 바뀔 때만 다시 씀 */
+function renderWake() {
+  const now = settings();
+  for (const select of el.numbers) {
+    const field = select.dataset.number;
+    const choices = numberChoices(field, now[NUMBERS[field].group]?.[field]);
+    select.hidden = !choices;
+    if (!choices) continue;
+    select.disabled = fixed();
+    if (state.busy) continue;
+    setHtml(select, choices.map(choice => `<option value="${choice.value}"${choice.selected ? ' selected' : ''}>${escapeHtml(choice.label)}</option>`).join(''));
+    select.value = String(choices.find(choice => choice.selected).value);
+  }
+}
+
+/* 이 컴퓨터의 설정(보기만): 정해진 낱말과 있다 · 없다(첫 줄 아래에 파일과 다를 때의 한 줄), 바꾸는 법의 폴더 */
+function renderLocal() {
+  const delivery = state.data.delivery ?? {};
+  const blocked = blockedText(delivery);
+  setHtml(el.facts, localRows(delivery, port()).map(([label, value], i) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`
+    + `${i === 0 && blocked ? `<dd class="local-blocked">${escapeHtml(blocked)}</dd>` : ''}</div>`).join(''));
+  const place = placeOf(state.data);
+  el.how.textContent = place ? t('settings.local.how', { folder: place.folder }) : t('settings.local.howNoPlace');
+}
+
+/* ── 그리기: 칸 · 단계 이름 판 ─────────────────────────── */
+
+/* 펼친 판: 열 때(또는 쪽을 다시 세운 뒤, 칸 판은 끝난 일의 확인 방식이 바뀐 뒤) 그리고, 그 밖에는 검사만.
+   줄 모양이 바뀌면(차례 · 더하기 · 빼기 · 되살리기 · 종류) 부른 쪽이 다시 그림 */
+function renderEditors() {
+  for (const [kind, panel] of Object.entries(el.panels)) {
+    if (state.editor !== kind) {
+      if (!panel.hidden) { panel.hidden = true; panel.replaceChildren(); }
+      continue;
+    }
+    if (panel.hidden || !panel.firstElementChild || (kind === 'columns' && panel.dataset.mode !== approveMode())) {
+      panel.hidden = false;
+      EDITORS[kind].draw();
+    }
+    EDITORS[kind].check();
+  }
+}
+const panelForm = kind => el.panels[kind].querySelector('form');
+
+/* 판 아래 단추 둘(저장 · 그만두기)과 서버의 거절 줄 */
+const editorActionsHtml = () => `<div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(t('settings.save'))}</button>`
+  + `<button class="act" type="button" data-cfg="close-editor">${escapeHtml(t('settings.cancel'))}</button></div><p class="form-error" role="alert" hidden></p>`;
+/* 판을 연 사이 다른 곳이 바꿨을 때의 한 줄과 [다시 불러오기] */
+const changedHtml = key => `<p class="cfg-changed" hidden>${escapeHtml(t(key))} <button class="link-btn" type="button" data-cfg="reload-editor">${escapeHtml(t('settings.editor.reload'))}</button></p>`;
+/* 이름 칸 아래 한 줄: 12자를 넘음 · 겹침 · 못 넣는 글자(빈 칸은 글 없이 [저장]만 막음) */
+function showNameIssue(input, issue, sameKey) {
+  const line = document.getElementById(input.getAttribute('aria-describedby'));
+  line.textContent = issue === 'long' ? t('settings.problem.tooLong', { max: NAME_MAX, n: nameLength(input.value) })
+    : issue === 'same' ? t(sameKey) : issue === 'unsafe' ? t('settings.problem.aboutUnsafe') : '';
+  line.classList.toggle('is-error', Boolean(line.textContent));
+  input.setAttribute('aria-invalid', String(Boolean(line.textContent)));
+}
+/* 판을 연 때의 칸 · 단계(번호 · 이름 · 종류만)와 지금 것이 다른가 */
+const plainColumns = statuses => statuses.map(({ id, name, kind }) => ({ id, name, kind }));
+const plainLevels = levels => levels.map(({ id, name }) => ({ id, name }));
+const changedMeanwhile = kind => JSON.stringify(state.draftBase) !== JSON.stringify(kind === 'columns' ? plainColumns(settings().statuses) : plainLevels(settings().levels));
+
+const EDITORS = {
+  columns: {
+    /* 칸 고치기 판: 줄(이름 칸 · 종류 · ↑ ↓ · 빼기, 뺄 칸은 취소선과 옮길 칸 · 되살리기), 칸 더하기와 수, 규칙 한두 줄, 단추와 거절 줄 */
+    draw() {
+      const draft = state.draft;
+      const mode = approveMode();
+      const review = settings().statuses.find(status => status.kind === 'review');
+      el.panels.columns.dataset.mode = mode;
+      el.panels.columns.innerHTML = `
+        <form class="cfg-editor" data-form="columns" novalidate aria-labelledby="${el.panels.columns.id}-title">
+          <h4 class="cfg-title" id="${el.panels.columns.id}-title">${escapeHtml(t('settings.editor.title'))}</h4>
+          <p class="cfg-lead">${escapeHtml(t('settings.editor.lead'))}</p>
+          ${changedHtml('settings.editor.changed')}
+          <ul class="col-list">${draft.map((row, i) => columnRowHtml(row, i, draft, mode)).join('')}</ul>
+          <div class="col-foot"><button class="act" type="button" data-cfg="add-column">${escapeHtml(t('settings.editor.add'))}</button><span class="col-count"></span></div>
+          <p class="col-rules">${escapeHtml(t('settings.editor.rules'))}</p>
+          ${mode === 'ask' && review ? `<p class="col-rules">${escapeHtml(t('settings.editor.askLock', { review: nameOf(review) }))}</p>` : ''}
+          ${editorActionsHtml()}
+        </form>`;
+    },
+    /* 적는 동안: 이름 칸 아래 한 줄, 칸 수, 옮길 칸 고르기의 이름, 그사이 바뀜, [칸 더하기] · [저장] */
+    check() {
+      const form = panelForm('columns');
+      const draft = state.draft;
+      const issues = columnIssues(draft);
+      for (const input of form.querySelectorAll('[data-col="name"]:not(:disabled)')) showNameIssue(input, issues.get(input.closest('.col-row').dataset.key), 'settings.editor.nameSame');
+      for (const option of form.querySelectorAll('[data-col="move"] option')) option.textContent = targetName(draft.find(row => row.key === option.value));
+      form.querySelector('.col-count').textContent = t('settings.editor.count', { n: draft.filter(row => !row.removed).length });
+      const changed = changedMeanwhile('columns');
+      form.querySelector('.cfg-changed').hidden = !changed;
+      form.querySelector('[data-cfg="add-column"]').disabled = !canAdd(draft) || locked();
+      form.querySelector('[type="submit"]').disabled = changed || !columnsReady(draft, state.draftBase) || locked();
+    },
+  },
+  levels: {
+    /* 단계 이름 판: 단계마다 이름 칸과 번호(보조 글자). 차례 · 수는 못 바꿈 */
+    draw() {
+      const panel = el.panels.levels;
+      panel.innerHTML = `
+        <form class="cfg-editor" data-form="levels" novalidate aria-labelledby="${panel.id}-title">
+          <h4 class="cfg-title" id="${panel.id}-title">${escapeHtml(t('settings.levels.edit'))}</h4>
+          <p class="cfg-lead">${escapeHtml(t('settings.levels.lead'))}</p>
+          ${changedHtml('settings.levels.changed')}
+          <ul class="col-list">${state.draftBase.map((level, i) => {
+            const id = `f${++uid}`;
+            return `<li class="col-row"><input class="field-input" data-level="${i}" value="${escapeHtml(state.draft[i])}" aria-labelledby="${id}-id" aria-describedby="${id}-line" autocomplete="off" spellcheck="false">`
+              + `<span class="col-kind" id="${id}-id">${escapeHtml(String(level.id))}</span><p class="field-line col-line" id="${id}-line"></p></li>`;
+          }).join('')}</ul>
+          ${editorActionsHtml()}
+        </form>`;
+    },
+    /* 적는 동안: 이름 칸 아래 한 줄, 그사이 바뀜, [저장](바뀐 것이 있고 다 맞을 때만) */
+    check() {
+      const form = panelForm('levels');
+      const issues = levelIssues(state.draft);
+      for (const input of form.querySelectorAll('[data-level]')) showNameIssue(input, issues[Number(input.dataset.level)], 'settings.levels.nameSame');
+      const changed = changedMeanwhile('levels');
+      const same = state.draft.every((name, i) => name.trim() === (typeof state.draftBase[i].name === 'string' ? state.draftBase[i].name.trim() : ''));
+      form.querySelector('.cfg-changed').hidden = !changed;
+      form.querySelector('[type="submit"]').disabled = changed || same || issues.some(Boolean) || locked();
+    },
+  },
+};
+
+/* 옮길 칸 고르기의 이름: 적은 이름, 아직 빈 새 칸이면 종류 */
+const targetName = row => (row?.name.trim() ? shownName(row.name.trim()) : kindText(row?.kind));
+
+/* 칸 줄 하나. 있던 칸의 종류는 글(못 바꿈), 새 칸은 종류 고르기(사람 확인은 없을 때만). ↑ ↓ 은 맨 위 · 맨 아래에서 막음,
+   빼기는 끝남 칸에 없고 막는 칸(하나뿐인 시작 전 · 하는 중, 사람이 승인하는 동안의 사람 확인)에서 막음.
+   뺄 칸: 이름에 취소선, 아래에 카드 수(보드 답의 카드: 보관한 것 빠짐)와 옮길 칸, 되살리기. 칸 이름은 남이 건넨 보드의 글일 수 있어 이스케이프 */
+function columnRowHtml(row, i, draft, mode) {
+  const id = `f${++uid}`;
+  const label = targetName(row);
+  const name = `<input class="field-input" id="${id}" data-col="name" value="${escapeHtml(row.name)}" aria-label="${escapeHtml(t('settings.editor.name'))}" aria-describedby="${id}-line"`
+    + `${isNew(row) ? ` placeholder="${escapeHtml(t('settings.editor.namePlaceholder'))}"` : ''}${row.removed ? ' disabled' : ''} autocomplete="off" spellcheck="false">`;
+  const kind = isNew(row)
+    ? `<select class="field-input" data-col="kind" aria-label="${escapeHtml(t('settings.editor.kind'))}">${addKinds(draft, row).map(value => `<option value="${value}"${value === row.kind ? ' selected' : ''}>${escapeHtml(kindText(value))}</option>`).join('')}</select>`
+    : `<span class="col-kind">${escapeHtml(kindText(row.kind))}</span>`;
+  const line = `<p class="field-line col-line" id="${id}-line"></p>`;
+  if (row.removed) {
+    const cards = (state.data.tickets ?? []).filter(ticket => ticket.status === row.id).length;
+    const targets = draft.filter(other => !other.removed);
+    return `<li class="col-row is-out" data-key="${escapeHtml(row.key)}">${name}${kind}<span class="col-acts"></span>${line}
+      <p class="col-move"><label for="${id}-move">${cards ? escapeHtml(t('settings.editor.moveTo', { n: cards })) : escapeHtml(t('settings.editor.moveHidden'))}</label>
+        <select class="field-input" id="${id}-move" data-col="move">${targets.map(other => `<option value="${escapeHtml(other.key)}"${other.key === row.moveTo ? ' selected' : ''}>${escapeHtml(targetName(other))}</option>`).join('')}</select>
+        <button class="link-btn" type="button" data-cfg="restore">${escapeHtml(t('settings.editor.restore'))}</button></p></li>`;
+  }
+  const remove = removeState(draft, row, mode);
+  return `<li class="col-row" data-key="${escapeHtml(row.key)}">${name}${kind}<span class="col-acts">`
+    + `<button class="icon-btn is-up" type="button" data-cfg="up" aria-label="${escapeHtml(t('settings.editor.up', { name: label }))}"${i === 0 ? ' disabled' : ''}>${ICON.chevron}</button>`
+    + `<button class="icon-btn" type="button" data-cfg="down" aria-label="${escapeHtml(t('settings.editor.down', { name: label }))}"${i === draft.length - 1 ? ' disabled' : ''}>${ICON.chevron}</button>`
+    + `${remove === 'none' ? '' : `<button class="chip" type="button" data-cfg="remove"${remove === 'blocked' ? ' disabled' : ''}>${escapeHtml(t('settings.remove'))}</button>`}</span>${line}</li>`;
 }
 
 /* ── 서버에 보내기 ────────────────────────────────────── */
@@ -501,14 +781,193 @@ function openRemove(id, info) {
   form.querySelector('select').focus();
 }
 
+/* ── 서버에 보내기: 설정 ──────────────────────────────── */
+
+/* 설정 바꾸기 한 번(미리 묻기 · 확인 창 · 쓰기를 한 덩이로): 그동안 쪽의 바꾸는 것을 막고(고른 것은 고른 채로 보임), 끝나면 다시 읽음.
+   그리기와 실패의 글은 부른 쪽이 그 자리에 */
+async function busyWith(task) {
+  state.busy = true;
+  render();
+  try {
+    return await task();
+  } finally {
+    state.busy = false;
+    scheduleReload();
+  }
+}
+/* 쓰기: 되면 답의 설정 칸을 바로 얹음(실시간 줄로 다시 읽기 전에 고른 것이 되돌아 보이지 않게). 미리 묻기는 dryRun 을 붙여 api 를 바로 부름 */
+async function write(body) {
+  const answer = await api.changeConfig(body);
+  state.config = mergeAnswer(state.config, answer);
+  return answer;
+}
+const preview = body => api.changeConfig({ ...body, dryRun: true });
+/* 판의 쓰기 직전: 서버의 설정을 다시 읽어 판을 연 때의 칸 · 단계와 다른지(확인 창이 떠 있는 사이 AI · 다른 탭이 바꾼 것을 되돌리지 않게).
+   다르면 새 설정을 얹어 판 위에 '그사이 바뀜' 줄이 뜸 */
+async function changedOnServer(kind) {
+  state.config = await api.getConfig();
+  return changedMeanwhile(kind);
+}
+/* 판의 쓰기가 멈춘 뒤 초점: 그사이 바뀌었으면 [다시 불러오기], 확인 창을 그만뒀으면 [저장] */
+function focusEditor(kind) {
+  const form = panelForm(kind);
+  form?.querySelector(changedMeanwhile(kind) ? '[data-cfg="reload-editor"]' : '[type="submit"]')?.focus();
+}
+
+/* 확인 창(모달, 빼기 확인 창과 같은 모양): 제목, 줄들, 끝에 보조 글자 한 줄. 첫 초점은 고르기 단추.
+   Esc · 바깥 누르기 · 닫기 단추 · [그만두기]는 그만두기. 고르면 true */
+function askYes({ title, lines, note = '', yes }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'pop remove-pop';
+  dialog.setAttribute('aria-labelledby', 'ask-yes-title');
+  dialog.innerHTML = `
+    <div class="pop-head"><span class="title" id="ask-yes-title">${escapeHtml(title)}</span>
+      <button class="icon-btn" type="button" data-close aria-label="${escapeHtml(t('settings.cancel'))}">${ICON.close}</button></div>
+    <form class="remove-body" method="dialog">
+      ${lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
+      ${note ? `<p class="remove-note">${escapeHtml(note)}</p>` : ''}
+      <div class="form-actions"><button class="act is-primary" type="submit" value="yes">${escapeHtml(yes)}</button><button class="act" type="button" data-close>${escapeHtml(t('settings.cancel'))}</button></div>
+    </form>`;
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-close]')) dialog.close(); });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue === 'yes');
+    }, { once: true });
+    dialog.showModal();
+    dialog.querySelector('[type="submit"]').focus();
+  });
+}
+
+/* 고르는 것 하나를 바꿈(언어 · 동그라미 · 켜고 끄기 · 고르는 상자): task 가 돌려준 끝난 한 줄을 그 구역에, 거절은 같은 자리에(고른 것은 서버의 값으로).
+   task 가 null 을 돌려주면 그만둔 것. 끝나면 그 고르기로 초점(보내는 동안 막혀 초점을 잃음) */
+async function pick(box, focus, task) {
+  say('');
+  try {
+    const done = await busyWith(task);
+    render();
+    if (done) say(done, box);
+  } catch (error) {
+    render();
+    say(configRefusal(error), box);
+  }
+  root.querySelector(focus)?.focus();
+}
+
+/* 언어: 쓴 뒤 새 언어로 쪽을 다시 세우고 끝난 한 줄도 새 언어로 */
+function changeLang(select) {
+  const lang = select.value;
+  if (!ownEntry(LANGS, lang) || lang === currentLang() || fixed()) { render(); return; }
+  pick('lang', '#lang-select', async () => {
+    const answer = await write({ lang });
+    setBoardLang({ lang: answer.lang ?? lang });
+    render();
+    return langDone(answer).join(' ');
+  });
+}
+
+/* 끝난 일의 확인: 사람이 승인 → 자동이면 미리 물어 끝날 일이 있을 때 확인 창(그만두면 원래 동그라미로).
+   고른 뒤 다시 물어 그사이 끝날 일이 달라졌으면 새 확인 창 */
+function changeApprove(radio) {
+  const mode = radio.value;
+  const was = approveMode();
+  if (!MODES.includes(mode) || mode === was || fixed()) { render(); return; }
+  const { statuses } = settings();
+  pick('columns', '[data-set="approve"]:checked', async () => {
+    const body = { notices: { approveDone: mode } };
+    const answer = was !== 'ask' ? await write(body) : await confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const lines = approveConfirm(reply, mode, statuses); return lines && { title: t('settings.confirm.approveTitle'), lines, yes: t('settings.confirm.yes') }; },
+      ask: askYes,
+      write: () => write(body),
+    });
+    return answer && approveDoneText(answer, mode, statuses);
+  });
+}
+
+/* 먼저 묻기: 켬 ask, 끔 off */
+function changeAsk(box) {
+  const kind = box.value;
+  if (!ASKS.includes(kind) || fixed()) { render(); return; }
+  pick('ask', `[data-set="ask"][value="${kind}"]`, async () => {
+    await write(askBody(kind, box.checked));
+    return t('settings.changed');
+  });
+}
+
+/* 숫자 셋: 한도를 줄이면 미리 물어 넘는 파일이 있을 때 확인 창(자동 점검이 켜져 있으면 바로 점검한다는 한 줄).
+   고른 뒤 다시 물어 그사이 넘는 파일 수가 달라졌으면 새 확인 창 */
+function changeNumber(select) {
+  const field = select.dataset.number;
+  if (!Object.hasOwn(NUMBERS, field)) return;
+  const value = Number(select.value);
+  const now = settings();
+  const before = now[NUMBERS[field].group]?.[field];
+  if (!Number.isFinite(value) || value === before || fixed()) { render(); return; }
+  pick('wake', `[data-number="${field}"]`, async () => {
+    const body = numberBody(field, value);
+    const answer = !(field === 'maxBytes' && value < before) ? await write(body) : await confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const ask = sizeConfirm(reply, value, (now.check?.everyEdits ?? 0) > 0); return ask && { ...ask, yes: t('settings.confirm.shrink') }; },
+      ask: askYes,
+      write: () => write(body),
+    });
+    return answer && t('settings.changed');
+  });
+}
+
+/* 칸 판의 [저장]: 미리 물어 옮겨 갈 카드가 있으면 확인 창, 없으면 바로 씀. 확인 창이 떠 있는 사이 옮겨 갈 카드가 달라졌으면 새 확인 창,
+   쓰기 직전에 칸 자체가 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄). 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
+   거절은 판 아래 한 줄(판은 닫지 않고 적던 것은 그대로) */
+async function saveColumns(form) {
+  const draft = state.draft;
+  const base = state.draftBase;
+  if (changedMeanwhile('columns') || !columnsReady(draft, base) || locked()) return;
+  const body = columnsBody(draft);
+  say('');
+  showRefusal(form, '');
+  try {
+    const answer = await busyWith(() => confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const ask = columnsConfirm(reply, draft, base); return ask && { title: t('settings.confirm.columnsTitle'), ...ask, yes: t('settings.confirm.yes') }; },
+      ask: askYes,
+      stale: () => changedOnServer('columns'),
+      write: () => write(body),
+    }));
+    if (answer) closeEditor(columnsDone(answer));
+    else { render(); focusEditor('columns'); }
+  } catch (error) {
+    render();
+    showRefusal(panelForm('columns') ?? form, configRefusal(error));
+  }
+}
+
+/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 씀. 쓰기 직전에 단계가 그사이 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄) */
+async function saveLevels(form) {
+  const names = state.draft;
+  if (changedMeanwhile('levels') || levelIssues(names).some(Boolean) || locked()) return;
+  say('');
+  showRefusal(form, '');
+  try {
+    const answer = await busyWith(async () => ((await changedOnServer('levels')) ? null : write(levelsBody(state.draftBase, names))));
+    if (answer) closeEditor(t('settings.levels.done'));
+    else { render(); focusEditor('levels'); }
+  } catch (error) {
+    render();
+    showRefusal(panelForm('levels') ?? form, configRefusal(error));
+  }
+}
+
 /* ── 펴고 접기 · 초점 ─────────────────────────────────── */
 
 const focusAction = (id, act) => rows.get(id)?.querySelector(`.role-line [data-act="${act}"]`)?.focus();
 
-/* 줄 아래 판 펴기 · 접기(한 번에 하나). 펴면 이름 칸(글을 골라 둠)이나 고른 동그라미로 초점 */
+/* 줄 아래 판 펴기 · 접기(한 번에 하나, 설정 판과 함께 셈). 펴면 이름 칸(글을 골라 둠)이나 고른 동그라미로 초점 */
 function togglePanel(id, kind) {
   const same = state.panel?.id === id && state.panel.kind === kind;
   state.panel = same ? null : { id, kind };
+  if (!same) state.editor = null;
   say('');
   render();
   if (same) { focusAction(id, kind === 'blocked' ? 'remove' : kind); return; }
@@ -541,6 +1000,99 @@ function toggleMore(button) {
   el.more.querySelector('.more-list').hidden = !state.more;
 }
 
+/* 설정 판(칸 고치기 · 단계 이름) 펴기 · 접기: 칩을 다시 누르면 접음 */
+function toggleEditor(kind) {
+  if (state.editor === kind) closeEditor();
+  else openEditor(kind);
+}
+/* 판 펴기(그사이 바뀐 뒤의 [다시 불러오기]도): 역할의 판은 닫고, 지금 칸 · 단계로 적기 시작(판을 새로 그림), 첫 이름 칸으로 초점 */
+function openEditor(kind) {
+  const now = settings();
+  state.panel = null;
+  state.editor = kind;
+  state.draftBase = kind === 'columns' ? plainColumns(now.statuses) : plainLevels(now.levels);
+  state.draft = kind === 'columns' ? draftOf(state.draftBase) : state.draftBase.map(level => (typeof level.name === 'string' ? level.name : ''));
+  el.panels[kind].replaceChildren();
+  say('');
+  render();
+  el.panels[kind].querySelector('input:not(:disabled)')?.focus();
+}
+/* 판 접기: 끝난 한 줄이 있으면 칸과 끝난 일 구역 아래에, 초점은 그 판을 연 칩 */
+function closeEditor(done = '') {
+  const kind = state.editor;
+  state.editor = null;
+  state.draft = null;
+  state.draftBase = null;
+  render();
+  if (done) say(done, 'columns');
+  if (kind) el.chips[kind].focus();
+}
+/* 칸 판의 줄 모양을 바꾸고 다시 그림. 초점은 focus(새 줄들)가 고른 자리, 없으면 판의 첫 이름 칸 */
+function reshape(draft, focus) {
+  state.draft = draft;
+  EDITORS.columns.draw();
+  EDITORS.columns.check();
+  const form = panelForm('columns');
+  const target = focus(form);
+  (target && !target.disabled ? target : form.querySelector('[data-col="name"]:not(:disabled)'))?.focus();
+}
+const rowNode = (form, key) => [...form.querySelectorAll('.col-row')].find(row => row.dataset.key === key);
+/* 그 줄의 단추 하나: first 가 막혔으면 second */
+const rowButton = (form, key, first, second) => {
+  const [a, b] = [first, second].map(act => rowNode(form, key)?.querySelector(`[data-cfg="${act}"]`));
+  return a && !a.disabled ? a : b;
+};
+
+/* 칸 판의 단추: 위로 · 아래로(같은 단추로 초점, 끝에 닿으면 반대쪽), 빼기(옮길 칸으로), 되살리기(빼기로), 칸 더하기(새 줄의 이름 칸으로) */
+const COLUMN_ACTS = {
+  up: key => reshape(moveColumn(state.draft, key, -1), form => rowButton(form, key, 'up', 'down')),
+  down: key => reshape(moveColumn(state.draft, key, 1), form => rowButton(form, key, 'down', 'up')),
+  remove: key => reshape(removeColumn(state.draft, key), form => rowNode(form, key)?.querySelector('[data-col="move"]')),
+  restore: key => reshape(restoreColumn(state.draft, key), form => rowNode(form, key)?.querySelector('[data-cfg="remove"]')),
+  'add-column': () => {
+    const draft = addColumn(state.draft);
+    const added = draft.find(row => isNew(row) && !state.draft.some(old => old.key === row.key));
+    reshape(draft, form => rowNode(form, added.key)?.querySelector('[data-col="name"]'));
+  },
+};
+
+/* 설정 구역의 단추(data-cfg): 판 펴기 · 접기 · 다시 불러오기, 칸 판의 줄 단추. 보내는 중 · 끊김이면 판 안의 단추는 안 먹음 */
+function configClick(button) {
+  const act = button.dataset.cfg;
+  if (act === 'columns' || act === 'levels') toggleEditor(act);
+  else if (act === 'close-editor') closeEditor();
+  else if (act === 'reload-editor' && state.editor) openEditor(state.editor);
+  else if (Object.hasOwn(COLUMN_ACTS, act) && state.editor === 'columns' && !locked()) {
+    say('');
+    COLUMN_ACTS[act](button.closest('.col-row')?.dataset.key);
+  }
+}
+
+/* 고르는 것이 바뀜: 언어 · 동그라미 · 켜고 끄기 · 고르는 상자는 바로 보냄, 칸 판의 종류(줄을 다시 그림) · 옮길 칸 */
+function configChange(input) {
+  const set = input.dataset.set;
+  if (set === 'lang') changeLang(input);
+  else if (set === 'approve') changeApprove(input);
+  else if (set === 'ask') changeAsk(input);
+  else if (set === 'number') changeNumber(input);
+  else if (state.editor === 'columns' && input.dataset.col) {
+    const key = input.closest('.col-row')?.dataset.key;
+    if (input.dataset.col === 'kind') reshape(setColumn(state.draft, key, { kind: input.value }), form => rowNode(form, key)?.querySelector('[data-col="kind"]'));
+    else if (input.dataset.col === 'move') { state.draft = setColumn(state.draft, key, { moveTo: input.value }); EDITORS.columns.check(); }
+  }
+}
+
+/* 판에 적기: 적은 이름을 판의 줄에 두고 검사만(다시 그리지 않음: 적던 자리 · 한글 조합이 그대로) */
+function configInput(form, input) {
+  if (form.dataset.form === 'columns' && input.dataset.col === 'name') {
+    state.draft = setColumn(state.draft, input.closest('.col-row').dataset.key, { name: input.value });
+    EDITORS.columns.check();
+  } else if (form.dataset.form === 'levels' && input.dataset.level !== undefined) {
+    state.draft = state.draft.map((name, i) => (i === Number(input.dataset.level) ? input.value : name));
+    EDITORS.levels.check();
+  }
+}
+
 /* 누르기 · 보내기 · 적기 · Esc: 쪽 하나에 묶음. 단추의 역할 번호는 data-id, 없으면 그 줄의 번호 */
 root.addEventListener('click', event => {
   const button = event.target.closest('button[data-act]');
@@ -555,6 +1107,10 @@ root.addEventListener('click', event => {
   else if (act === 'host') hostRole(id, button.dataset.host);
   else if (act === 'more') toggleMore(button);
 });
+root.addEventListener('click', event => {
+  const button = event.target.closest('button[data-cfg]');
+  if (button && !button.disabled && state.data) configClick(button);
+});
 root.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.target;
@@ -563,6 +1119,8 @@ root.addEventListener('submit', event => {
   else if (form.dataset.form === 'rename') renameRole(form, id);
   else if (form.dataset.form === 'define') defineRole(form, id);
   else if (form.dataset.form === 'how') hostRole(id, form.querySelector('input[type="radio"]:checked')?.value || null, form);
+  else if (form.dataset.form === 'columns') saveColumns(form);
+  else if (form.dataset.form === 'levels') saveLevels(form);
 });
 root.addEventListener('input', event => {
   const form = event.target.closest('form');
@@ -573,20 +1131,26 @@ root.addEventListener('input', event => {
   else if (form.dataset.form === 'rename' && role) checkRename(form, role);
   else if (form.dataset.form === 'define' && role) checkDefine(form, role);
   else if (form.dataset.form === 'how' && role) checkHow(form, role);
+  else if (state.editor === form.dataset.form) configInput(form, event.target);
+});
+root.addEventListener('change', event => {
+  if (state.data) configChange(event.target);
 });
 root.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.isComposing) return;
   if (event.target.closest('.role-panel')) { event.preventDefault(); closePanel(); }
   else if (event.target.closest('.add-form')) { event.preventDefault(); closeAdd(); }
+  else if (event.target.closest('.cfg-editor')) { event.preventDefault(); closeEditor(); }
 });
 
 /* ── 서버 읽기 · 시작 ─────────────────────────────────── */
 
-/* 보드 한 판 다시 읽기. 처음에 못 읽으면 그 까닭 한 줄 */
+/* 보드 한 판과 설정 다시 읽기. 처음에 못 읽으면 그 까닭 한 줄 */
 async function reload() {
   let data;
+  let config;
   try {
-    data = await api.getBoard();
+    [data, config] = await Promise.all([api.getBoard(), readConfig()]);
   } catch (error) {
     if (!state.data) root.innerHTML = `<p class="settings-wait">${escapeHtml(error.message)}</p>`;
     else showError(error);
@@ -594,7 +1158,23 @@ async function reload() {
   }
   setBoardLang(data);
   state.data = data;
+  state.config = config;
   render();
+}
+/* 설정 읽기: GET /api/config 가 없는 옛 서버(not_found)면 null(새 구역은 보기만). 옛 서버는 다시 이어질 때까지 묻지 않음 */
+let probeConfig = true;
+async function readConfig() {
+  if (state.oldServer && !probeConfig) return null;
+  probeConfig = false;
+  try {
+    const config = await api.getConfig();
+    state.oldServer = false;
+    return config;
+  } catch (error) {
+    if (error.code !== 'not_found') throw error;
+    state.oldServer = true;
+    return null;
+  }
 }
 const scheduleReload = api.batchReads(reload);
 
@@ -602,7 +1182,7 @@ const scheduleReload = api.batchReads(reload);
 bootLang();
 
 /* 맨 위 막대: 보고 있는 카드 · 안 읽은 댓글은 그 티켓의 상세로. 듣는 대화가 바뀌면 대화 자리를 바로 그리고 쌓인 글 수를 다시 읽음.
-   실시간 줄이 끊기면 바꾸는 단추를 막음 */
+   실시간 줄이 끊기면 바꾸는 단추를 막음. 다시 이어지면 설정 읽기를 다시 물음(옛 서버를 새로 띄웠으면 새 구역이 바로 열림) */
 const cards = () => boardCards(state.data?.tickets ?? []);
 const topbar = mountTopbar({
   board: () => state.data,
@@ -611,6 +1191,10 @@ const topbar = mountTopbar({
   onUnread: () => { const card = cards().find(c => countOf(c.unread) > 0); if (card) location.assign(api.detailUrl(card.id)); },
   reload: scheduleReload,
   onListeners: () => { render(); scheduleReload(); },
-  onLive: live => { state.live = live; render(); },
+  onLive: live => {
+    if (live && !state.live) probeConfig = true;
+    state.live = live;
+    render();
+  },
 });
 reload();

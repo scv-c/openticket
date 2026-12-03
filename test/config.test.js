@@ -76,7 +76,7 @@ test('칸 바꾸기: 기본과 다른 칸이면 판 2, 이름만 바꾸면 판 �
   board = { ...board, config: { ...board.config, notices: { ...board.config.notices, approveDone: 'notify' } } };
   const noReview = FIVE.filter((s) => s.kind !== 'review');
   const refused = error(() => changeConfig(board, { statuses: noReview }, ctx('me')));
-  assert.deepEqual([refused.code, refused.message, refused.details], ['invalid_field', '빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}', { field: 'moves', statuses: ['review'] }]);
+  assert.deepEqual([refused.code, refused.message, refused.details], ['invalid_field', '빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}', { field: 'moves', reason: 'moves_needed', statuses: ['review'] }]);
   assert.deepEqual(changeConfig(board, { statuses: noReview, moves: { review: 'check' } }, ctx('me')).answer.moved, [{ id: 'T-15', from: 'review', to: 'check' }]);
 });
 
@@ -88,8 +88,9 @@ test('틀린 설정은 거절하고 까닭을 돌려줌: 칸 규칙, 확인 방�
   assert.deepEqual(why({ statuses: FIVE.slice(0, 2) }), ['invalid_field', '상태 칸은 3~7개여야 함(지금 2개)']);
   assert.deepEqual(why({ notices: { approveDone: 'auto' } }), ['invalid_field', 'notices.approveDone은 ask, notify, off 가운데 하나']);
   assert.deepEqual(why({ statuses: FIVE.filter((s) => s.kind !== 'review') }), ['invalid_field', '사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함']);
-  assert.deepEqual(why({ notices: { rejectReason: 'off' } }), ['invalid_field', 'config로 바꾸는 알림은 approveDone 뿐']);
-  assert.deepEqual(why({ levels: [] }), ['invalid_field', '모르는 칸: levels']);
+  assert.deepEqual(why({ notices: { rejectReason: 'notify' } }), ['invalid_field', 'notices.rejectReason은 ask, off 가운데 하나']);
+  assert.deepEqual(why({ levels: [] }), ['invalid_field', '단계는 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 12자 안의 한 줄로 겹치지 않게']);
+  assert.deepEqual(why({ port: 4520 }), ['invalid_field', '모르는 칸: port']);
   assert.deepEqual(why({ statuses: FIVE, moves: { check: 'later' } }), ['invalid_field', '옮길 칸이 없음: check → later']);
   const same = changeConfig(state, { notices: { approveDone: 'ask' }, statuses: DEFAULT_STATUSES }, ctx('me'));
   assert.deepEqual([same.config, same.tickets, same.events, same.answer.changed], [undefined, [], [], {}]);
@@ -229,10 +230,13 @@ test('config.json 에 칸 · 확인 방식이 없는 옛 보드: 기본 칸 넷�
 const cli = (project, args, input) => spawnSync(process.execPath, [MAIN, ...args], { cwd: project, input, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
 // 시연 보드(init --sample)의 config 첫 줄(스킬이 이 줄로 시연 보드를 알아봄)
 const SAMPLE_LINE = '시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것';
+// config 보기의 끝 여섯 줄(기본값): 언어, 먼저 묻기 넷, 깨우기 지연, 자동 점검, 파일 하나의 한도, 단계
+const DEFAULT_TAIL = '언어: ko(한국어)\n먼저 묻기: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask\n깨우기 지연: 3000ms(wake.debounceMs)\n'
+  + '자동 점검: 기록 10건마다(check.everyEdits, 0이면 끔)\n파일 하나의 한도: 1MB(content.maxBytes 1048576)\n단계: 마일스톤(milestone) › epic › feature › task\n';
 
 test('명령 config: 보기, --approve-done, --from 으로 칸 바꾸기, 틀리면 종료 1 과 까닭. move 의 답은 자동 · 머묾 · 승인 기다림을 한 줄로', async () => {
   const project = dirname((await sampleBoard()).dir);
-  assert.equal(cli(project, ['config']).stdout, `${SAMPLE_LINE}\n상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: ask(사람이 승인)\n`);
+  assert.equal(cli(project, ['config']).stdout, `${SAMPLE_LINE}\n상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: ask(사람이 승인)\n${DEFAULT_TAIL}`);
   assert.equal(cli(project, ['config', '--approve-done', 'notify']).stdout, '설정 바꿈: 확인 방식 ask → notify\n확인 필요에 있던 1장을 끝남으로, 새로 끝난 일로 알림: T-15\n');
   assert.equal(cli(project, ['config', '--from', '-'], JSON.stringify({ statuses: FIVE })).stdout,
     '설정 바꿈: 상태 칸\n상태 칸: 대기(todo, 시작 전) · 진행 중(doing, 하는 중) · 검수(check, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n');
@@ -254,16 +258,18 @@ test('명령 config: 보기, --approve-done, --from 으로 칸 바꾸기, 틀리
 test('명령 config 의 시연 보드 줄: 시연 보드만 첫 줄에, --json 은 sample. 서버가 떠 있으면 보드 답의 sample 로 같게', async () => {
   const fresh = await tempDir();
   await initBoard(join(fresh, 'openticket'));
-  assert.equal(cli(fresh, ['config']).stdout, '상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: notify(자동으로 끝내고 보고)\n');
+  assert.equal(cli(fresh, ['config']).stdout, `상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: notify(자동으로 끝내고 보고)\n${DEFAULT_TAIL}`);
   assert.equal(JSON.parse(cli(fresh, ['config', '--json']).stdout).data.sample, false);
 
   const project = dirname((await sampleBoard()).dir);
   assert.equal(JSON.parse(cli(project, ['config', '--json']).stdout).data.sample, true);
-  // 서버가 이 시험 안에 떠 있어 명령은 따로 돌려 기다림(spawnSync 는 서버의 답을 막음)
+  const fromFile = cli(project, ['config']).stdout;
+  // 서버가 이 시험 안에 떠 있어 명령은 따로 돌려 기다림(spawnSync 는 서버의 답을 막음). 서버의 답(보드 답 + 설정 쪽의 답)으로도 같은 보기
   const server = await startServer({ dir: join(project, 'openticket'), port: 0 });
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [MAIN, 'config'], { cwd: project, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
     assert.equal(stdout.split('\n')[0], SAMPLE_LINE);
+    assert.equal(stdout, fromFile);
   } finally {
     await server.close();
   }

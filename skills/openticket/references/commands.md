@@ -4,6 +4,8 @@
 
 서버가 꺼져 있어도 읽기(`list`, `show`, `turn`, `draw`, `events`, `doctor`, `config`)와 쓰기는 파일로 바로 된다. `url`, `point`, `wait`, `watch` 는 서버가 있어야 된다.
 
+글은 보드의 언어(`config --lang`, `ko` · `en`)로 찍힌다. 아래 출력 예는 한국어 보드의 것이다. 영어 보드에서도 줄머리(`openticket #` · `openticket wait:` · `openticket role:` · `openticket file:` · `Open ticket:`), 깨운 줄의 앞 다섯 토막, 댓글 끝의 `(ask: …)` · `(note: …)`, 오류 끝 괄호의 코드, `--json` 의 칸은 같다(SKILL.md 0장).
+
 파일에 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않은 기록 · 댓글: 받은 폴더, pull 로 들어온 줄, 손으로 고친 줄)은 보기 명령에 그대로 보인다. 그런 글을 알리는 줄은 모두 `openticket file:` 로 시작하고 건수 · 번호 · 보는 명령만 싣는다. 명령마다 아래 표에 있고, 할 일은 SKILL.md 19장.
 
 - 깨운 줄 · 역할 줄 · 훅 글에 싣는 이름 · 칸 이름은 12자, 제목은 40자까지(넘으면 끝을 `…`)이고, 큰따옴표 꼴은 `'` 로, 괄호는 전각 `（` `）` 로 바꿔 싣는다(파일의 값은 그대로, SKILL.md 0장)
@@ -14,10 +16,10 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. `--sample` 이면 첫 줄 끝에 ` (시연용 티켓 포함)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 이미 있던 것이 이 도구가 까는 것과 다르면 그 줄 대신 `스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): /p/.claude/skills/openticket · 다른 파일 SKILL.md` · `미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): /p/.claude/launch.json · 실행 파일 sh · 인자 ["-c","echo preview"]` · `훅이 이 도구의 것과 다름(고치지 않음): /p/.claude/settings.json · 명령 …`(고치지 않음, 할 일은 SKILL.md 15장). 문서나 git 이 있는 프로젝트면 `이미 진행 중인 프로젝트예요. …` 한 줄. 새 보드(시연 보드 말고)면 맨 끝에 사람이 터미널에서 볼 두 줄 `다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. …` · `다음(직접): node …/src/cli/main.js serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`. `--json` 은 `{dir, created, skill, preview, hook, ongoing}`: `created` 는 보드를 새로 만들었는지, `ongoing` 은 위의 진행 중인 프로젝트 줄을 찍는 때와 같음(새 보드, 시연 보드 아님, 프로젝트 맨 위에 `.git` 이나 `.md` 파일), `skill` · `preview` · `hook` 은 `{path, created}`(끈 것은 `null`. 이미 있던 것이면 `differs` 에 이 도구의 것과 다른 점, 같으면 빈 목록) |
+| `openticket init [--sample] [--lang ko\|en] [--no-skill] [--no-preview] [--no-hook]` | `--lang` 은 새 보드의 언어(없으면 한국어). `--lang en` 이면 글과 처음 이름(칸 넷, 마일스톤, 나)이 영어이고 첫 줄은 `Created the board folder: /p/openticket`. 보드가 이미 있으면 언어를 바꾸지 않음(바꾸기는 `config --lang`), `ko` · `en` 이 아니면 `lang은 ko, en 가운데 하나 (invalid_field)`. `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. `--sample` 이면 첫 줄 끝에 ` (시연용 티켓 포함)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 이미 있던 것이 이 도구가 까는 것과 다르면 그 줄 대신 `스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): /p/.claude/skills/openticket · 다른 파일 SKILL.md` · `미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): /p/.claude/launch.json · 실행 파일 sh · 인자 ["-c","echo preview"]` · `훅이 이 도구의 것과 다름(고치지 않음): /p/.claude/settings.json · 명령 …`(고치지 않음, 할 일은 SKILL.md 15장). 문서나 git 이 있는 프로젝트면 `이미 진행 중인 프로젝트예요. …` 한 줄. 새 보드(시연 보드 말고)면 맨 끝에 사람이 터미널에서 볼 두 줄 `다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. …` · `다음(직접): node …/src/cli/main.js serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`. `--json` 은 `{dir, created, skill, preview, hook, ongoing}`: `created` 는 보드를 새로 만들었는지, `ongoing` 은 위의 진행 중인 프로젝트 줄을 찍는 때와 같음(새 보드, 시연 보드 아님, 프로젝트 맨 위에 `.git` 이나 `.md` 파일), `skill` · `preview` · `hook` 은 `{path, created}`(끈 것은 `null`. 이미 있던 것이면 `differs` 에 이 도구의 것과 다른 점, 같으면 빈 목록) |
 | `openticket serve [--port <n>]` | `openticket 서버: http://127.0.0.1:4519 (보드 /p/openticket)` (끝나지 않음. 포트를 쓰고 있으면 다음 빈 포트). 이 보드의 서버가 이미 떠 있으면 `openticket: 서버가 이미 떠 있음: http://127.0.0.1:4519 (locked)`. 이 컴퓨터의 표시가 없는 `run/` 이면 주소 줄 앞에 표준 오류로 `openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 2건 · 댓글 1건은 사람의 말로 전하지 않음(보기는 그대로)` 한 줄(서버 없이 쓰는 첫 명령도 같은 줄) |
 | `openticket url` | `http://127.0.0.1:4519/?session=<세션 번호>`. 서버가 꺼져 있으면 `openticket: 서버가 꺼져 있음: openticket serve (server_down)` |
-| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 사람 확인 칸으로 올림 …`(사람 확인 칸이 없는 보드는 `끝남 칸으로`. 규칙 줄은 정해진 글만 싣고 칸 이름은 지금 줄에만) · (이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 여기에 한 줄 `역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있으면 바로 아래에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없으면 역할 줄 없이 이 줄만)) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 파일에 있던 기록 · 댓글이 있으면 끝에 `파일에 있던 글 3건(전하지 않음)`(차례 수에서 뺌, SKILL.md 19장). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
+| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 사람 확인 칸으로 올림 …`(사람 확인 칸이 없는 보드는 `끝남 칸으로`. 규칙 줄은 정해진 글만 싣고 칸 이름은 지금 줄에만) · (이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 여기에 한 줄 `역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(영어 보드는 `Role: Designer(design) · agent or skill researcher-agent · what it does: …`), 120자 안, 넘으면 끝의 하는 일부터 자름. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있으면 바로 아래에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없으면 역할 줄 없이 이 줄만)) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 파일에 있던 기록 · 댓글이 있으면 끝에 `파일에 있던 글 3건(전하지 않음)`(차례 수에서 뺌, SKILL.md 19장). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
 
 ## 옮겨 오기
 
@@ -37,18 +39,25 @@
 - 점검이 보는 것: 파일 모양(`broken_file`. 댓글 번호가 앞 댓글보다 크지 않은 댓글 파일도: `- tickets/T-1.comments.md: 3째 줄: 댓글 번호가 앞 댓글보다 크지 않음(#1 다음에 #1) [broken_file]`), 칸 값 · 설정 · 상위 고리 · 보드 폴더의 `.gitignore` · 프로젝트의 `.claude/` 항목(`invalid_field`), 단계 차례(`level_not_allowed` · `leaf_level`), 날짜(`invalid_dates`), 없는 그림 파일(`not_found`), WebP 아닌 그림(`unsupported_type`), 한도를 넘는 파일(`too_large`)
 - 바꾸기는 PNG 를 WebP(무손실)로. 한도(`config.json` 의 `content.maxBytes`, 기본 1MB)를 넘으면 가로 세로를 반씩 줄임(긴 변 320 까지). JPEG · GIF 는 못 바꿈
 
-## 설정: 상태 칸과 끝난 일의 확인 방식
+## 설정: 상태 칸 · 끝난 일의 확인 · 언어 · 먼저 묻기 · 숫자 셋
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket config` | `상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)` 과 `끝난 일의 확인: notify(자동으로 끝내고 보고)`. 시연 보드(`init --sample`)면 그 앞 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`. `--json` 은 `{statuses: [{id, name, kind}], notices, sample}` |
+| `openticket config` | 한 줄씩: `상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)`, `끝난 일의 확인: notify(자동으로 끝내고 보고)`, `언어: ko(한국어)`, `먼저 묻기: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask`, `깨우기 지연: 3000ms(wake.debounceMs)`, `자동 점검: 기록 10건마다(check.everyEdits, 0이면 끔)`(끄면 `자동 점검: 끔(check.everyEdits 0)`), `파일 하나의 한도: 1MB(content.maxBytes 1048576)`, `단계: 마일스톤(milestone) › epic › feature › task`(이름이 번호와 다를 때만 괄호에 번호). 시연 보드(`init --sample`)면 그 앞 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`. `--json` 은 `{statuses: [{id, name, kind}], notices, sample, lang, wake: {debounceMs}, check: {everyEdits}, content: {maxBytes}, levels: [{id, name}]}`(`lang` 은 보일 언어) |
 | `openticket config --approve-done ask\|notify\|off` | `설정 바꿈: 확인 방식 ask → notify`. 사람의 승인에서 자동으로 바꾸면 `확인 필요에 있던 1장을 끝남으로, 새로 끝난 일로 알림: T-15` 와 `물음이 남아 머묾 1장: T-12(고르기 T-12:decision, 답하기 T-12:c4)` 가 붙음 |
-| `openticket config --from <JSON 파일 또는 ->` | `설정 바꿈: 상태 칸` 과 `상태 칸: …` 한 줄. 빼는 칸의 티켓을 옮겼으면 `옮긴 티켓 1장: T-11 check → doing` |
+| `openticket config --lang ko\|en` | `설정 바꿈: 언어 en → ko, 상태 칸` 과 새 칸 줄. 바꾼 뒤의 글은 새 언어로 찍힘(`Changed settings: language ko → en, columns`). 처음 이름 그대로였던 칸 넷 · 마일스톤 · 나 · 옛 역할 넷이 함께 바뀌면 `처음 그대로였던 이름 10개도 함께 바꿈: 할 일 · 진행 중 · …`(영어는 `Also renamed 10 default names: To do · Doing · …`) |
+| `openticket config --cascade-dates\|--shrink-outside\|--reject-reason\|--evidence-for-review ask\|off` | `설정 바꿈: 묻기 rejectReason ask → off`(바뀐 것마다 `, ` 로 이음) |
+| `openticket config --debounce-ms <0~60000>` · `--every-edits <0~1000>` · `--max-bytes <65536~10485760>` | `설정 바꿈: 깨우기 지연 3000ms → 10000ms, 자동 점검 10 → 0, 한도 1MB → 512KB`. 값은 정수만(밀리초 · 기록 건수 · 바이트) |
+| `openticket config --from <JSON 파일 또는 ->` | `설정 바꿈: 상태 칸` 과 `상태 칸: …` 한 줄. 빼는 칸의 티켓을 옮겼으면 `옮긴 티켓 1장: T-11 check → doing`. 단계 이름이면 `설정 바꿈: 단계 이름 마일스톤 → 목표` |
+| 위 바꾸기에 `--dry-run` | 쓰지 않고 첫 줄만 `바꿀 것(아직 안 바꿈): 묻기 cascadeDates off → ask, 한도 512KB → 64KB` 인 같은 답. 한도를 줄이면 `한도를 넘는 파일 1개(지우거나 줄이지 않음)`. 서버가 꺼져 있어도 같은 셈 |
 
-- `--from` 의 JSON: `{statuses, moves, notices}`. `statuses` 는 칸 목록 통째로(`[{id, name, kind}]`, 왼쪽부터), `moves` 는 `{빼는 칸: 옮길 칸}`, `notices` 는 `{approveDone}` 만(`--approve-done` 과 같음)
-- 바뀐 것이 없으면 `바뀐 것 없음` 과 지금 설정 두 줄
-- 틀리면 아무것도 안 바꾸고 `invalid_field` 와 까닭: `상태 칸은 3~7개여야 함(지금 2개)`, `칸 번호 review은(는) 종류 이름이라 종류도 review이어야 함`, `사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함`, `빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}`, `notices.approveDone은 ask, notify, off 가운데 하나`, `config로 바꾸는 알림은 approveDone 뿐`
+- 바꾸는 옵션은 한 번에 여럿 붙여도 되고, 한 번에 다 쓰거나 아무것도 안 씀. 먼저 묻기 넷은 `ask` · `off` 만(파일에 적힌 `notify` 는 지금 도는 대로 읽음)
+- `--from` 의 JSON: `{lang, statuses, moves, levels, notices, wake, check, content}` 가운데 바꿀 칸만. `statuses` 는 칸 목록 통째로(`[{id, name, kind}]`, 왼쪽부터), `moves` 는 `{빼는 칸: 옮길 칸}`, `levels` 는 단계 목록 통째로(`[{id, name}]`. 번호 · 차례 · 수는 그대로, 이름만 1~12자 한 줄로 겹치지 않게), `notices` 는 `approveDone` 과 먼저 묻기 넷 가운데, `wake` 는 `{debounceMs}`, `check` 는 `{everyEdits}`, `content` 는 `{maxBytes}`. 같은 칸을 옵션으로도 주면 옵션이 이김
+- 바꾼 답의 `--json`: `{spec, lang, levels, statuses, notices, wake, check, content, changed, moved, done, held}`. `changed` 는 바뀐 칸마다 `[전, 후]`(`lang` · `statuses` · `approveDone` · `levels` · `people`(언어를 바꾸며 함께 바뀐 이름) · 먼저 묻기 넷 · `debounceMs` · `everyEdits` · `maxBytes`), `moved` 는 `[{id, from, to, archived?}]`, `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`. `--dry-run` 이면 `"dryRun":true`, 한도를 줄이면 `tooLarge`(넘을 파일 수)
+- 바뀐 것이 없으면 `바뀐 것 없음` 과 지금 칸 · 확인 방식 두 줄
+- 틀리면 아무것도 안 바꾸고 `invalid_field` 와 까닭(`--json` 은 `details.field` · `details.reason`): `상태 칸은 3~7개여야 함(지금 2개)`, `칸 번호 review은(는) 종류 이름이라 종류도 review이어야 함`, `사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함`, `빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}`, `notices.approveDone은 ask, notify, off 가운데 하나`, `notices.rejectReason은 ask, off 가운데 하나`, `lang은 ko, en 가운데 하나`, `wake.debounceMs는 0~60000의 정수`, `단계는 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 12자 안의 한 줄로 겹치지 않게`, `wake는 객체여야 함`, `모르는 칸: llmCommand`(이 컴퓨터의 설정 `config.local.json` 의 칸은 이 명령 · 화면으로 못 바꿈)
 - 참여자는 이 명령으로 못 바꿈(`모르는 칸: people`). 아래 `people` 로
+- 바꾸면 기록 `config.changed` 하나(깨운 줄과 같은 토막, [events.md](events.md)). 아무도 안 깨우고, 듣는 대화 모두에 다음에 깰 때 맥락으로 감. 점검을 켜거나 켠 채 주기 · 한도를 바꾸면 바로 한 번 점검함
 
 ## 역할: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 역할 정의 · 하는 일 · 빼기
 
@@ -106,7 +115,7 @@
 
 - 세션 번호는 환경 변수 `CLAUDE_CODE_SESSION_ID`. 세션마다 기다리기는 하나라, 새로 걸면 앞의 것은 `기다리기가 끊김` 으로 닫힌다
 - 처음 거는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터 받는다
-- 세션이 그 역할로 처음 걸 때, 그 역할과 맡은 역할(뺀 역할 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄을 먼저 찍는다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음`). 한 번 대기는 이 줄들과 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 만 찍고 끝나고(쌓인 것은 다시 걸면 옴), 계속 감시는 먼저 찍고 이어 간다. 다시 걸면 안 찍고, `--json` 에는 안 찍는다
+- 세션이 그 역할로 처음 걸 때, 그 역할과 맡은 역할(뺀 역할 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄을 먼저 찍는다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음`). 영어 보드는 `openticket role: Designer(design) · agent or skill researcher-agent · what it does: screen design and copy`, 맡은 역할에는 `covered by this conversation`(두 꼴 모두 읽는 법은 SKILL.md 17장의 9). 한 번 대기는 이 줄들과 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 만 찍고 끝나고(쌓인 것은 다시 걸면 옴), 계속 감시는 먼저 찍고 이어 간다. 다시 걸면 안 찍고, `--json` 에는 안 찍는다
   - 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣는다. 아닌 칸이 있는 역할마다 역할 줄들 끝에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`). 실을 칸이 없는 역할은 역할 줄 없이 이 줄만: 복사해 받은 보드에서 처음 들으면 `openticket file: design 의 역할 정의 · 하는 일은 …` 과 맺는 줄 둘뿐이다
   - 찾는 것은 이 줄에 실제로 실린 역할 정의뿐이고, 이름도 이 줄에서 읽는다(`people` · `people --json` · `config` 의 값으로 찾거나 대신 쓰지 않음, SKILL.md 17장의 9)
 - `--json` 으로 걸면 봉투만 찍혀 `openticket file:` 줄도 없다(파일에 있던 기록은 빠짐)

@@ -48,6 +48,9 @@ export const getMyTurns = () => call('GET', '/api/requests?to=me&state=waiting')
 export const getWaitingFor = to => call('GET', `/api/requests?to=${encodeURIComponent(to)}&state=waiting`);
 /* 참여자 바꾸기(보드 설정 · 담당별의 대신 받기): {action: add | rename | host | remove, id, name?, host?, to?} */
 export const changePeople = body => call('POST', '/api/people', body);
+/* 보드 설정 읽기 · 바꾸기(보드 설정 쪽): 보낸 칸만 바꿈, dryRun 이면 쓰지 않고 바뀔 것만 답함. 옛 서버의 읽기는 not_found */
+export const getConfig = () => call('GET', '/api/config');
+export const changeConfig = body => call('PATCH', '/api/config', body);
 export const getReports = () => call('GET', '/api/reports?to=me');
 export const markReportsSeen = seq => call('POST', '/api/reports/read', { seq });
 export const getEvents = id => call('GET', `/api/events?ticket=${encodeURIComponent(id)}`);

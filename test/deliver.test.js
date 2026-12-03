@@ -104,15 +104,16 @@ test('보내는 JSON 에는 받을 역할마다 이름 · 역할 정의 · 하�
   }
 });
 
-// 화면의 "누구에게 닿는지" 한 줄의 재료(규격 Ⅴ-3 의 2 · 3번): 기본 대화와 기본 방식만. 명령 · 주소 · 경로는 화면으로 안 나감
+// 화면의 "누구에게 닿는지" 한 줄의 재료(규격 Ⅴ-3 의 2 · 3번): 기본 대화와 기본 방식, 뜰 때의 허락 · 파일의 방식 · 명령과 주소가 있나. 명령 · 주소 · 경로의 글은 화면으로 안 나감
 test('보드 답의 delivery: 기본 대화 · 기본 방식을 알림. llmCommand · apiUrl 은 안 나감', async () => {
   const board = async () => (await (await fetch(`${base}/api/board`)).json()).data;
   const first = await board();
-  assert.deepEqual(first.delivery, { defaultSession: null, defaultMode: 'llm' });
+  const known = { allowed: true, fileMode: 'llm', hasLlmCommand: true, hasApiUrl: false };
+  assert.deepEqual(first.delivery, { defaultSession: null, defaultMode: 'llm', ...known });
   const text = JSON.stringify(first);
   assert.equal([server.state.local.llmCommand, server.state.local.apiUrl, 'process.exit', '/broken'].some((secret) => text.includes(secret)), false);
   server.state.local.defaultSession = 'S-lead';
-  assert.deepEqual((await board()).delivery, { defaultSession: 'S-lead', defaultMode: 'llm' });
+  assert.deepEqual((await board()).delivery, { defaultSession: 'S-lead', defaultMode: 'llm', ...known });
 });
 
 // 보드 폴더의 config.local.json 은 남이 건넨 폴더에도 들어 있을 수 있음: 걸린 명령은 허락이 있을 때만 실행
@@ -130,7 +131,8 @@ test('허락 없이 띄운 서버는 걸린 명령을 실행하지 않고, 뜰 �
     await fetch(`${url}/api/tickets/T-12/comments`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-openticket-via': 'browser' }, body: JSON.stringify({ text: '첫 화면 먼저', intent: 'ask', to: ['plan'] }) });
     const events = (await (await fetch(`${url}/api/events`)).json()).data;
     assert.deepEqual([events.at(-1).type, events.at(-1).to, events.at(-1).for], ['comment.added', null, ['plan']]);
-    assert.deepEqual((await (await fetch(`${url}/api/board`)).json()).data.delivery, { defaultSession: null, defaultMode: 'session' });
+    assert.deepEqual((await (await fetch(`${url}/api/board`)).json()).data.delivery,
+      { defaultSession: null, defaultMode: 'session', allowed: false, fileMode: 'llm', hasLlmCommand: true, hasApiUrl: false });
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.equal(existsSync(ran), false);
   } finally {
@@ -189,7 +191,8 @@ test('허락 없이 띄운 서버: 기본 대화 · 듣는 대화의 번호가 l
     }
     const events = (await (await fetch(`${url}/api/events`)).json()).data;
     assert.deepEqual(events.map((e) => [e.type, e.to, e.for]), [['ticket.created', null, ['plan']], ['comment.added', null, ['plan']]]);
-    assert.deepEqual((await (await fetch(`${url}/api/board`)).json()).data.delivery, { defaultSession: null, defaultMode: 'session' });
+    assert.deepEqual((await (await fetch(`${url}/api/board`)).json()).data.delivery,
+      { defaultSession: null, defaultMode: 'session', allowed: false, fileMode: 'session', hasLlmCommand: true, hasApiUrl: true });
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.deepEqual([existsSync(ran), received.length], [false, before]);
   } finally {

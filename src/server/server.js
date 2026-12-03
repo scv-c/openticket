@@ -7,7 +7,7 @@ import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, 
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
 import { isLocalEvent } from '../core/origin.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
-import { changeConfig } from '../core/config.js';
+import { changeConfig, settingsOf } from '../core/config.js';
 import { planDates } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { checkBoard } from '../core/doctor.js';
@@ -20,7 +20,7 @@ import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
+  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, withTooLarge, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -65,6 +65,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 서버의 글(오류, 깨운 줄, 점검)은 이 보드의 언어. 설정이 바뀌면 configChanged 가 다시 고름
   setLang(langOf(state.config));
   const gate = deliveryGate(state.local, allowDelivery);
+  // 보드 답의 보내기 칸(화면의 '이 컴퓨터의 설정'): 뜰 때 읽은 config.local.json 기준의 허락 · 적힌 방식 · 명령과 주소가 있나만(글은 안 실음, cards.js 가 낱말로 거름)
+  state.delivery = { allowed: Boolean(allowDelivery), fileMode: state.local.defaultMode, hasLlmCommand: Boolean(state.local.llmCommand), hasApiUrl: Boolean(state.local.apiUrl) };
   state.local = gate.local;
   if (gate.notice) console.error(printText(gate.notice));
   // 화면이 모르는 것(보드 답에만 실음, 파일에는 안 적음): 보드 폴더의 자리와 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분
@@ -156,8 +158,16 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
   // 뺀 역할로 듣던 대화는 오류 한 줄(role_removed, 오류의 모양 그대로. 글에 다시 걸 역할)로 끊음(그 대화의 듣기는 쉬는 중으로).
   // 글과 details 의 역할 번호는 역할 줄처럼 번호 꼴이 아니면 -.
-  // 명령은 이 줄을 찍지 않고 그 오류로 끝남. 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
-  const configChanged = () => {
+  // 명령은 이 줄을 찍지 않고 그 오류로 끝남. 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움.
+  // 점검을 켜거나 켠 채 주기 · 한도를 바꾸면 바로 한 번 점검(이 컴퓨터의 화면 · 명령으로 쓴 것이면 local: 새 문제가 있으면 듣는 대화를 깨움),
+  // 끄면 마지막 점검 결과를 비움(맨 위 점검 칩이 사라짐). 화면 줄보다 먼저 해서 다시 읽는 화면이 비운 결과를 봄
+  const configChanged = (local = false) => {
+    const settings = `${every()} ${state.config.content.maxBytes}`;
+    if (settings !== checkSettings) {
+      checkSettings = settings;
+      if (every()) queueCheck(local).catch(console.error);
+      else check = { count: 0, problems: [], at: null, seq: null };
+    }
     const { levels, statuses, people, notices } = state.config;
     const lang = langOf(state.config);
     setLang(lang);
@@ -306,6 +316,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   let check = logged ? {
     count: Number.isInteger(logged.data.count) ? logged.data.count : 0, problems: Array.isArray(logged.data.problems) ? logged.data.problems : [], at: logged.at, seq: logged.seq,
   } : { count: 0, problems: [], at: null, seq: null };
+  // 점검을 정하는 설정(주기 · 한도). 바뀌면 configChanged 가 바로 점검하거나 결과를 비움
+  let checkSettings = `${every()} ${state.config.content.maxBytes}`;
 
   // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 화면에 알리고, 이 컴퓨터의 화면 · 명령으로 쓴 뒤의
   // 점검이면(wake) 듣는 세션을 모두 깨움. 파일이 바뀐 것만으로(pull, 손으로 고침) · 뜰 때 찾은 문제는 기록과 보드 답에만(다음에 깰 때 맥락으로 감).
@@ -368,9 +380,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const planned = await plan(body);
       const before = lastSeq();
       const stamped = await commit(state, planned);
-      if (planned.config) configChanged();
+      if (planned.config) configChanged(true);
       publish(stamped);
-      checkSoon(before, true);
+      // 미리 묻기(설정 바꾸기의 dryRun)는 아무것도 안 써서 점검도 안 함
+      if (!planned.answer?.dryRun) checkSoon(before, true);
       return planned;
     });
     const target = id ?? result.ticket?.id;
@@ -415,7 +428,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       }
       return ok(res, {});
     }
-    if (route === 'PATCH /api/config') return write(req, res, ctx, null, (body) => changeConfig(state, body, ctx), (r) => r.answer);
+    // 설정 쪽이 읽는 설정(기본값을 채운 것, config.local.json 의 것은 없음). 바꾸기의 dryRun 은 쓰지 않고 답만(한도를 줄이면 넘는 파일 수)
+    if (route === 'GET /api/config') return ok(res, settingsOf(state.config));
+    if (route === 'PATCH /api/config') return write(req, res, ctx, null, (body) => withTooLarge(state, changeConfig(state, body, ctx)), (r) => r.answer);
     // 참여자 바꾸기(명령 people): {action: add · rename · host · remove, id, name?, host?, to?}
     if (route === 'POST /api/people') return write(req, res, ctx, null, (body) => changePeople(state, body, ctx), (r) => r.answer);
     if (route === 'POST /api/tickets') return write(req, res, ctx, null, (body) => createTicket(state, body, ctx), (r) => full(r.ticket));

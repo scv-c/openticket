@@ -650,6 +650,24 @@ test('한국어 보드의 오류 글 · 서버 줄 · 깨운 줄 · 훅 글 · �
   utimesSync(join(plain, 'README.md'), new Date(NOW), new Date(NOW));
   await run(plain, ['survey']);
 
+  // 설정 바꾸기의 새 갈래: 먼저 묻기 넷 · 숫자 셋 · 단계 이름, 미리 보기(한도를 줄여 넘는 파일), 틀린 값, 그 기록의 깨운 줄
+  const set = join(tmp, 'set');
+  mkdirSync(set);
+  await run(set, ['init', '--sample', '--no-skill', '--no-preview', '--no-hook']);
+  const setBoard = join(set, 'openticket');
+  writeFileSync(join(setBoard, 'images', 'big.webp'), fakeWebp(70_000));
+  const setSeq = Math.max(0, ...readFileSync(join(setBoard, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).seq));
+  const setLevels = JSON.parse(readFileSync(join(setBoard, 'config.json'), 'utf8')).levels.map((level) => (level.id === 'milestone' ? { ...level, name: '목표' } : level));
+  for (const args of [
+    ['config', '--cascade-dates', 'off', '--shrink-outside', 'off', '--reject-reason', 'off', '--evidence-for-review', 'off'],
+    ['config', '--debounce-ms', '10000', '--every-edits', '0', '--max-bytes', '524288'],
+    ['config', '--from', input('levels.json', { levels: setLevels })],
+    ['config', '--max-bytes', '65536', '--cascade-dates', 'ask', '--dry-run'],
+    ['config', '--lang', 'fr'], ['config', '--debounce-ms', '2.5'], ['config', '--reject-reason', 'notify'], ['config', '--from', input('no-levels.json', { levels: [] })],
+    ['config', '--from', input('local.json', { llmCommand: 'x' })], ['config', '--from', input('shape.json', { wake: 3000 })], ['init', '--lang', 'fr'],
+    ['events', '--since', String(setSeq)],
+  ]) await run(set, args);
+
   const actual = `${blocks.join('\n')}\n`;
   if (process.env.OPENTICKET_WRITE_BASELINE === '1') writeFileSync(BASELINE, actual);
   const split = (text) => text.split(/\n(?=▶ )/);

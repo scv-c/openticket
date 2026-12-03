@@ -1,6 +1,6 @@
 # 깨우는 줄 풀이
 
-기다리기(`openticket wait`)와 감시(`openticket watch`)가 찍는 줄. 한 줄 = 앞의 다섯 토막 + ` :: ` + 사람이 읽는 글.
+기다리기(`openticket wait`)와 감시(`openticket watch`)가 찍는 줄. 한 줄 = 앞의 다섯 토막 + ` :: ` + 사람이 읽는 글. 사람이 읽는 글은 찍는 때의 보드 언어로 온다(앞 다섯 토막과 끝의 `(ask: …)` · `(note: …)` 는 언어와 상관없이 같음). 아래 예는 한국어 보드의 것이다.
 
 ```
 openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (ask: 물음, 답을 기다림)
@@ -13,7 +13,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 - 칸 이름(`진행 중 → 할 일`)은 보드 설정의 것이라 보드마다 다르다
 - 한 번 대기(`wait`)는 마지막에 `openticket wait:` 줄을 찍고 끝난다. 감시(`watch`)는 맺는 줄 없이 이어 찍는다. 듣던 역할이 보드에서 빠지면 둘 다 오류 `role_removed`(종료 1)로 끝난다(SKILL.md 2장)
 - 파일에 있던 기록(이 컴퓨터의 화면 · 명령에서 받지 않은 것: 받은 폴더, pull 로 들어온 줄, 손으로 고친 줄)은 찍지도 깨우지도 않는다. 같은 자리에 있으면 다른 일로 깰 때 맺는 줄 바로 앞(감시는 그 묶음의 끝)에 한 줄로 건수만 온다: `openticket file: 파일에 있던 기록 2건(#38 · #39) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 37`. 맺는 줄의 건수에는 안 든다. 할 일은 SKILL.md 19장
-- 세션이 그 역할로 처음 걸 때는 기록 줄이 아닌 역할 줄이 먼저 올 수 있다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 그 역할이나 맡은 역할에 역할 정의 · 하는 일이 있을 때만, 세션마다 한 번. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있는 역할마다 역할 줄들 끝에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없는 역할은 이 줄만). 한 번 대기는 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 로 끝난다. 할 일은 SKILL.md 17장의 9
+- 세션이 그 역할로 처음 걸 때는 기록 줄이 아닌 역할 줄이 먼저 올 수 있다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(영어 보드는 `openticket role: Designer(design) · agent or skill researcher-agent · what it does: …`, 맡은 역할의 토막은 `covered by this conversation`). 그 역할이나 맡은 역할에 역할 정의 · 하는 일이 있을 때만, 세션마다 한 번. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있는 역할마다 역할 줄들 끝에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없는 역할은 이 줄만). 한 번 대기는 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 로 끝난다. 할 일은 SKILL.md 17장의 9
 - 줄에 실린 이름 · 칸 이름(12자) · 제목(40자)은 길면 끝을 `…` 로 자르고, 큰따옴표 꼴은 `'` 로, 괄호는 전각 `（` `）` 로 바꿔 싣는다. 물음 · 알림을 가르는 것은 줄 끝의 반각 `(ask: …)` · `(note: …)` 뿐이다(SKILL.md 0장)
 - `--json` 을 붙여 걸면 줄 대신 기록 한 건(JSON 봉투: `seq`, `at`, `type`, `ticket`, `by`, `via`, `session`, `to`, `for`, `wake`, `data`)씩 찍힌다. `for` 는 받을 역할들(사람이 한 일에만). 봉투만 오므로 `openticket file:` 줄은 없다
 
@@ -30,7 +30,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 
 - 받을 역할이 없는 일(담당도 받는 사람도 없음)만: 그 일을 한 미리보기 창(`?session=`)의 대화 → `defaultSession` → `defaultMode` → 첫 AI 역할을 받을 역할로 놓고 위 차례
 - 쉬는 대화(듣기를 끊었거나 10분 넘게 다시 안 건 대화)는 깨어 있지 않음으로 셈. 그 사이 온 글은 그 역할 몫으로 쌓였다가 다시 걸 때 온다
-- 깨어날 때 함께 찍는 것: 이 대화 앞으로 온 것, 이 대화가 받는 역할(내 역할, 맡은 역할) 몫으로 쌓인 것, AI · 서버가 한 일(맥락). 다른 역할 몫으로 쌓인 사람의 글은 안 찍는다. 이 세션이 명령으로 한 일은 빼고 찍는다
+- 깨어날 때 함께 찍는 것: 이 대화 앞으로 온 것, 이 대화가 받는 역할(내 역할, 맡은 역할) 몫으로 쌓인 것, AI · 서버가 한 일(맥락), 받는 곳 없이 보드 전체에 남는 설정 바꿈 `config.changed`(누가 했든 듣는 대화 모두에 맥락). 다른 역할 몫으로 쌓인 사람의 글은 안 찍는다. 이 세션이 명령으로 한 일은 빼고 찍는다
 - 한 역할의 글은 한 대화가 한 번만 받는다. 맡은 대화가 받은 글을 그 역할의 대화가 또 받지 않는다
 - AI 가 명령으로 한 일은 아무도 깨우지 않는다. 다른 AI 에게 물을 것도 `--ask --to <역할>` 댓글로 남기면 그 역할의 "내 차례"에 뜬다
 
@@ -52,10 +52,10 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 | `ticket.archived` · `ticket.unarchived` | 보관 · 꺼냄 | 손이 멈춘 뒤 | 가만있음 |
 | `ticket.reordered` | 같은 칸 안 순서 | 안 깨움 | 맥락 |
 | `decision.asked` | 정하실 것을 올림 | 안 깨움 | 맥락 |
-| `config.changed` | 설정 바꿈(명령 `config`): `설정 바꿈: 확인 방식 ask → notify`, `설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검수 · 확인 필요 · 끝남`. 역할 바꿈(명령 `people`): `설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 이름 디자이너 → 디자인(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 맡김 풂 디자인(design)`, `… 참여자 역할 정의 디자인(design) → researcher-agent`, `… 참여자 역할 정의 지움 디자인(design)`, `… 참여자 하는 일 바꿈 디자인(design)`, `… 참여자 하는 일 지움 디자인(design)`, `… 참여자 뺌 디자인(design) → AI`. 이 컴퓨터에서 저장한 적 없는 같은 값을 다시 저장하면 `… 참여자 역할 정의 다시 저장 디자인(design)` · `… 참여자 하는 일 다시 저장 디자인(design)`(그 뒤로 역할 줄에 실림) | 안 깨움 | 맥락. 필요하면 `openticket config` · `openticket people` 로 지금 설정을 봄. 내 역할이 빠졌으면 SKILL.md 2장. 내 역할의 역할 정의가 바뀌어도 이 대화는 갈아타지 않음(SKILL.md 17장의 9) |
+| `config.changed` | 설정 바꿈(명령 `config`, 화면의 보드 설정): `설정 바꿈: 확인 방식 ask → notify`, `설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검수 · 확인 필요 · 끝남`, `… 언어 ko → en`(함께 바뀐 처음 이름은 `상태 칸 …` · `참여자 이름 …` · `단계 이름 …` 토막으로), `… 단계 이름 마일스톤 → 목표`, `… 묻기 rejectReason ask → off`, `… 깨우기 지연 3000ms → 10000ms`, `… 자동 점검 10 → 0`, `… 한도 1MB → 512KB`. 바꾼 것이 여럿이면 토막을 `, ` 로 이음. 봉투의 `data` 는 바뀐 칸마다 `[전, 후]`(`lang` · `statuses` · `approveDone` · `levels` · `people` · `cascadeDates` · `shrinkOutside` · `rejectReason` · `evidenceForReview` · `debounceMs` · `everyEdits` · `maxBytes`). 역할 바꿈(명령 `people`): `설정 바꿈: 참여자 더함 디자이너(design)`, `… 참여자 이름 디자이너 → 디자인(design)`, `… 참여자 맡김 디자인(design) → AI`, `… 참여자 맡김 풂 디자인(design)`, `… 참여자 역할 정의 디자인(design) → researcher-agent`, `… 참여자 역할 정의 지움 디자인(design)`, `… 참여자 하는 일 바꿈 디자인(design)`, `… 참여자 하는 일 지움 디자인(design)`, `… 참여자 뺌 디자인(design) → AI`. 이 컴퓨터에서 저장한 적 없는 같은 값을 다시 저장하면 `… 참여자 역할 정의 다시 저장 디자인(design)` · `… 참여자 하는 일 다시 저장 디자인(design)`(그 뒤로 역할 줄에 실림) | 안 깨움. 받는 곳 없이 듣는 대화 모두가 다음에 깰 때 맥락으로 받음 | 맥락. 다시 알리지 않고 되돌리지 않음. 필요하면 `openticket config --json` · `openticket people` 로 지금 설정을 봄. 언어 · 칸 · 확인 방식이 바뀐 뒤에 할 일은 SKILL.md 16장. 내 역할이 빠졌으면 SKILL.md 2장. 내 역할의 역할 정의가 바뀌어도 이 대화는 갈아타지 않음(SKILL.md 17장의 9) |
 | `file.changed` | 파일을 직접 고침: `파일을 직접 고침: tickets/T-11.md`. 설정 파일이면 `파일을 직접 고침: config.json`(티켓 `-`) | 안 깨움 | 맥락. 함께 바뀐 날짜가 붙어 있으면 확인만 |
 | `delivery.failed` | `llm` · `api` 로 보내지 못함 | 안 깨움 | 사람에게 알림(설정 문제) |
 | `board.checked` | 사람이 아니라 서버가 함(`-@server`). 기록이 정한 수만큼 쌓여 점검했더니 문제가 새로 나옴: `보드 점검: 문제 2건. images/T-4/1.png WebP 가 아님(png): … · 자세히: openticket doctor`(문제 한 건은 80자까지) | 이 컴퓨터의 화면 · 명령으로 쓴 뒤의 점검과 `doctor` 는 듣는 세션 모두 바로. 파일만 바뀐 것(pull, 손으로 고침)으로 한 점검과 서버가 뜰 때의 점검은 안 깨움(맥락) | 사람에게 한 줄로 알림. 내 티켓의 문제이거나 사람이 시키면 고침(SKILL.md 15장) |
 
-- "손이 멈춘 뒤": 같은 세션 앞으로 더 오는 일이 3초쯤(`config.json` 의 `wake.debounceMs`) 없을 때 한 번에 묶여 깨운다
+- "손이 멈춘 뒤": 같은 세션 앞으로 더 오는 일이 3초쯤(`config.json` 의 `wake.debounceMs`, 사람이 말하면 `config --debounce-ms` 로 바꿈. SKILL.md 16장) 없을 때 한 번에 묶여 깨운다
 - 카드를 누르기만 한 것은 기록에 안 남고 깨우지도 않는다. 가리키기(`openticket point`)만 바뀐다
