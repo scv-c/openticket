@@ -605,10 +605,8 @@ openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait
 ▶ comment T-12 버튼 글도요 --ask --to plan
 T-12 댓글 #6
 ▶ wait --as plan
-openticket #29 config.changed - me@cli :: 나: 설정 바꿈: 확인 방식 ask → notify
-openticket #31 config.changed - me@cli :: 나: 설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검토 · 끝남
 openticket #35 comment.added T-12 me@cli :: 나 → 기획자: "버튼 글도요" (ask: 물음, 답을 기다림)
-openticket wait: 3건 · 마지막 #35 · 다시 걸기: openticket wait
+openticket wait: 1건 · 마지막 #35 · 다시 걸기: openticket wait
 ▶ point T-12 --as plan
 me: T-12 (2026-12-03T11:30:00+09:00)
 server: T-15 (2026-12-03T10:58:00+09:00)

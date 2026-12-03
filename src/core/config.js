@@ -80,9 +80,10 @@ export function changeConfig(state, input, ctx) {
     }
   }
 
+  // 설정 바꿈의 기록은 받는 곳 없이(보드 전체의 일이라 듣는 대화 모두가 다음에 깰 때 맥락으로 받음. 참여자 바꾸기의 기록과 같음)
   const server = { by: null, via: 'server', session: null, at: ctx.at };
   const events = [
-    makeEvent(state, ctx, { type: 'config.changed', data: changed }),
+    { at: ctx.at, type: 'config.changed', ticket: null, by: ctx.by ?? null, via: ctx.via, session: ctx.session ?? null, to: null, wake: 'none', data: changed },
     ...moved.map(({ id, from, to }) => makeEvent(state, ctx, { type: 'ticket.moved', ticket: id, data: { from, to }, roles: [state.tickets[id].owner] })),
     ...done.map((id) => makeEvent(state, server, { type: 'ticket.approved', ticket: id, data: { auto: true, approveDone: mode } })),
   ];
