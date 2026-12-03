@@ -235,13 +235,16 @@ const COMMANDS = {
     const body = configBody(flags);
     if (!Object.keys(body).length) {
       const conn = await connect(flags);
-      // 서버가 떠 있으면 서버의 설정(보드 답에 설정 쪽의 답을 얹음. 그 주소가 없는 옛 서버면 보드 답만)
-      const config = conn.base ? { ...(await call(conn, flags, 'GET', '/api/board')), ...(await call(conn, flags, 'GET', '/api/config').catch(() => ({}))) } : await readConfig(conn.dir);
+      // 서버가 떠 있으면 서버의 설정(보드 답에 설정 쪽의 답을 얹음). 그 주소가 없는 옛 서버(not_found)면 보드 답의 줄만:
+      // 보드 답의 check 는 마지막 점검 결과라 설정으로 읽지 않고, 새 설정의 줄과 --json 의 새 칸은 설정의 답을 받았을 때만
+      const settings = conn.base ? await call(conn, flags, 'GET', '/api/config').catch((error) => (error.code === 'not_found' ? null : Promise.reject(error))) : null;
+      const config = conn.base ? { ...(await call(conn, flags, 'GET', '/api/board')), ...settings } : await readConfig(conn.dir);
+      const known = !conn.base || settings !== null;
       const { statuses, notices, wake, check, content, levels } = config;
       const sample = config.sample === true;
       return {
-        data: { statuses, notices, sample, lang: langOf(config), wake, check, content, levels },
-        text: [sample && t('config.sampleLine'), columnsText(statuses), modeText(notices.approveDone), ...settingsText(config)].filter(Boolean).join('\n'),
+        data: { statuses, notices, sample, lang: langOf(config), ...(known && { wake, check, content, levels }) },
+        text: [sample && t('config.sampleLine'), columnsText(statuses), modeText(notices.approveDone), ...(known ? settingsText(config) : [])].filter(Boolean).join('\n'),
       };
     }
     // 미리 보기: 쓰지 않고 바뀔 것만. 서버가 꺼져 있으면 보드를 직접 읽어 같은 셈(잠금 · 들어온 길 표시 없이)

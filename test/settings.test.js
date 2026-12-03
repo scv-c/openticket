@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import http from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { boardOf } from '../src/core/cards.js';
 import { changeConfig } from '../src/core/config.js';
 import { eventLine } from '../src/core/events.js';
 import { startServer } from '../src/server/server.js';
@@ -335,4 +337,29 @@ test('init --lang: 새 보드를 그 언어로(lang 칸과 처음 이름), 보�
   assert.doesNotMatch(list.stderr, HANGUL);
   assert.match((await run(nowhere, 'list')).stderr, HANGUL);
   assert.equal((await run(nowhere, 'init', '--lang', 'fr', '--no-skill', '--no-preview', '--no-hook')).code, 1);
+});
+
+test('옛 서버(설정 쪽의 길이 없음)에 config 를 치면 새 설정 줄 없이 지금의 줄만, --json 에도 새 칸 없음(보드 답의 점검 결과를 설정으로 읽지 않음)', async () => {
+  const { dir, state: board } = await sampleBoard();
+  const token = 'old-server';
+  // 옛 서버: 건강 · 보드 답만 알고 그 밖은 not_found. 보드 답의 check 는 마지막 점검 결과
+  const answer = { ...boardOf(board, 'me', '2026-12-03T11:00:00+09:00'), check: { count: 1, problems: [], at: null, seq: 3 } };
+  const old = http.createServer((req, res) => {
+    const reply = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (req.url === '/api/health') return reply(200, { ok: true, data: { spec: 2, pid: process.pid, token } });
+    if (req.url === '/api/board') return reply(200, { ok: true, data: answer });
+    return reply(404, { ok: false, error: { code: 'not_found', message: '없는 주소' } });
+  });
+  await new Promise((resolve) => old.listen(0, '127.0.0.1', resolve));
+  try {
+    await writeFile(join(dir, 'run', 'server.json'), JSON.stringify({ pid: process.pid, port: old.address().port, token }));
+    const project = join(dir, '..');
+    assert.deepEqual((await run(project, 'config')).stdout.trim().split('\n'), [
+      '시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것', '상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)',
+      '끝난 일의 확인: ask(사람이 승인)',
+    ]);
+    assert.deepEqual(Object.keys(JSON.parse((await run(project, 'config', '--json')).stdout).data), ['statuses', 'notices', 'sample', 'lang']);
+  } finally {
+    old.close();
+  }
 });
