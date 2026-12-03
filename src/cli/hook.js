@@ -2,10 +2,11 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { talkOf, waitingOf } from '../core/events.js';
-import { aboutText, harnessText, hostOf, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
+import { aboutText, harnessText, hostOf, personOf, rolesHeardBy } from '../core/people.js';
 import { listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
+import { idText, lineText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang } from '../i18n.js';
 import { findBoard, loadBoard } from '../store/board.js';
@@ -15,11 +16,8 @@ import { findBoard, loadBoard } from '../store/board.js';
 // 이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나 더(120자 안, 넘으면 끝의 하는 일부터 자름).
 // 역할 줄의 이름 · 번호는 듣기 시작할 때의 줄과 같게 다듬음(이름은 12자까지, 번호는 번호 꼴이 아니면 -).
 // init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
-// 보드 폴더의 글(설정, run/ 파일)은 글만 받아 줄바꿈 같은 빈칸을 한 칸으로 편 뒤에 자름(글이 아닌 값은 빈 글)
-const clip = (text, size) => {
-  const line = typeof text === 'string' ? text.replace(/\s+/g, ' ') : '';
-  return line.length > size ? `${line.slice(0, size - 1)}…` : line;
-};
+// 보드 폴더의 글(설정, run/ 파일)은 글만 받아 한 줄로 편 뒤에 자름(text.js 의 lineText. 글이 아닌 값은 빈 글)
+const clip = (text, size) => (typeof text === 'string' ? lineText(text, size) : '');
 // 규칙 줄 · 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자): 보드 설정의 글이 규칙 줄을 길게 바꾸지 못하게
 const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
 
@@ -80,7 +78,7 @@ export async function promptText(flags = {}) {
   const piled = piledText(state);
   const now = [
     seen && `사람이 보는 티켓 ${seen.id} ${clip(seen.title, 20)}(${ago(state.pointer.me.at)})`,
-    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${t.owner}`)).join(', '), 60) || '없음'}`.trim(),
+    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${idText(t.owner)}`)).join(', '), 60) || '없음'}`.trim(),
     `사람 차례 ${myTurn(requests, 'me').length}건${role ? ` · ${role} 차례 ${myTurn(requests, [role, ...rolesHeardBy(config, role)]).length}건` : ''}`,
     reports.length && `새로 끝난 일 ${reports.length}건(${clip(reports.map((r) => r.ticket).join(', '), 30)})`,
     piled && `쌓인 글 ${clip(piled, 60)}`,
@@ -88,12 +86,12 @@ export async function promptText(flags = {}) {
   const raise = toward(columnName(config, firstOf(config, 'review') ? 'review' : 'done'));
   const person = role ? personOf(config, role) : null;
   const notes = person?.kind === 'ai' && !person.handover ? [harnessText(person), aboutText(person)].filter(Boolean) : [];
-  return [
-    `Open ticket: 이 프로젝트는 ${basename(dir)}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
+  return printText([
+    `Open ticket: 이 프로젝트는 ${lineText(basename(dir))}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
     `규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 ${raise} 올림. 물음이나 잡담이면 티켓을 만들지 않음`,
     notes.length && clip(TEXT.role(`${lineText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
     `지금: ${now.filter(Boolean).join(' · ')}`,
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean).join('\n'));
 }
 
 // 바로 불렸을 때(node src/cli/hook.js): 글을 찍고, 무슨 일이 있어도 종료 0(대화를 막지 않게)

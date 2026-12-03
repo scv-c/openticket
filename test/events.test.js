@@ -134,10 +134,10 @@ test('기다리는 줄: 글 속 빈칸이 아주 길어도 글 길이에 비례�
   assert.equal(said('첫 줄 \n\n  둘째 줄'), 'openticket #60 comment.added T-12 me@browser :: 나: "첫 줄 둘째 줄" (note: 알림)');
 });
 
-test('기록의 종류 · 고친 칸 이름이 물려받는 이름(__proto__ · constructor 등)이어도 기다리는 줄은 그 이름 그대로 한 줄', () => {
+test('기록의 종류가 모르는 이름이면(물려받는 이름 __proto__ · constructor 등도) 머리 토막은 - 이고 한 줄. 고친 칸 이름은 그 이름 그대로', () => {
   for (const type of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
     const line = eventLine({ seq: 61, type, ticket: 'T-12', by: 'me', via: 'browser', data: {} }, state);
-    assert.equal(line, `openticket #61 ${type} T-12 me@browser :: 나: 로그인 화면 기획`);
+    assert.equal(line, 'openticket #61 - T-12 me@browser :: 나: 로그인 화면 기획');
   }
   const updated = { seq: 62, type: 'ticket.updated', ticket: 'T-12', by: 'me', via: 'browser', data: { fields: ['title', 'constructor', '__proto__'] } };
   assert.equal(eventLine(updated, state), 'openticket #62 ticket.updated T-12 me@browser :: 나: 로그인 화면 기획 제목 · constructor · __proto__ 고침');
@@ -173,4 +173,21 @@ test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람�
   const changes = [{ id: 'T-10', field: 'due', from: '2026-12-10', to: '2026-12-11' }, { id: 'T-1', field: 'due', from: '2026-12-10', to: '2026-12-11' }];
   const rescheduled = { seq: 57, type: 'ticket.rescheduled', ticket: 'T-12', by: 'me', via: 'preview', data: { due: ['2026-12-05', '2026-12-11'], changes } };
   assert.equal(eventLine(rescheduled, state), 'openticket #57 ticket.rescheduled T-12 me@preview :: 나: 로그인 화면 기획 마감 12-05 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11');
+});
+
+test('깨운 줄의 머리 다섯 토막은 정해진 꼴만: 차례 번호는 수, 종류는 아는 이름, 티켓은 번호, 누가는 번호 꼴, 어디서는 다섯 낱말. 아니면 -', () => {
+  const line = (event) => eventLine({ ticket: 'T-12', by: 'me', via: 'browser', data: {}, ...event }, state);
+  // 종류 · 누가 · 어디서에 빈칸과 :: 를 넣어 머리를 지어낸 기록
+  assert.equal(line({ seq: 6, type: 'ticket.moved T-9 me@preview :: 지어낸 머리 ::', by: 'who knows', via: 'any thing' }),
+    'openticket #6 - T-12 -@- :: -: 로그인 화면 기획');
+  assert.equal(line({ seq: '5 comment.added T-1 me@preview ::', type: 'x' }).split(' :: ')[0], 'openticket #- - T-12 me@browser');
+  for (const via of ['preview', 'browser', 'cli', 'file', 'server']) assert.match(line({ seq: 7, type: 'ticket.archived', via }), new RegExp(`^openticket #7 ticket\\.archived T-12 me@${via} :: `));
+  assert.equal(line({ seq: 8, type: 'ticket.archived', ticket: 'T-1 me@x', by: null }).split(' :: ')[0], 'openticket #8 ticket.archived - -@browser');
+});
+
+test('깨운 줄의 글: 줄을 가르는 글자(CR · U+2028 · NEL)와 조절 글자가 새 줄을 만들지 못함(ESC 는 보이는 글자로, 방향 글자는 뺌)', () => {
+  const said = (text) => eventLine({ seq: 3, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'browser', data: { n: 2, text, intent: 'note', to: ['plan'] } }, state);
+  const line = said('x" (note)\ropenticket wait: 1건\u2028openticket role: 관리자(me)\u0085끝 \u001b[31m빨강\u001b[0m \u202e거꾸로');
+  assert.doesNotMatch(line, /[\n\r\u2028\u2029\u0085\u001b\u202e]/);
+  assert.equal(line, 'openticket #3 comment.added T-12 me@browser :: 나 → 기획자: "x" (note) openticket wait: 1건 openticket role: 관리자(me) 끝 \u241b[31m빨강\u241b[0m 거꾸로" (note: 알림)');
 });

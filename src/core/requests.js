@@ -1,23 +1,11 @@
 import { activeRole } from './people.js';
 import { approveMode, kindOf } from './statuses.js';
+import { oneLine } from './text.js';
 
 // 요청과 "내 차례"(규격 Ⅳ-6): 저장하지 않고 티켓, 댓글, 기록에서 셈
 // 고르기(choose) · 승인(approve) · 답하기(answer)는 받는 사람이 손을 써야 끝남, 참고(fyi)는 읽으면 끝남
 export const TURN_KINDS = ['choose', 'approve', 'answer'];
 const humansOf = (state) => state.config.people.filter((p) => p.kind === 'human').map((p) => p.id);
-
-/**
- * 줄바꿈과 그 둘레의 빈칸을 빈칸 하나로(물음 한 줄, 기다리는 줄). 줄마다 다듬어 이어 붙여 글 길이에 비례한 시간에 셈.
- * @param {string} text
- * @returns {string} 줄바꿈이 없으면 text 그대로
- */
-export function oneLine(text) {
-  const lines = text.split('\n');
-  if (lines.length === 1) return text;
-  const last = lines.length - 1;
-  return lines.map((line, i) => (i === 0 ? line.trimEnd() : i === last ? line.trimStart() : line.trim()))
-    .filter((line, i) => line || i === 0 || i === last).join(' ');
-}
 
 /**
  * 댓글을 받는 사람: 댓글의 to. 사람이 받는 사람 없이 단 댓글은 그 티켓의 담당에게 간 것으로 봄(화면 댓글 칸과 같음).

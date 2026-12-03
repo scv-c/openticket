@@ -7,6 +7,19 @@ export const isTicketId = (value) => typeof value === 'string' && /^[MT]-\d+$/.t
 // 1 이상의 정수: 댓글 · 그림 번호, 답글이 가리키는 번호
 export const isCount = (value) => Number.isInteger(value) && value > 0;
 
+// 홀로 안 보이는 글자(정규식 글자 묶음의 안쪽): 서식 문자(폭 없는 · 방향을 바꾸는 · 꼬리표 글자), 짝 없는 대리 · 사용자 정의 글자,
+// 글자 잇기 U+034F, 한글 채움 글자, 크메르 모음 둘, 점자 빈칸, 변형 선택자(그림 글자에 붙는 U+FE0F 는 뺌)
+export const HIDDEN = '\\p{Cf}\\p{Cs}\\p{Co}\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u2800\\u3164\\uFE00-\\uFE0E\\uFFA0\\u{E0100}-\\u{E01EF}';
+// 한 줄 글에 못 넣는 글자: 조절 문자(줄바꿈 포함), 줄 · 문단 나눔, 홀로 안 보이는 글자
+export const UNSAFE = new RegExp(`[\\p{Cc}\\p{Zl}\\p{Zp}${HIDDEN}]`, 'u');
+
+/**
+ * 줄에 그대로 실어도 되는 번호(참여자 · 역할): 글자 · 숫자 · '_' · '-' 로 된 한 낱말, 64자까지(손으로 적은 옛 번호의 대문자 · 한글도).
+ * @param {*} value
+ * @returns {boolean}
+ */
+export const isId = (value) => typeof value === 'string' && /^[\p{L}\p{N}_-]{1,64}$/u.test(value);
+
 /**
  * 한 낱말 값(참여자 · 상태 칸 · 단계의 번호, 고른 선택지): 빈칸 없이 64자까지.
  * 손으로 적은 옛 번호(대문자, 한글 등)도 받되, 화면의 속성 · style 에 들어가도 틀이 깨지지 않게 꺾쇠 · 따옴표 · & · 역슬래시는 안 받음.

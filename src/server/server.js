@@ -13,8 +13,9 @@ import { checkBoard } from '../core/doctor.js';
 import { isCount, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
-import { aboutText, changePeople, harnessText, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
+import { aboutText, changePeople, harnessText, personOf, rolesHeardBy } from '../core/people.js';
 import { listReports, listRequests } from '../core/requests.js';
+import { idText, lineText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang } from '../i18n.js';
 import {

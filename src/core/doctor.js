@@ -2,7 +2,7 @@ import { matchLang, t } from '../i18n.js';
 import { OtError, fail } from './errors.js';
 import { checkDate } from './dates.js';
 import { imageType, sizeText } from './images.js';
-import { lineText } from './people.js';
+import { lineText, oneLine } from './text.js';
 import { statusOf } from './statuses.js';
 import { bad, checkConfig, checkParent, isPerson } from './tickets.js';
 
@@ -86,5 +86,5 @@ export function checkBoard(state, files) {
   return problems.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code) || a.message.localeCompare(b.message));
 }
 
-// 문제 한 줄(명령 출력, 기다리는 세션의 줄)
-export const problemLine = (p) => `${p.path}: ${p.message} [${p.code}]`;
+// 문제 한 줄(명령 출력, 기다리는 세션의 줄). 자리와 글은 한 줄로(파일 이름 · 설정 값이 섞여 있음)
+export const problemLine = (p) => `${oneLine(p.path)}: ${oneLine(p.message)} [${oneLine(p.code)}]`;

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, extname, join, sep } from 'node:path';
+import { oneLine } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 
 // 기존 프로젝트를 보드로 옮길 재료(survey): 프로젝트를 읽기만 해서 폴더 · 문서 · git 이력을 한 묶음으로 냄.
@@ -11,7 +12,11 @@ const TRACES = ['graphify-out', '.graphify', '.serena', '.aider.tags.cache.v3', 
 const TODO_HEADING = /할 ?일|남은|계획|목표|로드맵|앞으로|다음 (단계|할|작업)|roadmap|todo|to-do|backlog|next steps?/i;
 const LIMIT = { files: 20000, docs: 30, headings: 8, tasks: 12, subjects: 8, recent: 30, branches: 15, tags: 10, changes: 30 };
 
-const clip = (text, size) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
+// 프로젝트의 글(파일 이름, 문서의 제목 · 할 일, 커밋 제목)은 한 줄로 펴서(text.js 의 oneLine) 자름
+const clip = (text, size = Infinity) => {
+  const line = oneLine(text);
+  return line.length > size ? `${line.slice(0, size - 1)}…` : line;
+};
 // 목록을 size 개로 자르고 남은 수를 끝에 한 칸으로
 const cap = (list, size) => (list.length > size ? [...list.slice(0, size), `… 외 ${list.length - size}`] : list);
 
@@ -198,14 +203,14 @@ function readGit(root, since, board) {
 // 사람과 AI 가 읽는 글
 function render(m) {
   const out = [`openticket survey · ${m.name} · ${m.root}`, '읽기만 함: 코드 파일의 내용은 안 읽고, 어떤 파일도 안 씀', '', '== 프로젝트 =='];
-  out.push(`맨 위 파일 ${m.top.length}${m.top.length ? `: ${cap(m.top, 20).join(', ')}` : ''}`);
-  for (const f of m.folders) out.push(`${f.name}/ 파일 ${f.files} · ${f.exts.map(([ext, n]) => `${ext} ${n}`).join(', ')}`);
+  out.push(`맨 위 파일 ${m.top.length}${m.top.length ? `: ${cap(m.top, 20).map((name) => clip(name)).join(', ')}` : ''}`);
+  for (const f of m.folders) out.push(`${clip(f.name)}/ 파일 ${f.files} · ${f.exts.map(([ext, n]) => `${clip(ext)} ${n}`).join(', ')}`);
   if (m.capped) out.push(`파일이 ${LIMIT.files}개를 넘어 세다 멈춤`);
   if (m.traces.length) out.push(`다른 탐색 도구가 남긴 것, 읽지 않음: ${m.traces.join(', ')}`);
 
   out.push('', `== 문서 ${m.docs.length}/${m.docsTotal} · README 먼저, 그다음 최근에 고친 차례 ==`);
   for (const d of m.docs) {
-    out.push(`${d.path} · ${d.modified} 고침`);
+    out.push(`${clip(d.path)} · ${d.modified} 고침`);
     if (d.headings.length) out.push(`  제목: ${d.headings.join(' / ')}`);
     out.push(...d.tasks.map((task) => `  ${task}`));
   }
@@ -213,16 +218,16 @@ function render(m) {
   const g = m.git;
   if (!g) return [...out, '', '== git: 저장소가 아님 =='];
   out.push('', `== git · 커밋 ${g.commits}, 합치기 커밋 빼고 · ${g.first ?? '-'} ~ ${g.last ?? '-'}${g.since ? ` · ${g.since} 부터` : ''} · 지금 브랜치 ${g.branch ?? '-'} ==`);
-  out.push(`최근 커밋 ${g.recent.length}: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목`, ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${c.area} · ${c.subject}`));
+  out.push(`최근 커밋 ${g.recent.length}: 날짜 · 고친 파일 수 · 가장 많이 고친 폴더 · 제목`, ...g.recent.map((c) => `  ${c.date.slice(5)} · ${c.files} · ${clip(c.area)} · ${c.subject}`));
   out.push(`주마다: 커밋 수 · 폴더별로 그 폴더를 고친 커밋 수. 그 아래는 최근 ${LIMIT.recent}개보다 앞선 커밋: 가장 많이 고친 폴더 · 날짜 · 제목`);
   for (const w of g.weeks) {
-    out.push(`${w.week} 주 · 커밋 ${w.commits} · ${w.areas.filter((a) => a.commits).map((a) => `${a.name} ${a.commits}`).join(', ')}`);
-    for (const a of w.areas) out.push(...a.subjects.map((subject) => `  ${a.name} · ${subject}`));
+    out.push(`${w.week} 주 · 커밋 ${w.commits} · ${w.areas.filter((a) => a.commits).map((a) => `${clip(a.name)} ${a.commits}`).join(', ')}`);
+    for (const a of w.areas) out.push(...a.subjects.map((subject) => `  ${clip(a.name)} · ${subject}`));
   }
   if (g.older) out.push(`그 전 ${g.older.weeks}주 · 커밋 ${g.older.commits}`);
-  out.push(`안 합친 브랜치 ${g.branchesTotal}`, ...g.branches.map((b) => `  ${b.name} · ${b.date} · ${b.subject}`));
-  out.push(`꼬리표 ${g.tags.length}${g.tags.length ? `: ${g.tags.map((t) => `${t.name} ${t.date}`).join(', ')}` : ''}`);
-  out.push(`커밋 안 한 변경 ${g.changesTotal}`, ...g.changes.map((line) => `  ${line}`));
+  out.push(`안 합친 브랜치 ${g.branchesTotal}`, ...g.branches.map((b) => `  ${clip(b.name)} · ${clip(b.date)} · ${b.subject}`));
+  out.push(`꼬리표 ${g.tags.length}${g.tags.length ? `: ${g.tags.map((t) => `${clip(t.name)} ${clip(t.date)}`).join(', ')}` : ''}`);
+  out.push(`커밋 안 한 변경 ${g.changesTotal}`, ...g.changes.map((line) => `  ${clip(line)}`));
   return out;
 }
 

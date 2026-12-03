@@ -1,7 +1,8 @@
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
+import { isTicketId } from './forms.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
-import { oneLine } from './requests.js';
+import { idText, lineText, oneLine } from './text.js';
 import { firstOf, statusName } from './statuses.js';
 
 const FIELD_NAMES = {
@@ -212,9 +213,18 @@ function peopleChanges([before, after]) {
   });
 }
 
-// 기록 한 줄의 모양이 틀려(손으로 적은 줄 등) 글로 못 옮길 때의 맨 줄: 다섯 토막(빈칸 없는 글자 · 수가 아니면 -) + 고정된 글
-const token = (value) => ((typeof value === 'string' || typeof value === 'number') && /^\S+$/.test(String(value)) ? String(value) : '-');
-const plainLine = (event) => `openticket #${token(event?.seq)} ${token(event?.type)} ${token(event?.ticket)} ${token(event?.by)}@${token(event?.via)} :: ${TEXT.unreadable}`;
+// 기록 한 줄의 앞 다섯 토막(규격 Ⅴ-3). 기록 파일의 값을 그대로 찍지 않음(손으로 적은 기록이 머리를 지어내지 못하게):
+// 차례 번호는 1 이상의 정수, 종류는 아는 이름, 티켓은 번호 꼴, 누가는 번호 꼴, 어디서는 정해진 다섯 낱말일 때만 그 값이고 아니면 '-'
+const TYPES = [...Object.keys(WAKE), 'config.changed', 'delivery.failed', 'board.checked'];
+const VIAS = ['preview', 'browser', 'cli', 'file', 'server'];
+const head = (event) => {
+  const seq = Number.isSafeInteger(event?.seq) && event.seq > 0 ? event.seq : '-';
+  const type = TYPES.includes(event?.type) ? event.type : '-';
+  const via = VIAS.includes(event?.via) ? event.via : '-';
+  return `openticket #${seq} ${type} ${isTicketId(event?.ticket) ? event.ticket : '-'} ${idText(event?.by)}@${via}`;
+};
+// 기록 한 줄의 모양이 틀려(손으로 적은 줄 등) 글로 못 옮길 때의 맨 줄: 다섯 토막 + 고정된 글
+const plainLine = (event) => `${head(event)} :: ${TEXT.unreadable}`;
 
 /**
  * 기다리는 명령이 찍는 한 줄(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글. 모양이 틀려 글로 못 옮기는 기록도 맨 줄 하나로(던지지 않음)
@@ -231,9 +241,9 @@ export function eventLine(event, state) {
   }
 }
 
-// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음
+// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 이름은 한 줄로 편 것, 모르는 번호는 번호 꼴이 아니면 -
 function fullLine(event, state) {
-  const name = (id) => state.config.people.find((p) => p.id === id)?.name ?? id ?? '없음';
+  const name = (id) => lineText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? '없음' : idText(id)));
   const title = state.tickets[event.ticket]?.title ?? event.ticket;
   const d = event.data ?? {};
   // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
@@ -287,6 +297,5 @@ function fullLine(event, state) {
     : event.type === 'delivery.failed' ? `#${d.seq} 을(를) ${d.to} 로 보내지 못함: ${d.message}`
     : event.type === 'board.checked' ? checked()
     : `${name(event.by)}: ${own(texts, event.type)?.() ?? title}`;
-  const head = `openticket #${event.seq} ${event.type} ${event.ticket ?? '-'} ${event.by ?? '-'}@${event.via}`;
-  return oneLine(`${head} :: ${text}`);
+  return oneLine(`${head(event)} :: ${text}`);
 }

@@ -1,0 +1,71 @@
+import { HIDDEN, isId } from './forms.js';
+
+// 밖으로 내보내는 글(명령 출력, 깨운 줄, 훅 글, 오류 글)을 다듬는 한 곳. 보드 · 프로젝트 파일에서 온 글이 줄을 새로 만들거나
+// 터미널을 다루거나 안 보이는 글을 싣지 못하게 함: 줄을 가르는 글자(LF · CR · VT · FF · NEL · U+2028 · U+2029)는 한 줄 글에서 빈칸 하나,
+// 여러 줄 글에서 줄바꿈 하나로. 그 밖의 조절 글자(ESC · BEL 등)는 보이는 글자(␛ · ␇ …, C1 은 �)로 바꾸고, 홀로 안 보이는 글자는 뺌
+const BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/;
+const HIDDEN_ALL = new RegExp(`[${HIDDEN}]`, 'gu');
+const CONTROL = /\p{Cc}/gu;
+const shown = (ch) => {
+  const code = ch.codePointAt(0);
+  return code < 0x20 ? String.fromCodePoint(0x2400 + code) : code === 0x7f ? '␡' : '�';
+};
+// keep 은 그대로 둘 조절 글자(줄바꿈 · 탭)
+const visible = (text, keep) => text.replace(HIDDEN_ALL, '').replace(CONTROL, (ch) => (keep.includes(ch) ? ch : shown(ch)));
+
+/**
+ * 한 줄로(깨운 줄, 물음 한 줄): 줄을 가르는 글자와 그 둘레의 빈칸을 빈칸 하나로, 탭은 빈칸으로, 조절 글자는 보이는 글자로, 안 보이는 글자는 뺌.
+ * 줄마다 다듬어 이어 붙여 글 길이에 비례한 시간에 셈. 줄 안의 빈칸은 그대로 둠.
+ * @param {*} text
+ * @returns {string}
+ */
+export function oneLine(text) {
+  const lines = String(text).split(BREAK);
+  const last = lines.length - 1;
+  const joined = last === 0 ? lines[0] : lines.map((line, i) => (i === 0 ? line.trimEnd() : i === last ? line.trimStart() : line.trim()))
+    .filter((line, i) => line || i === 0 || i === last).join(' ');
+  return visible(joined.replaceAll('\t', ' '), []);
+}
+
+/**
+ * 여러 줄 글(댓글 글, 진행 · 막힌 점): 줄을 가르는 글자는 줄바꿈 하나로, 탭은 그대로, 그 밖의 조절 글자는 보이는 글자로, 안 보이는 글자는 뺌.
+ * @param {*} text
+ * @returns {string}
+ */
+export const blockText = (text) => visible(String(text).split(BREAK).join('\n'), ['\n', '\t']);
+
+/**
+ * 찍기 직전의 글 전체(마지막 거름): 줄바꿈(LF · CRLF)만 줄을 가르고 홀로 선 CR · U+2028 같은 다른 줄 나눔은 빈칸으로
+ * (한 줄 칸에 섞여 든 것이 새 줄을 만들지 못하게). 탭은 그대로, 그 밖의 조절 글자는 보이는 글자로, 안 보이는 글자는 뺌.
+ * @param {*} text
+ * @returns {string}
+ */
+export const printText = (text) => visible(String(text).replace(/\r\n/g, '\n').replace(/[\r\v\f\u0085\u2028\u2029]/g, ' '), ['\n', '\t']);
+
+/**
+ * JSON 글 한 줄(명령의 --json 출력, 기다리기의 봉투 줄): 글 값 안의 DEL · C1 조절 글자, 줄 나눔(U+2028 · U+2029), 홀로 안 보이는 글자를 \u 꼴로 적음
+ * (값은 그대로이고 보이게만. C0 조절 글자는 JSON.stringify 가 이미 \u 꼴로 적음).
+ * @param {string} json JSON.stringify 의 답
+ * @returns {string}
+ */
+const JSON_HIDDEN = new RegExp(`[\\u007f-\\u009f\\u2028\\u2029${HIDDEN}]`, 'gu');
+export const jsonText = (json) => json.replace(JSON_HIDDEN, (ch) => Array.from(ch.split(''), (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''));
+
+/**
+ * 줄에 실을 짧은 글(이름, 칸 이름, 제목 토막, 오류 글에 되돌려 보이는 받은 값): oneLine 을 거쳐 빈칸류를 한 칸으로 펴고 앞뒤를 뗀 뒤
+ * size 자까지(넘으면 끝을 …). 글이 아닌 값은 JSON 글로.
+ * @param {*} value
+ * @param {number} [size=Infinity] 글자 수(코드 포인트)
+ * @returns {string}
+ */
+export const lineText = (value, size = Infinity) => {
+  const line = [...oneLine(typeof value === 'string' ? value : JSON.stringify(value) ?? String(value)).replace(/\s+/g, ' ').trim()];
+  return line.length > size ? `${line.slice(0, size - 1).join('')}…` : line.join('');
+};
+
+/**
+ * 줄에 실을 번호(참여자 · 역할): 번호 꼴(forms.js 의 isId)이면 그대로, 아니면 '-'(손으로 고친 설정의 번호가 줄의 다른 토막처럼 읽히지 않게).
+ * @param {*} id
+ * @returns {string}
+ */
+export const idText = (id) => (isId(id) ? id : '-');

@@ -6,6 +6,7 @@ import { changesText } from '../core/dates.js';
 import { checkBoard, problemLine } from '../core/doctor.js';
 import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
+import { idText, oneLine } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
@@ -27,16 +28,16 @@ function importTree(state, { tickets, created, changes }) {
     for (const t of fresh.filter((ticket) => ticket.parent === parent)) {
       const steps = t.steps.length ? ` · 작업 순서 ${t.steps.filter((s) => s.done).length}/${t.steps.length}` : '';
       const span = t.start || t.due ? ` · ${t.start ?? '?'} ~ ${t.due ?? '?'}` : '';
-      lines.push(`${'  '.repeat(depth)}- ${t.id} ${t.level} ${t.title} · ${statusName(state.config, t.status)}${t.owner ? ` · ${t.owner}` : ''}${span}${steps} · ref ${refs.get(t.id)}`);
+      lines.push(`${'  '.repeat(depth)}- ${t.id} ${oneLine(t.level)} ${oneLine(t.title)} · ${oneLine(statusName(state.config, t.status))}${t.owner ? ` · ${idText(t.owner)}` : ''}${span}${steps} · ref ${oneLine(refs.get(t.id))}`);
       walk(t.id, depth + 1);
     }
   };
   walk(null, 0);
   for (const id of new Set(fresh.filter((t) => t.parent && !refs.has(t.parent)).map((t) => t.parent))) {
-    lines.push(`- ${id} ${state.tickets[id].title} · 이미 있음`);
+    lines.push(`- ${id} ${oneLine(state.tickets[id].title)} · 이미 있음`);
     walk(id, 1);
   }
-  const levels = state.config.levels.map((l) => [l.name, fresh.filter((t) => t.level === l.id).length]).filter(([, n]) => n);
+  const levels = state.config.levels.map((l) => [oneLine(l.name), fresh.filter((t) => t.level === l.id).length]).filter(([, n]) => n);
   return [
     `들여올 것 ${fresh.length}장, 아직 안 만듦: ${levels.map(([name, n]) => `${name} ${n}`).join(' · ')}`,
     ...lines,
