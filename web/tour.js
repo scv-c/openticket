@@ -8,7 +8,8 @@ const PAD = 6;    // 가리키는 곳 둘레
 const EDGE = 16;  // 설명 창과 화면 끝 사이
 const GAP = 12;   // 설명 창과 가리키는 곳 사이
 
-/* 가리키는 곳(보드 화면): 장의 key → 요소. 첫 카드 · 그 댓글 단추는 칸 차례로 첫 칸의 첫 카드(거르기로 숨은 카드는 빠짐) */
+/* 가리키는 곳(보드 화면): 장의 key → 요소. 첫 카드 · 그 댓글 단추는 칸 차례로 첫 칸의 첫 카드(거르기로 숨은 카드는 빠짐).
+   시작하기는 빈 보드 글 전체(설명 창이 그 글의 '직접' 줄을 가리지 않게) */
 const TARGETS = {
   columns: () => document.getElementById('board'),
   card: () => document.querySelector('#board .card'),
@@ -16,7 +17,8 @@ const TARGETS = {
   turn: () => document.getElementById('turn'),
   listen: () => document.getElementById('listening'),
   people: () => document.querySelector('.views a[href^="people.html"]'),
-  start: () => document.querySelector('#start .copy-line') ?? document.querySelector('#start .start-box'),
+  settings: () => document.querySelector('.settings-btn'),
+  start: () => document.querySelector('#start .start-box'),
   guide: step => document.querySelector(`#board .card[data-id="${CSS.escape(step.ticket ?? '')}"]`),
 };
 /* 그 장이 가리킬 요소. 그사이 사라졌거나 안 보이면 null(가운데 창만) */

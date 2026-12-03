@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, GUIDE_TITLE, placeOf, folderPhrase, commandOf } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, GUIDE_TITLE, placeOf, folderPhrase } from '../web/model.js';
 import { boardOf } from '../src/core/cards.js';
 import { ctx, sampleBoard } from './helpers.js';
 
 // 처음 쓰는 사람 이끌기(web/model.js): 맨 위 AI 연결 칩, 담당별의 대화 자리와 '연결하는 법', 보드의 처음 한 번 화면 안내,
-// 보드 답의 자리(place) · 명령(command). 옛 서버는 place · command · sample 이 없음
+// 보드 답의 자리(place). 옛 서버는 place · sample 이 없음
 const NAMES = { me: '나', ai: 'AI', lead: '팀장', plan: '기획자', design: '디자인', legal: '법무' };
 const person = (id) => ({ id, name: NAMES[id] ?? id });
 const listen = (session, as, state = 'listening', since = '2026-12-03T09:00:00+09:00') => ({ session, as, state, since });
@@ -76,16 +76,16 @@ test('새 대화에 넣을 한 줄: 번호 · 이름이 받는 꼴이 아니면 
   ];
   for (const name of names) assert.equal(listenLine(name, 'design'), '', JSON.stringify(name));
   for (const id of ['x; touch PWNED #', '$(id)', 'a b', 'Design', 'd', 'a'.repeat(17), null, undefined]) assert.equal(listenLine('디자인', id), '', String(id));
-  // 연결하는 법: 한 줄이 빠져도 대신 받게 하는 명령(번호만 씀)은 남고, 둘 다 없으면 연결하는 법을 안 보임
+  // 연결하는 법: 한 줄이 빠져도 대신 받기 단추는 남고(번호는 복사할 글이 아니라 서버로 보내는 값이라 서버가 검사), 둘 다 없으면 연결하는 법을 안 보임
   const people = [{ id: 'ai', name: 'AI', kind: 'ai' }, { id: 'design', name: '디자인\u200B', kind: 'ai' }, { id: 'x;y', name: '손님', kind: 'ai' }];
   const awakeAi = [listen('s', 'ai')];
-  assert.deepEqual(howtoOf({ role: 'design', people, listeners: awakeAi, command: 'node /a/main.js' }), { line: '', host: 'ai' });
-  assert.deepEqual(howtoOf({ role: 'design', people, listeners: awakeAi }), { line: '', host: null }, '명령의 앞부분을 모르면(옛 서버) 명령 없음');
-  assert.deepEqual(howtoOf({ role: 'x;y', people, listeners: awakeAi, command: 'node /a/main.js' }), { line: '', host: null });
+  assert.deepEqual(howtoOf({ role: 'design', people, listeners: awakeAi }), { line: '', host: 'ai' });
+  assert.deepEqual(howtoOf({ role: 'x;y', people, listeners: awakeAi }), { line: '', host: 'ai' });
+  assert.deepEqual(howtoOf({ role: 'design', people, listeners: [] }), { line: '', host: null }, '깨어 있는 다른 대화가 없고 한 줄도 없음');
   assert.deepEqual(howtoOf({ role: 'ai', people: [{ id: 'ai', name: 'AI', kind: 'ai' }], listeners: [] }), { line: 'openticket 보드에서 AI(ai)로 듣기 시작해', host: null });
 });
 
-test('연결하는 법의 대신 받게 하는 명령: 깨어 있는 다른 AI 역할(맡긴 데 없음, 설정 차례로 첫째). 터미널에 붙일 꼴의 번호만', () => {
+test('연결하는 법의 대신 받기 단추: 깨어 있는 다른 AI 역할(맡긴 데 없음, 설정 차례로 첫째)', () => {
   const people = [
     { id: 'me', name: '나', kind: 'human' },
     { id: 'copy', name: '카피', kind: 'ai', host: 'ai' },
@@ -103,48 +103,49 @@ test('연결하는 법의 대신 받게 하는 명령: 깨어 있는 다른 AI �
   assert.equal(host('design', [listen('s', 'lead', 'writing'), listen('t', 'ai')]), 'ai', '설정 차례로 첫째');
   assert.equal(host('design', [listen('s', 'copy'), listen('t', 'old')]), null, '맡긴 역할 · 뺀 역할은 못 맡음');
   assert.equal(host('ai', [listen('s', 'lead')]), null, '다른 역할을 맡고 있는 역할은 맡길 수 없음(서버 규칙)');
-  assert.equal(host('x; rm -rf ~', [listen('s', 'ai')]), null, '손으로 적은 다른 꼴의 번호는 명령에 넣지 않음');
-  assert.equal(host('design', [listen('s', 'x; rm -rf ~')]), null);
+  assert.equal(host('x; rm -rf ~', [listen('s', 'ai')]), 'ai', '손으로 적은 다른 꼴의 번호도 단추로는 맡길 수 있음(명령 줄에 넣지 않음)');
+  assert.equal(host('design', [listen('s', 'x; rm -rf ~')]), 'x; rm -rf ~');
 });
 
 const task = (id, status, extra = {}) => ({ id, title: `일 ${id}`, level: 'task', status, order: 1, ...extra });
 
-test('화면 안내의 장: 빈 보드 5장 · 카드가 있는 보드 5장(처음 해 보기 카드가 있으면 6장) · 시연 보드 5장', () => {
+test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처음 해 보기 카드가 있으면 7장) · 시연 보드 6장', () => {
   const keys = (board) => tourSteps(board).map((s) => s.key);
   // 빈 보드: 놓을 카드(보관하지 않은 task)가 없음
   const empty = { tickets: [task('T-1', 'todo', { archivedAt: '2026-12-03T09:00:00+09:00' }), task('T-2', 'todo', { level: 'epic' })], listeners: [] };
-  assert.deepEqual(keys(empty), ['columns', 'turn', 'listen', 'people', 'start']);
-  assert.deepEqual(tourSteps(empty).map((s) => s.title), ['칸', '내 차례', 'AI 연결', '담당별', '시작하기']);
+  assert.deepEqual(keys(empty), ['columns', 'turn', 'listen', 'people', 'settings', 'start']);
+  assert.deepEqual(tourSteps(empty).map((s) => s.title), ['칸', '내 차례', 'AI 연결', '담당별', '보드 설정', '시작하기']);
+  assert.equal(tourSteps(empty)[3].text, '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할마다 대화를 잇는 법도 여기 있어요.');
+  assert.equal(tourSteps(empty)[4].text, '역할을 더하고 이름을 바꾸는 곳이에요. 칸과 끝난 일의 확인 방식도 여기서 봐요.');
   assert.equal(tourSteps(empty).at(-1).text, '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 담당별 화면을 따라가면 돼요.');
   assert.equal(tourSteps({ ...empty, listeners: [listen('s', 'ai')] }).at(-1).text, 'AI가 대화창에서 이어서 물어봐요. 답하면 첫 카드가 생겨요.');
   // 카드가 있는 보드
   const cards = { tickets: [task('T-1', 'todo')], listeners: [] };
-  assert.deepEqual(keys(cards), ['card', 'pin', 'turn', 'listen', 'people']);
-  assert.deepEqual(tourSteps(cards).map((s) => s.title), ['카드와 칸', '댓글', '내 차례', 'AI 연결', '담당별']);
+  assert.deepEqual(keys(cards), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
+  assert.deepEqual(tourSteps(cards).map((s) => s.title), ['카드와 칸', '댓글', '내 차례', 'AI 연결', '담당별', '보드 설정']);
   const guide = task('T-2', 'doing', { title: GUIDE_TITLE });
   assert.deepEqual(tourSteps({ ...cards, tickets: [...cards.tickets, guide] }).at(-1), {
     key: 'guide', ticket: 'T-2', title: '처음 해 보기', text: "이 카드의 다섯 단계를 AI와 한 단계씩 해 봐요. 대화창에 '처음 해 보기 하자'라고 하면 이어서 해요.",
   });
-  assert.equal(tourSteps({ ...cards, tickets: [...cards.tickets, { ...guide, status: 'done' }] }).length, 5, '끝난 안내 카드');
-  assert.equal(tourSteps({ ...cards, tickets: [...cards.tickets, { ...guide, archivedAt: '2026-12-03T09:00:00+09:00' }] }).length, 5, '보관한 안내 카드');
-  // 시연 보드: 시연이라는 말은 띠가 하므로 1~5
-  assert.deepEqual(keys({ ...cards, tickets: [...cards.tickets, guide], sample: true }), ['card', 'pin', 'turn', 'listen', 'people']);
+  assert.equal(tourSteps({ ...cards, tickets: [...cards.tickets, guide] }).length, 7, '처음 해 보기 카드');
+  assert.equal(tourSteps({ ...cards, tickets: [...cards.tickets, { ...guide, status: 'done' }] }).length, 6, '끝난 안내 카드');
+  assert.equal(tourSteps({ ...cards, tickets: [...cards.tickets, { ...guide, archivedAt: '2026-12-03T09:00:00+09:00' }] }).length, 6, '보관한 안내 카드');
+  // 시연 보드: 시연이라는 말은 띠가 하므로 1~6
+  assert.deepEqual(keys({ ...cards, tickets: [...cards.tickets, guide], sample: true }), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
 });
 
 test('서버의 보드 답으로: 시연 보드는 시연 판, 카드를 모두 보관하면 빈 보드 판', async () => {
   const { state } = await sampleBoard();
   const answer = { ...boardOf(state, 'me', ctx('me').at), sample: true };
-  assert.deepEqual(tourSteps(answer).map((s) => s.key), ['card', 'pin', 'turn', 'listen', 'people']);
+  assert.deepEqual(tourSteps(answer).map((s) => s.key), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
   const archived = answer.tickets.map((ticket) => ({ ...ticket, archivedAt: '2026-12-03T09:00:00+09:00' }));
   assert.equal(tourSteps({ ...answer, tickets: archived })[0].key, 'columns');
 });
 
-test('보드 자리와 명령: 옛 서버(칸이 없음)는 없음. 꼴이 다른 값은 쓰지 않음', () => {
+test('보드 자리: 옛 서버(칸이 없음)는 없음. 꼴이 다른 값은 쓰지 않음', () => {
   const where = { place: { project: 'my-project', board: 'openticket', path: '/Users/me/my-project/openticket' } };
   assert.deepEqual(placeOf(where), { project: 'my-project', folder: 'my-project/openticket', path: '/Users/me/my-project/openticket' });
   for (const board of [{}, null, { place: null }, { place: { project: 'my-project' } }, { place: { board: 3 } }]) assert.equal(placeOf(board), null);
   assert.deepEqual(placeOf({ place: { board: 'openticket' } }), { project: '', folder: 'openticket', path: '' });
   assert.deepEqual([folderPhrase(where), folderPhrase(where, '의'), folderPhrase({}), folderPhrase({ place: { board: 'openticket' } })], ['my-project 폴더에서 ', 'my-project 폴더의 ', '', '']);
-  assert.equal(commandOf({ command: 'node /Users/me/openticket/src/cli/main.js' }), 'node /Users/me/openticket/src/cli/main.js');
-  for (const command of [undefined, null, '', '  ', 3, ['node']]) assert.equal(commandOf({ command }), null);
 });

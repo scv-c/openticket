@@ -1,23 +1,25 @@
-/* 맨 위 막대(네 화면 같음): 이름(마크와 Open ticket) · 보기 바꾸기 · 보고 있는 카드 · 내 차례 · 안 읽은 댓글 · 새로 끝난 일 · 점검 문제(뒤의 둘은 있을 때만)
-   · AI 연결 칩(누르면 연결 창, connect.js) · 도움말 단추(사용법 다시 보기).
+/* 맨 위 막대(네 화면과 보드 설정 쪽 같음): 이름(마크와 Open ticket) · 보기 바꾸기 · 보고 있는 카드 · 내 차례 · 안 읽은 댓글 · 새로 끝난 일 · 점검 문제(뒤의 둘은 있을 때만)
+   · AI 연결 칩(누르면 연결 창, connect.js) · 보드 설정 단추(톱니, 설정 쪽에서는 눌린 모양) · 도움말 단추(사용법 다시 보기).
    막대 밖의 네 화면 공통도 여기서: 막대 바로 아래 시연 보드 띠, 꼬리말의 자료 자리 한 줄, [복사] 단추.
    실시간 줄(SSE)도 여기서 받음: 가리키기 · 듣는 세션은 보드 한 판에 바로 넣고 막대를 다시 그리며, 화면에는 훅으로 알림.
-   설정이 바뀌면(config) 보드를 다시 읽음: 칸 · 확인 방식은 보드 답에 있어 화면마다 그것으로 다시 그림.
+   설정이 바뀌면(config) 보드를 다시 읽음: 칸 · 확인 방식 · 참여자는 보드 답에 있어 화면마다 그것으로 다시 그림.
    mountTopbar(page) 의 page(화면이 넘기는 것):
    - board() 보드 한 판, unread() 안 읽은 댓글 수, reload() 다시 읽기(묶어서 부름)
    - onViewing(id) '보고 있는 카드' 칩을 누르면, onUnread() '안 읽은 댓글' 칩을 누르면
    - onEvent(event) · onPointer() · onListeners() 실시간 줄의 이벤트 · 가리키기 · 듣는 대화가 오면(셋 다 없어도 됨)
+   - onLive(live) 실시간 줄이 붙거나 끊기면(없어도 됨)
    - onHelp() 도움말 단추를 누르면(보드만. 없으면 보드로 가서 화면 안내를 띄움)
    돌려주는 것: render() 막대를 다시 그림 */
 import * as api from './api.js';
 import { personOf, countOf, listenChip, placeOf } from './model.js';
-import { escapeHtml, showError, copyOnClick } from './ui.js';
+import { escapeHtml, showError, copyOnClick, ICON } from './ui.js';
 import { mountTurns } from './turn.js';
 import { mountReports } from './report.js';
 import { mountCheck } from './check.js';
 import { mountConnect } from './connect.js';
 
 const VIEWS = [['index.html', '보드'], ['gantt.html', '일정'], ['people.html', '담당별']];
+const SETTINGS = ['settings.html', '보드 설정'];
 const BAND = '티켓 · 댓글 · 역할 모두 보여 드리려고 지어낸 예시예요. 내 프로젝트의 보드는 나와 AI 둘로 시작하고, 역할은 직접 이름 지어 더해요. '
   + "시작하는 법은 설명서의 '바로 해 보기'에 있어요.";
 
@@ -40,6 +42,7 @@ export function mountTopbar(page) {
       <button class="chip listening is-off" id="listening" type="button">
         <span class="listen-dot"></span><span class="listening-text" aria-live="polite">서버에 잇는 중</span>
       </button>
+      <a class="help-btn settings-btn" href="${api.withSession(SETTINGS[0])}" aria-label="${SETTINGS[1]}" title="${SETTINGS[1]}"${here === SETTINGS[0] ? ' aria-current="page"' : ''}>${ICON.gear}</a>
       <button class="help-btn" id="help" type="button" aria-label="사용법 다시 보기" title="사용법 다시 보기">?</button>
     </div>`;
   const viewing = bar.querySelector('#viewing');
@@ -169,6 +172,7 @@ export function mountTopbar(page) {
   }, isLive => {
     live = isLive;
     renderListening();
+    page.onLive?.(isLive);
   });
 
   // 높이 기록: 맨 위 막대(카드 · 칸으로 갈 때 막대 밑으로 숨지 않게), 시연 띠 · 꼬리말(보드의 칸 띠가 꼬리말까지 첫 화면 안에 들게. 숨으면 0)
