@@ -2,7 +2,7 @@
    위에서부터 AI 역할마다 대화 자리(담당별 구역 머리와 같은 글. 자기 대화도 맡은 대화도 깨어 있지 않으면 '연결하는 법 ›')
    → 지금 상태의 글(듣는 대화 없음이면 연결하는 한 줄과 복사) → 역할 더하기 한 줄 */
 import * as api from './api.js';
-import { personOf, listenChip, seatOf, seatText, folderPhrase } from './model.js';
+import { personOf, listenChip, seatOf, seatText, howtoOf, folderPhrase, commandOf } from './model.js';
 import { escapeHtml, ICON, copyLineHtml, setHtml } from './ui.js';
 
 const LISTEN_LINE = 'openticket 보드 띄우고 듣기 시작해';
@@ -49,14 +49,16 @@ export function mountConnect(chip, { board, live }) {
   const body = pop.querySelector('.connect-body');
   const person = id => personOf(id, board()?.people);
 
-  /* 역할 줄: 살아 있는 AI 역할마다(설정 차례). 연결하는 법은 담당별 화면의 그 역할 자리로(#how-<번호>) */
+  /* 역할 줄: 살아 있는 AI 역할마다(설정 차례). 연결하는 법은 담당별 화면의 그 역할 자리로(#how-<번호>). 거기서 복사할 것이 없으면(howtoOf) 빼 둠 */
   function rolesHtml(data) {
     const roles = (data?.people ?? []).filter(p => p.kind === 'ai' && !p.handover);
     if (!roles.length) return '';
     return `<ul class="connect-roles">${roles.map(role => {
       const p = person(role.id);
-      const seat = seatOf({ role: role.id, people: data.people, listeners: data.listeners ?? [], waiting: data.waiting });
-      const how = seat.awake ? ''
+      const listeners = data.listeners ?? [];
+      const seat = seatOf({ role: role.id, people: data.people, listeners, waiting: data.waiting });
+      const { line, host } = howtoOf({ role: role.id, people: data.people, listeners, command: commandOf(data) });
+      const how = seat.awake || !(line || host) ? ''
         : `<a class="connect-how" href="${escapeHtml(`${api.withSession('people.html')}#how-${encodeURIComponent(role.id)}`)}">연결하는 법 ›</a>`;
       return `<li class="connect-role"><span class="connect-name" style="--who:${escapeHtml(p.color)}"><i></i>${escapeHtml(p.name)}</span>
         <span class="connect-seat">${seatHtml(seat, role.id, person)}</span>${how}</li>`;

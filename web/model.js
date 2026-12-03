@@ -250,16 +250,22 @@ export const seatText = (seat, person, now = new Date()) => (seat.host
   ? `${person(seat.host).name} 대화가 대신 받음`
   : `${SEAT_TEXT[seat.now]}${seat.since ? ` · ${timeLabel(seat.since, now)}` : ''}`);
 
+/* 복사할 한 줄(사람이 AI 대화 · 터미널에 그대로 붙이는 글)에 싣는 설정의 값은 서버가 people add 로 받는 꼴만. 설정 파일을 손으로 고친 보드도 있어서.
+   번호: 영어 소문자 2~16자. 이름: 한 줄 12자 안이고, 화면에 보이는 글과 복사되는 글이 같은 것(제어 · 서식 글자처럼 안 보이거나 방향을 바꾸는 글자,
+   줄 · 문단 나눔, 한글 채움 글자, 보통 빈칸이 아닌 빈칸, 앞뒤 빈칸, 겹친 빈칸(화면에서는 하나로 보임)이 없음) */
+const ROLE_ID = /^[a-z]{2,16}$/;
+const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]|[^\S ]| {2}/u;
+const isRoleId = id => typeof id === 'string' && ROLE_ID.test(id);
+const isPlainName = name => typeof name === 'string' && name !== '' && name === name.trim() && [...name].length <= 12 && !UNSEEN.test(name);
+
 /**
  * 새 대화에 넣을 한 줄. 조사는 이름 끝 글자의 받침으로("디자인(design)으로", "디자이너(design)로").
  * @param {string} name 역할 이름
  * @param {string} id 역할 번호
- * @returns {string}
+ * @returns {string} 번호 · 이름이 받는 꼴이 아니면 빈 글(그 역할의 복사 줄을 보이지 않음)
  */
-export const listenLine = (name, id) => `openticket 보드에서 ${name}(${id})${towardParticle(name)} 듣기 시작해`;
+export const listenLine = (name, id) => (isRoleId(id) && isPlainName(name) ? `openticket 보드에서 ${name}(${id})${towardParticle(name)} 듣기 시작해` : '');
 
-/* 터미널에 붙일 명령에 넣는 역할 번호: 서버가 people add 로 받는 꼴(영어 소문자 2~16자)만. 설정에 손으로 적은 다른 꼴은 넣지 않음(복사해 그대로 칠 글이라) */
-const ROLE_ID = /^[a-z]{2,16}$/;
 /**
  * '연결하는 법'의 둘째 덩이(people host <역할> <맡을 역할>)에 넣을 맡을 역할: 대화가 깨어 있는 다른 AI 역할.
  * 서버 규칙대로 맡을 역할은 맡긴 데가 없는 살아 있는 AI 역할이고, 다른 역할을 맡고 있는 역할은 맡길 수 없음.
@@ -270,10 +276,24 @@ const ROLE_ID = /^[a-z]{2,16}$/;
  * @returns {string|null} 설정 차례로 첫째. 없거나 번호가 명령에 넣을 꼴이 아니면 null
  */
 export function hostFor({ role, people = [], listeners = [] }) {
-  if (!ROLE_ID.test(role) || people.some(p => p.host === role && !p.handover)) return null;
+  if (!isRoleId(role) || people.some(p => p.host === role && !p.handover)) return null;
   const awake = id => listeners.some(listener => listener.as === id && isAwake(listener));
-  return people.find(p => p.kind === 'ai' && !p.handover && !p.host && p.id !== role && ROLE_ID.test(p.id) && awake(p.id))?.id ?? null;
+  return people.find(p => p.kind === 'ai' && !p.handover && !p.host && p.id !== role && isRoleId(p.id) && awake(p.id))?.id ?? null;
 }
+
+/**
+ * 담당별의 '연결하는 법'에 실을 것(연결 창의 '연결하는 법 ›'도 같은 셈): 새 대화에 넣을 한 줄과 대신 받게 할 역할.
+ * @param {object} p
+ * @param {string} p.role 역할 번호
+ * @param {object[]} [p.people=[]] 보드 답의 참여자
+ * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화
+ * @param {string|null} [p.command=null] 보드 답의 command. 없으면(옛 서버) 대신 받게 하는 명령도 없음
+ * @returns {{line: string, host: string|null}} 둘 다 없으면(꼴에 안 맞는 번호 · 이름) 연결하는 법을 보이지 않음
+ */
+export const howtoOf = ({ role, people = [], listeners = [], command = null }) => ({
+  line: listenLine(findPerson(people, role)?.name, role),
+  host: command ? hostFor({ role, people, listeners }) : null,
+});
 
 /**
  * 보드 폴더의 자리(보드 답의 place: 프로젝트 폴더 이름 · 보드 폴더 이름 · 절대 경로). 옛 서버에는 없음.

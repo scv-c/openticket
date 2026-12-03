@@ -4,7 +4,7 @@
    AI 역할의 대화가 깨어 있지 않으면 머리에 '연결하는 법'(펴면 새 대화에 넣을 한 줄 · 대신 받게 하는 명령), 구역들 맨 아래에 '역할 더하기' 상자.
    카드를 다른 구역으로 끌면 담당을 바꿈(PATCH). 실시간 줄(SSE)이 오면 보드와 내 차례를 다시 읽음 */
 import * as api from './api.js';
-import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, listenLine, hostFor, folderPhrase, commandOf } from './model.js';
+import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderPhrase, commandOf } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { turnList } from './turn.js';
 import { seatHtml } from './connect.js';
@@ -197,24 +197,24 @@ function renderSession(section, worker) {
   slot.innerHTML = seatHtml(seat, worker.id, person);
 }
 
-/* 연결하는 법(펴면 머리 아래): 새 대화에 넣을 한 줄, 다른 AI 역할의 대화가 깨어 있으면 그 대화가 대신 받게 하는 명령(보드 답의 command 가 있을 때).
-   연결되면(깨어 있으면) 단추와 펼친 자리를 감춤 */
+/* 연결하는 법(펴면 머리 아래, model.js 의 howtoOf): 새 대화에 넣을 한 줄, 다른 AI 역할의 대화가 깨어 있으면 그 대화가 대신 받게 하는 명령(보드 답의 command 가 있을 때).
+   연결되면(깨어 있으면), 또는 복사할 것이 없으면(번호 · 이름이 받는 꼴이 아님) 단추와 펼친 자리를 감춤 */
 function renderHowto(section, worker, seat) {
   const button = section.querySelector('.howto-btn');
   const panel = section.querySelector('.howto');
-  const open = !seat.awake && state.openHowto.has(worker.id);
-  button.hidden = seat.awake;
+  const command = commandOf(state.data);
+  const { line, host } = howtoOf({ role: worker.id, people: state.data.people, listeners: state.data.listeners ?? [], command });
+  const offered = !seat.awake && Boolean(line || host);
+  const open = offered && state.openHowto.has(worker.id);
+  button.hidden = !offered;
   button.setAttribute('aria-expanded', String(open));
   panel.hidden = !open;
   if (!open) return;
-  const p = person(worker.id);
-  const command = commandOf(state.data);
-  const host = command && hostFor({ role: worker.id, people: state.data.people, listeners: state.data.listeners ?? [] });
   setHtml(panel, `
-    <p><b>새 대화로 듣게 하기:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 넣으세요.</p>
-    ${copyLineHtml(listenLine(p.name, p.id))}
+    ${line ? `<p><b>새 대화로 듣게 하기:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 넣으세요.</p>
+    ${copyLineHtml(line)}` : ''}
     ${host ? `<p><b>지금 듣는 대화가 대신 받게 하기:</b> ${escapeHtml(folderPhrase(state.data, '의'))}터미널에서</p>
-    ${copyLineHtml(`${command} people host ${p.id} ${host}`)}` : ''}
+    ${copyLineHtml(`${command} people host ${worker.id} ${host}`)}` : ''}
     <p class="howto-note">연결되면 이 자리가 '듣는 중'${host ? `이나 '${escapeHtml(person(host).name)} 대화가 대신 받음'` : ''}으로 바뀌어요.</p>`);
 }
 
