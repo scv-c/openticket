@@ -1,3 +1,5 @@
+<div align="center">
+
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
@@ -5,23 +7,41 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
-> Open ticket, Manage projects with AI!
+Open ticket, Manage projects with AI!
 
-Open ticket là một bảng công việc mà bạn và AI cùng nhìn vào, trong khung xem trước của ứng dụng Claude dành cho máy tính hoặc trong trình duyệt của bạn. Những gì bạn làm trên bảng, như viết bình luận, di chuyển thẻ hay đổi hạn chót, đều được gửi tới cuộc trò chuyện với AI mà bạn **đã mở sẵn**, chỉ trong chưa đầy một giây, miễn là cuộc trò chuyện đó đang lắng nghe. AI làm việc trên bảng bằng cách gọi các lệnh được mô tả trong tệp skill của nó, và kết quả hiện ngay trên màn hình của bạn. Mỗi ticket là một tệp văn bản thuần nằm trong chính dự án của bạn.
+</div>
 
-<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Một vòng: thao tác của bạn trên bảng đi qua máy chủ cục bộ tới cuộc trò chuyện AI mà nó hướng tới, AI trả lời bằng một lệnh và kết quả hiện ngay trên bảng, còn mỗi ticket vẫn là một tệp văn bản thuần trong dự án của bạn"></p>
+# Open ticket
 
-**Ticket và lịch sử của bạn là các tệp văn bản thuần nằm trên chính máy tính của bạn.** Không tài khoản, không đám mây, không theo dõi, và Open ticket chỉ cần Node để chạy, không có gói nào phải cài thêm. Máy chủ của nó chỉ lắng nghe trên `127.0.0.1` và không tự gửi gì ra ngoài. Nó chỉ chuyển sự kiện tới lệnh hoặc địa chỉ đặt trong `openticket/config.local.json` khi bạn khởi động nó bằng `openticket serve --allow-delivery` hoặc đặt `OPENTICKET_ALLOW_DELIVERY=1`, nên lệnh nằm trong thư mục bảng mà người khác đưa cho bạn sẽ không bao giờ tự chạy. Các màn hình cũng không bao giờ kết nối ra internet, và phông chữ đi kèm luôn trong mã nguồn. Khi AI của bạn đọc bảng, những gì nó đọc sẽ được gửi tới dịch vụ AI bạn đang dùng, như phần còn lại của cuộc trò chuyện đó.
+**Open ticket** là bảng công việc để bạn và Claude Code cùng làm việc. Bảng nằm trong khung xem trước của ứng dụng Claude trên máy tính hoặc trong một tab trình duyệt, còn cuộc trò chuyện Claude Code mà bạn đang mở sẵn thì lắng nghe bảng, chờ bất cứ điều gì xảy ra trên đó. Khi bạn bình luận trên một thẻ, di chuyển thẻ hay đổi hạn chót của nó, cuộc trò chuyện ấy sẽ nghe thấy, nên bạn không phải kể lại trong khung chat những gì mình vừa làm trên màn hình. AI cũng trả lời ngay trên bảng. Nó làm việc thông qua các lệnh của Open ticket, và những bình luận, ticket mới hay thay đổi trạng thái mà nó tạo ra sẽ hiện lên màn hình của bạn ngay khi nó thực hiện.
 
-![Bảng: bốn cột thẻ. Thẻ bạn đang xem có viền xanh dương, thẻ mà AI trong vai lập trình viên phía máy chủ đang xem có viền xanh lá](../../docs/images/board.png)
+Một bảng chỉ có một người là bạn, cùng bao nhiêu vai trò AI tùy bạn thiết lập, chẳng hạn người lập kế hoạch và lập trình viên phía máy chủ. Mỗi vai trò lắng nghe trong một cuộc trò chuyện riêng, hoặc một cuộc trò chuyện có thể nhận thay tin nhắn của vai trò khác. Những gì bạn làm trên một thẻ sẽ đến vai trò phụ trách thẻ đó, hoặc vai trò mà bạn gửi bình luận tới, nên nó tới đúng nơi vốn đã nắm ngữ cảnh. Bạn và AI cũng thấy bên kia đang xem thẻ nào (với AI, đó là ticket nó vừa đọc hoặc sửa gần nhất), nhờ vậy chỉ cần nói "dời cái này sang thứ Sáu" mà không cần số ticket. Khi AI cần một quyết định hay một câu trả lời, nó hỏi ngay trên thẻ, và nhãn "내 차례" (lượt của tôi) ở trên cùng màn hình gom lại mọi việc đang chờ bạn.
 
-## Bắt đầu nhanh
+Ticket là các tệp Markdown trong thư mục `openticket/` bên trong dự án của bạn. Bạn có thể đọc, diff và commit chúng như mọi phần mã khác, và chúng vẫn đọc được nếu một ngày bạn thôi dùng Open ticket. Bản thân Open ticket chỉ cần Node để chạy, không có gói nào phải cài.
 
-Bạn cần Node 24 trở lên.
+![Bảng: bốn cột thẻ. Thẻ của bạn có viền xanh dương, thẻ mà AI lập trình viên phía máy chủ đang mở có viền xanh lá](../../docs/images/board.png)
+
+Đây là bảng demo. Viền xanh dương có chữ 나 ("tôi") đánh dấu thẻ bạn đang xem, còn viền xanh lá đánh dấu thẻ mà AI lập trình viên phía máy chủ đang xem. Những chiếc ghim ở góc thẻ chứa các luồng bình luận, và dấu ! màu đỏ trên ghim nghĩa là trong đó vẫn còn bình luận chưa đọc.
+
+<br>
+
+# Vì sao Open ticket thân thiện với AI
+
+Phần lớn công cụ và console AI mà chúng tôi từng dùng chỉ hỗ trợ một chiều: cho bạn thấy AI đã làm gì và liên tục cập nhật. Chiều còn lại thì không có: khi bạn thay đổi điều gì trên màn hình ấy, không có gì đưa thay đổi đó quay về cuộc trò chuyện nơi AI đang làm việc. Chúng chủ yếu là các sản phẩm SaaS, hoặc các dịch vụ quản lý dự án với một cách làm việc cố định; AI có thể gửi cập nhật vào đó, nhưng chúng không có đường nào đi vào cuộc trò chuyện của AI. Open ticket bổ sung chiều còn thiếu ấy, từ bảng quay về cuộc trò chuyện đang làm việc.
+
+Chúng tôi muốn người làm bất kỳ nghề gì cũng có thể tự vận hành một bảng kanban cho dự án của mình chỉ bằng cách trò chuyện với AI, mà không phải học một công cụ quản lý dự án trước. Hiện giờ việc cài đặt Open ticket vẫn cần đến terminal, nhưng sau đó AI lo phần ghi chép sổ sách bằng những lệnh đơn giản: tạo ticket, di chuyển chúng và ghi lại tiến độ, còn bạn theo dõi bảng, chỉ vào thẻ, bình luận và đưa ra quyết định.
+
+Open ticket cũng được làm ra cho cách ngày càng nhiều người làm việc với AI: chia việc cho nhiều vai trò AI, hoặc dùng một môi trường AI của riêng mình. Mỗi vai trò AI lắng nghe trong cuộc trò chuyện riêng và học cách dùng bảng từ một tệp skill. Mọi thao tác đều là một lệnh shell bình thường và mỗi ticket là một tệp văn bản trong dự án của bạn, vì vậy bảng được thiết kế để dùng song song với một thiết lập như vậy.
+
+<br>
+
+# Bắt đầu nhanh
+
+Cách nhanh nhất để dùng thử là bảng demo, vì nó có sẵn ticket mẫu, vài bình luận và bốn vai trò AI đã được thiết lập. Bạn cần Node 24 trở lên và Claude Code. Open ticket được hỗ trợ trên macOS, và hiện tại giao diện vẫn bằng tiếng Hàn.
 
 ```bash
 git clone https://github.com/scv-c/openticket
@@ -29,53 +49,70 @@ cd openticket
 npm run demo
 ```
 
-**Hãy để terminal này tiếp tục chạy.** Đây là máy chủ của bảng, và Ctrl+C sẽ dừng nó. Mở <http://127.0.0.1:4519>. **Thành công** nếu bạn thấy sáu thẻ trong bốn cột "할 일", "진행 중", "확인 필요" và "끝남", nghĩa là cần làm, đang làm, chờ xem lại và xong.
+`npm run demo` tạo bảng trong `demo/openticket` rồi khởi động máy chủ của bảng ngay trong terminal này. Hãy để terminal đó tiếp tục chạy (Ctrl+C sẽ dừng máy chủ) và mở <http://127.0.0.1:4519>. Bạn sẽ thấy sáu thẻ trong bốn cột "할 일", "진행 중", "확인 필요" và "끝남", nghĩa là cần làm, đang làm, chờ xem lại và xong. Nhãn "내 차례" ở trên cùng hiện bốn mục, vì bản demo bắt đầu với một quyết định bạn cần đưa ra, hai câu hỏi bạn cần trả lời và một task đã xong là T-15 đang chờ bạn duyệt.
 
-### Kết nối AI của bạn
+## Kết nối AI của bạn
 
-1. Mở terminal **thứ hai** và khởi động Claude Code trong thư mục demo mà `npm run demo` đã tạo: `cd openticket/demo`, rồi `claude`. Nếu dùng ứng dụng Claude trên máy tính, hãy mở thư mục `demo` thay vào đó.
-2. Dán dòng này. Lắng nghe nghĩa là AI giữ một lệnh chạy nền để chờ những gì xảy ra trên bảng.
+Tiếp theo, hãy kết nối một cuộc trò chuyện Claude Code để nó có thể lắng nghe bảng.
+
+1. Mở một terminal thứ hai và vào thư mục `demo` bên trong bản clone; từ thư mục nơi bạn đã chạy `git clone`, đó là `cd openticket/demo`. Khởi động Claude Code ở đó bằng `claude`. Nếu dùng ứng dụng Claude trên máy tính, hãy mở thư mục `demo` thay vào đó.
+2. Dán dòng này:
 
    ```
    Mở bảng và bắt đầu lắng nghe với vai trò người lập kế hoạch
    ```
 
-3. AI làm theo tệp skill mà bản demo đã đặt sẵn trong thư mục. Máy chủ đang chạy rồi nên AI kết nối vào đó thay vì khởi động máy chủ khác, bắt đầu lắng nghe và gửi cho bạn một liên kết kết thúc bằng `?session=…`. Một phiên là một cuộc trò chuyện AI đang mở, và liên kết này gắn màn hình của bạn với cuộc trò chuyện đó.
-   - Trong ứng dụng Claude trên máy tính, khung xem trước sẽ tự mở liên kết cho bạn.
-   - Trong terminal, hãy dán liên kết vào thanh địa chỉ của trình duyệt. Nếu lỡ mất liên kết, hãy nhờ AI chạy lại `openticket url`.
-4. Trên thẻ T-12 "로그인 화면 기획", bấm vào biểu tượng ghim để bình luận, chọn "기획자에게 묻기" để hỏi người lập kế hoạch, rồi gửi `Rút ngắn chữ trên nút giúp tôi nhé`. Chỉ trong chưa đầy một giây, cuộc trò chuyện sẽ được đánh thức, rồi trả lời ngay trên thẻ đó.
+   Bản demo đã đặt sẵn skill Open ticket trong thư mục đó, nên AI đã biết các lệnh. Thấy máy chủ đang chạy, AI kết nối vào đó thay vì khởi động máy chủ thứ hai. Sau đó nó bắt đầu lắng nghe: chạy nền một lệnh sẽ trả về ngay khi có chuyện gì xảy ra trên bảng, còn cuộc trò chuyện vẫn rảnh để bạn hỏi bất cứ điều gì khác trong lúc chờ.
+3. AI đưa cho bạn một liên kết kết thúc bằng `?session=…`. Một phiên là một cuộc trò chuyện AI đang mở, và khi bạn mở bảng qua liên kết này, bảng sẽ biết màn hình của bạn thuộc về cuộc trò chuyện nào. Khi đó, mọi thao tác bạn làm ở đó mà không dành cho một vai trò cụ thể, chẳng hạn sửa một thẻ chưa có ai phụ trách, sẽ được gửi tới cuộc trò chuyện này. Ứng dụng Claude trên máy tính tự mở liên kết trong khung xem trước cho bạn. Nếu dùng terminal, hãy dán liên kết vào thanh địa chỉ của trình duyệt, và nếu lỡ mất liên kết, hãy nhờ AI chạy lại `openticket url`.
+4. Trên thẻ T-12, "로그인 화면 기획" (kế hoạch màn hình đăng nhập), bấm vào ghim bình luận, chọn "기획자에게 묻기" (hỏi người lập kế hoạch) rồi gửi `Rút ngắn chữ trên nút giúp tôi nhé`.
 
-**Thành công** nếu góc trên bên phải của bảng hiện "AI가 듣는 중", nghĩa là đang có AI lắng nghe, và câu trả lời xuất hiện bên dưới bình luận của bạn.
+Trong vòng một giây, cuộc trò chuyện được đánh thức và bắt đầu soạn câu trả lời, rồi đăng ngay dưới bình luận của bạn trên thẻ. Khi bạn thấy câu trả lời ở đó và dòng "AI가 듣는 중" (đang có AI lắng nghe) ở góc trên bên phải của bảng, mọi thứ đã được kết nối.
 
-Bị kẹt? Mở Claude Code hoặc một agent lập trình khác ở thư mục gốc của `openticket` đã clone về, rồi dán:
+Nếu bị kẹt, hãy mở Claude Code hoặc một agent lập trình khác ở thư mục gốc của `openticket` đã clone về, rồi dán:
 
 ```
 Đọc docs/readme/README_vi.md và skills/openticket/SKILL.md, chạy bản demo Open ticket, tự kết nối bằng skill rồi cho tôi biết cần bấm vào đâu.
 ```
 
-Bản gốc của skill nằm ở `skills/openticket/`. `init` và bản demo sao chép nó vào `.claude/skills/openticket/` của từng dự án, nơi Claude Code tìm skill.
+<br>
 
-## Một vòng diễn ra thế nào
+# Một vòng diễn ra thế nào
 
-```
-bạn thao tác trên màn hình → máy chủ ghi lại → cuộc trò chuyện AI đang mở của bạn được đánh thức → AI trả lời bằng một lệnh → bạn thấy kết quả trên màn hình
-```
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Một vòng: thao tác của bạn trên bảng đi qua máy chủ cục bộ tới cuộc trò chuyện AI mà nó hướng tới, AI trả lời bằng một lệnh và kết quả hiện ngay trên bảng của bạn, còn mỗi ticket vẫn là một tệp văn bản thuần trong dự án của bạn"></p>
 
-- Khi bắt đầu lắng nghe, AI để `openticket wait` chạy nền. Khi bạn làm gì đó, máy chủ kết thúc lệnh này bằng một dòng cho biết chuyện gì đã xảy ra, và Claude Code đánh thức cuộc trò chuyện vì lệnh chạy nền của nó đã xong.
-- Giữa bảng và cuộc trò chuyện của bạn không có đám mây hay connector MCP nào. Open ticket cố ý không dùng MCP, vì điều quan trọng nhất là thao tác của bạn trên màn hình đến được AI, mà MCP không cho máy chủ cách nào để đánh thức cuộc trò chuyện đang mở hay bắt đầu cuộc trò chuyện mới. Máy chủ của Open ticket lưu mọi sự kiện theo thứ tự, nên một AI ngừng lắng nghe một lúc sẽ đọc được những gì đã bỏ lỡ ngay khi lắng nghe lại.
-- Những thay đổi do chính AI tạo ra không đánh thức ai cả, nên các AI không thể kích hoạt lẫn nhau thành vòng lặp.
+Thứ duy nhất nằm giữa bảng và cuộc trò chuyện của bạn là một máy chủ nhỏ trên chính máy tính của bạn. Khi bắt đầu lắng nghe, AI để `openticket wait` chạy nền, và lệnh đó chờ cho đến khi bạn làm gì đó trên bảng. Lúc đó máy chủ ghi lại việc bạn làm, in ra một dòng mô tả và kết thúc lệnh. Claude Code đánh thức một cuộc trò chuyện mỗi khi một lệnh chạy nền của nó kết thúc, nên AI đọc dòng đó, trả lời bằng các lệnh Open ticket rồi lại bắt đầu chờ, trong khi máy chủ hiển thị kết quả trên màn hình của bạn.
 
-## Vì sao chúng tôi làm ra nó
+Bình luận, việc chọn giữa các phương án và phê duyệt sẽ đánh thức cuộc trò chuyện ngay lập tức. Di chuyển thẻ, đổi ngày và các chỉnh sửa khác sẽ chờ đến khi bạn ngừng tay ba giây rồi mới được gửi đi cùng lúc, nên sắp xếp lại năm thẻ cũng chỉ đánh thức AI một lần. Việc chờ không tốn gì, còn mỗi lần đánh thức là một lượt trao đổi bình thường trong cuộc trò chuyện đó và được tính vào mức sử dụng của bạn như mọi tin nhắn khác.
 
-- **Đến đúng cuộc trò chuyện bạn đã mở**, thay vì khởi động một agent mới cho mỗi thẻ.
-- **Không chỉ là di chuyển thẻ.** Bình luận, đổi ngày, lựa chọn và phê duyệt đều đến được cuộc trò chuyện.
-- **Bạn chỉ vào, nó hiểu "cái này".** Bạn và AI đều thấy bên kia đang xem thẻ nào, nên câu "dời cái này sang thứ Sáu" dùng được ngay.
-- **"Lượt của tôi" cho biết cần làm gì.** Nhãn "내 차례" ở trên cùng màn hình mở ra những việc đang chờ bạn: chọn và trả lời, cùng phê duyệt nếu bạn tự duyệt việc đã xong.
-- **Ticket là tệp.** Markdown trong `openticket/tickets/` và ảnh WebP trong `openticket/images/` vẫn đọc được mà không cần ứng dụng.
-- **Ảnh chụp màn hình nhẹ, không cần cài gì.** Open ticket tự chuyển ảnh PNG được dán hoặc đính kèm sang WebP, thường nhỏ hơn một nửa kích thước gốc, và thu nhỏ ảnh nào sẽ vượt quá 1 MB. Ảnh WebP trong giới hạn được giữ nguyên, còn các định dạng khác như JPEG sẽ bị từ chối kèm lý do.
-- **Nhỏ và nhanh.** Không phụ thuộc thư viện nào, và một thao tác trên màn hình được gửi tới cuộc trò chuyện đang mở trong chưa đầy một giây.
+Những thay đổi do AI tạo ra không bao giờ đánh thức ai cả, nhờ vậy hai vai trò AI không thể kích hoạt lẫn nhau thành một vòng lặp vô tận. Các vai trò AI vẫn có thể để lại bình luận cho nhau trên thẻ, và vai trò kia sẽ đọc chúng vào lần được đánh thức tiếp theo.
 
-## Bốn màn hình
+Máy chủ ghi mọi sự kiện theo thứ tự vào `openticket/events.jsonl` và nhớ mỗi vai trò đã đọc tới đâu. Một cuộc trò chuyện đã ngừng lắng nghe một thời gian, hoặc một cuộc trò chuyện mới cho cùng vai trò, sẽ nhận lại những gì đã bỏ lỡ ngay khi lắng nghe trở lại.
+
+Open ticket không dùng MCP. MCP cho phép AI gọi các công cụ của máy chủ, nhưng không cho máy chủ cách nào để bắt đầu một lượt trong cuộc trò chuyện đang không hoạt động, hay mở một cuộc trò chuyện mới. Nếu dùng MCP, AI chỉ biết bạn đã làm gì trên màn hình vào lần tới nó tự quyết định kiểm tra bảng.
+
+<br>
+
+# Những gì rời khỏi máy tính của bạn
+
+Máy chủ của bảng chỉ lắng nghe trên `127.0.0.1`, nên các máy khác không thể truy cập vào, và nó không tự gửi gì ra ngoài. Các màn hình cũng không gửi yêu cầu nào ra internet, ngay cả phông chữ cũng đi kèm sẵn trong mã nguồn. Thứ thực sự rời khỏi máy tính của bạn là những gì AI đọc từ bảng: chúng được gửi tới dịch vụ AI của bạn cùng phần còn lại của cuộc trò chuyện, kể cả ba dòng ngắn mà hook thêm vào mỗi tin nhắn bạn gửi (xem phần "Dùng trong dự án của bạn").
+
+Bạn cũng có thể cho Open ticket chuyển sự kiện tới một lệnh hoặc một địa chỉ web đặt trong `openticket/config.local.json`, dành cho những sự kiện không có cuộc trò chuyện nào đang lắng nghe nhận lấy. Nó chạy lệnh đó với sự kiện ở dạng JSON qua đầu vào chuẩn, hoặc gửi cùng đoạn JSON đó tới địa chỉ bằng POST. Nó chỉ làm vậy sau khi bạn cho phép, bằng cách khởi động máy chủ với `openticket serve --allow-delivery` hoặc đặt `OPENTICKET_ALLOW_DELIVERY=1`. Tệp đó có thể nằm sẵn trong một thư mục bảng mà người khác đưa cho bạn, và lệnh trong đó không bao giờ nên chạy chỉ vì bạn mở bảng của họ.
+
+<br>
+
+# Quy tắc nên biết
+
+Ticket có bốn cấp: cột mốc › epic › feature › task. Cột mốc là một mục tiêu có ngày đích, chẳng hạn lần phát hành đầu tiên. Epic là một phần lớn trong đó, chẳng hạn tài khoản; feature là một chức năng, chẳng hạn đăng nhập; còn task là một phần việc, chẳng hạn bản kế hoạch màn hình đăng nhập. Task là đơn vị nhỏ nhất và không thể chứa ticket khác.
+
+Khoảng ngày của ticket cha luôn bao trọn khoảng ngày của các ticket con. Kéo dài một ticket con vượt quá ticket cha thì ticket cha cũng giãn ra theo, lần lượt lên tận cấp trên cùng. Ticket cha có ngày khớp đúng với các ticket con cũng sẽ co lại theo khi chúng ngắn đi, còn ticket cha mà bạn đã chừa thêm khoảng trống thì vẫn giữ nguyên khoảng trống đó. Khi một thay đổi bạn làm trên màn hình sẽ dời ngày của các ticket khác, màn hình sẽ cho bạn thấy đó là những ticket nào trước khi lưu.
+
+Khi AI làm xong một task, nó chuyển thẻ sang cột chờ xem lại kèm bằng chứng, tức là những gì nó đã kiểm tra và những gì nó không kiểm tra được. Trên một bảng mới, thẻ sau đó đi thẳng sang cột xong và hiện trong số những việc vừa hoàn thành, trừ khi trên thẻ vẫn còn một lựa chọn hay câu trả lời đang chờ bạn, khi đó nó sẽ đợi ở cột chờ xem lại. Quyền quyết định vẫn thuộc về bạn. Chọn và trả lời là những việc đến lượt bạn, và dù AI có trình bày các phương án kèm rủi ro và một đề xuất, nó chỉ ghi lại lựa chọn mà bạn thực sự đưa ra. Nếu bạn muốn tự duyệt việc đã xong, hãy nói với AI, khi đó việc phê duyệt cũng sẽ đến lượt bạn. Bảng demo bắt đầu theo cách đó, nên T-15 đang chờ bạn duyệt.
+
+<br>
+
+# Bốn màn hình
+
+Cả bốn màn hình đều hiển thị cùng các ticket và cập nhật ngay khi có gì thay đổi.
 
 | Màn hình | Bạn thấy gì | |
 |---|---|---|
@@ -84,7 +121,11 @@ bạn thao tác trên màn hình → máy chủ ghi lại → cuộc trò chuy�
 | Lịch trình `/gantt.html` | Thanh thời gian từ cột mốc xuống từng task, chỉ để xem | <img src="../../docs/images/gantt.png" width="320" alt="Lịch trình"> |
 | Thành viên `/people.html` | Từng người và từng vai trò AI cùng các thẻ của họ, và AI đó có đang lắng nghe không | <img src="../../docs/images/people.png" width="320" alt="Thành viên"> |
 
-## Nói với AI như thế này
+<br>
+
+# Nói với AI như thế này
+
+Bạn không cần học các lệnh, vì skill đã dạy chúng cho AI. Cứ nói bằng lời của chính bạn:
 
 | Bạn nói | Điều gì xảy ra |
 |---|---|
@@ -98,29 +139,41 @@ bạn thao tác trên màn hình → máy chủ ghi lại → cuộc trò chuy�
 | "Việc đã xong để tôi tự duyệt" | Việc đã xong sẽ chờ bạn duyệt ở cột chờ xem lại. Nói "Tự động đóng việc đã xong" để quay lại như cũ |
 | Bình luận trên thẻ để hỏi AI | AI trả lời ngay trên thẻ đó, không phải trong khung chat |
 
-Khi một thay đổi cũng sẽ rút ngắn các ticket khác, AI sẽ hỏi bạn trước, ví dụ: "Dời hạn chót của T-10 sang ngày 8/12 sẽ rút ngắn luôn task T-13 bên dưới từ ngày 10/12 xuống 8/12. Tiếp tục nhé?"
+Khi một thay đổi cũng sẽ rút ngắn các ticket khác, AI sẽ hỏi bạn trước, ví dụ: "Dời hạn chót của T-10 sang ngày 8/12 sẽ rút ngắn luôn task T-13 bên dưới từ ngày 10/12 xuống ngày 8/12. Tiếp tục nhé?"
 
-## Dùng trong dự án của bạn
+<br>
+
+# Dùng trong dự án của bạn
+
+Chạy `init` ở thư mục gốc của dự án:
 
 ```bash
 cd my-project
 node <path-to-openticket>/src/cli/main.js init
 ```
 
-`init` cài bốn thứ và không bao giờ ghi đè những gì đã có, nên chạy lại cũng an toàn:
+Lệnh này cài bốn thứ và không bao giờ ghi đè những gì đã có, nên chạy lại cũng an toàn:
 
-- `openticket/`, thư mục của bảng
-- `.claude/skills/openticket/`, tệp skill mà AI làm theo
-- một mục `openticket` trong `.claude/launch.json`, giúp ứng dụng Claude trên máy tính mở bảng trong khung xem trước. Các mục khác giữ nguyên
-- một hook trong `.claude/settings.json`. Mỗi lần bạn nói, AI cũng nhận được quy tắc của bảng và trạng thái hiện tại, nên việc bạn giao sẽ được ghi thành ticket kèm tiến độ, và khi xong thì có bằng chứng để xem lại. Các thiết lập khác giữ nguyên
+- `openticket/`, thư mục của bảng.
+- `.claude/skills/openticket/`, bản sao của `skills/openticket/` trong kho mã này. Claude Code tìm skill của một dự án trong `.claude/skills/`, và chính skill này dạy cho AI các lệnh cùng quy tắc của bảng.
+- Một mục `openticket` trong `.claude/launch.json`, giúp ứng dụng Claude trên máy tính mở bảng trong khung xem trước. AI cũng tìm thấy lệnh `openticket` qua mục này, nên không cần thêm gì vào PATH của bạn.
+- Một hook trong `.claude/settings.json` thêm ba dòng ngắn vào mỗi tin nhắn bạn gửi: bảng là gì, quy tắc ghi công việc lên bảng và trạng thái hiện tại, tức là thẻ bạn đang xem, việc đang làm và số việc đang chờ bạn và chờ AI. Nhờ vậy, việc bạn giao trong khung chat sẽ được ghi vào một ticket, có ghi chú tiến độ trong lúc làm và có bằng chứng đính kèm khi AI nộp việc để xem lại.
 
-Tắt bớt từng phần bằng `--no-skill`, `--no-preview` hoặc `--no-hook`, và thêm ticket mẫu bằng `--sample`.
+`init` giữ nguyên các mục và thiết lập khác trong những tệp đó. Tắt bớt từng phần bằng `--no-skill`, `--no-preview` hoặc `--no-hook`, và thêm các ticket demo bằng `--sample`. Sau đó mở Claude Code trong dự án và nói "Mở bảng và bắt đầu lắng nghe". Muốn dùng skill mới hơn về sau, hãy xóa `.claude/skills/openticket/` rồi chạy lại `init`.
 
-**Dự án đã đi được một chặng dài?** Hãy nói với AI "Chuyển những gì chúng ta đã làm đến giờ lên bảng". AI đọc tài liệu và lịch sử git của bạn bằng `openticket survey`, cho xem một cây bản nháp gồm việc đã xong, việc đang làm và việc tiếp theo, rồi khi bạn đồng ý thì thêm tất cả một lần bằng `openticket import`. Các tệp trong dự án chỉ được đọc, không bao giờ bị thay đổi. Sau đó, mở Claude Code trong dự án ấy và nói "Mở bảng và bắt đầu lắng nghe". Muốn dùng skill mới hơn về sau, hãy xóa `.claude/skills/openticket/` rồi chạy lại `init`.
+## Dự án đang tiến hành
 
-**Git:** `openticket/run/` và `openticket/config.local.json` nằm ngoài git, vì `.gitignore` riêng của thư mục bảng đã loại chúng ra. Bạn có thể commit thiết lập, ticket, bình luận, ảnh và lịch sử nếu muốn. Open ticket không bao giờ commit hay push thay bạn; nó chỉ đọc lịch sử git cho `openticket survey`.
+Hãy nói với AI "Chuyển những gì chúng ta đã làm đến giờ lên bảng". AI đọc tài liệu và lịch sử git của bạn bằng `openticket survey` và cho bạn xem một cây ticket nháp gồm việc đã xong, việc đang làm và việc tiếp theo. Khi bạn đồng ý, nó thêm tất cả một lần bằng `openticket import`. Các tệp trong dự án chỉ được đọc, không bao giờ bị thay đổi. Nếu `init` tìm thấy một kho git hoặc các tệp Markdown ở thư mục gốc của dự án, nó sẽ gợi ý cách này khi chạy xong.
 
-**Ảnh và kiểm tra bảng:** Ảnh dán trên màn hình hoặc đính kèm bằng `openticket attach` được lưu dưới dạng WebP. Open ticket tự chuyển đổi tệp PNG và thu nhỏ tệp vượt giới hạn 1 MB cho vừa, còn JPEG, GIF hay ảnh WebP vượt giới hạn sẽ bị từ chối kèm lý do. Cứ sau 10 thay đổi, máy chủ kiểm tra bảng và báo cho màn hình cùng AI đang lắng nghe khi có gì sai. `openticket doctor` chạy cùng phép kiểm tra đó bất cứ khi nào bạn muốn, còn `openticket webp --all` chuyển một lần toàn bộ ảnh PNG cũ trên bảng sang WebP. Cả hai con số nằm trong `openticket/config.json`: số lần sửa là `check.everyEdits`, đặt bằng 0 thì tắt kiểm tra; giới hạn kích thước là `content.maxBytes`.
+## Git
+
+Thư mục bảng có `.gitignore` riêng, giữ hai thứ nằm ngoài git: `openticket/run/`, nơi máy chủ lưu ghi chú trong lúc chạy, và `openticket/config.local.json`, nơi chứa thiết lập chỉ dành cho máy tính này. Thiết lập, ticket, bình luận, ảnh và lịch sử thì tùy bạn commit nếu muốn giữ chúng trong kho mã. Open ticket không bao giờ commit hay push thay bạn, và nó chỉ đọc lịch sử git cho `openticket survey`.
+
+## Ảnh và kiểm tra bảng
+
+Ảnh bạn dán trên màn hình hoặc đính kèm bằng `openticket attach` được lưu dưới dạng WebP, thường nhỏ chưa bằng một nửa so với cùng ảnh đó ở dạng PNG, nhờ vậy bảng bạn commit vẫn gọn nhẹ. Open ticket tự chuyển đổi PNG mà không cần thư viện xử lý ảnh nào, và nếu ảnh sau khi chuyển vẫn vượt giới hạn 1 MB, nó sẽ thu nhỏ ảnh cho đến khi vừa. Nó không chuyển được JPEG hay GIF, nên những ảnh đó bị từ chối kèm lý do, ảnh WebP vượt giới hạn cũng vậy.
+
+Vì ticket là các tệp thông thường mà cả người lẫn AI đều có thể sửa trực tiếp, máy chủ kiểm tra toàn bộ bảng sau mỗi 10 thay đổi và báo cho màn hình cùng AI đang lắng nghe khi có gì sai. Bạn có thể chạy cùng phép kiểm tra đó bất cứ lúc nào bằng `openticket doctor`, còn `openticket webp --all` chuyển một lần toàn bộ ảnh PNG cũ của bảng sang WebP. Cả hai con số đều là thiết lập trong `openticket/config.json`: `check.everyEdits` là con số 10 thay đổi, đặt bằng 0 thì tắt kiểm tra, còn `content.maxBytes` là giới hạn 1 MB.
 
 <details>
 <summary>Cấu trúc thư mục</summary>
@@ -144,31 +197,28 @@ my-project/
 ```
 </details>
 
-## Ba quy tắc nên biết
+<br>
 
-- **Các cấp** đi theo thứ tự cột mốc › epic › feature › task: một mục tiêu có ngày đích như lần phát hành đầu tiên, một khối lớn như tài khoản, một tính năng như đăng nhập, và một phần việc như bản kế hoạch màn hình đăng nhập. Task không thể chứa ticket khác.
-- **Ngày.** Khoảng ngày của ticket cha luôn bao trọn các ticket con. Kéo dài ticket con thì ticket cha cũng dài ra theo. Khi chỉnh sửa của bạn sẽ làm đổi ngày của ticket khác, màn hình sẽ cảnh báo trước.
-- **Con người quyết định, việc đã xong tự đóng.** Khi AI nộp việc kèm bằng chứng, thẻ chuyển thẳng sang cột xong và bạn được báo rằng việc đó vừa hoàn thành. Phần đến lượt bạn là chọn giữa các phương án và trả lời câu hỏi; việc còn chờ những điều đó sẽ nằm lại ở cột chờ xem lại. AI trình bày các phương án kèm rủi ro và đề xuất, và chỉ ghi lại lựa chọn mà bạn nói ra rõ ràng. Nếu bạn muốn tự duyệt từng việc đã xong, hãy nói với AI, khi đó việc cần duyệt cũng sẽ vào "Lượt của tôi". Bảng demo được thiết lập như vậy ngay từ đầu, nên T-15 đang chờ bạn duyệt ở đó.
+# Lệnh
 
-## Lệnh
-
-`openticket` chạy dưới dạng `node <path-to-openticket>/src/cli/main.js`. Chạy `npm link` một lần trong kho mã để gọi bằng tên ngắn.
+AI chạy các lệnh này, và bạn cũng có thể tự chạy; khi chạy từ terminal của bạn, lệnh được tính là do chính bạn thực hiện. `openticket` ở đây là cách viết tắt của `node <path-to-openticket>/src/cli/main.js`, và chạy `npm link` một lần trong kho mã sẽ cho bạn dùng tên ngắn này.
 
 | Lệnh | Tác dụng |
 |---|---|
 | `openticket init [--sample]` | Tạo bảng, cài skill, thiết lập xem trước và hook |
-| `openticket survey` | Đọc tài liệu và lịch sử git của dự án đang làm, gom lại để chuyển lên bảng |
+| `openticket survey` | Gom nội dung từ tài liệu và lịch sử git của một dự án đang tiến hành, sẵn sàng để chuyển lên bảng |
 | `openticket import --from drafts.json --dry-run` | Xem trước nhiều ticket nháp dưới dạng cây. Bỏ `--dry-run` để thêm tất cả một lần |
-| `openticket serve` | Khởi động máy chủ cục bộ, mặc định ở `127.0.0.1:4519`. Thêm `--allow-delivery` để nó chuyển sự kiện tới lệnh hoặc địa chỉ trong `openticket/config.local.json` |
+| `openticket serve` | Khởi động máy chủ cục bộ, mặc định ở `127.0.0.1:4519`. `--allow-delivery` cho phép nó chuyển sự kiện tới lệnh hoặc địa chỉ trong `openticket/config.local.json` |
+| `openticket url` | In ra liên kết bảng của cuộc trò chuyện này, kết thúc bằng `?session=…` |
 | `openticket list` · `show <id>` | Liệt kê ticket · hiện một ticket cùng bình luận |
 | `openticket new task "<title>" --parent T-10` | Tạo ticket |
-| `openticket set <id> --due 2026-12-11` | Đổi các trường: ngày, người phụ trách, tóm tắt và hơn thế |
-| `openticket move <id> review` | Chuyển thẻ sang cột khác |
+| `openticket set <id> --due 2026-12-11` | Đổi các trường của ticket: ngày, người phụ trách, tóm tắt và nhiều trường khác |
+| `openticket move <id> review` | Chuyển thẻ sang cột khác. `review` là cột "확인 필요" |
 | `openticket config` | Xem và đổi các cột của bảng cùng cách duyệt việc đã xong |
 | `openticket people` | Xem, thêm, đổi tên hoặc xóa vai trò AI, hoặc giao tin nhắn của một vai trò cho cuộc trò chuyện của vai trò khác |
 | `openticket comment <id> "<text>" --ask --to me` | Bình luận dạng câu hỏi với `--ask` hoặc dạng ghi chú với `--note` |
 | `openticket attach <id> shot.png` | Đính kèm ảnh. PNG được chuyển sang WebP và thu nhỏ cho vừa giới hạn kích thước |
-| `openticket doctor` | Kiểm tra bảng: định dạng tệp, ticket cha, cấp và ngày, ảnh không phải WebP, tệp vượt giới hạn |
+| `openticket doctor` | Kiểm tra bảng: cấu trúc tệp, ticket cha, cấp và ngày, ảnh không phải WebP, tệp vượt giới hạn |
 | `openticket webp shot.png` · `webp --all` | Chuyển một ảnh PNG sang WebP, đặt cạnh bản gốc · chuyển mọi ảnh PNG cũ trên bảng sang WebP |
 | `openticket turn --as me` | Những gì đang chờ bạn |
 | `openticket draw board --format md` | Vẽ bảng cho cửa sổ chat |
@@ -176,17 +226,17 @@ my-project/
 
 Toàn bộ lệnh và kết quả đầu ra: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
-## Yêu cầu
+<br>
 
-Node 24 trở lên, git để lấy mã nguồn, và Claude Code cho phía AI. Bản thân Open ticket không cần tài khoản, khóa API, Docker hay dịch vụ trả phí.
+# Yêu cầu
 
-## Môi trường được hỗ trợ
+Bạn cần Node 24 trở lên, git để lấy mã nguồn, và Claude Code cho phía AI. Bản thân Open ticket không cần tài khoản, khóa API, Docker hay bất kỳ dịch vụ trả phí nào.
 
-- macOS với Node 24 trở lên
-- Đánh thức cuộc trò chuyện đang mở: Claude Code, trong terminal hoặc trong ứng dụng Claude trên máy tính
-- Đọc và ghi ticket: bất kỳ công cụ nào chạy được lệnh shell
+Hệ điều hành được hỗ trợ là macOS. Việc đánh thức một cuộc trò chuyện đang mở hoạt động với Claude Code, trong terminal hoặc trong ứng dụng Claude trên máy tính, và bất kỳ công cụ nào chạy được lệnh shell đều có thể đọc và ghi ticket.
 
-## Lộ trình
+<br>
+
+# Lộ trình
 
 - Cài đặt từ npm
 - Kéo thẻ bằng cảm ứng
@@ -194,26 +244,28 @@ Node 24 trở lên, git để lấy mã nguồn, và Claude Code cho phía AI. B
 - Giao diện tiếng Anh
 - Đánh thức cuộc trò chuyện trong các công cụ AI khác ngoài Claude Code
 
-## Câu hỏi thường gặp
+<br>
+
+# Câu hỏi thường gặp
 
 <details><summary>Tôi có cần tài khoản không?</summary>
 
-Không. Open ticket không cần đăng ký, cũng không cần khóa API. Claude Code vẫn cần đăng nhập riêng như thường lệ.
+Không. Open ticket không cần đăng ký và không có khóa nào, còn Claude Code thì vẫn cần đăng nhập riêng như thường lệ.
 </details>
 
 <details><summary>Dữ liệu của tôi nằm ở đâu?</summary>
 
-Trong thư mục `openticket/` của dự án: các tệp Markdown và JSON, cùng ảnh WebP. Open ticket không lưu gì ở nơi nào khác, còn những gì AI của bạn đọc từ bảng sẽ được gửi tới dịch vụ AI bạn đang dùng cùng với cuộc trò chuyện đó.
+Trong thư mục `openticket/` của dự án, dưới dạng các tệp Markdown và JSON cùng ảnh WebP. Open ticket không lưu gì ở nơi nào khác.
 </details>
 
 <details><summary>Sau <code>init</code> tôi sẽ thấy gì?</summary>
 
-Một bảng trống với bốn cột "할 일", "진행 중", "확인 필요" và "끝남", nghĩa là cần làm, đang làm, chờ xem lại và xong. Hãy nhờ AI đổi tên hoặc đổi số lượng cột. Tạo ticket đầu tiên bằng cách nói với AI "tạo một ticket", hoặc bằng `openticket new task "<title>"`.
+Một bảng trống với bốn cột giống như bản demo. Hãy nhờ AI đổi tên hoặc đổi số lượng cột, và tạo ticket đầu tiên bằng cách nói với AI "tạo một ticket" hoặc bằng `openticket new task "<title>"`.
 </details>
 
 <details><summary>Đổi cổng thế nào?</summary>
 
-`npm run demo -- --port 4600` cho bản demo, `openticket serve --port 4600` cho các trường hợp khác. Nếu cổng đã bị chiếm, máy chủ chuyển sang cổng trống kế tiếp và in ra địa chỉ nhận được.
+Dùng `npm run demo -- --port 4600` cho bản demo và `openticket serve --port 4600` cho các trường hợp khác. Nếu cổng đã bị chiếm, máy chủ chuyển sang cổng trống kế tiếp và in ra địa chỉ nhận được.
 </details>
 
 <details><summary>Dừng máy chủ thế nào?</summary>
@@ -223,17 +275,17 @@ Nếu bạn tự khởi động, hãy bấm Ctrl+C trong terminal của nó. N�
 
 <details><summary>Làm lại từ đầu hoặc gỡ bỏ thế nào?</summary>
 
-Bản demo: xóa `demo/` rồi chạy lại `npm run demo`. Dự án của bạn: xóa `openticket/`, `.claude/skills/openticket/`, mục `openticket` trong `.claude/launch.json` và hook `hook.js` trong `.claude/settings.json`.
+Với bản demo, hãy xóa `demo/` rồi chạy lại `npm run demo`. Với dự án của bạn, hãy xóa `openticket/`, `.claude/skills/openticket/`, mục `openticket` trong `.claude/launch.json` và hook `hook.js` trong `.claude/settings.json`.
 </details>
 
 <details><summary>Có chạy nhiều bảng cùng lúc được không?</summary>
 
-Được, mỗi dự án một bảng và một máy chủ. Máy chủ thứ hai trên cùng một bảng sẽ bị từ chối với thông báo "서버가 이미 떠 있음", nghĩa là máy chủ đã chạy rồi. Hai dự án xin cùng một cổng sẽ được xếp vào các cổng liền kề.
+Được, mỗi dự án một bảng và một máy chủ. Máy chủ thứ hai trên cùng một bảng sẽ bị từ chối với thông báo "서버가 이미 떠 있음", nghĩa là đã có một máy chủ đang chạy, còn hai dự án xin cùng một cổng sẽ được xếp vào các cổng liền kề.
 </details>
 
 <details><summary>Nếu không có AI nào đang lắng nghe thì sao?</summary>
 
-Các thao tác của bạn vẫn được lưu, và bảng hiện "듣는 AI 없음", nghĩa là không có AI nào đang lắng nghe. Những thao tác đó sẽ chờ vai trò mà chúng hướng tới, và cuộc trò chuyện bắt đầu lắng nghe với vai trò đó, kể cả cuộc trò chuyện mới, sẽ nhận ngay.
+Những gì bạn làm vẫn được lưu và chờ vai trò mà nó hướng tới, còn bảng sẽ hiện "듣는 AI 없음" (không có AI nào lắng nghe) cho đến khi có một cuộc trò chuyện lắng nghe lại với vai trò đó.
 </details>
 
 <details><summary>Nhiều vai trò AI có làm việc cùng lúc được không?</summary>
@@ -251,7 +303,9 @@ Chưa được.
 Lệnh ticket là lệnh shell bình thường, nên bất kỳ công cụ nào chạy được lệnh shell đều đọc và ghi ticket được. Đánh thức cuộc trò chuyện đang mở được hỗ trợ trong Claude Code.
 </details>
 
-## Tài liệu
+<br>
+
+# Tài liệu
 
 Các tài liệu bên dưới được viết bằng tiếng Hàn.
 
@@ -260,21 +314,29 @@ Các tài liệu bên dưới được viết bằng tiếng Hàn.
 | Hiểu các thư mục, tệp và định dạng dữ liệu | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
 | Xem AI được dặn làm gì | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
-## Đóng góp
+<br>
 
-Hãy sửa [đặc tả](../../docs/specs/data-spec.md) trước, rồi đến bài kiểm thử, rồi mới đến mã. Chạy `npm test` trước khi gửi bất cứ thứ gì, và vui lòng đừng thêm thư viện phụ thuộc.
+# Đóng góp
 
-## Người đóng góp
+[Đặc tả](../../docs/specs/data-spec.md) quy định các tệp và thông điệp mà màn hình, máy chủ và các lệnh dùng chung, nên mọi thay đổi bắt đầu từ đó, rồi đến bài kiểm thử, và chỉ sau đó mới đến mã. Hãy chạy `npm test` trước khi gửi bất cứ thứ gì, và vui lòng đừng thêm thư viện phụ thuộc: Open ticket không có thư viện phụ thuộc nào và sẽ được giữ như vậy.
+
+<br>
+
+# Người đóng góp
 
 [![Người đóng góp](https://contrib.rocks/image?repo=scv-c/openticket)](https://github.com/scv-c/openticket/graphs/contributors)
 
-## Giấy phép
+<br>
+
+# Giấy phép
 
 Copyright © 2026 scv-c
 
 Apache-2.0
 
-## Phông chữ
+<br>
+
+# Phông chữ
 
 Giao diện dùng [Pretendard 1.3.9](https://github.com/orioncactus/pretendard).
 Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name 'Pretendard'.
