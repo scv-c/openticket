@@ -76,6 +76,14 @@ test('값이 끼는 글: 자리표는 이름으로, 값을 안 준 자리표와 
   assert.equal(fill({ other: '{n}일 남음' }, { n: 1 }, 'ko'), '1일 남음');
 });
 
+test('값 채우기의 언어도 지원 언어로 가림: 모르는 값이면 en 의 규칙(꾸밈 없음, 영어의 수 갈래)', () => {
+  const day = { one: '{n} day left', other: '{n} days left' };
+  for (const lang of ['zh-Hans', '__proto__', 'constructor', 'not a tag!', '']) {
+    assert.equal(fill('{name:이/가} 듣는 중', { name: '기획자' }, lang), '기획자 듣는 중', lang);
+    assert.equal(fill(day, { n: 1 }, lang), '1 day left', lang);
+  }
+});
+
 test('글 찾기: 지금 언어(처음은 ko), 셋째 인자가 있으면 그 언어. 모르는 언어 · 그 언어에 없는 열쇠는 en, 그래도 없으면 열쇠 그대로', () => {
   assert.equal(t('word.status.todo'), '할 일');
   assert.equal(t('word.status.todo', {}, 'en'), 'To do');

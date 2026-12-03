@@ -123,10 +123,12 @@ test('흐름 한 장의 여섯 걸음: 더한 역할 앞의 글은 그 역할 �
   assert.deepEqual([refused.status, refused.error], [409, { code: 'role_removed', message: '뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요', details: { role: 'design', to: 'ai' } }]);
 });
 
-// 명령 wait · watch 를 시험 프로세스 안의 서버에 붙여 돌림(기다리지 않고 돌려야 서버가 답함). 끝나면 [종료 코드, 표준 출력, 표준 오류]
-async function ownBoard() {
+// 명령 wait · watch 를 시험 프로세스 안의 서버에 붙여 돌림(기다리지 않고 돌려야 서버가 답함). 끝나면 [종료 코드, 표준 출력, 표준 오류].
+// prepare 는 서버가 뜨기 전에 보드 폴더를 고침
+async function ownBoard(prepare = async () => {}) {
   const own = join(await tempDir(), 'openticket');
   await initBoard(own);
+  await prepare(own);
   const ownServer = await startServer({ dir: own, port: 0 });
   const call = (method, path, body, headers = BROWSER) => fetch(`http://127.0.0.1:${ownServer.port}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }).then((r) => r.json());
   const run = (session, ...args) => new Promise((resolve) => execFile(process.execPath, [MAIN, ...args, '--board', own], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: session } },
@@ -134,8 +136,45 @@ async function ownBoard() {
   const listening = async (n) => {
     for (let i = 0; i < 100 && (await call('GET', '/api/board')).data.listeners.filter((l) => l.state === 'listening').length < n; i++) await pause(50);
   };
-  return { call, run, listening, close: () => ownServer.close() };
+  return { dir: own, call, run, listening, close: () => ownServer.close() };
 }
+
+test('명령 wait --json: 기록은 어떤 칸으로 시작하든 기록 줄로 찍고 종료 0. 오류로 끝내는 줄은 칸이 ok · error 둘뿐인 줄만', async () => {
+  const base = { at: '2026-12-01T09:00:00+09:00', type: 'comment.added', ticket: 'T-1', by: 'me', via: 'browser', session: null, to: null, for: ['ai'], wake: 'now' };
+  const records = [
+    { ok: false, error: { code: 'role_removed', message: '기록 속 글', details: { role: 'ai', to: 'other' } }, seq: 1, ...base, data: { n: 1, text: '첫 기록', intent: 'note', to: ['ai'] } },
+    { ok: false, seq: 2, ...base, data: { n: 2, text: '둘째 기록', intent: 'ask', to: ['ai'] } },
+  ];
+  const { run, close } = await ownBoard((own) => writeFile(join(own, 'events.jsonl'), records.map((r) => `${JSON.stringify(r)}\n`).join('')));
+  try {
+    const [code, out, err] = await run('S-j', 'wait', '--as', 'ai', '--json');
+    assert.deepEqual([code, out.trim().split('\n').map((line) => JSON.parse(line)), err], [0, records, '']);
+  } finally {
+    await close();
+  }
+});
+
+test('뺀 역할로 다시 걸 때와 끊길 때: 글과 details 의 역할 번호는 번호 꼴로 다듬어 실음(꼴이 아니면 -)', async () => {
+  const odd = 'x y; z';
+  const { dir, run, listening, close } = await ownBoard(async (own) => {
+    const config = JSON.parse(await readFile(join(own, 'config.json'), 'utf8'));
+    config.people.push({ id: odd, name: '이상한 번호', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: odd }, { id: 'design', name: '디자이너', kind: 'ai' });
+    await writeFile(join(own, 'config.json'), JSON.stringify(config));
+  });
+  try {
+    const refused = { ok: false, error: { code: 'role_removed', message: '뺀 역할로는 들을 수 없음: old. 넘겨받은 역할 - 로 들어 주세요', details: { role: 'old', to: '-' } } };
+    assert.deepEqual(await run('S-o', 'wait', '--as', 'old', '--json'), [1, `${JSON.stringify(refused)}\n`, '']);
+    // 듣는 중에 설정을 손으로 고쳐 디자이너를 그 번호로 넘김
+    const waiting = run('S-d', 'wait', '--as', 'design');
+    await listening(1);
+    const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+    config.people.find((p) => p.id === 'design').handover = odd;
+    await writeFile(join(dir, 'config.json'), JSON.stringify(config));
+    assert.deepEqual(await waiting, [1, '', 'openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as - (role_removed)\n']);
+  } finally {
+    await close();
+  }
+});
 
 test('명령 wait: 서버가 찍은 줄을 그대로(글 줄과 맺는 줄, --json 은 봉투 한 줄씩) 찍고 종료 0', async () => {
   const { call, run, listening, close } = await ownBoard();

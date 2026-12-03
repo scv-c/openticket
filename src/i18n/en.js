@@ -13,6 +13,7 @@ export default {
     'config.role.server': 'Server dev',
     'config.role.legal': 'Legal',
     'doctor.langUnknown': 'Unknown language: {lang}. Shown in English',
+    'err.file.notRegular': 'Not a regular file, not read: {path}',
   },
   // 영어는 꾸밈이 없음(이름 앞에 관사를 두지 않게 글을 지음)
   rules: { mods: {} },

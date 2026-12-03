@@ -24,6 +24,8 @@ export default {
     'config.role.legal': '법무',
     // 보드 점검
     'doctor.langUnknown': '모르는 언어: {lang}. 영어로 보여요',
+    // 오류
+    'err.file.notRegular': '보통 파일이 아니라 읽지 않음: {path}',
   },
   rules: {
     // 조사: 앞 낱말의 받침에 맞춰 고름. 으로/로 는 ㄹ 받침이면 로

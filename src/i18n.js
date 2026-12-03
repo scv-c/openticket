@@ -46,12 +46,13 @@ export function setLang(lang) {
  * 꾸밈({name:이/가})은 그 언어의 rules.mods 가 값 뒤에 붙일 글을 고름. 틀이 { one, other } 면 값 n 의 수로 그 언어의 갈래를 고름(Intl.PluralRules).
  * @param {string|Object<string, string>} text 글 틀, 또는 수의 갈래마다 글 틀
  * @param {object} [params={}] 자리표 이름 → 값. 값은 자료만(이름, 번호, 수, 날짜, 사람 글). 믿지 않는 글은 부르는 쪽이 다듬어서 넘김
- * @param {string} [lang=current] 꾸밈 · 수의 규칙을 쓸 언어
+ * @param {string} [lang=current] 꾸밈 · 수의 규칙을 쓸 언어. 지원 언어가 아니면 대체 언어의 규칙
  * @returns {string}
  */
 export function fill(text, params = {}, lang = current) {
-  const { rules } = PACKS[lang] ?? PACKS[FALLBACK];
-  const form = typeof text === 'string' ? text : text[new Intl.PluralRules(lang).select(Number(params.n))] ?? text.other;
+  const known = Object.hasOwn(PACKS, lang) ? lang : FALLBACK;
+  const { rules } = PACKS[known];
+  const form = typeof text === 'string' ? text : text[new Intl.PluralRules(known).select(Number(params.n))] ?? text.other;
   return form.replace(SLOT, (slot, name, mod) => {
     if (!Object.hasOwn(params, name)) return slot;
     const value = String(params[name]);

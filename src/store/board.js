@@ -68,8 +68,11 @@ export async function insideBoard(dir, path) {
   throw new OtError('broken_file', `심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): ${shown}`, { path: shown });
 }
 
+// 보드 폴더의 JSON(설정, run/ 의 것) 읽기: 보통 파일만(이름 붙은 파이프 같은 것은 읽지 않고 깨진 파일로). 없으면 fallback
 async function readJson(dir, path, fallback) {
   await insideBoard(dir, path);
+  const stat = await lstat(path).catch(() => null);
+  if (stat && !stat.isFile()) throw new OtError('broken_file', t('err.file.notRegular', { path }), { path });
   try {
     return JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {

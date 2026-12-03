@@ -53,8 +53,13 @@ test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨
     blocks.push(normalize(lines.join('\n')));
   };
   const run = async (cwd, args, options) => record(args, await start(cwd, args, options).done);
-  // 보드를 안 바꾸는 명령 여럿은 한꺼번에 돌리고 차례대로 적음(쓰기는 run 으로 하나씩)
-  const runAll = async (cwd, list) => (await Promise.all(list.map((args) => start(cwd, args).done))).forEach((result, i) => record(list[i], result));
+  // 보드를 안 바꾸는 명령 여럿은 넷씩 함께 돌리고 차례대로 적음(쓰기는 run 으로 하나씩). 한꺼번에 많이 띄우면 같이 도는 다른 시험의 시간이 밀림
+  const runAll = async (cwd, list) => {
+    for (let i = 0; i < list.length; i += 4) {
+      const group = list.slice(i, i + 4);
+      (await Promise.all(group.map((args) => start(cwd, args).done))).forEach((result, j) => record(group[j], result));
+    }
+  };
 
   // 넣을 것: 프로젝트 밖에 둠(survey 가 읽지 않게)
   const inputs = join(tmp, 'inputs');
