@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket là một bảng công việc mà bạn và AI cùng nhìn vào, trong khung xem trước của ứng dụng Claude dành cho máy tính hoặc trong trình duyệt của bạn. Những gì bạn làm trên bảng, như viết bình luận, di chuyển thẻ hay đổi hạn chót, đều được gửi tới cuộc trò chuyện với AI mà bạn **đã mở sẵn**, chỉ trong chưa đầy một giây, miễn là cuộc trò chuyện đó đang lắng nghe. AI làm việc trên bảng bằng cách gọi các lệnh được mô tả trong tệp skill của nó, và kết quả hiện ngay trên màn hình của bạn. Mỗi ticket là một tệp văn bản thuần nằm trong chính dự án của bạn.
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="Một vòng: thao tác của bạn trên bảng đi qua máy chủ cục bộ tới cuộc trò chuyện AI mà nó hướng tới, AI trả lời bằng một lệnh và kết quả hiện ngay trên bảng, còn mỗi ticket vẫn là một tệp văn bản thuần trong dự án của bạn"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Một vòng: thao tác của bạn trên bảng đi qua máy chủ cục bộ tới cuộc trò chuyện AI mà nó hướng tới, AI trả lời bằng một lệnh và kết quả hiện ngay trên bảng, còn mỗi ticket vẫn là một tệp văn bản thuần trong dự án của bạn"></p>
 
 **Ticket và lịch sử của bạn là các tệp văn bản thuần nằm trên chính máy tính của bạn.** Không tài khoản, không đám mây, không theo dõi, và Open ticket chỉ cần Node để chạy, không có gói nào phải cài thêm. Máy chủ của nó chỉ lắng nghe trên `127.0.0.1` và không tự gửi gì ra ngoài. Nó chỉ chuyển sự kiện tới lệnh hoặc địa chỉ đặt trong `openticket/config.local.json` khi bạn khởi động nó bằng `openticket serve --allow-delivery` hoặc đặt `OPENTICKET_ALLOW_DELIVERY=1`, nên lệnh nằm trong thư mục bảng mà người khác đưa cho bạn sẽ không bao giờ tự chạy. Các màn hình cũng không bao giờ kết nối ra internet, và phông chữ đi kèm luôn trong mã nguồn. Khi AI của bạn đọc bảng, những gì nó đọc sẽ được gửi tới dịch vụ AI bạn đang dùng, như phần còn lại của cuộc trò chuyện đó.
 
-![Bảng: bốn cột thẻ. Thẻ bạn đang xem có viền xanh dương, thẻ mà AI trong vai lập trình viên phía máy chủ đang xem có viền xanh lá](docs/images/board.png)
+![Bảng: bốn cột thẻ. Thẻ bạn đang xem có viền xanh dương, thẻ mà AI trong vai lập trình viên phía máy chủ đang xem có viền xanh lá](../../docs/images/board.png)
 
 ## Bắt đầu nhanh
 
@@ -50,7 +50,7 @@ npm run demo
 Bị kẹt? Mở Claude Code hoặc một agent lập trình khác ở thư mục gốc của `openticket` đã clone về, rồi dán:
 
 ```
-Đọc README_vi.md và skills/openticket/SKILL.md, chạy bản demo Open ticket, tự kết nối bằng skill rồi cho tôi biết cần bấm vào đâu.
+Đọc docs/readme/README_vi.md và skills/openticket/SKILL.md, chạy bản demo Open ticket, tự kết nối bằng skill rồi cho tôi biết cần bấm vào đâu.
 ```
 
 Bản gốc của skill nằm ở `skills/openticket/`. `init` và bản demo sao chép nó vào `.claude/skills/openticket/` của từng dự án, nơi Claude Code tìm skill.
@@ -79,10 +79,10 @@ bạn thao tác trên màn hình → máy chủ ghi lại → cuộc trò chuy�
 
 | Màn hình | Bạn thấy gì | |
 |---|---|---|
-| Bảng `/` | Thẻ theo từng cột. "Lượt của tôi" cho phép chọn, phê duyệt và trả lời ngay tại chỗ | <img src="docs/images/turn.png" width="320" alt="Khung Lượt của tôi mở trên bảng"> |
-| Ticket `/detail.html?id=T-12` | Tổng quan, các bước, những gì đã và chưa kiểm tra, quyết định cần đưa ra, hình ảnh, bình luận | <img src="docs/images/detail.png" width="320" alt="Chi tiết ticket"> |
-| Lịch trình `/gantt.html` | Thanh thời gian từ cột mốc xuống từng task, chỉ để xem | <img src="docs/images/gantt.png" width="320" alt="Lịch trình"> |
-| Thành viên `/people.html` | Từng người và từng vai trò AI cùng các thẻ của họ, và AI đó có đang lắng nghe không | <img src="docs/images/people.png" width="320" alt="Thành viên"> |
+| Bảng `/` | Thẻ theo từng cột. "Lượt của tôi" cho phép chọn, phê duyệt và trả lời ngay tại chỗ | <img src="../../docs/images/turn.png" width="320" alt="Khung Lượt của tôi mở trên bảng"> |
+| Ticket `/detail.html?id=T-12` | Tổng quan, các bước, những gì đã và chưa kiểm tra, quyết định cần đưa ra, hình ảnh, bình luận | <img src="../../docs/images/detail.png" width="320" alt="Chi tiết ticket"> |
+| Lịch trình `/gantt.html` | Thanh thời gian từ cột mốc xuống từng task, chỉ để xem | <img src="../../docs/images/gantt.png" width="320" alt="Lịch trình"> |
+| Thành viên `/people.html` | Từng người và từng vai trò AI cùng các thẻ của họ, và AI đó có đang lắng nghe không | <img src="../../docs/images/people.png" width="320" alt="Thành viên"> |
 
 ## Nói với AI như thế này
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | Vẽ bảng cho cửa sổ chat |
 | `openticket wait --as <role>` | Chờ một lần cho đến khi có chuyện xảy ra. AI dùng lệnh này |
 
-Toàn bộ lệnh và kết quả đầu ra: [skills/openticket/references/commands.md](skills/openticket/references/commands.md).
+Toàn bộ lệnh và kết quả đầu ra: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
 ## Yêu cầu
 
@@ -257,12 +257,12 @@ Các tài liệu bên dưới được viết bằng tiếng Hàn.
 
 | Tôi muốn | Đọc |
 |---|---|
-| Hiểu các thư mục, tệp và định dạng dữ liệu | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| Xem AI được dặn làm gì | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| Hiểu các thư mục, tệp và định dạng dữ liệu | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Xem AI được dặn làm gì | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## Đóng góp
 
-Hãy sửa [đặc tả](docs/specs/data-spec.md) trước, rồi đến bài kiểm thử, rồi mới đến mã. Chạy `npm test` trước khi gửi bất cứ thứ gì, và vui lòng đừng thêm thư viện phụ thuộc.
+Hãy sửa [đặc tả](../../docs/specs/data-spec.md) trước, rồi đến bài kiểm thử, rồi mới đến mã. Chạy `npm test` trước khi gửi bất cứ thứ gì, và vui lòng đừng thêm thư viện phụ thuộc.
 
 ## Người đóng góp
 

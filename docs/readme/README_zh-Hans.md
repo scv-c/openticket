@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket 是一个你和 AI 一起看的任务看板，可以放在 Claude 桌面应用的预览窗格里，也可以在浏览器里打开。你在看板上的操作，比如发一条评论、挪一张卡片、改一个截止日期，只要你**已经打开**的 AI 对话正在监听，不到一秒就会传到那里。AI 调用技能文件里写好的命令来操作看板，它做的事也会马上出现在你的屏幕上。每张工单都是你自己项目里的一个纯文本文件。
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="一个来回：你在看板上的操作经过本地服务器，传到它对应的 AI 对话；AI 用命令回应，结果立刻显示在你的看板上；每张工单都是你项目里的纯文本文件"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="一个来回：你在看板上的操作经过本地服务器，传到它对应的 AI 对话；AI 用命令回应，结果立刻显示在你的看板上；每张工单都是你项目里的纯文本文件"></p>
 
 **你的工单和历史记录都是你自己电脑上的纯文本文件**。没有账号，没有云端，也没有任何追踪；Open ticket 只靠 Node 运行，没有需要安装的依赖包。服务器只监听 `127.0.0.1`，自己不会往外发送任何内容。只有用 `openticket serve --allow-delivery` 启动服务器，或设置了 `OPENTICKET_ALLOW_DELIVERY=1` 时，它才会把事件交给 `openticket/config.local.json` 里设定的命令或地址，所以别人给你的看板文件夹里的命令不会自己运行。页面也从不向互联网发请求，连字体都随代码一起提供。你的 AI 读取看板时，读到的内容会和这段对话的其他内容一样，发送到你使用的 AI 服务。
 
-![看板：四列卡片。你正在看的卡片是蓝色边框，服务器开发 AI 正在看的卡片是绿色边框](docs/images/board.png)
+![看板：四列卡片。你正在看的卡片是蓝色边框，服务器开发 AI 正在看的卡片是绿色边框](../../docs/images/board.png)
 
 ## 快速开始
 
@@ -50,7 +50,7 @@ npm run demo
 卡住了？在克隆下来的 `openticket` 根目录打开 Claude Code 或其他 AI 编程助手，粘贴：
 
 ```
-阅读 README_zh-Hans.md 和 skills/openticket/SKILL.md，启动 Open ticket 演示，用技能把你自己连上，然后告诉我该点哪里。
+阅读 docs/readme/README_zh-Hans.md 和 skills/openticket/SKILL.md，启动 Open ticket 演示，用技能把你自己连上，然后告诉我该点哪里。
 ```
 
 技能的原始文件在 `skills/openticket/`。`init` 和演示会把它复制到每个项目的 `.claude/skills/openticket/`，Claude Code 就是在那里查找技能的。
@@ -79,10 +79,10 @@ npm run demo
 
 | 页面 | 你会看到 | |
 |---|---|---|
-| 看板 `/` | 按列排好的卡片。在“轮到我”里可以就地选择、批准和回答 | <img src="docs/images/turn.png" width="320" alt="在看板上打开的“轮到我”面板"> |
-| 工单 `/detail.html?id=T-12` | 概要、步骤、确认过的和没确认的、要做的决定、图片、评论 | <img src="docs/images/detail.png" width="320" alt="工单详情"> |
-| 日程 `/gantt.html` | 从里程碑一直到每个 task 的日期条，仅供查看 | <img src="docs/images/gantt.png" width="320" alt="日程"> |
-| 人员 `/people.html` | 每个人和每个 AI 角色负责的卡片，以及那个 AI 是否在监听 | <img src="docs/images/people.png" width="320" alt="人员"> |
+| 看板 `/` | 按列排好的卡片。在“轮到我”里可以就地选择、批准和回答 | <img src="../../docs/images/turn.png" width="320" alt="在看板上打开的“轮到我”面板"> |
+| 工单 `/detail.html?id=T-12` | 概要、步骤、确认过的和没确认的、要做的决定、图片、评论 | <img src="../../docs/images/detail.png" width="320" alt="工单详情"> |
+| 日程 `/gantt.html` | 从里程碑一直到每个 task 的日期条，仅供查看 | <img src="../../docs/images/gantt.png" width="320" alt="日程"> |
+| 人员 `/people.html` | 每个人和每个 AI 角色负责的卡片，以及那个 AI 是否在监听 | <img src="../../docs/images/people.png" width="320" alt="人员"> |
 
 ## 这样跟你的 AI 说
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | 为聊天窗口画出看板 |
 | `openticket wait --as <role>` | 等待一次，直到有事发生。AI 用的就是它 |
 
-所有命令及其输出：[skills/openticket/references/commands.md](skills/openticket/references/commands.md)。
+所有命令及其输出：[skills/openticket/references/commands.md](../../skills/openticket/references/commands.md)。
 
 ## 运行要求
 
@@ -257,12 +257,12 @@ Node 24 或更高版本，用来获取代码的 git，以及 AI 这一端的 Cla
 
 | 我想 | 阅读 |
 |---|---|
-| 了解文件夹、文件和数据格式 | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| 看看 AI 被要求做什么 | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| 了解文件夹、文件和数据格式 | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| 看看 AI 被要求做什么 | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## 参与贡献
 
-先改[规格](docs/specs/data-spec.md)，再改测试，最后改代码。提交之前请运行 `npm test`，也请不要添加依赖。
+先改[规格](../../docs/specs/data-spec.md)，再改测试，最后改代码。提交之前请运行 `npm test`，也请不要添加依赖。
 
 ## 贡献者
 

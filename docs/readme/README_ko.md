@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket 은 나와 AI 가 같은 작업 보드를 Claude 앱의 미리보기 창이나 브라우저에서 함께 보며 일하는 도구예요. 보드에서 단 댓글, 옮긴 카드, 바꾼 마감은 **이미 열려 있는** AI 대화가 듣고 있으면 1초 안에 거기 닿아요. AI 는 스킬 파일에 정리된 명령을 불러 보드를 다루고, 그 결과는 화면에 바로 보여요. 티켓 한 장은 내 프로젝트 안의 글 파일 하나예요.
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="한 바퀴: 보드에서 한 일은 로컬 서버를 거쳐 그 일을 받을 AI 대화에 닿고, AI 가 명령으로 답한 것은 보드에 바로 보이며, 티켓은 모두 내 프로젝트의 글 파일로 남아요"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="한 바퀴: 보드에서 한 일은 로컬 서버를 거쳐 그 일을 받을 AI 대화에 닿고, AI 가 명령으로 답한 것은 보드에 바로 보이며, 티켓은 모두 내 프로젝트의 글 파일로 남아요"></p>
 
 **티켓과 기록은 내 컴퓨터에 있는 글 파일이에요.** 계정도 클라우드도 수집도 없고, Open ticket 은 Node 하나로 돌고 깔아야 할 의존성이 없어요. 서버는 `127.0.0.1` 에서만 듣고, 스스로는 어디로도 보내지 않아요. `openticket/config.local.json` 에 정한 명령이나 주소로 보드의 일을 넘기는 것은 `openticket serve --allow-delivery` 로 띄우거나 `OPENTICKET_ALLOW_DELIVERY=1` 을 줬을 때만 해요. 그래서 남이 건넨 보드 폴더에 든 명령이 저절로 실행되는 일은 없어요. 화면도 바깥으로 요청을 보내지 않아요. 글꼴까지 저장소에 함께 들어 있어요. 내 AI 가 보드를 읽으면 그 내용은 대화의 다른 내용처럼 내가 쓰는 AI 서비스로 가요.
 
-![보드: 칸 넷에 카드가 놓임. 내가 보는 카드는 파란 테두리, 서버 개발자 AI 가 보는 카드는 초록 테두리](docs/images/board.png)
+![보드: 칸 넷에 카드가 놓임. 내가 보는 카드는 파란 테두리, 서버 개발자 AI 가 보는 카드는 초록 테두리](../../docs/images/board.png)
 
 ## 바로 해 보기
 
@@ -50,7 +50,7 @@ npm run demo
 막히면 받은 `openticket` 폴더의 맨 위에서 Claude Code 나 다른 코딩 에이전트를 열고 이 줄을 붙여 넣어요.
 
 ```
-README_ko.md 와 skills/openticket/SKILL.md 를 읽고 Open ticket 시연을 띄운 뒤, 스킬로 너를 이어 놓고 내가 무엇을 누르면 되는지 알려 줘.
+docs/readme/README_ko.md 와 skills/openticket/SKILL.md 를 읽고 Open ticket 시연을 띄운 뒤, 스킬로 너를 이어 놓고 내가 무엇을 누르면 되는지 알려 줘.
 ```
 
 스킬의 원본은 저장소의 `skills/openticket/` 에 있어요. `init` 과 시연이 그것을 프로젝트마다 `.claude/skills/openticket/` 로 복사해요. Claude Code 는 그 자리에서 스킬을 찾아요.
@@ -79,10 +79,10 @@ README_ko.md 와 skills/openticket/SKILL.md 를 읽고 Open ticket 시연을 띄
 
 | 화면 | 보이는 것 | |
 |---|---|---|
-| 보드 `/` | 칸마다 카드. "내 차례"에서 고르기 · 승인 · 답하기를 그 자리에서 해요 | <img src="docs/images/turn.png" width="320" alt="보드에서 내 차례를 연 모습"> |
-| 티켓 상세 `/detail.html?id=T-12` | 개요, 작업 순서, 확인한 것과 못 한 것, 정하실 것, 그림, 댓글 | <img src="docs/images/detail.png" width="320" alt="티켓 상세"> |
-| 일정 `/gantt.html` | 마일스톤부터 task 까지 기간 막대를 보는 화면 | <img src="docs/images/gantt.png" width="320" alt="일정"> |
-| 작업자별 `/people.html` | 사람과 AI 역할마다 맡은 카드, 그 AI 가 듣는 중인지 | <img src="docs/images/people.png" width="320" alt="작업자별"> |
+| 보드 `/` | 칸마다 카드. "내 차례"에서 고르기 · 승인 · 답하기를 그 자리에서 해요 | <img src="../../docs/images/turn.png" width="320" alt="보드에서 내 차례를 연 모습"> |
+| 티켓 상세 `/detail.html?id=T-12` | 개요, 작업 순서, 확인한 것과 못 한 것, 정하실 것, 그림, 댓글 | <img src="../../docs/images/detail.png" width="320" alt="티켓 상세"> |
+| 일정 `/gantt.html` | 마일스톤부터 task 까지 기간 막대를 보는 화면 | <img src="../../docs/images/gantt.png" width="320" alt="일정"> |
+| 작업자별 `/people.html` | 사람과 AI 역할마다 맡은 카드, 그 AI 가 듣는 중인지 | <img src="../../docs/images/people.png" width="320" alt="작업자별"> |
 
 ## AI 에게 이렇게 말해요
 
@@ -174,7 +174,7 @@ node <openticket 저장소>/src/cli/main.js init
 | `openticket draw board --format md` | 대화창에 그릴 보드 |
 | `openticket wait --as <role>` | 일이 생길 때까지 한 번 기다리기. AI 가 써요 |
 
-모든 명령과 출력: [skills/openticket/references/commands.md](skills/openticket/references/commands.md).
+모든 명령과 출력: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
 ## 필요한 것
 
@@ -257,12 +257,12 @@ Node 24 이상, 코드를 받을 git, AI 쪽의 Claude Code 가 있으면 돼요
 
 | 하고 싶은 일 | 읽을 문서 |
 |---|---|
-| 폴더 · 파일 · 데이터 모양 알기 | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| AI 가 무엇을 하라고 배우는지 보기 | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| 폴더 · 파일 · 데이터 모양 알기 | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| AI 가 무엇을 하라고 배우는지 보기 | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## 함께 만들기
 
-[규격](docs/specs/data-spec.md)을 먼저 고치고, 그다음 시험, 그다음 코드를 고쳐요. 보내기 전에 `npm test` 를 돌리고, 의존성은 더하지 말아 주세요.
+[규격](../../docs/specs/data-spec.md)을 먼저 고치고, 그다음 시험, 그다음 코드를 고쳐요. 보내기 전에 `npm test` 를 돌리고, 의존성은 더하지 말아 주세요.
 
 ## 기여자
 

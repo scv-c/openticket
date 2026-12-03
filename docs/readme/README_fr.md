@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket est un tableau de tâches que vous partagez avec votre IA, dans le volet d'aperçu de l'application de bureau Claude ou dans votre navigateur. Ce que vous faites sur le tableau, qu'il s'agisse d'un commentaire, d'une carte déplacée ou d'une nouvelle échéance, parvient en moins d'une seconde à la conversation que vous avez **déjà ouverte** avec votre IA, tant qu'elle écoute. L'IA agit sur le tableau en appelant les commandes que décrit son fichier de skill, et ce qu'elle fait s'affiche aussitôt sur votre écran. Chaque ticket est un simple fichier texte dans votre propre projet.
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="Un aller-retour : ce que vous faites sur le tableau passe par le serveur local jusqu'à la conversation d'IA à laquelle il est destiné, l'IA répond par une commande qui s'affiche aussitôt sur votre tableau, et chaque ticket reste un simple fichier texte dans votre projet"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Un aller-retour : ce que vous faites sur le tableau passe par le serveur local jusqu'à la conversation d'IA à laquelle il est destiné, l'IA répond par une commande qui s'affiche aussitôt sur votre tableau, et chaque ticket reste un simple fichier texte dans votre projet"></p>
 
 **Vos tickets et votre historique sont de simples fichiers texte sur votre propre ordinateur.** Pas de compte, pas de cloud, pas de pistage, et Open ticket tourne avec Node seul, sans paquet à installer. Son serveur n'écoute que sur `127.0.0.1` et n'envoie rien de lui-même. Il ne transmet les événements à une commande ou à une adresse définie dans `openticket/config.local.json` que si vous le lancez avec `openticket serve --allow-delivery` ou définissez `OPENTICKET_ALLOW_DELIVERY=1` : une commande placée dans un dossier de tableau qu'on vous a donné ne s'exécute donc jamais d'elle-même. L'interface ne se connecte jamais à Internet non plus, et sa police est livrée avec le code. Quand votre IA lit le tableau, ce qu'elle lit part vers votre service d'IA, comme le reste de cette conversation.
 
-![Le tableau : quatre colonnes de cartes. La carte que vous regardez a une bordure bleue, celle que regarde l'IA dans le rôle de développeur serveur a une bordure verte](docs/images/board.png)
+![Le tableau : quatre colonnes de cartes. La carte que vous regardez a une bordure bleue, celle que regarde l'IA dans le rôle de développeur serveur a une bordure verte](../../docs/images/board.png)
 
 ## Démarrage rapide
 
@@ -50,7 +50,7 @@ npm run demo
 Bloqué ? Ouvrez Claude Code ou un autre agent de code à la racine du dossier `openticket` cloné et collez :
 
 ```
-Lis README_fr.md et skills/openticket/SKILL.md, lance la démo d'Open ticket, connecte-toi avec le skill et dis-moi où cliquer.
+Lis docs/readme/README_fr.md et skills/openticket/SKILL.md, lance la démo d'Open ticket, connecte-toi avec le skill et dis-moi où cliquer.
 ```
 
 L'original du skill se trouve dans `skills/openticket/`. `init` et la démo le copient dans le `.claude/skills/openticket/` de chaque projet, là où Claude Code cherche les skills.
@@ -79,10 +79,10 @@ vous agissez à l'écran → le serveur l'enregistre → votre conversation ouve
 
 | Écran | Ce que vous voyez | |
 |---|---|---|
-| Tableau `/` | Les cartes par colonne. « Mon tour » permet de choisir, approuver et répondre sur place | <img src="docs/images/turn.png" width="320" alt="Panneau Mon tour ouvert sur le tableau"> |
-| Ticket `/detail.html?id=T-12` | Aperçu, étapes, ce qui a été vérifié et ce qui ne l'a pas été, la décision à prendre, images, commentaires | <img src="docs/images/detail.png" width="320" alt="Détail d'un ticket"> |
-| Planning `/gantt.html` | Des barres de dates du jalon jusqu'à chaque task, en lecture seule | <img src="docs/images/gantt.png" width="320" alt="Planning"> |
-| Personnes `/people.html` | Chaque personne et chaque rôle d'IA avec ses cartes, et si cette IA écoute | <img src="docs/images/people.png" width="320" alt="Personnes"> |
+| Tableau `/` | Les cartes par colonne. « Mon tour » permet de choisir, approuver et répondre sur place | <img src="../../docs/images/turn.png" width="320" alt="Panneau Mon tour ouvert sur le tableau"> |
+| Ticket `/detail.html?id=T-12` | Aperçu, étapes, ce qui a été vérifié et ce qui ne l'a pas été, la décision à prendre, images, commentaires | <img src="../../docs/images/detail.png" width="320" alt="Détail d'un ticket"> |
+| Planning `/gantt.html` | Des barres de dates du jalon jusqu'à chaque task, en lecture seule | <img src="../../docs/images/gantt.png" width="320" alt="Planning"> |
+| Personnes `/people.html` | Chaque personne et chaque rôle d'IA avec ses cartes, et si cette IA écoute | <img src="../../docs/images/people.png" width="320" alt="Personnes"> |
 
 ## Parlez à votre IA comme ceci
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | Dessine le tableau pour une fenêtre de chat |
 | `openticket wait --as <role>` | Attend, une seule fois, qu'il se passe quelque chose. C'est ce qu'utilise l'IA |
 
-Toutes les commandes et leur sortie : [skills/openticket/references/commands.md](skills/openticket/references/commands.md).
+Toutes les commandes et leur sortie : [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
 ## Prérequis
 
@@ -257,12 +257,12 @@ Les documents ci-dessous sont en coréen.
 
 | Je veux | Lire |
 |---|---|
-| Connaître les dossiers, les fichiers et les formats de données | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| Voir ce qu'on demande à l'IA de faire | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| Connaître les dossiers, les fichiers et les formats de données | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Voir ce qu'on demande à l'IA de faire | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## Contribuer
 
-Modifiez d'abord la [spécification](docs/specs/data-spec.md), puis les tests, puis le code. Lancez `npm test` avant d'envoyer quoi que ce soit, et merci de ne pas ajouter de dépendances.
+Modifiez d'abord la [spécification](../../docs/specs/data-spec.md), puis les tests, puis le code. Lancez `npm test` avant d'envoyer quoi que ce soit, et merci de ne pas ajouter de dépendances.
 
 ## Contributeurs
 

@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket adalah papan tugas yang Anda pantau bersama AI, di panel pratinjau aplikasi desktop Claude atau di browser. Apa yang Anda lakukan di papan, seperti menulis komentar, memindahkan kartu, atau mengubah tenggat, sampai ke percakapan AI yang **sudah Anda buka** dalam waktu kurang dari satu detik, selama percakapan itu sedang mendengarkan. AI bekerja di papan dengan memanggil perintah yang dijelaskan file skill-nya, dan hasilnya langsung muncul di layar Anda. Setiap tiket adalah file teks biasa di dalam proyek Anda sendiri.
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="Satu putaran: apa yang Anda lakukan di papan melewati server lokal ke percakapan AI yang dituju, AI menjawab dengan perintah yang langsung muncul di papan Anda, dan setiap tiket tetap berupa file teks biasa di proyek Anda"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Satu putaran: apa yang Anda lakukan di papan melewati server lokal ke percakapan AI yang dituju, AI menjawab dengan perintah yang langsung muncul di papan Anda, dan setiap tiket tetap berupa file teks biasa di proyek Anda"></p>
 
 **Tiket dan riwayat Anda adalah file teks biasa di komputer Anda sendiri.** Tanpa akun, tanpa cloud, tanpa pelacakan, dan Open ticket cukup berjalan dengan Node tanpa paket yang perlu diinstal. Servernya hanya menerima koneksi di `127.0.0.1` dan tidak mengirim apa pun keluar dengan sendirinya. Server hanya meneruskan peristiwa di papan ke perintah atau alamat yang diatur di `openticket/config.local.json` jika Anda menjalankannya dengan `openticket serve --allow-delivery` atau mengatur `OPENTICKET_ALLOW_DELIVERY=1`, jadi perintah di dalam folder papan pemberian orang lain tidak akan pernah berjalan sendiri. Antarmukanya juga tidak pernah mengakses internet, dan font-nya sudah disertakan bersama kode. Saat AI Anda membaca papan, isi yang dibacanya ikut terkirim ke layanan AI yang Anda pakai, sama seperti isi percakapan lainnya.
 
-![Papan: empat kolom kartu. Kartu yang sedang Anda lihat berbingkai biru, kartu yang sedang dilihat AI pengembang server berbingkai hijau](docs/images/board.png)
+![Papan: empat kolom kartu. Kartu yang sedang Anda lihat berbingkai biru, kartu yang sedang dilihat AI pengembang server berbingkai hijau](../../docs/images/board.png)
 
 ## Mulai cepat
 
@@ -50,7 +50,7 @@ npm run demo
 Buntu? Buka Claude Code atau agen coding lain di folder teratas `openticket` hasil clone, lalu tempelkan:
 
 ```
-Baca README_id.md dan skills/openticket/SKILL.md, jalankan demo Open ticket, sambungkan dirimu dengan skill-nya, lalu beri tahu saya apa yang harus saya klik.
+Baca docs/readme/README_id.md dan skills/openticket/SKILL.md, jalankan demo Open ticket, sambungkan dirimu dengan skill-nya, lalu beri tahu saya apa yang harus saya klik.
 ```
 
 Versi asli skill ada di `skills/openticket/`. `init` dan demo menyalinnya ke `.claude/skills/openticket/` di setiap proyek, tempat Claude Code mencari skill.
@@ -79,10 +79,10 @@ Anda bertindak di layar → server mencatatnya → percakapan AI yang Anda buka 
 
 | Halaman | Yang Anda lihat | |
 |---|---|---|
-| Papan `/` | Kartu per kolom. "Giliran saya" memungkinkan Anda memilih, menyetujui, dan menjawab di tempat | <img src="docs/images/turn.png" width="320" alt="Panel Giliran saya terbuka di papan"> |
-| Tiket `/detail.html?id=T-12` | Ringkasan, langkah, yang sudah dan belum dicek, keputusan yang perlu diambil, gambar, komentar | <img src="docs/images/detail.png" width="320" alt="Detail tiket"> |
-| Jadwal `/gantt.html` | Batang tanggal dari milestone sampai setiap task, hanya untuk dilihat | <img src="docs/images/gantt.png" width="320" alt="Jadwal"> |
-| Anggota `/people.html` | Setiap orang dan peran AI beserta kartunya, dan apakah AI itu sedang mendengarkan | <img src="docs/images/people.png" width="320" alt="Anggota"> |
+| Papan `/` | Kartu per kolom. "Giliran saya" memungkinkan Anda memilih, menyetujui, dan menjawab di tempat | <img src="../../docs/images/turn.png" width="320" alt="Panel Giliran saya terbuka di papan"> |
+| Tiket `/detail.html?id=T-12` | Ringkasan, langkah, yang sudah dan belum dicek, keputusan yang perlu diambil, gambar, komentar | <img src="../../docs/images/detail.png" width="320" alt="Detail tiket"> |
+| Jadwal `/gantt.html` | Batang tanggal dari milestone sampai setiap task, hanya untuk dilihat | <img src="../../docs/images/gantt.png" width="320" alt="Jadwal"> |
+| Anggota `/people.html` | Setiap orang dan peran AI beserta kartunya, dan apakah AI itu sedang mendengarkan | <img src="../../docs/images/people.png" width="320" alt="Anggota"> |
 
 ## Bicara dengan AI Anda seperti ini
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | Menggambar papan untuk jendela chat |
 | `openticket wait --as <role>` | Menunggu sekali sampai sesuatu terjadi. Ini yang dipakai AI |
 
-Semua perintah dan keluarannya: [skills/openticket/references/commands.md](skills/openticket/references/commands.md).
+Semua perintah dan keluarannya: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
 ## Kebutuhan
 
@@ -257,12 +257,12 @@ Dokumen di bawah ini berbahasa Korea.
 
 | Saya ingin | Baca |
 |---|---|
-| Memahami folder, file, dan format data | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| Melihat apa yang diperintahkan kepada AI | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| Memahami folder, file, dan format data | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Melihat apa yang diperintahkan kepada AI | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## Berkontribusi
 
-Ubah [spesifikasi](docs/specs/data-spec.md) lebih dulu, lalu tes, lalu kodenya. Jalankan `npm test` sebelum mengirim apa pun, dan mohon jangan menambahkan dependensi.
+Ubah [spesifikasi](../../docs/specs/data-spec.md) lebih dulu, lalu tes, lalu kodenya. Jalankan `npm test` sebelum mengirim apa pun, dan mohon jangan menambahkan dependensi.
 
 ## Kontributor
 

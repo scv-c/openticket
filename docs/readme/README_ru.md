@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · **Русский** · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · **Русский** · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket — это доска задач, на которую вы смотрите вместе с ИИ в панели предпросмотра настольного приложения Claude или в браузере. Всё, что вы делаете на доске, будь то комментарий, перемещение карточки или новый срок, меньше чем за секунду доходит до диалога с ИИ, который у вас **уже открыт**, если он слушает. ИИ работает с доской, вызывая команды, описанные в файле его навыка, а результат сразу появляется у вас на экране. Каждый тикет — это обычный текстовый файл внутри вашего проекта.
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="Один цикл: ваше действие на доске проходит через локальный сервер к диалогу с ИИ, которому оно адресовано, ИИ отвечает командой, результат сразу появляется на доске, а каждый тикет остаётся обычным текстовым файлом в вашем проекте"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Один цикл: ваше действие на доске проходит через локальный сервер к диалогу с ИИ, которому оно адресовано, ИИ отвечает командой, результат сразу появляется на доске, а каждый тикет остаётся обычным текстовым файлом в вашем проекте"></p>
 
 **Ваши тикеты и история — это обычные файлы на вашем компьютере.** Нет ни аккаунта, ни облака, ни отслеживания, а Open ticket работает на одном Node и не требует установки пакетов. Его сервер слушает только `127.0.0.1` и сам ничего никуда не отправляет. События доски передаются команде оболочки или на адрес из `openticket/config.local.json`, только если вы запустили сервер через `openticket serve --allow-delivery` или задали `OPENTICKET_ALLOW_DELIVERY=1`, так что команда в папке доски, которую вам дал кто-то другой, сама по себе не запустится. Интерфейс тоже ничего не запрашивает из интернета, а шрифт поставляется вместе с кодом. Когда ваш ИИ читает доску, прочитанное уходит в ваш ИИ-сервис, как и всё остальное в этом диалоге.
 
-![Доска: четыре колонки карточек. Карточка, которую смотрите вы, обведена синим, а та, которую смотрит ИИ в роли бэкенд-разработчика, обведена зелёным](docs/images/board.png)
+![Доска: четыре колонки карточек. Карточка, которую смотрите вы, обведена синим, а та, которую смотрит ИИ в роли бэкенд-разработчика, обведена зелёным](../../docs/images/board.png)
 
 ## Быстрый старт
 
@@ -50,7 +50,7 @@ npm run demo
 Не получается? Откройте Claude Code или другого агента для программирования в корне склонированной папки `openticket` и вставьте:
 
 ```
-Прочитай README_ru.md и skills/openticket/SKILL.md, запусти демо Open ticket, подключись через навык и скажи, куда мне нажимать.
+Прочитай docs/readme/README_ru.md и skills/openticket/SKILL.md, запусти демо Open ticket, подключись через навык и скажи, куда мне нажимать.
 ```
 
 Исходник навыка лежит в `skills/openticket/`. `init` и демо копируют его в `.claude/skills/openticket/` каждого проекта: именно там Claude Code ищет навыки.
@@ -79,10 +79,10 @@ npm run demo
 
 | Экран | Что вы видите | |
 |---|---|---|
-| Доска `/` | Карточки по колонкам. На панели «Мой ход» можно выбирать, одобрять и отвечать прямо на месте | <img src="docs/images/turn.png" width="320" alt="Панель «Мой ход», открытая на доске"> |
-| Тикет `/detail.html?id=T-12` | Обзор, шаги, что проверено и что нет, решение, которое нужно принять, изображения, комментарии | <img src="docs/images/detail.png" width="320" alt="Подробности тикета"> |
-| Диаграмма Ганта `/gantt.html` | Полосы дат от вехи до каждой task, только для просмотра | <img src="docs/images/gantt.png" width="320" alt="Диаграмма Ганта"> |
-| Люди `/people.html` | Каждый человек и каждая роль ИИ со своими карточками и с отметкой, слушает ли этот ИИ | <img src="docs/images/people.png" width="320" alt="Люди"> |
+| Доска `/` | Карточки по колонкам. На панели «Мой ход» можно выбирать, одобрять и отвечать прямо на месте | <img src="../../docs/images/turn.png" width="320" alt="Панель «Мой ход», открытая на доске"> |
+| Тикет `/detail.html?id=T-12` | Обзор, шаги, что проверено и что нет, решение, которое нужно принять, изображения, комментарии | <img src="../../docs/images/detail.png" width="320" alt="Подробности тикета"> |
+| Диаграмма Ганта `/gantt.html` | Полосы дат от вехи до каждой task, только для просмотра | <img src="../../docs/images/gantt.png" width="320" alt="Диаграмма Ганта"> |
+| Люди `/people.html` | Каждый человек и каждая роль ИИ со своими карточками и с отметкой, слушает ли этот ИИ | <img src="../../docs/images/people.png" width="320" alt="Люди"> |
 
 ## Говорите с ИИ так
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | Рисует доску для окна чата |
 | `openticket wait --as <role>` | Один раз ждёт, пока что-то произойдёт. Этим пользуется ИИ |
 
-Все команды и их вывод: [skills/openticket/references/commands.md](skills/openticket/references/commands.md).
+Все команды и их вывод: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
 ## Требования
 
@@ -257,12 +257,12 @@ Node 24 или новее, git, чтобы получить код, и Claude Co
 
 | Хочу | Что читать |
 |---|---|
-| Разобраться в папках, файлах и форматах данных | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| Посмотреть, что поручено делать ИИ | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| Разобраться в папках, файлах и форматах данных | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Посмотреть, что поручено делать ИИ | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## Участие в разработке
 
-Сначала меняйте [спецификацию](docs/specs/data-spec.md), затем тесты, затем код. Перед отправкой запустите `npm test` и, пожалуйста, не добавляйте зависимости.
+Сначала меняйте [спецификацию](../../docs/specs/data-spec.md), затем тесты, затем код. Перед отправкой запустите `npm test` и, пожалуйста, не добавляйте зависимости.
 
 ## Участники
 

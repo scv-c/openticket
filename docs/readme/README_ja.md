@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · **日本語** · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · **日本語** · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket は、あなたと AI が Claude デスクトップアプリのプレビュー画面やブラウザで一緒に見るタスクボードです。コメントを書く、カードを動かす、期限を変えるといったボード上の操作は、**すでに開いている** AI との会話が待ち受けていれば、1秒以内にそこへ届きます。AI はスキルファイルに書かれたコマンドを呼び出してボードを操作し、その結果はすぐ画面に表示されます。チケットはどれも、プロジェクトの中にあるただのテキストファイルです。
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="1往復の流れ：ボードでの操作はローカルサーバーを通って宛先の AI との会話に届き、AI がコマンドで応えるとすぐにボードに表示され、チケットはどれもプロジェクト内のテキストファイルのまま残ります"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="1往復の流れ：ボードでの操作はローカルサーバーを通って宛先の AI との会話に届き、AI がコマンドで応えるとすぐにボードに表示され、チケットはどれもプロジェクト内のテキストファイルのまま残ります"></p>
 
 **チケットも履歴も、お使いのコンピューターにあるただのファイルです**。アカウントもクラウドもトラッキングもなく、Open ticket は Node だけで動き、インストールが必要なパッケージはありません。サーバーは `127.0.0.1` でしか接続を受け付けず、自分から外へ送ることはありません。`openticket/config.local.json` で決めたコマンドやアドレスにボードで起きたことを渡すのは、`openticket serve --allow-delivery` で起動したときか `OPENTICKET_ALLOW_DELIVERY=1` を設定したときだけなので、人から受け取ったボードのフォルダに入っているコマンドが勝手に動くことはありません。画面からインターネットに通信することもなく、フォントもコードに同梱されています。AI がボードを読むと、読んだ内容はその会話のほかの内容と同じく、お使いの AI サービスに送られます。
 
-![ボード：4列に並んだカード。自分が見ているカードは青い枠、サーバー開発者の AI が見ているカードは緑の枠](docs/images/board.png)
+![ボード：4列に並んだカード。自分が見ているカードは青い枠、サーバー開発者の AI が見ているカードは緑の枠](../../docs/images/board.png)
 
 ## クイックスタート
 
@@ -50,7 +50,7 @@ npm run demo
 うまくいかないときは、クローンした `openticket` フォルダのルートで Claude Code かほかのコーディングエージェントを開き、次の文を貼り付けてください。
 
 ```
-README_ja.md と skills/openticket/SKILL.md を読んで Open ticket のデモを起動し、スキルで自分自身をつないでから、私がどこをクリックすればいいか教えて。
+docs/readme/README_ja.md と skills/openticket/SKILL.md を読んで Open ticket のデモを起動し、スキルで自分自身をつないでから、私がどこをクリックすればいいか教えて。
 ```
 
 スキルの原本は `skills/openticket/` にあります。`init` とデモがこれを各プロジェクトの `.claude/skills/openticket/` にコピーします。Claude Code はそこでスキルを探します。
@@ -79,10 +79,10 @@ README_ja.md と skills/openticket/SKILL.md を読んで Open ticket のデモ�
 
 | 画面 | 見えるもの | |
 |---|---|---|
-| ボード `/` | 列ごとのカード。「自分の番」から、その場で選択・承認・回答 | <img src="docs/images/turn.png" width="320" alt="ボードで「自分の番」を開いたところ"> |
-| チケット `/detail.html?id=T-12` | 概要、手順、確認したことと確認していないこと、決めること、画像、コメント | <img src="docs/images/detail.png" width="320" alt="チケットの詳細"> |
-| スケジュール `/gantt.html` | マイルストーンから各 task までの期間バー。閲覧用 | <img src="docs/images/gantt.png" width="320" alt="スケジュール"> |
-| メンバー `/people.html` | 人と AI の役割ごとの担当カードと、その AI が待ち受け中かどうか | <img src="docs/images/people.png" width="320" alt="メンバー"> |
+| ボード `/` | 列ごとのカード。「自分の番」から、その場で選択・承認・回答 | <img src="../../docs/images/turn.png" width="320" alt="ボードで「自分の番」を開いたところ"> |
+| チケット `/detail.html?id=T-12` | 概要、手順、確認したことと確認していないこと、決めること、画像、コメント | <img src="../../docs/images/detail.png" width="320" alt="チケットの詳細"> |
+| スケジュール `/gantt.html` | マイルストーンから各 task までの期間バー。閲覧用 | <img src="../../docs/images/gantt.png" width="320" alt="スケジュール"> |
+| メンバー `/people.html` | 人と AI の役割ごとの担当カードと、その AI が待ち受け中かどうか | <img src="../../docs/images/people.png" width="320" alt="メンバー"> |
 
 ## AI にはこう話しかける
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | チャット画面用にボードを描く |
 | `openticket wait --as <role>` | 何かが起きるまで一度だけ待つ。AI が使う |
 
-すべてのコマンドとその出力は [skills/openticket/references/commands.md](skills/openticket/references/commands.md) にあります。
+すべてのコマンドとその出力は [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md) にあります。
 
 ## 必要なもの
 
@@ -257,12 +257,12 @@ Node 24 以上、コードを取得するための git、AI 側の Claude Code�
 
 | やりたいこと | 読むもの |
 |---|---|
-| フォルダ、ファイル、データ形式を知る | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| AI が何をするよう指示されているかを見る | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| フォルダ、ファイル、データ形式を知る | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| AI が何をするよう指示されているかを見る | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## コントリビュート
 
-まず[仕様](docs/specs/data-spec.md)を変え、次にテスト、それからコードを変えてください。送る前に `npm test` を実行し、依存パッケージは追加しないでください。
+まず[仕様](../../docs/specs/data-spec.md)を変え、次にテスト、それからコードを変えてください。送る前に `npm test` を実行し、依存パッケージは追加しないでください。
 
 ## コントリビューター
 

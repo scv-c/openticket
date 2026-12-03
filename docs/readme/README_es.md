@@ -1,23 +1,23 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/design/icon/mark/lockup-horizontal-dark.svg">
-    <img src="docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
   </picture>
 </p>
 
-[English](README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 5c4a3289c066f9312c2f64a8f6b7fd47065249a6 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ff96eea59813ae06f8ea35e035d191b8c7a94b0b -->
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
 > Open ticket, Manage projects with AI!
 
 Open ticket es un tablero de tareas que compartes con tu IA, en el panel de vista previa de la app de escritorio de Claude o en tu navegador. Lo que haces en el tablero, ya sea un comentario, mover una tarjeta o cambiar una fecha límite, llega en menos de un segundo a la conversación con la IA que **ya tienes abierta**, mientras esté escuchando. La IA trabaja en el tablero llamando a los comandos que describe su archivo de skill, y lo que hace aparece en tu pantalla al instante. Cada ticket es un archivo de texto plano dentro de tu propio proyecto.
 
-<p align="center"><img src="docs/images/how-it-works.svg" width="560" alt="Una vuelta: lo que haces en el tablero pasa por el servidor local hasta la conversación de IA a la que va dirigido, la IA responde con un comando que aparece al instante en tu tablero, y cada ticket sigue siendo un archivo de texto plano en tu proyecto"></p>
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Una vuelta: lo que haces en el tablero pasa por el servidor local hasta la conversación de IA a la que va dirigido, la IA responde con un comando que aparece al instante en tu tablero, y cada ticket sigue siendo un archivo de texto plano en tu proyecto"></p>
 
 **Tus tickets y tu historial son archivos de texto plano en tu propia computadora.** No hay cuenta, ni nube, ni rastreo, y Open ticket funciona solo con Node, sin paquetes que instalar. Su servidor solo escucha en `127.0.0.1` y no envía nada por su cuenta. Solo pasa los eventos a un comando o a una dirección fijados en `openticket/config.local.json` cuando lo inicias con `openticket serve --allow-delivery` o defines `OPENTICKET_ALLOW_DELIVERY=1`, así que un comando dentro de una carpeta de tablero que te pasó otra persona nunca se ejecuta solo. Las pantallas tampoco se conectan a internet, y la fuente tipográfica viene incluida en el código. Cuando tu IA lee el tablero, lo que lee va a tu servicio de IA, como el resto de esa conversación.
 
-![El tablero: cuatro columnas de tarjetas. La tarjeta que estás mirando tiene borde azul; la que mira la IA con el rol de desarrollador de servidor, borde verde](docs/images/board.png)
+![El tablero: cuatro columnas de tarjetas. La tarjeta que estás mirando tiene borde azul; la que mira la IA con el rol de desarrollador de servidor, borde verde](../../docs/images/board.png)
 
 ## Inicio rápido
 
@@ -50,7 +50,7 @@ npm run demo
 ¿Te atascaste? Abre Claude Code u otro agente de programación en la raíz de la carpeta `openticket` que clonaste y pega:
 
 ```
-Lee README_es.md y skills/openticket/SKILL.md, inicia la demo de Open ticket, conéctate con la skill y dime dónde tengo que hacer clic.
+Lee docs/readme/README_es.md y skills/openticket/SKILL.md, inicia la demo de Open ticket, conéctate con la skill y dime dónde tengo que hacer clic.
 ```
 
 El original de la skill está en `skills/openticket/`. `init` y la demo lo copian en `.claude/skills/openticket/` de cada proyecto, que es donde Claude Code busca las skills.
@@ -79,10 +79,10 @@ actúas en la pantalla → el servidor lo registra → tu conversación abierta 
 
 | Pantalla | Qué ves | |
 |---|---|---|
-| Tablero `/` | Tarjetas por columna. "Mi turno" te deja elegir, aprobar y responder ahí mismo | <img src="docs/images/turn.png" width="320" alt="Panel Mi turno abierto en el tablero"> |
-| Ticket `/detail.html?id=T-12` | Resumen, pasos, lo que se comprobó y lo que no, la decisión pendiente, imágenes, comentarios | <img src="docs/images/detail.png" width="320" alt="Detalle de un ticket"> |
-| Cronograma `/gantt.html` | Barras de fechas desde el hito hasta cada task, solo para consultar | <img src="docs/images/gantt.png" width="320" alt="Cronograma"> |
-| Personas `/people.html` | Cada persona y cada rol de IA con sus tarjetas, y si esa IA está escuchando | <img src="docs/images/people.png" width="320" alt="Personas"> |
+| Tablero `/` | Tarjetas por columna. "Mi turno" te deja elegir, aprobar y responder ahí mismo | <img src="../../docs/images/turn.png" width="320" alt="Panel Mi turno abierto en el tablero"> |
+| Ticket `/detail.html?id=T-12` | Resumen, pasos, lo que se comprobó y lo que no, la decisión pendiente, imágenes, comentarios | <img src="../../docs/images/detail.png" width="320" alt="Detalle de un ticket"> |
+| Cronograma `/gantt.html` | Barras de fechas desde el hito hasta cada task, solo para consultar | <img src="../../docs/images/gantt.png" width="320" alt="Cronograma"> |
+| Personas `/people.html` | Cada persona y cada rol de IA con sus tarjetas, y si esa IA está escuchando | <img src="../../docs/images/people.png" width="320" alt="Personas"> |
 
 ## Háblale así a tu IA
 
@@ -174,7 +174,7 @@ my-project/
 | `openticket draw board --format md` | Dibuja el tablero para una ventana de chat |
 | `openticket wait --as <role>` | Espera una vez a que pase algo. Lo usa la IA |
 
-Todos los comandos y su salida: [skills/openticket/references/commands.md](skills/openticket/references/commands.md).
+Todos los comandos y su salida: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
 
 ## Requisitos
 
@@ -257,12 +257,12 @@ Los documentos de abajo están en coreano.
 
 | Quiero | Leer |
 |---|---|
-| Conocer las carpetas, los archivos y los formatos de datos | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
-| Ver qué se le pide hacer a la IA | [skills/openticket/SKILL.md](skills/openticket/SKILL.md) |
+| Conocer las carpetas, los archivos y los formatos de datos | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Ver qué se le pide hacer a la IA | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
 
 ## Cómo contribuir
 
-Cambia primero la [especificación](docs/specs/data-spec.md), luego las pruebas y después el código. Ejecuta `npm test` antes de enviar nada, y por favor no agregues dependencias.
+Cambia primero la [especificación](../../docs/specs/data-spec.md), luego las pruebas y después el código. Ejecuta `npm test` antes de enviar nada, y por favor no agregues dependencias.
 
 ## Colaboradores
 

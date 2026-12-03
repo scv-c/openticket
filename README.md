@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-**English** · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md)
+**English** · [简体中文](docs/readme/README_zh-Hans.md) · [繁體中文](docs/readme/README_zh-Hant.md) · [Español](docs/readme/README_es.md) · [Français](docs/readme/README_fr.md) · [Bahasa Indonesia](docs/readme/README_id.md) · [日本語](docs/readme/README_ja.md) · [한국어](docs/readme/README_ko.md) · [Русский](docs/readme/README_ru.md) · [Tiếng Việt](docs/readme/README_vi.md)
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
