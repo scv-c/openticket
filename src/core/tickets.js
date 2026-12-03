@@ -1,7 +1,7 @@
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { checkConfirm, checkDate, planDates, requireConfirm } from './dates.js';
-import { isDay } from './forms.js';
+import { isDay, isTicketId } from './forms.js';
 import { checkPeople } from './people.js';
 import { addressedTo, pendingAsks } from './requests.js';
 import { APPROVE_MODES, approveMode, checkStatuses, findStatus, firstOf, kindOf } from './statuses.js';
@@ -43,6 +43,7 @@ export function checkConfig(config) {
 
 /**
  * 단계 차례 검사: 마일스톤은 상위 없음, task 아래 금지, task 는 어느 단계 아래나, 나머지는 바로 아래 단계만.
+ * 상위는 tickets 에 직접 든 번호만(물려받는 이름이나 번호가 아닌 값은 없는 상위).
  * @param {object} state 보드 한 판
  * @param {string} level 달 티켓의 단계
  * @param {string|null} parentId 상위 번호. null 이면 볼 것 없음
@@ -50,7 +51,8 @@ export function checkConfig(config) {
  */
 export function checkParent(state, level, parentId) {
   if (parentId == null) return;
-  const parent = state.tickets[parentId] ?? fail('invalid_field', `없는 상위 티켓: ${parentId}`, { field: 'parent' });
+  const parent = isTicketId(parentId) && Object.hasOwn(state.tickets, parentId) ? state.tickets[parentId]
+    : fail('invalid_field', `없는 상위 티켓: ${parentId}`, { field: 'parent' });
   if (parent.level === 'task') fail('leaf_level', 'task 아래에는 티켓을 달 수 없음', { parent: parentId });
   const ids = state.config.levels.map((l) => l.id);
   if (level !== 'task' && ids.indexOf(level) !== ids.indexOf(parent.level) + 1) {

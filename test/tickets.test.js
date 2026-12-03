@@ -43,6 +43,15 @@ test('단계 규칙: task 아래 금지, 바로 아래 단계만, task 는 어�
   assert.equal(checkLevels([{ id: 'epic' }, { id: 'task' }]), '단계는 4~7개여야 함(지금 2개)');
 });
 
+test('상위는 있는 티켓의 번호만: 물려받는 이름(constructor · __proto__ 등)이나 번호가 아닌 값은 없는 상위(invalid_field). 만들기와 고치기 모두', () => {
+  for (const parent of ['constructor', '__proto__', 'toString', 'hasOwnProperty', ['T-10'], 10, { id: 'T-10' }]) {
+    assert.equal(code(() => createTicket(state, { level: 'task', title: 'x', parent }, ctx('me'))), 'invalid_field', JSON.stringify(parent));
+    assert.equal(code(() => updateTicket(state, 'T-12', { parent }, ctx('me'))), 'invalid_field', JSON.stringify(parent));
+  }
+  assert.equal(createTicket(state, { level: 'task', title: 'x', parent: 'T-10' }, ctx('me')).ticket.parent, 'T-10');
+  assert.equal(updateTicket(state, 'T-12', { parent: 'T-8' }, ctx('me')).ticket.parent, 'T-8');
+});
+
 test('고치기: 규격의 칸만 받고, 담당은 ticket.assigned 로 따로. 칸 값이 틀리면 invalid_field', () => {
   const result = updateTicket(state, 'T-13', { title: '로그인 화면 만들기', owner: 'plan' }, ctx('me'));
   assert.deepEqual(result.events.map((e) => e.type), ['ticket.updated', 'ticket.assigned']);
