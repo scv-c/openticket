@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -41,38 +41,40 @@ Open ticket juga dibuat untuk cara kerja yang makin banyak dipakai orang bersama
 
 # Mulai cepat
 
-Cara tercepat untuk mencobanya adalah papan demo, karena papan itu sudah dilengkapi contoh tiket, beberapa komentar, dan empat peran AI yang siap pakai. Anda memerlukan Node 24 atau yang lebih baru serta Claude Code. Open ticket didukung di macOS, dan untuk saat ini antarmukanya masih berbahasa Korea.
+Anda memerlukan Node 24 atau yang lebih baru serta Claude Code. Open ticket didukung di macOS, dan untuk saat ini antarmukanya masih berbahasa Korea. Pertama, ambil kodenya ke folder mana saja:
 
 ```bash
 git clone https://github.com/scv-c/openticket
+```
+
+Lalu siapkan sebuah papan di proyek yang ingin Anda kelola, baik dengan meminta Claude Code maupun secara manual. Kedua cara itu berujung pada hasil yang sama: sebuah papan, peran yang Anda pilih, dan percakapan yang menerima pesan setiap peran. Di bawah ini, `<openticket>` adalah folder hasil clone, dan `openticket` dalam sebuah perintah adalah singkatan untuk `node <openticket>/src/cli/main.js` (jalankan `npm link` sekali di folder itu agar `openticket` bisa diketik apa adanya).
+
+| | Minta AI | Atau kerjakan sendiri |
+|---|---|---|
+| Membuat papan | Buka Claude Code di proyek Anda (`claude` di terminal, atau buka foldernya di aplikasi desktop Claude) lalu tempelkan:<br>`Baca <openticket>/skills/openticket/SKILL.md dan siapkan Open ticket di proyek ini` | Di proyek Anda, jalankan `openticket init` |
+| Membukanya | AI menjalankan server papan dan membuka papannya | Jalankan `openticket serve` di proyek Anda dan buka alamat yang dicetaknya. Saat pertama kali dibuka, tur singkat menunjukkan di mana letak semuanya |
+| Peran | AI bertanya apakah satu percakapan AI akan menangani semuanya atau Anda ingin membagi pekerjaan ke beberapa peran, lalu memakai nama yang Anda berikan. Tidak ada nama yang ditetapkan sebelumnya | Tambahkan setiap peran dengan nama pilihan Anda, misalnya `openticket people add design Designer`. Halaman Anggota (담당별) menunjukkan perintah yang bisa disalin |
+| Percakapan | AI mendengarkan di percakapan ini, dan untuk peran yang Anda tambahkan, ia menerima pesan peran itu di sini atau membantu Anda membuka satu percakapan untuk setiap peran | Untuk setiap peran, buka Claude Code di proyek Anda lalu tempelkan `Mulai mendengarkan di papan openticket sebagai Designer (design)`, atau minta peran yang sudah mendengarkan menerima pesannya dengan `openticket people host design ai`. Halaman Anggota (담당별) menunjukkan peran mana yang sedang mendengarkan |
+| Langkah pertama | AI menaruh kartu bernama "Open ticket 처음 해 보기" (mencoba Open ticket untuk pertama kali) di papan dan memandu Anda melewati lima langkahnya, dari memasukkan pekerjaan Anda ke kartu sampai bertanya tentang kartu yang baru saja Anda klik | Katakan "Buka papan dan mulai mendengarkan" di percakapan itu, dan di papan yang belum punya tiket, AI menawarkan kartu yang sama |
+
+Saat AI membukakan papan untuk Anda, ia memakai tautan yang berakhiran `?session=…`. Sesi adalah satu percakapan AI yang sedang terbuka, dan kalau Anda membuka papan lewat tautan ini, papan jadi tahu layar Anda milik percakapan yang mana, sehingga tindakan Anda di sana yang tidak ditujukan untuk peran tertentu masuk ke percakapan itu. Aplikasi desktop Claude membuka tautan itu di panel pratinjaunya. Kalau memakai terminal, tempelkan tautan itu ke bilah alamat browser, dan kalau tautannya hilang, minta AI menjalankan `openticket url` lagi.
+
+Kalau Anda buntu, buka Claude Code di tingkat teratas folder `openticket` hasil clone, lalu tempelkan:
+
+```
+Baca docs/readme/README_id.md dan skills/openticket/SKILL.md, lalu bantu saya menyiapkan Open ticket di proyek saya yang ada di <path> dan beri tahu saya apa yang harus saya klik.
+```
+
+## Lihat dulu tampilannya
+
+Untuk melihat-lihat sebelum menghubungkan AI, jalankan papan demo. Tiket, komentar, dan empat peran AI-nya (perencana, pengembang web, pengembang server, dan peninjau hukum) hanyalah rekaan untuk demo. Papan di proyek Anda sendiri dimulai hanya dengan Anda dan satu AI, dan peran lain Anda tambahkan serta beri nama sendiri.
+
+```bash
 cd openticket
 npm run demo
 ```
 
 `npm run demo` membuat papan di `demo/openticket`, lalu menjalankan server papan di terminal ini. Biarkan terminal itu tetap berjalan (Ctrl+C menghentikan server) dan buka <http://127.0.0.1:4519>. Anda akan melihat enam kartu dalam empat kolom: "할 일", "진행 중", "확인 필요", dan "끝남", yang berarti perlu dikerjakan, sedang dikerjakan, perlu dicek, dan selesai. Label "내 차례" di bagian atas menunjukkan empat item, karena demo dimulai dengan satu keputusan yang harus Anda ambil, dua pertanyaan yang perlu Anda jawab, dan satu task selesai, T-15, yang menunggu persetujuan Anda.
-
-## Hubungkan AI Anda
-
-Berikutnya, hubungkan sebuah percakapan Claude Code agar percakapan itu bisa mendengarkan papan.
-
-1. Buka terminal kedua dan masuk ke folder `demo` di dalam hasil clone; dari folder tempat Anda menjalankan `git clone`, perintahnya `cd openticket/demo`. Jalankan Claude Code di sana dengan `claude`. Kalau memakai aplikasi desktop Claude, cukup buka folder `demo`.
-2. Tempelkan baris ini:
-
-   ```
-   Buka papan dan mulai mendengarkan sebagai perencana
-   ```
-
-   Demo sudah menaruh skill Open ticket di folder itu, jadi AI sudah tahu perintah-perintahnya. AI melihat bahwa server sedang berjalan, lalu tersambung ke server itu alih-alih menjalankan server kedua. Setelah itu AI mulai mendengarkan: ia menjalankan sebuah perintah di latar belakang yang langsung selesai begitu ada sesuatu yang terjadi di papan, sementara percakapannya tetap bebas untuk apa pun yang ingin Anda tanyakan sambil menunggu.
-3. AI memberi Anda tautan yang berakhiran `?session=…`. Sesi adalah satu percakapan AI yang sedang terbuka, dan kalau Anda membuka papan lewat tautan ini, papan jadi tahu layar Anda milik percakapan yang mana. Setelah itu, tindakan Anda di sana yang tidak ditujukan untuk peran tertentu, misalnya perubahan pada kartu tanpa penanggung jawab, akan masuk ke percakapan ini. Aplikasi desktop Claude membuka tautan itu di panel pratinjaunya untuk Anda. Kalau memakai terminal, tempelkan tautan itu ke bilah alamat browser, dan kalau tautannya hilang, minta AI menjalankan `openticket url` lagi.
-4. Di kartu T-12, "로그인 화면 기획" (rencana layar login), klik pin komentar, pilih "기획자에게 묻기" (tanya perencana), lalu kirim `Tolong buat teks tombolnya lebih pendek`.
-
-Kurang dari sedetik kemudian, percakapan itu terbangun dan mulai menyusun jawaban, lalu memasangnya di bawah komentar Anda di kartu itu. Begitu jawabannya terlihat di sana dan "AI가 듣는 중" (ada AI yang mendengarkan) muncul di kanan atas papan, semuanya sudah tersambung.
-
-Kalau Anda buntu, buka Claude Code atau agen coding lain di tingkat teratas folder `openticket` hasil clone, lalu tempelkan:
-
-```
-Baca docs/readme/README_id.md dan skills/openticket/SKILL.md, jalankan demo Open ticket, sambungkan dirimu dengan skill-nya, lalu beri tahu saya apa yang harus saya klik.
-```
 
 <br>
 
@@ -145,7 +147,7 @@ Kalau sebuah perubahan juga akan memendekkan tiket lain, AI bertanya dulu kepada
 
 # Pakai di proyek Anda
 
-Jalankan `init` di tingkat teratas proyek Anda:
+Di "Mulai cepat", AI menjalankan `init` untuk Anda. Untuk menjalankannya sendiri, masuk ke tingkat teratas proyek Anda:
 
 ```bash
 cd my-project
@@ -159,11 +161,11 @@ Perintah ini memasang empat hal dan tidak pernah menimpa yang sudah ada, jadi am
 - Entri `openticket` di `.claude/launch.json`, yang memungkinkan aplikasi desktop Claude membuka papan di panel pratinjaunya. AI juga menemukan perintah `openticket` lewat entri ini, jadi tidak ada yang perlu ditambahkan ke PATH Anda.
 - Sebuah hook di `.claude/settings.json` yang menambahkan tiga baris pendek ke setiap pesan yang Anda kirim: keterangan tentang papan, aturan untuk mencatat pekerjaan di dalamnya, dan keadaannya saat ini, yaitu kartu yang sedang Anda lihat, pekerjaan yang sedang berjalan, dan berapa banyak hal yang menunggu Anda dan AI. Dengan cara inilah pekerjaan yang Anda minta di chat masuk ke sebuah tiket, lengkap dengan progres yang dicatat selama dikerjakan dan bukti yang dilampirkan saat AI menyerahkannya untuk dicek.
 
-`init` membiarkan entri dan pengaturan lain di file-file itu apa adanya. Matikan bagian tertentu dengan `--no-skill`, `--no-preview`, atau `--no-hook`, dan tambahkan tiket demo dengan `--sample`. Setelah itu, buka Claude Code di proyek tersebut dan katakan "Buka papan dan mulai mendengarkan". Untuk mendapatkan skill yang lebih baru nanti, hapus `.claude/skills/openticket/` lalu jalankan `init` lagi.
+`init` membiarkan entri dan pengaturan lain di file-file itu apa adanya. Matikan bagian tertentu dengan `--no-skill`, `--no-preview`, atau `--no-hook`, dan tambahkan tiket dan peran demo rekaan dengan `--sample`. Setelah itu, buka Claude Code di proyek tersebut dan katakan "Buka papan dan mulai mendengarkan". Di papan yang belum punya tiket, AI lebih dulu bertanya bagaimana Anda ingin menyiapkan peran, lalu memandu Anda lewat kartu 처음 해 보기. Untuk mendapatkan skill yang lebih baru nanti, hapus `.claude/skills/openticket/` lalu jalankan `init` lagi.
 
 ## Proyek yang sudah berjalan
 
-Katakan kepada AI "Pindahkan yang sudah kita kerjakan sejauh ini ke papan". AI membaca dokumen dan riwayat git Anda dengan `openticket survey`, lalu menampilkan pohon draf tiket untuk pekerjaan yang sudah selesai, yang sedang berjalan, dan yang akan dikerjakan berikutnya. Begitu Anda setuju, AI menambahkan semuanya sekaligus dengan `openticket import`. File proyek Anda hanya dibaca, tidak pernah diubah. Kalau `init` menemukan repositori git atau file Markdown di tingkat teratas proyek Anda, perintah itu akan menyarankan langkah ini saat selesai.
+Katakan kepada AI "Pindahkan yang sudah kita kerjakan sejauh ini ke papan". AI membaca dokumen dan riwayat git Anda dengan `openticket survey`, lalu menampilkan pohon draf tiket untuk pekerjaan yang sudah selesai, yang sedang berjalan, dan yang akan dikerjakan berikutnya. Begitu Anda setuju, AI menambahkan semuanya sekaligus dengan `openticket import`. File proyek Anda hanya dibaca, tidak pernah diubah. Kalau `init` menemukan repositori git atau file Markdown di tingkat teratas proyek Anda, perintah itu akan menyarankan langkah ini saat selesai, dan di papan baru AI menawarkannya sebagai salah satu langkah kartu 처음 해 보기.
 
 ## Git
 
@@ -260,7 +262,7 @@ Di folder `openticket/` dalam proyek Anda, berupa file Markdown dan JSON serta g
 
 <details><summary>Apa yang seharusnya saya lihat setelah <code>init</code>?</summary>
 
-Papan kosong dengan empat kolom yang sama seperti di demo. Minta AI mengganti nama kolom-kolom itu atau mengubah jumlahnya, dan buat tiket pertama dengan mengatakan "buat tiket" kepada AI atau dengan `openticket new task "<title>"`.
+Papan kosong dengan empat kolom yang sama seperti di demo, yang hanya berisi Anda dan satu peran AI. Setelah itu, saat Anda mengatakan "Buka papan dan mulai mendengarkan" di Claude Code, AI bertanya bagaimana Anda ingin menyiapkan peran dan menambahkan kartu 처음 해 보기. Minta AI mengganti nama kolom-kolom itu atau mengubah jumlahnya.
 </details>
 
 <details><summary>Bagaimana cara mengganti port?</summary>
@@ -290,7 +292,7 @@ Apa yang Anda lakukan tetap tersimpan dan menunggu peran yang dituju, dan papan 
 
 <details><summary>Bisakah beberapa peran AI bekerja bersamaan?</summary>
 
-Bisa. Papan baru dimulai dengan Anda dan satu peran AI. Tambahkan peran lain dengan `openticket people add`, dan kalau sebuah peran tidak perlu punya percakapan sendiri, serahkan pesannya ke percakapan peran lain dengan `openticket people host`. Setiap percakapan mendengarkan sebagai satu peran dan menerima apa yang ditujukan ke peran itu. Papan demo sudah berisi empat peran: perencana, pengembang web, pengembang server, dan peninjau hukum.
+Bisa. Papan baru dimulai dengan Anda dan satu peran AI, dan peran lain Anda tambahkan serta beri nama sendiri, dengan meminta AI atau lewat `openticket people add`. Peran adalah sebuah nama di papan: peran itu baru mendapat pekerjaan setelah ada percakapan yang mendengarkan sebagai peran tersebut, atau percakapan peran lain menerima pesannya lewat `openticket people host`. Open ticket tidak pernah membuka percakapan sendiri. Setiap percakapan mendengarkan sebagai satu peran dan menerima apa yang ditujukan ke peran itu. Keempat peran di papan demo, yaitu perencana, pengembang web, pengembang server, dan peninjau hukum, hanyalah rekaan untuk demo.
 </details>
 
 <details><summary>Bisakah saya mengimpor dari Notion atau Jira?</summary>

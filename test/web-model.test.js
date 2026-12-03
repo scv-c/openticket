@@ -59,7 +59,7 @@ test('머문 카드의 딱지: 사람 확인 칸 + 자동 방식 + 고르기 · 
   assert.equal(heldLabel(five(), { ...held, waitingFor: [] }), null);
 });
 
-test('작업자별 구역 머리의 수: 끝남이 아닌 칸마다 설정 차례로, 0건은 뺌', () => {
+test('담당별 구역 머리의 수: 끝남이 아닌 칸마다 설정 차례로, 0건은 뺌', () => {
   const cards = ['todo', 'todo', 'check', 'done', 'done', 'gone'].map((status, i) => card(`T-${i}`, status));
   assert.deepEqual(openCounts(five(), cards).map((c) => [c.id, c.name, c.count]), [['todo', '대기', 2], ['check', '검수', 1]]);
   assert.deepEqual(openCounts(five(), []), []);
@@ -89,7 +89,7 @@ test('서버의 보드 답 그대로: 자동 방식에서 물음이 남아 머�
   assert.deepEqual(boardColumns(answer, []).map((c) => c.id), ['todo', 'doing', 'review', 'done']);
 });
 
-// 참여자 색: 이름표 바탕 · 담당 점 · 핀 · 테두리 · 작업자별 구역이 모두 personOf 의 color 를 씀
+// 참여자 색: 이름표 바탕 · 담당 점 · 핀 · 테두리 · 담당별 구역이 모두 personOf 의 color 를 씀
 test('참여자 색: 자리 이름은 자리 색, 색 값은 그대로, 알 수 없는 값은 보조 글자색. 색 칸이 없으면 나 · 역할 색(옛 보드)', () => {
   const people = [
     { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' },

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import { basename, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
@@ -28,6 +30,15 @@ const now = () => localStamp(new Date());
 const SHOWN_PROBLEMS = 20;
 
 /**
+ * 명령줄에 그대로 쳐서 되는 낱말: 셸이 가르는 글자(빈칸, 따옴표, $, ~ 등)가 들었거나 비었으면 작은따옴표로 감쌈.
+ * @param {string} word
+ * @returns {string}
+ */
+export const shellWord = (word) => (/^[\p{L}\p{N}_./:@+,-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+// 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분(보드 답의 command, init 의 '다음' 줄): npm link 를 했는지 몰라 늘 node 와 main.js 의 절대 경로
+export const COMMAND = `node ${shellWord(fileURLToPath(new URL('../cli/main.js', import.meta.url)))}`;
+
+/**
  * 보드 서버를 띄움: 보드를 읽어 설정을 검사하고, 쓰기 잠금을 쥐고, tickets/ · config.json 을 감시하고, 빈 포트에 뜬 뒤 run/server.json 을 씀.
  * @param {object} options
  * @param {string} options.dir 보드 폴더
@@ -42,6 +53,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const gate = deliveryGate(state.local, allowDelivery);
   state.local = gate.local;
   if (gate.notice) console.error(gate.notice);
+  // 화면이 모르는 것(보드 답에만 실음, 파일에는 안 적음): 보드 폴더의 자리와 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분
+  const where = resolve(dir);
+  state.place = { project: basename(dirname(where)), board: basename(where), path: where };
+  state.command = COMMAND;
   const problem = checkConfig(state.config);
   if (problem) throw new OtError('bad_request', `config.json: ${problem}`);
   // 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음)

@@ -1,5 +1,5 @@
-/* 작업자별 화면의 모양. 값은 토큰 이름으로만 씀.
-   맨 위 막대 · 카드 · 꼬리표 · 핀 · 진행 칸 · 끄는 중 · 떠 있는 창 · 오류 한 줄은 style.css, 내 차례 목록과 접기 단추는 turn.css 그대로 */
+/* 담당별 화면의 모양. 값은 토큰 이름으로만 씀.
+   맨 위 막대 · 카드 · 꼬리표 · 핀 · 진행 칸 · 끄는 중 · 떠 있는 창 · 오류 한 줄 · 복사 줄 · 빈 점은 style.css, 내 차례 목록과 접기 단추는 turn.css 그대로 */
 
 /* 작업자 구역: 좁으면 위아래로 쌓고, 넓으면 AI 역할 구역이 옆으로 나란히. 사람 구역은 늘 맨 위 한 줄 전체 */
 .people {
@@ -14,10 +14,12 @@
   display: flex; flex-direction: column; min-width: 0;
   background: var(--brand-lane);
   border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg);
+  scroll-margin-top: calc(var(--topbar-h) + 12px);
 }
 .worker.is-human { grid-column: 1 / -1; }
 
-/* 구역 머리: 첫 줄은 색 점 · 이름 · 세션 상태, 둘째 줄은 일 수 · 지금 보는 카드 */
+/* 구역 머리: 첫 줄은 색 점 · 이름 · 대화 자리(세션 상태 + 연결하는 법), 둘째 줄은 일 수 · 지금 보는 카드.
+   대화 자리가 이름 옆에 안 들면 통째로 다음 줄 오른쪽으로, 그 안에서 모자라면 연결하는 법이 아래로 */
 .worker-head {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: 4px 10px;
@@ -26,14 +28,49 @@
 }
 .worker-name { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--brand-size-lead); font-weight: 700; }
 .worker-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--who); }
+.seat { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; }
 .session {
-  margin-left: auto;
   display: inline-flex; align-items: center; gap: 8px;
   font-size: var(--brand-size-small); color: var(--brand-text-muted); white-space: nowrap;
 }
 .session.is-busy { color: var(--brand-text); font-weight: 600; }
 .session[hidden] { display: none; }
-.rest-dot { width: 8px; height: 8px; border: 1.5px solid var(--brand-text-muted); border-radius: 50%; }
+/* 연결하는 법: 글 단추(누르면 머리 아래에 펴짐). 접기 단추처럼 꺾쇠가 돎 */
+.howto-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 28px; padding: 0 8px;
+  border: 0; border-radius: var(--brand-radius-md); background: transparent;
+  font-size: var(--brand-size-small); font-weight: 600; color: var(--brand-text); white-space: nowrap;
+}
+.howto-btn:hover { background: color-mix(in srgb, var(--brand-text) 6%, transparent); }
+.howto-btn[hidden] { display: none; }
+.howto-btn svg { transform: rotate(-90deg); transition: transform .15s ease; }
+.howto-btn[aria-expanded="true"] svg { transform: none; }
+/* 펼친 연결하는 법: 머리 아래 면 바탕(복사 줄의 띠 바탕이 보이게) */
+.howto {
+  display: grid; gap: 8px;
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid var(--brand-line);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-small); line-height: 1.45;
+}
+.howto[hidden] { display: none; }
+.howto p { margin: 0; }
+.howto b { font-weight: 600; }
+.howto-note { color: var(--brand-text-muted); }
+
+/* 역할 더하기 상자: 구역들 맨 아래 한 줄 전체. 빈 보드 글과 같은 상자 */
+.add-role {
+  grid-column: 1 / -1;
+  display: grid; gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-small); line-height: 1.45;
+}
+.add-role p { margin: 0; }
+.add-role-title { margin: 0; font-size: var(--brand-size-h2); font-weight: 700; }
+.add-role-note { color: var(--brand-text-muted); }
 /* 쌓인 글: 그 역할 몫으로 남은 사람의 글 수. 12px 보조 글자(새 색 없음) */
 .session .waiting { font-size: var(--brand-size-xs); font-weight: 400; color: var(--brand-text-muted); }
 .worker-meta {

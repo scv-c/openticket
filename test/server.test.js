@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decodePng } from '../src/core/png.js';
 import { encodeWebp } from '../src/core/webp.js';
 import { listenFrom } from '../src/server/http.js';
-import { startServer } from '../src/server/server.js';
-import { DEFAULT_CONFIG, DEFAULT_LOCAL, loadBoard } from '../src/store/board.js';
-import { pngOf, sampleBoard } from './helpers.js';
+import { shellWord, startServer } from '../src/server/server.js';
+import { DEFAULT_CONFIG, DEFAULT_LOCAL, initBoard, loadBoard } from '../src/store/board.js';
+import { pngOf, sampleBoard, tempDir } from './helpers.js';
 import { readWebp } from './webp-reader.js';
 
 // 한 바퀴: 사람이 옮기거나 댓글을 달면 → 기록 → 듣는 세션의 기다리기가 줄을 찍고 끝남 → AI 가 고치면 SSE 로 나감
@@ -362,4 +364,52 @@ test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여
   } finally {
     await own.close();
   }
+});
+
+// 보드 답의 sample · place · command(규격 Ⅴ-1): 화면이 모르는 것. 절대 경로가 실리므로 다른 출처의 페이지와 다른 Host(DNS 다시 묶기)로 온 요청은 이 답을 못 받음
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+
+test('보드 답: 시연 보드만 sample true, place 는 보드 폴더의 자리, command 는 그대로 치면 도는 명령. 다른 출처 · 다른 Host 는 bad_request', async () => {
+  const fresh = join(await tempDir(), 'my-project', 'openticket');
+  await initBoard(fresh);
+  const own = await startServer({ dir: fresh, port: 0 });
+  let board;
+  try {
+    const get = (headers) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: own.port, path: '/api/board', headers }, (res) => {
+        let body = '';
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => resolve({ status: res.statusCode, cors: res.headers['access-control-allow-origin'], body }));
+      }).on('error', reject);
+    });
+    const same = await get({ origin: `http://127.0.0.1:${own.port}` });
+    board = JSON.parse(same.body).data;
+    assert.deepEqual([same.status, same.cors, board.sample, board.place, board.command],
+      [200, undefined, false, { project: 'my-project', board: 'openticket', path: fresh }, `node ${shellWord(MAIN)}`]);
+    for (const headers of [{ origin: 'http://evil.example' }, { origin: 'null' }, { host: 'evil.example' }, { host: `evil.example:${own.port}` }]) {
+      const foreign = await get(headers);
+      assert.deepEqual([foreign.status, JSON.parse(foreign.body).error.code, foreign.body.includes('my-project')], [400, 'bad_request', false], JSON.stringify(headers));
+    }
+  } finally {
+    await own.close();
+  }
+  // 명령의 앞부분에 명령을 붙여 프로젝트 폴더에서 그대로 치면 돎(화면이 복사해 주는 명령과 같은 꼴)
+  const people = spawnSync('sh', ['-c', `${board.command} people`], { cwd: dirname(fresh), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  assert.match(people.stdout, /^나\(me\) 사람\nAI\(ai\) .* · 대화 없음\n$/, people.stderr);
+
+  const demo = await sampleBoard();
+  const shown = await startServer({ dir: demo.dir, port: 0 });
+  try {
+    assert.equal((await (await fetch(`http://127.0.0.1:${shown.port}/api/board`)).json()).data.sample, true);
+  } finally {
+    await shown.close();
+  }
+});
+
+test('shellWord: 셸이 가르는 글자가 든 낱말만 작은따옴표로 감싸고, sh 에 그대로 치면 같은 낱말로 돌아옴', () => {
+  assert.deepEqual(['/Users/me/openticket/src/cli/main.js', 'demo/openticket', '내프로젝트/openticket'].map(shellWord),
+    ['/Users/me/openticket/src/cli/main.js', 'demo/openticket', '내프로젝트/openticket']);
+  const words = ['/Users/me/My Projects/openticket/src/cli/main.js', "it's", '$HOME', 'a;b', '~/x', '*', '', '내 프로젝트'];
+  const echoed = execFileSync('sh', ['-c', `printf '%s\\n' ${words.map(shellWord).join(' ')}`], { encoding: 'utf8' });
+  assert.deepEqual(echoed.split('\n').slice(0, -1), words);
 });

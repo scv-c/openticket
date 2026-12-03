@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · **繁體中文** · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · **繁體中文** · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -41,38 +41,40 @@ Open ticket 也是為了越來越多人使用 AI 的方式而設計的：把工�
 
 # 快速開始
 
-想試試看的話，最快的方法是用示範看板，因為裡面已經準備好範例工單、幾則留言和四個 AI 角色。你需要 Node 24 以上版本和 Claude Code。Open ticket 支援 macOS，畫面目前是韓文。
+你需要 Node 24 以上版本和 Claude Code。Open ticket 支援 macOS，畫面目前是韓文。先把程式碼 clone 到任意一個資料夾裡：
 
 ```bash
 git clone https://github.com/scv-c/openticket
+```
+
+接著在你想管理的專案裡建立一個看板，可以請 Claude Code 來做，也可以自己動手。兩種方式的結果是一樣的：一個看板、你定下的角色，以及負責接收每個角色訊息的對話。下文的 `<openticket>` 是你 clone 下來的資料夾，指令裡的 `openticket` 是 `node <openticket>/src/cli/main.js` 的簡寫（在那個資料夾裡執行一次 `npm link`，就能照原樣輸入）。
+
+| | 請 AI 來做 | 或是自己動手 |
+|---|---|---|
+| 建立看板 | 在你的專案裡開啟 Claude Code（在終端機裡執行 `claude`，或是在 Claude 桌面應用程式裡開啟這個資料夾），然後貼上：<br>`讀一下 <openticket>/skills/openticket/SKILL.md，然後在這個專案裡設定好 Open ticket` | 在你的專案裡執行 `openticket init` |
+| 打開看板 | AI 會啟動看板的伺服器，並打開看板 | 在你的專案裡執行 `openticket serve`，再打開它印出來的位址。第一次打開時，一段簡短的導覽會告訴你哪裡有什麼 |
+| 角色 | AI 會先問你，是讓一個 AI 對話包辦所有事，還是想把工作分成幾個角色；角色的名字就用你給的。事先不會替任何角色命名 | 用你自己取的名字逐一新增角色，例如 `openticket people add design Designer`。在「담당별」（成員畫面）可以看到要複製的指令 |
+| 對話 | AI 在這個對話裡監聽；你新增的角色，它會在這裡代收它們的訊息，或是幫你為每個角色各開一個對話 | 為每個角色，在你的專案裡開啟 Claude Code，貼上 `在 openticket 看板上，以 Designer (design) 的身分開始監聽`；也可以讓一個正在監聽的角色用 `openticket people host design ai` 代收它的訊息。在「담당별」（成員畫面）可以看到哪些角色正在監聽 |
+| 最初幾步 | AI 會在看板上放一張名為「Open ticket 처음 해 보기」（第一次試用 Open ticket）的卡片，帶你走完它的五個步驟，從把你的工作放上卡片，到針對剛點開的那張卡片向 AI 提問 | 在那個對話裡說「打開看板，開始監聽」；如果看板上還沒有工單，AI 會推薦同一張卡片 |
+
+AI 幫你打開看板時，用的是一個以 `?session=…` 結尾的連結。session 指的是一個開著的 AI 對話；透過這個連結打開看板，看板就會知道你的畫面屬於哪個對話，所以你在那裡做的事，只要不是針對特定角色，就會送到這個對話。Claude 桌面應用程式會在預覽窗格中開啟這個連結。如果是在終端機裡，就把連結貼到瀏覽器的網址列；萬一找不到了，就請 AI 再執行一次 `openticket url`。
+
+如果卡住了，就在 clone 下來的 `openticket` 資料夾最上層開啟 Claude Code，然後貼上：
+
+```
+讀一下 docs/readme/README_zh-Hant.md 和 skills/openticket/SKILL.md，然後幫我在位於 <路徑> 的專案裡設定好 Open ticket，並告訴我該點哪裡。
+```
+
+## 先看看畫面
+
+想在連接 AI 之前先四處看看，就啟動示範看板。它的工單、留言和四個 AI 角色（企劃、網頁開發、伺服器開發和法務審查）都是為了示範而虛構的。你自己專案裡的看板一開始只有你和一個 AI，其餘角色都由你自己新增並命名。
+
+```bash
 cd openticket
 npm run demo
 ```
 
 `npm run demo` 會在 `demo/openticket` 建立看板，接著在這個終端機裡啟動看板的伺服器。讓這個終端機保持執行（按 Ctrl+C 會停止伺服器），然後打開 <http://127.0.0.1:4519>。你應該會看到四欄共六張卡片，四欄分別是「할 일」「진행 중」「확인 필요」和「끝남」，也就是待辦、進行中、待確認和已完成。最上方的「내 차례」標籤顯示有四項，因為示範一開始就準備好一個要你做的決定、兩個要你回答的問題，以及一個已經完成、等你核准的任務 T-15。
-
-## 連接你的 AI
-
-接下來，連接一個 Claude Code 對話，讓它監聽看板。
-
-1. 再開一個終端機，進到 clone 下來的儲存庫裡的 `demo` 資料夾；如果你在執行 `git clone` 的那個資料夾裡，就是 `cd openticket/demo`。然後在那裡用 `claude` 啟動 Claude Code。如果用的是 Claude 桌面應用程式，就改成開啟 `demo` 資料夾。
-2. 貼上這一行：
-
-   ```
-   打開看板，以企劃的身分開始監聽
-   ```
-
-   示範已經把 Open ticket 技能放進這個資料夾，所以 AI 知道要用哪些指令。它會看到伺服器已經在執行，就直接連上去，不會再啟動一個。接著它開始監聽：在背景執行一個指令，看板上一有動靜，這個指令就會返回；這段期間對話不會被占住，你想問別的事隨時都可以問。
-3. AI 會給你一個以 `?session=…` 結尾的連結。session 指的是一個開著的 AI 對話；透過這個連結打開看板，看板就會知道你的畫面屬於哪個對話。之後你在那裡做的事，只要不是針對特定角色，例如修改一張沒有負責人的卡片，就會送到這個對話。Claude 桌面應用程式會幫你在預覽窗格中開啟這個連結。如果是在終端機裡，就把連結貼到瀏覽器的網址列；萬一找不到了，就請 AI 再執行一次 `openticket url`。
-4. 在 T-12 卡片「로그인 화면 기획」（登入畫面企劃）上點留言圖釘，選擇「기획자에게 묻기」（向企劃提問），然後送出 `請把按鈕文字改短一點`。
-
-不到一秒，對話就會被喚醒並開始回覆，寫好的回覆會貼在卡片上你的留言底下。等你在那裡看到回覆，看板右上角也顯示「AI가 듣는 중」（有 AI 正在監聽），就代表全部接好了。
-
-如果卡住了，就在 clone 下來的 `openticket` 資料夾最上層開啟 Claude Code 或其他寫程式用的 AI 代理，然後貼上：
-
-```
-讀一下 docs/readme/README_zh-Hant.md 和 skills/openticket/SKILL.md，啟動 Open ticket 示範，用技能把你自己接上，然後告訴我該點哪裡。
-```
 
 <br>
 
@@ -145,7 +147,7 @@ AI 完成一個任務後，會把卡片連同依據一起移到待確認，依�
 
 # 在你的專案裡使用
 
-在你的專案最上層執行 `init`：
+在「快速開始」裡，`init` 是由 AI 幫你執行的。想自己執行的話，先到你的專案最上層：
 
 ```bash
 cd my-project
@@ -159,11 +161,11 @@ node <path-to-openticket>/src/cli/main.js init
 - `.claude/launch.json` 裡的一個 `openticket` 項目，讓 Claude 桌面應用程式能在預覽窗格中打開看板。AI 也是透過這個項目找到 `openticket` 指令，所以不必把任何東西加進 PATH。
 - `.claude/settings.json` 裡的一個 hook，會在你送出的每則訊息後附上三行簡短說明：看板是什麼、在看板上記錄工作的規則，以及目前的狀態，也就是你正在看的卡片、進行中的工作，以及分別有多少事在等你和等 AI。正是靠它，你在聊天裡交代的工作才會記到一張工單上，過程中隨時記下進度，AI 把工作交到待確認時也會附上依據。
 
-這些檔案裡的其他項目和設定，`init` 都會維持原樣。可以用 `--no-skill`、`--no-preview` 或 `--no-hook` 關掉其中一部分，用 `--sample` 加入示範工單。接著在這個專案裡開啟 Claude Code，說「打開看板，開始監聽」。以後想換成較新的技能，刪掉 `.claude/skills/openticket/` 再執行一次 `init` 就好。
+這些檔案裡的其他項目和設定，`init` 都會維持原樣。可以用 `--no-skill`、`--no-preview` 或 `--no-hook` 關掉其中一部分，用 `--sample` 加入虛構的示範工單和角色。接著在這個專案裡開啟 Claude Code，說「打開看板，開始監聽」。如果看板上還沒有工單，AI 會先問你想怎麼設定角色，再帶你走一遍「처음 해 보기」卡片。以後想換成較新的技能，刪掉 `.claude/skills/openticket/` 再執行一次 `init` 就好。
 
 ## 已經在進行中的專案
 
-跟 AI 說「把我們到目前為止做的事搬到看板上」。它會用 `openticket survey` 讀取你的文件和 git 歷史，把已完成的工作、進行中的工作和接下來要做的事，整理成一份草稿工單的樹狀圖給你看。你同意之後，它會用 `openticket import` 一次全部加進去。你的專案檔案只會被讀取，絕不會被修改。如果 `init` 在你的專案最上層發現 git 儲存庫或 Markdown 檔案，執行結束時就會建議你這麼做。
+跟 AI 說「把我們到目前為止做的事搬到看板上」。它會用 `openticket survey` 讀取你的文件和 git 歷史，把已完成的工作、進行中的工作和接下來要做的事，整理成一份草稿工單的樹狀圖給你看。你同意之後，它會用 `openticket import` 一次全部加進去。你的專案檔案只會被讀取，絕不會被修改。如果 `init` 在你的專案最上層發現 git 儲存庫或 Markdown 檔案，執行結束時就會建議你這麼做；在新看板上，AI 也會把它當成「처음 해 보기」卡片的一個步驟提出來。
 
 ## Git
 
@@ -260,7 +262,7 @@ my-project/
 
 <details><summary>執行 <code>init</code> 之後應該看到什麼？</summary>
 
-一個空看板，四欄和示範裡的一樣。想改欄名或欄數，跟 AI 說就行；第一張工單可以跟 AI 說「建一張工單」來建立，也可以用 `openticket new task "<title>"` 建立。
+一個空看板，四欄和示範裡的一樣，上面只有你和一個 AI 角色。接著你在 Claude Code 裡說「打開看板，開始監聽」，AI 會問你想怎麼設定角色，並加上「처음 해 보기」卡片。想改欄名或欄數，跟 AI 說就行。
 </details>
 
 <details><summary>要怎麼換連接埠？</summary>
@@ -290,7 +292,7 @@ my-project/
 
 <details><summary>多個 AI 角色可以同時工作嗎？</summary>
 
-可以。新看板一開始只有你和一個 AI 角色。用 `openticket people add` 新增更多角色；如果某個角色不需要自己的對話，可以用 `openticket people host` 讓另一個角色的對話代收它的訊息。每個對話以一個角色的身分監聽，接收傳給這個角色的內容。示範看板內建四個角色：企劃、網頁開發、伺服器開發和法務審查。
+可以。新看板一開始只有你和一個 AI 角色，其他角色由你自己新增並命名，可以請 AI 幫忙加，也可以用 `openticket people add`。角色只是看板上的一個名字：必須有對話以這個角色的身分監聽，或是另一個角色的對話用 `openticket people host` 代收它的訊息，它才會接到工作。Open ticket 從不自己開啟對話。每個對話以一個角色的身分監聽，接收傳給這個角色的內容。示範看板裡的四個角色，也就是企劃、網頁開發、伺服器開發和法務審查，是為了示範而虛構的。
 </details>
 
 <details><summary>可以從 Notion 或 Jira 匯入嗎？</summary>

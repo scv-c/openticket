@@ -41,38 +41,40 @@ Open ticket is also meant for the way more and more people work with AI, splitti
 
 # Quick start
 
-The demo board is the quickest way to try it, since it comes with sample tickets, a few comments and four AI roles already set up. You need Node 24 or newer and Claude Code. Open ticket is supported on macOS, and its screens are in Korean for now.
+You need Node 24 or newer and Claude Code. Open ticket is supported on macOS, and its screens are in Korean for now. First get the code, into any folder:
 
 ```bash
 git clone https://github.com/scv-c/openticket
+```
+
+Then set up a board in the project you want to manage, either by asking Claude Code or by hand. Both ways end in the same place: a board, the roles you chose, and a conversation taking each role's messages. Below, `<openticket>` is the folder you cloned, and `openticket` in a command is short for `node <openticket>/src/cli/main.js` (run `npm link` once in that folder to type it as is).
+
+| | Ask the AI | Or do it yourself |
+|---|---|---|
+| Create the board | Open Claude Code in your project (`claude` in a terminal, or open the folder in the Claude desktop app) and paste:<br>`Read <openticket>/skills/openticket/SKILL.md and set up Open ticket in this project` | In your project, run `openticket init` |
+| Open it | The AI starts the board's server and opens the board | Run `openticket serve` in your project and open the address it prints. The first time, a short tour shows where things are |
+| Roles | The AI asks whether one AI conversation should take everything or you'd like to split the work into roles, and uses the names you give. Nothing is named in advance | Add each role under a name you choose, for example `openticket people add design Designer`. The People screen (담당별) shows the command to copy |
+| Conversations | The AI listens in this conversation, and for the roles you add it either takes their messages here or helps you open a conversation for each | For each role, open Claude Code in your project and paste `Start listening on the openticket board as Designer (design)`, or let a listening role take its messages with `openticket people host design ai`. The People screen (담당별) shows which roles are listening |
+| First steps | The AI puts a card called "Open ticket 처음 해 보기" (trying Open ticket for the first time) on the board and walks you through its five steps, from putting your work on cards to asking about a card you just clicked | Say "Open the board and start listening" in that conversation, and on a board with no tickets yet the AI offers the same card |
+
+When the AI opens the board for you, it uses a link ending in `?session=…`. A session is one open AI conversation, and opening the board through this link tells the board which conversation your screen belongs to, so anything you do there that isn't meant for a particular role goes to that conversation. The Claude desktop app opens the link in its preview pane. In a terminal, paste it into your browser's address bar, and if you lose it, ask the AI to run `openticket url` again.
+
+If you get stuck, open Claude Code at the top of the cloned `openticket` folder and paste:
+
+```
+Read README.md and skills/openticket/SKILL.md, then help me set up Open ticket in my project at <path> and tell me what to click.
+```
+
+## See the screens first
+
+To look around before you connect an AI, start the demo board. Its tickets, comments and four AI roles (a planner, a web developer, a server developer and a legal reviewer) are made up for the demo. A board in your own project starts with only you and one AI, and any roles are yours to add and name.
+
+```bash
 cd openticket
 npm run demo
 ```
 
 `npm run demo` creates the board in `demo/openticket` and then starts the board's server in this terminal. Leave that terminal running (Ctrl+C stops the server) and open <http://127.0.0.1:4519>. You should see six cards in four columns: "할 일", "진행 중", "확인 필요" and "끝남", which mean to do, doing, review and done. The "내 차례" chip at the top shows four items, because the demo starts with a decision for you to make, two questions for you to answer and a finished task, T-15, waiting for your approval.
-
-## Connect your AI
-
-Next, connect a Claude Code conversation so it can listen to the board.
-
-1. Open a second terminal and go to the `demo` folder inside the clone; from the folder where you ran `git clone`, that is `cd openticket/demo`. Start Claude Code there with `claude`. In the Claude desktop app, open the `demo` folder instead.
-2. Paste this line:
-
-   ```
-   Open the board and start listening as the planner
-   ```
-
-   Because the demo has already put the Open ticket skill in that folder, the AI knows the commands. It sees that the server is running and connects to it instead of starting a second one. Then it starts listening: it runs a command in the background that returns as soon as something happens on the board, and the conversation stays free for anything else you want to ask in the meantime.
-3. The AI gives you a link ending in `?session=…`. A session is one open AI conversation, and opening the board through this link tells the board which conversation your screen belongs to. Anything you do there that isn't meant for a particular role, such as a change to a card nobody owns, then goes to this conversation. The Claude desktop app opens the link in its preview pane for you. In a terminal, paste it into your browser's address bar, and if you lose it, ask the AI to run `openticket url` again.
-4. On card T-12, "로그인 화면 기획" (login screen plan), click the comment pin, choose "기획자에게 묻기" (ask the planner) and send `Please make the button text shorter`.
-
-Within a second the conversation wakes up and starts on an answer, which it posts under your comment on the card. Once you see the answer there and "AI가 듣는 중" (an AI is listening) at the top right of the board, everything is connected.
-
-If you get stuck, open Claude Code or another coding agent at the top of the cloned `openticket` folder and paste:
-
-```
-Read README.md and skills/openticket/SKILL.md, run the Open ticket demo, connect yourself with the skill, and tell me what to click.
-```
 
 <br>
 
@@ -145,7 +147,7 @@ When a change would also cut other tickets short, the AI asks you first, for exa
 
 # Use it in your project
 
-Run `init` at the top of your project:
+In Quick start the AI runs `init` for you. To run it yourself, go to the top of your project:
 
 ```bash
 cd my-project
@@ -159,11 +161,11 @@ It installs four things and never overwrites what is already there, so running i
 - An `openticket` entry in `.claude/launch.json`, which lets the Claude desktop app open the board in its preview pane. The AI also finds the `openticket` command through this entry, so nothing has to be on your PATH.
 - A hook in `.claude/settings.json` that adds three short lines to each message you send: what the board is, the rule for recording work on it, and its current state, meaning the card you are looking at, the work in progress and how many items wait for you and for the AI. That is how work you ask for in the chat ends up on a ticket, with progress noted along the way and the evidence attached when the AI hands it in for review.
 
-`init` leaves the other entries and settings in those files as they are. Turn parts off with `--no-skill`, `--no-preview` or `--no-hook`, and add the demo tickets with `--sample`. Then open Claude Code in the project and say "Open the board and start listening". To get a newer skill later, delete `.claude/skills/openticket/` and run `init` again.
+`init` leaves the other entries and settings in those files as they are. Turn parts off with `--no-skill`, `--no-preview` or `--no-hook`, and add the made-up demo tickets and roles with `--sample`. Then open Claude Code in the project and say "Open the board and start listening". On a board with no tickets yet, the AI first asks how you want to set up roles and then walks you through the 처음 해 보기 card. To get a newer skill later, delete `.claude/skills/openticket/` and run `init` again.
 
 ## A project that is already under way
 
-Tell the AI "Move what we've done so far onto the board". It reads your docs and git history with `openticket survey` and shows you a tree of draft tickets for finished work, work in progress and what's next. Once you say yes, it adds them all at once with `openticket import`. Your project files are only read, never changed. If `init` finds a git repository or Markdown files at the top of your project, it suggests this when it finishes.
+Tell the AI "Move what we've done so far onto the board". It reads your docs and git history with `openticket survey` and shows you a tree of draft tickets for finished work, work in progress and what's next. Once you say yes, it adds them all at once with `openticket import`. Your project files are only read, never changed. If `init` finds a git repository or Markdown files at the top of your project, it suggests this when it finishes, and on a new board the AI offers it as a step of the 처음 해 보기 card.
 
 ## Git
 
@@ -260,7 +262,7 @@ In the `openticket/` folder of your project, as Markdown and JSON files plus Web
 
 <details><summary>What should I see after <code>init</code>?</summary>
 
-An empty board with the same four columns as the demo. Ask the AI to rename them or change how many there are, and make the first ticket by telling the AI "create a ticket" or with `openticket new task "<title>"`.
+An empty board with the same four columns as the demo, and only you and one AI role on it. When you then say "Open the board and start listening" in Claude Code, the AI asks how you want to set up roles and adds the 처음 해 보기 card. Ask the AI to rename the columns or change how many there are.
 </details>
 
 <details><summary>How do I change the port?</summary>
@@ -290,7 +292,7 @@ What you do is still saved and waits for the role it is meant for, and the board
 
 <details><summary>Can several AI roles work at the same time?</summary>
 
-Yes. A new board starts with you and one AI role. Add more with `openticket people add`, and if a role should not get a conversation of its own, let another role's conversation take its messages with `openticket people host`. Each conversation listens as one role and gets what is sent to that role. The demo board comes with four roles: a planner, a web developer, a server developer and a legal reviewer.
+Yes. A new board starts with you and one AI role, and you add and name any others, by asking the AI or with `openticket people add`. A role is a name on the board: it gets work only once a conversation listens as that role, or another role's conversation takes its messages with `openticket people host`. Open ticket never opens a conversation by itself. Each conversation listens as one role and gets what is sent to that role. The demo board's four roles, a planner, a web developer, a server developer and a legal reviewer, are made up for the demo.
 </details>
 
 <details><summary>Can I import from Notion or Jira?</summary>

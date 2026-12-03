@@ -91,6 +91,8 @@ export function toCards(state, viewer, archived = false) {
  * delivery: 받는 곳 정하기(규격 Ⅴ-3)의 받을 역할이 없는 일에 쓰는 config.local.json 의 기본 대화 · 기본 방식만(서버가 쓰는 값: 대화 번호가 될 수 없는
  *   기본 대화는 null). 명령 · 주소 · 포트는 화면으로 안 나감.
  * waiting: 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 글 수(쌓인 글).
+ * sample: 시연 보드(init --sample)면 true. place · command: 보드 폴더의 자리({project, board, path})와 이 컴퓨터에서 이 도구를 부르는
+ *   명령의 앞부분. 화면이 모르는 것이라 서버가 뜰 때 state 에 붙인 것을 그대로 실음(파일에는 안 적음).
  * @param {object} state 보드 한 판
  * @param {string} viewer 읽음 · 내 차례 · 새로 끝난 일을 셀 사람
  * @param {string} at 지금 시각(듣는 대화의 쉬는 중을 셈)
@@ -105,5 +107,6 @@ export function boardOf(state, viewer, at) {
     delivery: { defaultSession: isSession(state.local?.defaultSession) ? state.local.defaultSession : null, defaultMode: state.local?.defaultMode ?? 'session' },
     myTurnCount: myTurn(listRequests(state), viewer).length, reportCount: unseenReports(state, viewer).length,
     lastSeq: state.events.at(-1)?.seq ?? 0,
+    sample: state.config.sample === true, place: state.place, command: state.command,
   };
 }

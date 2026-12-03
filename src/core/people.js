@@ -15,7 +15,6 @@ const ACTIONS = ['add', 'rename', 'host', 'remove'];
 const idProblem = (id) => `역할 번호는 영어 소문자 2~16자, ${RESERVED.join(' · ')} 은 못 씀: ${id}`;
 const nameProblem = (id) => `참여자 ${id}의 이름은 12자 안의 한 줄 글`;
 const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && [...name.trim()].length <= 12;
-const isRoleId = (id) => typeof id === 'string' && ID.test(id) && !RESERVED.includes(id);
 
 /**
  * 참여자 검사(설정 검사의 한 부분). 번호 · 이름의 모양 규칙(영어 소문자 2~16자, 12자 안의 한 줄)은
@@ -96,9 +95,10 @@ export function nextSlot(people) {
 }
 
 /**
- * 참여자 바꾸기(명령 people, POST /api/people).
+ * 참여자 바꾸기(명령 people, 화면의 보드 설정. 둘 다 POST /api/people).
  * 기록은 config.changed {people: [전, 후]}. 빼기는 끝나지 않고 보관하지 않은 티켓의 담당을 넘겨받는 역할로 옮김(ticket.assigned).
  * 둘 다 사람 몫이 아니라 아무도 안 깨움(to null, wake none, 받을 역할 칸 없음).
+ * 규칙에 걸리면 details.reason 에 까닭 이름(규격 Ⅴ-1 의 표): 화면은 이 이름으로 자기 글을 고르고, 글(message)은 명령에 찍는 글 그대로.
  * @param {object} state 보드 한 판
  * @param {object} input 몸통
  * @param {'add'|'rename'|'host'|'remove'} input.action
@@ -118,34 +118,38 @@ export function changePeople(state, input, ctx) {
   if (!ACTIONS.includes(action)) fail('bad_request', `action은 ${ACTIONS.join(', ')} 가운데 하나`);
   const before = state.config.people;
   const old = before.find((p) => p.id === id);
-  const bad = (message) => fail('invalid_field', message, { field: 'people' });
+  const bad = (reason, message) => fail('invalid_field', message, { field: 'people', reason });
   const set = (patch) => before.map((p) => (p.id === id ? Object.fromEntries(Object.entries({ ...p, ...patch }).filter(([, value]) => value != null)) : p));
+  // 이 역할이 대신 받고 있는 역할들(맡기기 · 빼기를 막음)
+  const hosted = before.filter((p) => p.host === id && !p.handover).map((p) => p.id);
   let after;
   if (action === 'add') {
-    if (!isRoleId(id)) bad(idProblem(id));
-    if (old && !old.handover) bad(`이미 있는 역할: ${id}`);
-    if (!isName(name)) bad(nameProblem(id));
+    if (typeof id !== 'string' || !ID.test(id)) bad('id_format', idProblem(id));
+    if (RESERVED.includes(id)) bad('id_reserved', idProblem(id));
+    if (old && !old.handover) bad('id_taken', `이미 있는 역할: ${id}`);
+    if (!isName(name)) bad('name_format', nameProblem(id));
     after = old ? set({ name: name.trim(), handover: null, host })
       : [...before, { id, name: name.trim(), kind: 'ai', color: nextSlot(before), ...(host != null && { host }) }];
   } else {
-    if (!old || old.kind !== 'ai') fail('not_found', `없는 역할: ${id}`);
-    if (old.handover) bad(`이미 뺀 역할: ${id}`);
+    if (!old || old.kind !== 'ai') fail('not_found', `없는 역할: ${id}`, { reason: 'id_unknown' });
+    if (old.handover) bad('id_removed', `이미 뺀 역할: ${id}`);
     if (action === 'rename') {
-      if (!isName(name)) bad(nameProblem(id));
+      if (!isName(name)) bad('name_format', nameProblem(id));
       after = set({ name: name.trim() });
     } else if (action === 'host') {
       after = set({ host });
     } else {
-      if (!before.some((p) => p.kind === 'ai' && !p.handover && p.id !== id)) bad('마지막 AI 역할은 뺄 수 없음');
-      const hosted = before.filter((p) => p.host === id && !p.handover).map((p) => p.id);
-      if (hosted.length) bad(`${id}은(는) 다른 역할을 맡고 있음: ${hosted.join(', ')}. 먼저 people host 로 옮겨 주세요`);
-      if (to == null) bad('넘겨받을 역할을 --to 로 밝혀 주세요');
+      if (!before.some((p) => p.kind === 'ai' && !p.handover && p.id !== id)) bad('last_ai', '마지막 AI 역할은 뺄 수 없음');
+      if (hosted.length) bad('hosting', `${id}은(는) 다른 역할을 맡고 있음: ${hosted.join(', ')}. 먼저 people host 로 옮겨 주세요`);
+      if (to == null) bad('handover_missing', '넘겨받을 역할을 --to 로 밝혀 주세요');
       // 이 역할로 넘겨져 있던 뺀 역할도 새로 넘겨받는 역할로(넘김은 한 걸음)
       after = set({ handover: to, host: null }).map((p) => (p.handover === id ? { ...p, handover: to } : p));
     }
   }
+  // 설정 검사에 걸린 까닭: 바꾸기 전 참여자가 이미 틀렸으면(손으로 고친 설정. 서버는 그런 설정으로 안 뜸) people_invalid,
+  // 아니면 이 몸통 탓이라 빼기는 넘겨받을 역할, 더하기 · 맡기기는 맡을 역할(맡기려는 역할이 다른 역할을 대신 받고 있으면 hosting)
   const problem = checkPeople(after);
-  if (problem) bad(problem);
+  if (problem) bad(checkPeople(before) ? 'people_invalid' : action === 'remove' ? 'handover_invalid' : hosted.length ? 'hosting' : 'host_invalid', problem);
 
   const config = { ...state.config, people: after };
   const envelope = (type, ticket, data) => ({ at: ctx.at, type, ticket, by: ctx.by ?? null, via: ctx.via, session: ctx.session ?? null, to: null, wake: 'none', data });

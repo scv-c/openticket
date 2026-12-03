@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="fonts/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="turn.css">
+<link rel="stylesheet" href="tour.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -23,9 +24,12 @@
 
 <nav class="groups" id="groups" aria-label="상위 일로 거르기"></nav>
 
+<!-- 빈 보드 글: 놓을 카드가 없을 때만(app.js 가 채움) -->
+<section class="start" id="start" hidden><div class="start-box"></div></section>
+
 <main class="board" id="board" aria-label="작업 보드"><p class="board-note">보드를 읽는 중</p></main>
 
-<!-- 꼬리말: 저작권 한 줄(네 화면 같음) -->
+<!-- 꼬리말: 자료 자리 한 줄(topbar.js 가 넣음) + 저작권 한 줄(네 화면 같음) -->
 <footer class="footer">Copyright © 2026 scv-c</footer>
 
 <!-- 되돌리는 이유: 확인 필요 → 진행 중으로 옮길 때 보내기 전에 물음 -->

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { changePeople, checkPeople, nextSlot, rolesHeardBy } from '../src/core/people.js';
 import { checkConfig } from '../src/core/tickets.js';
 import { eventLine } from '../src/core/events.js';
+import { startServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG, initBoard, readConfig } from '../src/store/board.js';
 import { ctx, sampleBoard, tempDir } from './helpers.js';
 
@@ -158,4 +159,60 @@ test('people remove: 줄은 남기고 handover. 끝나지 않은 티켓의 담�
   ]);
   const back = changePeople(board, { action: 'add', id: 'legal', name: '법무' }, ctx('plan'));
   assert.deepEqual(back.answer.person, { id: 'legal', name: '법무', kind: 'ai' });
+});
+
+// 화면(보드 설정)도 POST /api/people 를 부름(사람 me). 틀리면 details.reason 의 까닭 이름으로 화면이 자기 글을 고름(규격 Ⅴ-1 의 표)
+test('POST /api/people 를 화면처럼 부르면 me 의 config.changed. 틀리면 까닭마다 details.reason 의 이름이 답에 실림, 글은 명령의 글 그대로', async () => {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  const server = await startServer({ dir, port: 0 });
+  try {
+    const call = (method, path, body) => fetch(`http://127.0.0.1:${server.port}${path}`, {
+      method, headers: { 'content-type': 'application/json', 'x-openticket-via': 'browser' }, body: body && JSON.stringify(body),
+    }).then((r) => r.json());
+    const why = async (body) => {
+      const { error } = await call('POST', '/api/people', body);
+      return [error.code, error.details.reason, error.details.field];
+    };
+    // 새 보드는 AI 하나: 마지막 AI 역할은 못 뺌
+    assert.deepEqual(await why({ action: 'remove', id: 'ai', to: 'ai' }), ['invalid_field', 'last_ai', 'people']);
+    // 판: design 은 ai 가 대신 받고(ai 가 design 을 맡음), qa 는 뺀 역할
+    for (const body of [{ action: 'add', id: 'design', name: '디자인', host: 'ai' }, { action: 'add', id: 'qa', name: '검수' }, { action: 'remove', id: 'qa', to: 'ai' }]) {
+      assert.equal((await call('POST', '/api/people', body)).ok, true, JSON.stringify(body));
+    }
+    const added = (await call('GET', '/api/events')).data.find((e) => e.type === 'config.changed');
+    assert.deepEqual([added.by, added.via, added.to, added.wake], ['me', 'browser', null, 'none']);
+
+    const cases = [
+      ['id_format', { action: 'add', id: 'Design', name: '디자인' }],
+      ['id_format', { action: 'add', id: 'd', name: '디' }],
+      ['id_reserved', { action: 'add', id: 'all', name: '모두' }],
+      ['id_taken', { action: 'add', id: 'design', name: '또' }],
+      ['name_format', { action: 'add', id: 'dev', name: '열세 글자가 넘는 개발 담당자' }],
+      ['name_format', { action: 'rename', id: 'design', name: '두\n줄' }],
+      ['host_invalid', { action: 'add', id: 'dev', name: '개발', host: 'design' }],
+      ['host_invalid', { action: 'host', id: 'design', host: 'design' }],
+      ['host_invalid', { action: 'host', id: 'design', host: 'qa' }],
+      ['hosting', { action: 'host', id: 'ai', host: 'design' }],
+      ['hosting', { action: 'remove', id: 'ai', to: 'design' }],
+      ['id_removed', { action: 'rename', id: 'qa', name: '검수' }],
+      ['handover_missing', { action: 'remove', id: 'design' }],
+      ['handover_invalid', { action: 'remove', id: 'design', to: 'qa' }],
+      ['handover_invalid', { action: 'remove', id: 'design', to: 'me' }],
+    ];
+    for (const [reason, body] of cases) assert.deepEqual(await why(body), ['invalid_field', reason, 'people'], JSON.stringify(body));
+    for (const id of ['nobody', 'me']) assert.deepEqual(await why({ action: 'rename', id, name: '누구' }), ['not_found', 'id_unknown', undefined]);
+    // 몸통의 모양이 틀린 것에는 까닭 이름이 없음
+    assert.deepEqual(await why({ action: 'fly', id: 'ai' }), ['bad_request', undefined, undefined]);
+    // 글은 명령의 글 그대로
+    assert.equal((await call('POST', '/api/people', { action: 'remove', id: 'design' })).error.message, '넘겨받을 역할을 --to 로 밝혀 주세요');
+  } finally {
+    await server.close();
+  }
+});
+
+test('바꾸기 전의 참여자가 이미 틀린 설정(손으로 고침, 서버 없이 친 명령)이면 까닭 이름은 people_invalid', () => {
+  const broken = { ...fresh, config: { ...fresh.config, people: [ME, AI, { ...AI, id: 'plan' }, { ...AI, id: 'plan', name: '또' }] } };
+  assert.throws(() => changePeople(broken, { action: 'rename', id: 'ai', name: '에이아이' }, ctx('ai')),
+    (e) => e.code === 'invalid_field' && e.details.reason === 'people_invalid' && e.message === '참여자 번호가 겹침: plan');
 });

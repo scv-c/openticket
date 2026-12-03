@@ -6,6 +6,7 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
+import { shellWord } from '../src/server/server.js';
 import { tempDir } from './helpers.js';
 
 // init 이 보드 폴더의 부모(프로젝트)에 스킬, 미리보기 설정 한 항목, 훅 한 항목을 깖. 다시 돌려도 안 덮어씀
@@ -115,7 +116,34 @@ test('문서나 git 이 이미 있는 프로젝트면 끝에 옮기는 법 한 �
   const dir = await project();
   await writeFile(join(dir, 'README.md'), '# 내 앱\n');
   const out = init(dir, '--no-skill', '--no-preview', '--no-hook');
-  assert.match(out, /\n이미 진행 중인 프로젝트예요\. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요\n$/);
+  assert.match(out, /\n이미 진행 중인 프로젝트예요\. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요\n다음\(AI와 함께\)/);
   assert.equal(existsSync(join(dir, 'openticket', 'tickets', 'M-1.md')), false);
-  assert.doesNotMatch(init(dir, '--no-skill', '--no-preview', '--no-hook'), /이미 진행 중인 프로젝트/);
+  assert.doesNotMatch(init(dir, '--no-skill', '--no-preview', '--no-hook'), /이미 진행 중인 프로젝트|다음\(/);
+});
+
+// 처음 쓰는 사람의 다음 걸음 두 줄(새 보드이고 --sample 이 아닐 때만, 맨 끝): AI 와 함께 · 직접. 직접 줄의 명령은 같은 터미널에서 그대로 치면 되는 꼴
+const next = (where, board = '') => `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요\n`
+  + `다음(직접): node ${shellWord(MAIN)} serve${board} 로 보드를 띄우고 찍힌 주소를 여세요. 역할과 대화는 화면의 담당별에서 정해요\n`;
+const bare = (cwd, ...args) => init(cwd, '--no-skill', '--no-preview', '--no-hook', ...args);
+const configOf = async (dir) => JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+
+test("init 끝의 '다음' 두 줄: 새 보드 · 진행 중인 프로젝트(옮기는 법 줄 뒤)에만. 이미 있는 보드 · 시연 보드는 안 찍고, 시연 보드는 설정에 sample", async () => {
+  const fresh = await project();
+  const out = init(fresh);
+  assert.ok(out.endsWith(`(UserPromptSubmit)\n${next('이 폴더')}`), out);
+  assert.doesNotMatch(init(fresh), /다음\(/);
+  assert.equal((await configOf(join(fresh, 'openticket'))).sample, undefined);
+
+  const ongoing = await project();
+  await mkdir(join(ongoing, '.git'));
+  assert.ok(bare(ongoing).endsWith(`라고 하면 돼요\n${next('이 폴더')}`));
+
+  const demo = await project();
+  assert.doesNotMatch(init(demo, '--sample'), /다음\(/);
+  assert.equal((await configOf(join(demo, 'openticket'))).sample, true);
+
+  // 보드가 이 폴더의 openticket 이 아니면(--board) 그 자리를 넣음: 프로젝트 폴더와 serve 의 --board
+  const away = await project();
+  assert.ok(bare(away, '--board', 'demo/openticket').endsWith(`\n${next('demo 폴더', ' --board demo/openticket')}`));
+  assert.ok(bare(away, '--board', 'my board').endsWith(`\n${next('이 폴더', " --board 'my board'")}`));
 });

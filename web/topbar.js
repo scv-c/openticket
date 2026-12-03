@@ -1,19 +1,25 @@
-/* 맨 위 막대(네 화면 같음): 이름(마크와 Open ticket) · 보기 바꾸기 · 보고 있는 카드 · 내 차례 · 안 읽은 댓글 · 새로 끝난 일 · 점검 문제(뒤의 둘은 있을 때만) · 듣는 중.
+/* 맨 위 막대(네 화면 같음): 이름(마크와 Open ticket) · 보기 바꾸기 · 보고 있는 카드 · 내 차례 · 안 읽은 댓글 · 새로 끝난 일 · 점검 문제(뒤의 둘은 있을 때만)
+   · AI 연결 칩(누르면 연결 창, connect.js) · 도움말 단추(사용법 다시 보기).
+   막대 밖의 네 화면 공통도 여기서: 막대 바로 아래 시연 보드 띠, 꼬리말의 자료 자리 한 줄, [복사] 단추.
    실시간 줄(SSE)도 여기서 받음: 가리키기 · 듣는 세션은 보드 한 판에 바로 넣고 막대를 다시 그리며, 화면에는 훅으로 알림.
    설정이 바뀌면(config) 보드를 다시 읽음: 칸 · 확인 방식은 보드 답에 있어 화면마다 그것으로 다시 그림.
    mountTopbar(page) 의 page(화면이 넘기는 것):
    - board() 보드 한 판, unread() 안 읽은 댓글 수, reload() 다시 읽기(묶어서 부름)
    - onViewing(id) '보고 있는 카드' 칩을 누르면, onUnread() '안 읽은 댓글' 칩을 누르면
    - onEvent(event) · onPointer() · onListeners() 실시간 줄의 이벤트 · 가리키기 · 듣는 대화가 오면(셋 다 없어도 됨)
+   - onHelp() 도움말 단추를 누르면(보드만. 없으면 보드로 가서 화면 안내를 띄움)
    돌려주는 것: render() 막대를 다시 그림 */
 import * as api from './api.js';
-import { personOf, subjectParticle, countOf } from './model.js';
-import { escapeHtml, showError } from './ui.js';
+import { personOf, countOf, listenChip, placeOf } from './model.js';
+import { escapeHtml, showError, copyOnClick } from './ui.js';
 import { mountTurns } from './turn.js';
 import { mountReports } from './report.js';
 import { mountCheck } from './check.js';
+import { mountConnect } from './connect.js';
 
-const VIEWS = [['index.html', '보드'], ['gantt.html', '일정'], ['people.html', '작업자별']];
+const VIEWS = [['index.html', '보드'], ['gantt.html', '일정'], ['people.html', '담당별']];
+const BAND = '티켓 · 댓글 · 역할 모두 보여 드리려고 지어낸 예시예요. 내 프로젝트의 보드는 나와 AI 둘로 시작하고, 역할은 직접 이름 지어 더해요. '
+  + "시작하는 법은 설명서의 '바로 해 보기'에 있어요.";
 
 export function mountTopbar(page) {
   const bar = document.getElementById('topbar');
@@ -30,9 +36,12 @@ export function mountTopbar(page) {
       <button class="chip" id="reports" type="button" hidden></button>
       <button class="chip is-pending" id="check" type="button" hidden></button>
     </div>
-    <span class="listening is-off" id="listening" role="status">
-      <span class="listen-dot"></span><span class="listening-text">서버에 잇는 중</span>
-    </span>`;
+    <div class="top-end">
+      <button class="chip listening is-off" id="listening" type="button">
+        <span class="listen-dot"></span><span class="listening-text" aria-live="polite">서버에 잇는 중</span>
+      </button>
+      <button class="help-btn" id="help" type="button" aria-label="사용법 다시 보기" title="사용법 다시 보기">?</button>
+    </div>`;
   const viewing = bar.querySelector('#viewing');
   const turnChip = bar.querySelector('#turn');
   const unreadChip = bar.querySelector('#unread');
@@ -44,6 +53,21 @@ export function mountTopbar(page) {
   let live = false;
   let greeted = false;  // 첫 hello 를 받았나
   let helloSeq = null;  // 첫 읽기 중에 온 hello 의 마지막 차례 번호
+  const connect = mountConnect(listening, { board: page.board, live: () => live });
+
+  /* 시연 보드 띠: 맨 위 막대 바로 아래, 쪽의 흐름 안(붙박지 않고 닫는 단추 없음). 보드 답의 sample 이 true 일 때만 */
+  const band = document.createElement('p');
+  band.className = 'band';
+  band.hidden = true;
+  band.innerHTML = `<span class="band-tag">시연 보드</span>${BAND}`;
+  bar.after(band);
+  /* 자료 자리 한 줄: 꼬리말의 저작권 줄 바로 위. 보드 답의 place 가 있을 때만(옛 서버는 감춤), 폴더에 마우스를 올리면 절대 경로 */
+  const footer = document.querySelector('.footer');
+  const where = document.createElement('p');
+  where.className = 'place';
+  where.hidden = true;
+  footer?.prepend(where);
+  document.addEventListener('click', copyOnClick);
 
   /* 칩: 보고 있는 카드(나의 가리키기), 내 차례(보드 답의 myTurnCount, 기다리면 테두리 진하게), 안 읽은 댓글(화면이 셈),
      새로 끝난 일(보드 답의 reportCount, report.js), 점검 문제(check.js).
@@ -68,28 +92,45 @@ export function mountTopbar(page) {
     reports.render();
     check.take(data.check);
     renderListening();
+    band.hidden = data.sample !== true;
+    renderPlace(data);
   }
 
-  /* 듣는 중: 적는 AI 가 있으면 "기획자가 적는 중", 듣는 AI 가 있으면 "AI가 듣는 중", 없으면 "듣는 AI 없음", 끊기면 "다시 잇는 중".
+  /* AI 연결 칩(model.js 의 listenChip): 적는 AI 는 그 역할 색 점, 듣는 대화가 있으면 번지는 점, 그 밖은 흐린 점.
+     듣는 대화도 정해 둔 명령 · 주소도 없으면 테두리를 진하게('내 차례'가 기다릴 때와 같은 모양, 알림 빨강은 안 씀). 열린 연결 창도 다시 그림.
      댓글 칸의 '닿는 대화' 줄(composer.js)도 듣는 대화를 보므로 함께 알림(listeners-changed) */
   function renderListening() {
     document.dispatchEvent(new Event('listeners-changed'));
-    const listeners = page.board()?.listeners ?? [];
-    const writer = listeners.find(listener => listener.state === 'writing');
-    const anyone = listeners.some(listener => listener.state === 'listening');
-    let text = '듣는 AI 없음';
-    if (!live) text = '다시 잇는 중';
-    else if (writer) text = `${person(writer.as).name}${subjectParticle(person(writer.as).name)} 적는 중`;
-    else if (anyone) text = 'AI가 듣는 중';
-    const busy = live && Boolean(writer);
-    listening.classList.toggle('is-busy', busy);
-    listening.classList.toggle('is-off', !live || (!writer && !anyone));
-    if (busy) listening.style.setProperty('--dot', person(writer.as).color); else listening.style.removeProperty('--dot');
-    listening.querySelector('.listening-text').textContent = text;
+    const data = page.board();
+    if (!data && live) return;  // 이어졌지만 보드 답이 아직 없으면 "서버에 잇는 중" 그대로
+    const chip = listenChip({ live, listeners: data?.listeners ?? [], person, delivery: data?.delivery });
+    listening.classList.toggle('is-busy', chip.state === 'writing');
+    listening.classList.toggle('is-off', !['writing', 'listening'].includes(chip.state));
+    listening.classList.toggle('is-pending', chip.state === 'none');
+    if (chip.state === 'writing') listening.style.setProperty('--dot', person(chip.role).color); else listening.style.removeProperty('--dot');
+    listening.querySelector('.listening-text').textContent = chip.text;
+    connect.render();
+  }
+
+  /* 자료 자리 한 줄: "티켓은 이 컴퓨터의 my-project/openticket 폴더에 …". 서버가 준 이름 · 경로는 글로만 넣음 */
+  function renderPlace(data) {
+    const place = placeOf(data);
+    const key = place ? `${place.folder}\n${place.path}` : '';
+    if (where.dataset.key === key) return;
+    where.dataset.key = key;
+    where.hidden = !place;
+    if (!place) return;
+    const folder = document.createElement('span');
+    folder.className = 'place-folder';
+    folder.textContent = place.folder;
+    if (place.path) folder.title = place.path;
+    where.replaceChildren('티켓은 이 컴퓨터의 ', folder, ' 폴더에 글 파일로 있어요. Open ticket은 이 폴더를 다른 곳에 올리지 않아요.');
   }
 
   viewing.addEventListener('click', () => page.onViewing(page.board()?.pointer?.me?.ticket));
   unreadChip.addEventListener('click', () => page.onUnread());
+  // 도움말: 보드면 화면 안내를 바로, 다른 화면이면 보드로 가서 띄움(#tour)
+  bar.querySelector('#help').addEventListener('click', () => (page.onHelp ? page.onHelp() : location.assign(`${api.withSession('index.html')}#tour`)));
 
   /* 실시간 줄: hello(다시 붙음) · event(누가 무엇을 함, 보드 점검 포함) · config(설정이 바뀜) · seen(새로 끝난 일을 봄) · pointer(가리키기) · listeners(듣는 세션) · error.
      줄은 같은 주소의 탭들이 나눠 씀(stream.js): 이끄는 탭이 바뀌거나 다시 붙으면 hello 가 옴.
@@ -130,10 +171,14 @@ export function mountTopbar(page) {
     renderListening();
   });
 
-  // 맨 위 막대 높이 기록(카드 · 칸으로 갈 때 막대 밑으로 숨지 않게)
-  new ResizeObserver(() => {
-    document.documentElement.style.setProperty('--topbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
-  }).observe(bar);
+  // 높이 기록: 맨 위 막대(카드 · 칸으로 갈 때 막대 밑으로 숨지 않게), 시연 띠 · 꼬리말(보드의 칸 띠가 꼬리말까지 첫 화면 안에 들게. 숨으면 0)
+  const sizes = new ResizeObserver(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--topbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    root.setProperty('--band-h', `${Math.ceil(band.getBoundingClientRect().height)}px`);
+    if (footer) root.setProperty('--footer-h', `${Math.ceil(footer.getBoundingClientRect().height)}px`);
+  });
+  [bar, band, footer].forEach(node => node && sizes.observe(node));
 
   return { render };
 }

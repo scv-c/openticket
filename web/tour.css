@@ -1,0 +1,48 @@
+/* 처음 한 번의 화면 안내(tour.js, 보드만): 화면 전체를 덮는 모달 창 하나 안에 밝힌 구멍과 설명 창.
+   자리(구멍의 위치 · 크기 · 모서리, 설명 창의 위치)는 tour.js 가 셈. 값은 style.css 의 토큰 이름으로만 씀 */
+
+/* 안내하는 동안 뒤 화면은 굴러가지 않음(가리키는 곳으로 굴리는 것은 tour.js 가 함) */
+html:has(.tour[open]) { overflow: hidden; }
+
+/* 덮개 색: 밝은 바탕은 글자색 50%. 어두운 바탕에서 글자색은 밝아 화면이 뿌옇게 밝아지므로 바탕색 72%(어둡게 덮음) */
+.tour {
+  --veil: color-mix(in srgb, var(--brand-text) 50%, transparent);
+  position: fixed; inset: 0;
+  width: auto; height: auto; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow: hidden;
+  background: transparent; color: var(--brand-text);
+}
+[data-theme="dark"] .tour { --veil: color-mix(in srgb, var(--brand-bg) 72%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tour { --veil: color-mix(in srgb, var(--brand-bg) 72%, transparent); }
+}
+.tour::backdrop { background: transparent; }
+
+/* 덮개: 가리키는 곳만 뚫고 나머지를 덮음(구멍의 그림자). 장을 넘기면 0.2초에 옮겨 감, 처음 장은 그 자리에 바로 */
+.tour-hole {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  box-shadow: 0 0 0 200vmax var(--veil);
+  transition: transform .2s ease, width .2s ease, height .2s ease, border-radius .2s ease;
+}
+.tour.is-still .tour-hole { transition: none; }
+
+/* 설명 창: 떠 있는 창과 같은 면 · 선 · 모서리 · 그림자. 폭 320px(좁으면 쪽 폭 - 32px), 안쪽 16px. 제목 15px · 700, 글 14px */
+.tour-box {
+  position: absolute; left: 0; top: 0;
+  width: min(320px, calc(100vw - 32px)); padding: 16px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg);
+  background: var(--brand-surface); box-shadow: var(--brand-shadow);
+}
+.tour-title { margin: 0; font-size: var(--brand-size-lead); font-weight: 700; line-height: 1.35; }
+.tour-text { margin: 6px 0 0; font-size: var(--brand-size-body); line-height: 1.45; }
+
+/* 단추 줄: 쪽수 "2/5" · [건너뛰기](글 단추) · [다음](주 단추) */
+.tour-actions { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.tour-count { margin-right: auto; font-size: var(--brand-size-xs); color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+.tour-skip {
+  min-height: 36px; padding: 0 10px;
+  border: 0; border-radius: var(--brand-radius-md); background: transparent;
+  font-size: var(--brand-size-body); font-weight: 600; color: var(--brand-text-muted);
+}
+.tour-skip:hover { background: color-mix(in srgb, var(--brand-text) 6%, transparent); color: var(--brand-text); }
+.tour-skip[hidden] { display: none; }
