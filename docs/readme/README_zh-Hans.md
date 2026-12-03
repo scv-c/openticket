@@ -1,0 +1,343 @@
+<div align="center">
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+  </picture>
+</p>
+
+[English](../../README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+
+Open ticket, Manage projects with AI!
+
+</div>
+
+# Open ticket
+
+**Open ticket** 是一个让你和 Claude Code 一起工作的任务看板。看板显示在 Claude 桌面应用的预览窗格或浏览器标签页里，而你已经开着的 Claude Code 对话会在一旁监听，随时等着看板上的动静。你在卡片上发评论、移动卡片或修改截止日期，那个对话都会知道，所以你不必再到聊天里描述一遍刚才在屏幕上做了什么。AI 也会在看板上回应你。它通过 Open ticket 的命令来工作，发出的评论、新建的工单和状态变更，都会随着它的操作即时出现在你的屏幕上。
+
+一块看板上只有一个人，也就是你，AI 角色则可以按需设置，比如策划和服务器开发。每个角色都在各自的对话里监听，也可以让一个对话代收另一个角色的消息。你在卡片上做的事，会送到负责这张卡片的角色，或是你在评论里指定的角色，也就总会落在已经掌握上下文的对话里。你和 AI 还能看到对方正在看哪张卡片（对 AI 来说，就是它最后读过或改过的那张工单），所以不用报工单编号，一句“把这个推到周五”就够了。AI 需要你做决定或回答问题时，会在卡片上发问，而屏幕顶部的“내 차례”（轮到我）标签会把所有等你处理的事汇总在一起。
+
+工单就是你项目里 `openticket/` 文件夹中的 Markdown 文件。你可以像对待其他代码一样阅读、diff 和提交它们，就算哪天不再用 Open ticket，这些文件也照样能读。Open ticket 本身只靠 Node 运行，不需要安装任何依赖包。
+
+![看板：四列卡片。你正在看的卡片是蓝色边框，服务器开发 AI 正在看的卡片是绿色边框](../../docs/images/board.png)
+
+这是演示看板。标着 나（“我”）的蓝色边框就是你正在看的卡片，绿色边框则是服务器开发 AI 正在看的卡片。卡片角上的图钉各挂着一串评论，图钉上出现红色的 ! 就表示其中还有未读的评论。
+
+<br>
+
+# 为什么说 Open ticket 对 AI 友好
+
+我们用过的 AI 工具和控制台，大多只支持一个方向：把 AI 做了什么展示给你，并保持更新。另一个方向是缺的：你在那个界面上改了什么，没有任何东西会把它带回 AI 正在工作的那个对话。它们大多是 SaaS 产品，或者是工作方式已经固定的项目管理服务；AI 可以往里面推送更新，它们却没有办法进入 AI 的对话。Open ticket 补上的正是这个缺失的方向：从看板回到正在工作的那个对话。
+
+我们希望各行各业的人都不必先学会项目管理工具，只要跟自己的 AI 说说话，就能开一块自己的看板来管项目。目前安装 Open ticket 还需要用到终端，但装好之后，日常的记录工作就由 AI 用简单的命令来完成：创建工单、移动工单、写下进度；你则盯着看板，指指卡片，写写评论，最后拍板。
+
+Open ticket 也是为越来越多人使用 AI 的方式而设计的：把工作分给好几个 AI 角色，或者用一套自己的个人 AI 环境。每个 AI 角色都在各自的对话里监听，并通过技能文件了解这块看板。每个操作都是一条普通的 shell 命令，每张工单都是你项目里的一个文本文件，所以这块看板本来就是要和这样的环境放在一起用的。
+
+<br>
+
+# 快速开始
+
+想试一试的话，最快的办法是用演示看板，因为里面已经准备好了示例工单、几条评论和四个 AI 角色。你需要 Node 24 或更高版本，以及 Claude Code。Open ticket 支持 macOS，界面目前是韩语的。
+
+```bash
+git clone https://github.com/scv-c/openticket
+cd openticket
+npm run demo
+```
+
+`npm run demo` 会在 `demo/openticket` 里创建看板，然后在这个终端里启动看板的服务器。让这个终端保持运行（按 Ctrl+C 会停止服务器），再打开 <http://127.0.0.1:4519>。你应该能看到四列共六张卡片，四列分别是“할 일”“진행 중”“확인 필요”和“끝남”，意思是待办、进行中、待确认和已完成。顶部的“내 차례”标签显示有四项，因为演示一开始就为你准备了一个要做的决定、两个要回答的问题，以及一个等你批准的已完成任务 T-15。
+
+## 连接你的 AI
+
+接下来，连接一个 Claude Code 对话，让它监听看板。
+
+1. 再打开一个终端，进入克隆下来的仓库里的 `demo` 文件夹；如果你在执行 `git clone` 的那个文件夹里，就是 `cd openticket/demo`。然后在那里用 `claude` 启动 Claude Code。如果用的是 Claude 桌面应用，就改为打开 `demo` 文件夹。
+2. 粘贴下面这一行：
+
+   ```
+   打开看板，以策划的身份开始监听
+   ```
+
+   演示已经把 Open ticket 技能放进了这个文件夹，所以 AI 知道该用哪些命令。它会发现服务器已经在运行，于是直接连上去，而不是再启动一个。接着它开始监听：在后台运行一条命令，看板上一有动静，这条命令就会返回；在此期间对话并不会被占住，你想问别的随时可以问。
+3. AI 会给你一个以 `?session=…` 结尾的链接。session 指的是一个打开着的 AI 对话；通过这个链接打开看板，看板就能知道你的屏幕属于哪个对话。之后，你在那里做的事，凡是不针对某个特定角色的，比如改动一张没人负责的卡片，都会发到这个对话。Claude 桌面应用会替你在预览窗格里打开这个链接。如果用的是终端，就把链接粘贴到浏览器的地址栏；链接要是找不到了，就让 AI 再运行一次 `openticket url`。
+4. 在 T-12 卡片“로그인 화면 기획”（登录页面策划）上点评论图钉，选择“기획자에게 묻기”（向策划提问），然后发送 `请把按钮文字改短一点`。
+
+不到一秒，对话就会被唤醒并开始回答，写好的回答会贴在卡片上你的评论下面。等你在那里看到回答，看板右上角也显示“AI가 듣는 중”（有 AI 正在监听），就说明一切都连好了。
+
+如果卡住了，就在克隆下来的 `openticket` 文件夹顶层打开 Claude Code 或其他 AI 编程助手，然后粘贴：
+
+```
+阅读 docs/readme/README_zh-Hans.md 和 skills/openticket/SKILL.md，启动 Open ticket 演示，用技能把你自己连上，然后告诉我该点哪里。
+```
+
+<br>
+
+# 一个来回的流程
+
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="一个来回：你在看板上的操作经过本地服务器，传到它对应的 AI 对话；AI 用命令回应，回应会立刻出现在你的看板上；每张工单始终是你项目里的纯文本文件"></p>
+
+看板和你的对话之间，只隔着你自己电脑上的一个小服务器。AI 开始监听时，会让 `openticket wait` 在后台运行，这条命令会一直等着，直到你在看板上有所操作。随后服务器记录下你的操作，输出一行说明，并结束这条命令。每当对话里的某条后台命令结束，Claude Code 就会唤醒这个对话，于是 AI 读到那一行，用 Open ticket 命令作出回应，再重新开始等待；与此同时，服务器会把结果显示在你的屏幕上。
+
+评论、在选项中做出的选择和批准，都会立刻唤醒对话。移动卡片、修改日期等其他编辑，则会等你停手三秒后再一起送达，所以就算你重新排列了五张卡片，AI 也只会被唤醒一次。等待本身不花任何成本，每次唤醒则是那个对话里普通的一轮，和其他消息一样计入你的用量。
+
+AI 做的改动从不唤醒任何人，这样两个 AI 角色就不会互相触发、陷入无休止的循环。AI 角色之间仍然可以在卡片上给对方留评论，对方会在下次被唤醒时读到。
+
+服务器会把每个事件按顺序写进 `openticket/events.jsonl`，并记住每个角色读到了哪里。停止监听了一阵子的对话，或者同一角色新开的对话，只要重新开始监听，就能马上收到错过的内容。
+
+Open ticket 不使用 MCP。MCP 让 AI 能调用服务器的工具，却没有给服务器任何办法，去让一个空闲的对话开始新的一轮，或者新开一个对话。如果走 MCP，AI 要等到下次自己决定去检查看板时，才会知道你在屏幕上做了什么。
+
+<br>
+
+# 哪些内容会离开你的电脑
+
+看板的服务器只监听 `127.0.0.1`，所以其他机器连不上它，它自己也不会往外发送任何东西。页面同样不会向互联网发请求，连字体都是随代码一起提供的。不过，你的 AI 从看板上读到的内容确实会离开你的电脑：这些内容会和对话的其余部分一起发送到你使用的 AI 服务，其中也包括钩子给你发出的每条消息附上的三行简短说明（见“在你的项目里使用”）。
+
+如果有些事件没有任何正在监听的对话来接收，你还可以让 Open ticket 把它们转交给 `openticket/config.local.json` 里设定的命令或网址。它会运行那条命令，把事件以 JSON 形式传给命令的标准输入，或者把同样的 JSON 以 POST 请求发到那个网址。只有在你允许之后，它才会这样做，方法是用 `openticket serve --allow-delivery` 启动服务器，或者设置 `OPENTICKET_ALLOW_DELIVERY=1`。之所以要你先允许，是因为这个文件可能就夹在别人给你的看板文件夹里，而其中的命令绝不应该只因为你打开了别人的看板就运行。
+
+<br>
+
+# 值得知道的规则
+
+工单分为四个层级：里程碑 › epic › feature › task。里程碑是有预定日期的目标，比如首次发布。epic 是其中的一大块，比如账号；feature 是一项功能，比如登录；task 则是一项具体的工作，比如登录页面策划。task 是最小的单位，下面不能再挂其他工单。
+
+父工单的日期总是涵盖子工单的日期。把子工单拉长到超出父工单，父工单就会跟着拉长，并且一级一级往上延伸，直到最顶层。如果父工单的日期原本和子工单完全吻合，子工单缩短时它也会跟着缩回去；而你特意留了余量的父工单，会保留这段余量。要是你在页面上的某个改动会挪动其他工单的日期，页面会在保存之前先告诉你是哪些工单。
+
+AI 完成一项任务后，会把卡片连同依据一起移到待确认，依据就是它确认了什么、又有什么没能确认。在新看板上，卡片随后会直接进入已完成，并出现在新完成的工作里；但如果这张卡片上还有等你做的选择或回答，它就会留在待确认里等着。决定权始终在你手里。轮到你处理的就是这些选择和回答；AI 会列出各个选项和它们的风险，并给出推荐，但只记录你真正做出的选择。如果你更想亲自批准做完的工作，告诉 AI 就行，之后批准也会轮到你来处理。演示看板一开始就是这样设置的，所以 T-15 正等着你批准。
+
+<br>
+
+# 四个页面
+
+四个页面显示的都是同一批工单，只要有任何变化就会立刻更新。
+
+| 页面 | 你会看到 | |
+|---|---|---|
+| 看板 `/` | 按列排好的卡片。在“轮到我”里可以就地选择、批准和回答 | <img src="../../docs/images/turn.png" width="320" alt="在看板上打开的“轮到我”面板"> |
+| 工单 `/detail.html?id=T-12` | 概要、步骤、确认过的和没确认的、要做的决定、图片、评论 | <img src="../../docs/images/detail.png" width="320" alt="工单详情"> |
+| 日程 `/gantt.html` | 从里程碑一直到每个 task 的日期条，仅供查看 | <img src="../../docs/images/gantt.png" width="320" alt="日程"> |
+| 人员 `/people.html` | 每个人和每个 AI 角色负责的卡片，以及那个 AI 是否在监听 | <img src="../../docs/images/people.png" width="320" alt="人员"> |
+
+<br>
+
+# 这样跟你的 AI 说
+
+你不需要学这些命令，因为技能会把它们教给 AI。用你自己的话说就行：
+
+| 你说 | 会发生什么 |
+|---|---|
+| “打开看板，开始监听” | 需要时先启动服务器，打开看板，然后一直监听 |
+| “把这个推到周五” | 读取你正在看的卡片，修改它的截止日期，并告诉你哪些父工单的日期也跟着变了 |
+| “现在轮到我做什么？” | 列出等你处理的事：选择、批准、回答 |
+| “把看板给我看看” | 直接在聊天里画出看板，用聊天窗口能显示的形式 |
+| “在 T-10 下面为错误提示文案建一个 task” | 在正确的父工单下面创建工单 |
+| “检查一下看板” | 列出有问题的地方：损坏的文件、违反规则的父工单和日期、不是 WebP 的图片、超过大小上限的文件 |
+| “加一个 QA 列” | 在看板上添加列或重命名列。一个看板有三到七列 |
+| “做完的工作我自己来批准” | 做完的工作会停在待确认里，等你批准。说“做完的工作自动关闭”就能切换回去 |
+| 向 AI 提问的卡片评论 | AI 会在那张卡片上回答，而不是在聊天里 |
+
+如果某个改动还会让其他工单的期限缩短，AI 会先问你，例如：“把 T-10 的截止日期改到 12-08，它下面的 task T-13 也会从 12-10 缩短到 12-08。要继续吗？”
+
+<br>
+
+# 在你的项目里使用
+
+在你的项目顶层运行 `init`：
+
+```bash
+cd my-project
+node <path-to-openticket>/src/cli/main.js init
+```
+
+它会安装四样东西，已有的内容一律不覆盖，所以重复运行也很安全：
+
+- `openticket/`：看板文件夹。
+- `.claude/skills/openticket/`：本仓库 `skills/openticket/` 的副本。Claude Code 会在 `.claude/skills/` 里查找项目的技能，而 AI 正是靠这个技能学会命令和看板规则的。
+- `.claude/launch.json` 里的一条 `openticket` 配置，让 Claude 桌面应用能在预览窗格里打开看板。AI 也是通过这条配置找到 `openticket` 命令的，所以不需要往 PATH 里添加任何东西。
+- `.claude/settings.json` 里的一个钩子，它会给你发出的每条消息附上三行简短说明：看板是什么、在看板上记录工作的规则，以及看板当前的状态，也就是你正在看的卡片、进行中的工作，以及分别有多少事在等你和等 AI。正是靠它，你在聊天里交代的工作才会落到一张工单上，过程中随时记下进度，AI 把工作交去待确认时也会附上依据。
+
+这些文件里的其他配置和设置，`init` 都会原样保留。可以用 `--no-skill`、`--no-preview` 或 `--no-hook` 关掉其中某些部分，用 `--sample` 加入演示工单。然后在这个项目里打开 Claude Code，说“打开看板，开始监听”。以后想换成更新的技能，删掉 `.claude/skills/openticket/` 再运行一次 `init` 即可。
+
+## 已经在进行中的项目
+
+对 AI 说“把我们到目前为止做的事搬到看板上”。它会用 `openticket survey` 读取你的文档和 git 历史，把已完成的工作、进行中的工作和接下来要做的事整理成一棵草稿工单树给你看。你同意之后，它会用 `openticket import` 一次性全部加进去。你的项目文件只会被读取，绝不会被修改。如果 `init` 在你的项目顶层发现了 git 仓库或 Markdown 文件，它会在运行结束时建议你这么做。
+
+## Git
+
+看板文件夹有自己的 `.gitignore`，它把两样东西挡在 git 之外：一个是 `openticket/run/`，服务器运行期间会在这里存放记录；另一个是 `openticket/config.local.json`，里面是只对这台电脑生效的设置。至于设置、工单、评论、图片和历史记录，如果你想把它们放进仓库，可以自己提交。Open ticket 从不替你提交或推送，也只有在执行 `openticket survey` 时才会读取你的 git 历史。
+
+## 图片与看板检查
+
+在页面上粘贴或用 `openticket attach` 附加的图片都会存成 WebP。WebP 的体积通常不到同一张图存成 PNG 的一半，能让你提交的看板保持小巧。PNG 由 Open ticket 自己转换，不借助任何图像库；如果转换后的图片仍然超过 1 MB 的上限，它会把图片缩小，直到符合上限为止。JPEG 和 GIF 无法转换，所以会被拒绝并说明原因；超过上限的 WebP 也一样。
+
+因为工单都是普通文件，人和 AI 也可以直接编辑，所以服务器每累计 10 次修改就检查一遍整个看板，发现问题时会通知页面和正在监听的 AI。你随时可以用 `openticket doctor` 运行同样的检查，`openticket webp --all` 则能把看板上较早的 PNG 图片一次性转成 WebP。这两个数字都是 `openticket/config.json` 里的设置：`check.everyEdits` 就是那 10 次修改，设为 0 会关闭检查；`content.maxBytes` 则是 1 MB 的上限。
+
+<details>
+<summary>文件夹结构</summary>
+
+```
+my-project/
+├─ .claude/
+│  ├─ skills/openticket/   技能，由 init 复制过来
+│  ├─ launch.json          预览设置，init 会加入 openticket 这一条
+│  └─ settings.json        钩子设置，init 会加入一个钩子
+└─ openticket/              看板的所有东西都在这里
+   ├─ config.json           层级、列、人员、要询问哪些警告、做完的工作如何批准、看板检查、大小上限
+   ├─ config.local.json     仅限这台电脑：默认的 AI 对话、事件要交给的命令或网址、端口。不进 git
+   ├─ events.jsonl          历史：谁在什么时候做了什么，一行一条
+   ├─ tickets/
+   │  ├─ M-1.md             一个里程碑
+   │  ├─ T-12.md            一张工单 = 一个文本文件
+   │  └─ T-12.comments.md   它的评论
+   ├─ images/T-12/1.webp    按工单编号存放的 WebP 图片
+   └─ run/                  运行时的记录：谁在看什么，哪个 AI 在监听。不进 git
+```
+</details>
+
+<br>
+
+# 命令
+
+这些命令由 AI 运行，你也可以自己运行；从你自己的终端执行时，它们会以你的身份进行操作。这里的 `openticket` 代表 `node <path-to-openticket>/src/cli/main.js`，在仓库里执行一次 `npm link` 之后，就能直接用这个短名字。
+
+| 命令 | 作用 |
+|---|---|
+| `openticket init [--sample]` | 创建看板，安装技能、预览设置和钩子 |
+| `openticket survey` | 收集进行中项目的文档和 git 历史里的信息，准备搬到看板上 |
+| `openticket import --from drafts.json --dry-run` | 以树状预览多张草稿工单。去掉 `--dry-run` 就会一次性加入 |
+| `openticket serve` | 启动本地服务器，默认地址是 `127.0.0.1:4519`。加上 `--allow-delivery`，就允许它把事件交给 `openticket/config.local.json` 里的命令或网址 |
+| `openticket url` | 输出这个对话的看板链接，以 `?session=…` 结尾 |
+| `openticket list` · `show <id>` | 列出工单 · 显示一张工单及其评论 |
+| `openticket new task "<title>" --parent T-10` | 创建工单 |
+| `openticket set <id> --due 2026-12-11` | 修改工单的字段：日期、负责人、摘要等 |
+| `openticket move <id> review` | 把卡片移到另一列。`review` 就是“확인 필요”这一列 |
+| `openticket config` | 查看和修改看板的列，以及做完的工作如何批准 |
+| `openticket people` | 查看、添加、重命名或移除 AI 角色，也可以让另一个角色的对话代收某个角色的消息 |
+| `openticket comment <id> "<text>" --ask --to me` | 发评论：加 `--ask` 是提问，加 `--note` 是备注 |
+| `openticket attach <id> shot.png` | 附加图片。PNG 会转成 WebP，并缩小到大小上限以内 |
+| `openticket doctor` | 检查看板：文件格式、父工单、层级和日期、不是 WebP 的图片、超过上限的文件 |
+| `openticket webp shot.png` · `webp --all` | 把一张 PNG 转成 WebP，放在原图旁边 · 把看板上所有较早的 PNG 都转成 WebP |
+| `openticket turn --as me` | 等你处理的事 |
+| `openticket draw board --format md` | 为聊天窗口画出看板 |
+| `openticket wait --as <role>` | 等待一次，直到有事发生。AI 用的就是它 |
+
+所有命令及其输出：[skills/openticket/references/commands.md](../../skills/openticket/references/commands.md)。
+
+<br>
+
+# 运行要求
+
+你需要 Node 24 或更高版本、用来获取代码的 git，以及负责 AI 这一端的 Claude Code。Open ticket 本身不需要账号、API 密钥、Docker 或任何付费服务。
+
+支持的系统是 macOS。唤醒已经打开的对话这一功能适用于 Claude Code，在终端里或 Claude 桌面应用里都可以；而任何能运行 shell 命令的工具，都能读写工单。
+
+<br>
+
+# 路线图
+
+- 通过 npm 安装
+- 触屏拖动卡片
+- 多台电脑共用一个看板
+- 英文界面
+- 在 Claude Code 以外的 AI 工具中唤醒对话
+
+<br>
+
+# 常见问题
+
+<details><summary>需要注册账号吗？</summary>
+
+不需要。Open ticket 不用注册，也没有密钥；Claude Code 则照常需要单独登录。
+</details>
+
+<details><summary>我的数据在哪里？</summary>
+
+在你项目的 `openticket/` 文件夹里，以 Markdown 和 JSON 文件以及 WebP 图片的形式存放。Open ticket 不会把任何东西存到别的地方。
+</details>
+
+<details><summary>运行 <code>init</code> 之后应该看到什么？</summary>
+
+一个空看板，四列和演示里的一样。想改列名或列数，跟 AI 说就行；第一张工单可以对 AI 说“建一张工单”来创建，也可以用 `openticket new task "<title>"` 创建。
+</details>
+
+<details><summary>怎么修改端口？</summary>
+
+演示用 `npm run demo -- --port 4600`，其他情况用 `openticket serve --port 4600`。如果端口被占用，服务器会换到下一个空闲端口，并输出它实际拿到的地址。
+</details>
+
+<details><summary>怎么停止服务器？</summary>
+
+如果是你启动的，在它的终端里按 Ctrl+C。如果是 AI 启动的，让 AI 停掉它，或者结束 `openticket/run/server.json` 里记录的 `pid` 对应的进程。
+</details>
+
+<details><summary>怎么从头再来，或者彻底删除？</summary>
+
+演示的话，删除 `demo/`，再运行一次 `npm run demo`。你的项目的话，删除 `openticket/`、`.claude/skills/openticket/`、`.claude/launch.json` 里的 `openticket` 配置，以及 `.claude/settings.json` 里的 `hook.js` 钩子。
+</details>
+
+<details><summary>能同时运行多个看板吗？</summary>
+
+可以，每个项目一个看板、一个服务器。在同一个看板上再启动第二个服务器会被拒绝，并显示“서버가 이미 떠 있음”，意思是已经有服务器在运行；两个项目要用同一个端口时，最后会分别落在相邻的端口上。
+</details>
+
+<details><summary>如果没有 AI 在监听呢？</summary>
+
+你的操作照样会保存，并留给它对应的角色；在有对话重新以那个角色监听之前，看板上会一直显示“듣는 AI 없음”（没有 AI 在监听）。
+</details>
+
+<details><summary>多个 AI 角色可以同时工作吗？</summary>
+
+可以。新看板一开始只有你和一个 AI 角色。用 `openticket people add` 添加更多角色；如果某个角色不需要单独的对话，可以用 `openticket people host` 让另一个角色的对话代收它的消息。每个对话以一个角色的身份监听，接收发给这个角色的内容。演示看板自带四个角色：策划、Web 开发、服务器开发和法务审核。
+</details>
+
+<details><summary>可以从 Notion 或 Jira 导入吗？</summary>
+
+暂时还不行。
+</details>
+
+<details><summary>能和 Claude 以外的 AI 工具一起用吗？</summary>
+
+工单命令都是普通的 shell 命令，所以任何能运行 shell 命令的工具都能读写工单。唤醒打开着的对话这一功能，支持的是 Claude Code。
+</details>
+
+<br>
+
+# 文档
+
+下面的文档都是用韩语写的。
+
+| 我想 | 阅读 |
+|---|---|
+| 了解文件夹、文件和数据格式 | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| 看看 AI 被要求做什么 | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
+
+<br>
+
+# 参与贡献
+
+[规格](../../docs/specs/data-spec.md)定义了页面、服务器和命令之间共用的文件和消息，所以任何改动都先从规格改起，然后写进测试，最后才动代码。发出任何改动之前，请先运行 `npm test`；也请不要添加依赖，因为 Open ticket 一个依赖都没有，也打算一直保持这样。
+
+<br>
+
+# 贡献者
+
+[![贡献者](https://contrib.rocks/image?repo=scv-c/openticket)](https://github.com/scv-c/openticket/graphs/contributors)
+
+<br>
+
+# 许可证
+
+Copyright © 2026 scv-c
+
+Apache-2.0
+
+<br>
+
+# 字体
+
+界面使用 [Pretendard 1.3.9](https://github.com/orioncactus/pretendard)。
+Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name 'Pretendard'.
+`web/fonts/` 中的字体文件采用 SIL Open Font License 1.1 授权，许可证全文见 `web/fonts/LICENSE.txt`。本项目的代码许可证不适用于这些字体文件。

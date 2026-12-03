@@ -1,0 +1,343 @@
+<div align="center">
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/design/icon/mark/lockup-horizontal-dark.svg">
+    <img src="../../docs/design/icon/mark/lockup-horizontal.svg" alt="Open ticket" height="40">
+  </picture>
+</p>
+
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
+
+Open ticket, Manage projects with AI!
+
+</div>
+
+# Open ticket
+
+**Open ticket** es un tablero de tareas en el que trabajas junto a Claude Code. El tablero se abre en el panel de vista previa de la app de escritorio de Claude o en una pestaña del navegador, y una conversación de Claude Code que ya tienes en marcha lo escucha, a la espera de lo que ocurra en él. Comenta una tarjeta, muévela o cámbiale la fecha límite, y esa conversación se entera, así que no tienes que explicar en el chat lo que acabas de hacer en la pantalla. La IA también responde en el tablero. Trabaja con los comandos de Open ticket, y sus comentarios, sus tickets nuevos y sus cambios de estado aparecen en tu pantalla a medida que los hace.
+
+Un tablero tiene una sola persona, tú, y tantos roles de IA como configures, por ejemplo un planificador y un desarrollador de servidor. Cada rol escucha en su propia conversación, o una conversación puede recibir también los mensajes de otro rol. Lo que haces en una tarjeta va al rol que se encarga de ella, o al rol al que diriges un comentario, así que llega a quien ya tiene el contexto. Además, la IA ve qué tarjeta estás mirando y tú ves la suya (para la IA, el ticket que leyó o cambió por última vez), de modo que "pasa esto al viernes" funciona sin número de ticket. Cuando la IA necesita una decisión o una respuesta, te la pide en la tarjeta, y la etiqueta "내 차례" (mi turno) de la parte superior de la pantalla reúne todo lo que te espera.
+
+Los tickets son archivos Markdown en una carpeta `openticket/` dentro de tu proyecto. Puedes leerlos, compararlos con diff y hacer commit de ellos igual que con el resto de tu código, y seguirán siendo legibles si algún día dejas de usar Open ticket. A Open ticket le basta con Node para funcionar, sin paquetes que instalar.
+
+![El tablero: cuatro columnas de tarjetas. Tu tarjeta tiene borde azul; la tarjeta en la que está la IA que hace de desarrollador de servidor, borde verde](../../docs/images/board.png)
+
+Este es el tablero de demo. El contorno azul marcado con 나 ("yo") es la tarjeta que estás mirando, y el verde es la que está mirando la IA que hace de desarrollador de servidor. Los pines de las esquinas de las tarjetas guardan hilos de comentarios, y un ! rojo en un pin indica que uno de sus comentarios sigue sin leer.
+
+<br>
+
+# Por qué Open ticket está pensado para la IA
+
+La mayoría de las herramientas y consolas de IA que hemos usado funcionan en un solo sentido: te muestran lo que hizo la IA y lo mantienen al día. Falta el otro sentido: cuando cambias algo en esa pantalla, nada lo lleva de vuelta a la conversación en la que trabaja la IA. Casi todas son productos SaaS, o servicios de gestión de proyectos con una forma de trabajar ya fijada; una IA puede enviarles actualizaciones, pero ellas no tienen forma de entrar en su conversación. Open ticket añade ese sentido que faltaba: del tablero de vuelta a la conversación que hace el trabajo.
+
+Queríamos que cualquier persona, se dedique a lo que se dedique, pudiera llevar su propio tablero kanban para un proyecto con solo hablar con su IA, sin tener que aprender antes una herramienta de gestión de proyectos. Por ahora, instalar Open ticket todavía requiere una terminal, pero a partir de ahí la IA se encarga del papeleo con comandos sencillos: crea los tickets, los mueve y anota el avance, mientras tú miras el tablero, señalas tarjetas, comentas y tomas las decisiones.
+
+Open ticket también está pensado para la forma en que cada vez más gente trabaja con la IA: repartiendo el trabajo entre varios roles de IA o con un entorno de IA propio. Cada rol de IA escucha en su propia conversación y aprende a usar el tablero con un archivo de skill. Cada acción es un simple comando de shell y cada ticket un archivo de texto de tu proyecto, y eso es lo que permite que el tablero conviva con una configuración así.
+
+<br>
+
+# Inicio rápido
+
+La forma más rápida de probarlo es el tablero de demo, porque ya trae tickets de ejemplo, algunos comentarios y cuatro roles de IA configurados. Necesitas Node 24 o posterior y Claude Code. Open ticket es compatible con macOS, y por ahora sus pantallas están en coreano.
+
+```bash
+git clone https://github.com/scv-c/openticket
+cd openticket
+npm run demo
+```
+
+`npm run demo` crea el tablero en `demo/openticket` y luego inicia el servidor del tablero en esta terminal. Deja esa terminal en marcha (Ctrl+C detiene el servidor) y abre <http://127.0.0.1:4519>. Deberías ver seis tarjetas en cuatro columnas: "할 일", "진행 중", "확인 필요" y "끝남", es decir, por hacer, en curso, en revisión y terminado. La etiqueta "내 차례" de arriba muestra cuatro elementos, porque la demo empieza con una decisión que te toca tomar, dos preguntas por responder y una tarea terminada, T-15, a la espera de tu aprobación.
+
+## Conecta tu IA
+
+Ahora conecta una conversación de Claude Code para que pueda escuchar el tablero.
+
+1. Abre una segunda terminal y entra en la carpeta `demo` del repositorio clonado; desde la carpeta donde ejecutaste `git clone`, es `cd openticket/demo`. Inicia allí Claude Code con `claude`. En la app de escritorio de Claude, abre en su lugar la carpeta `demo`.
+2. Pega esta línea:
+
+   ```
+   Abre el tablero y empieza a escuchar como planificador
+   ```
+
+   La demo ya dejó la skill de Open ticket en esa carpeta, así que la IA conoce los comandos. Ve que el servidor está en marcha y se conecta a él en lugar de iniciar otro. Después empieza a escuchar: ejecuta en segundo plano un comando que termina en cuanto pasa algo en el tablero, y mientras tanto la conversación queda libre para cualquier otra cosa que quieras preguntarle.
+3. La IA te da un enlace que termina en `?session=…`. Una sesión es una conversación abierta con la IA, y si abres el tablero con este enlace, este sabe a qué conversación pertenece tu pantalla. Así, todo lo que hagas allí que no vaya dirigido a un rol concreto, como un cambio en una tarjeta sin responsable, llega a esta conversación. La app de escritorio de Claude te abre el enlace en su panel de vista previa. En una terminal, pégalo en la barra de direcciones del navegador y, si lo pierdes, pídele a la IA que vuelva a ejecutar `openticket url`.
+4. En la tarjeta T-12, "로그인 화면 기획" (plan de la pantalla de inicio de sesión), haz clic en el pin de comentarios, elige "기획자에게 묻기" (preguntar al planificador) y envía `Acorta el texto del botón, por favor`.
+
+En menos de un segundo la conversación se despierta y se pone a escribir una respuesta, que publica debajo de tu comentario en la tarjeta. Cuando veas ahí la respuesta y "AI가 듣는 중" (una IA está escuchando) arriba a la derecha del tablero, ya está todo conectado.
+
+Si te atascas, abre Claude Code u otro agente de programación en la raíz de la carpeta `openticket` que clonaste y pega:
+
+```
+Lee docs/readme/README_es.md y skills/openticket/SKILL.md, inicia la demo de Open ticket, conéctate con la skill y dime dónde tengo que hacer clic.
+```
+
+<br>
+
+# Cómo funciona una vuelta
+
+<p align="center"><img src="../../docs/images/how-it-works.svg" width="560" alt="Una vuelta: lo que haces en el tablero pasa por el servidor local hasta la conversación de IA a la que va dirigido, la IA responde con un comando que aparece al instante en tu tablero, y cada ticket sigue siendo un archivo de texto plano en tu proyecto"></p>
+
+Entre el tablero y tu conversación solo hay un pequeño servidor en tu propia computadora. Cuando la IA empieza a escuchar, deja `openticket wait` ejecutándose en segundo plano, y ese comando espera a que hagas algo en el tablero. Entonces el servidor registra lo que hiciste, imprime una línea que lo describe y termina el comando. Claude Code despierta una conversación cada vez que termina uno de sus comandos en segundo plano, así que la IA lee esa línea, responde con comandos de Open ticket y vuelve a esperar, mientras el servidor muestra el resultado en tu pantalla.
+
+Los comentarios, las elecciones entre opciones y las aprobaciones despiertan la conversación de inmediato. Los movimientos de tarjetas, los cambios de fecha y otras ediciones esperan a que lleves tres segundos sin hacer nada y entonces llegan todos juntos, así que reordenar cinco tarjetas despierta a la IA una sola vez. Esperar no cuesta nada, y cada despertar es un turno normal de esa conversación que cuenta para tu uso como cualquier otro mensaje.
+
+Los cambios que hace una IA nunca despiertan a nadie, lo que evita que dos roles de IA se activen mutuamente en un bucle sin fin. Aun así, los roles de IA pueden dejarse comentarios en las tarjetas, y el otro rol los lee la próxima vez que se despierta.
+
+El servidor escribe cada evento, en orden, en `openticket/events.jsonl` y recuerda hasta dónde ha leído cada rol. Una conversación que dejó de escuchar un rato, o una nueva para el mismo rol, recibe lo que se perdió en cuanto vuelve a escuchar.
+
+Open ticket no usa MCP. MCP permite que una IA llame a las herramientas de un servidor, pero no le da al servidor ninguna forma de iniciar un turno en una conversación inactiva, ni de abrir una nueva. Con MCP, la IA solo se enteraría de lo que hiciste en la pantalla la próxima vez que decidiera mirar el tablero.
+
+<br>
+
+# Qué sale de tu computadora
+
+El servidor del tablero solo escucha en `127.0.0.1`, así que otras máquinas no pueden llegar a él, y no envía nada por su cuenta. Las pantallas tampoco hacen peticiones a internet, y hasta su fuente tipográfica viene incluida en el código. Lo que sí sale de tu computadora es lo que tu IA lee del tablero: va a tu servicio de IA junto con el resto de la conversación, y eso incluye las tres líneas breves que el hook agrega a cada mensaje que envías (consulta "Úsalo en tu proyecto").
+
+Para los eventos que no recoge ninguna conversación a la escucha, también puedes hacer que Open ticket los pase a un comando o a una dirección web fijados en `openticket/config.local.json`. Ejecuta el comando pasándole el evento como JSON por su entrada estándar, o envía ese mismo JSON a la dirección con un POST. Solo lo hace después de que se lo permitas, iniciando el servidor con `openticket serve --allow-delivery` o definiendo `OPENTICKET_ALLOW_DELIVERY=1`. Ese archivo podría venir dentro de una carpeta de tablero que te pase otra persona, y un comando que esté ahí nunca debería ejecutarse por el simple hecho de abrir su tablero.
+
+<br>
+
+# Reglas que conviene conocer
+
+Los tickets tienen cuatro niveles: hito › epic › feature › task. Un hito es una meta con fecha objetivo, como un primer lanzamiento. Una epic es una parte grande del hito, como las cuentas de usuario; una feature es una funcionalidad, como el inicio de sesión; y una task es una pieza de trabajo, como el plan de la pantalla de inicio de sesión. La task es la unidad más pequeña y no puede contener otros tickets.
+
+Las fechas de un ticket padre siempre cubren las de sus hijos. Si alargas un hijo más allá de su padre, el padre se alarga con él, y así hasta el nivel más alto. Un padre cuyas fechas coincidían exactamente con las de sus hijos también se ajusta a ellos cuando se acortan, mientras que un padre al que le diste margen extra conserva ese margen. Cuando un cambio que hagas en la pantalla vaya a mover las fechas de otros tickets, la pantalla te muestra cuáles antes de guardarlo.
+
+Cuando la IA termina una tarea, mueve la tarjeta a revisión junto con su evidencia, es decir, lo que comprobó y lo que no pudo comprobar. En un tablero nuevo, la tarjeta pasa entonces directamente a terminado y aparece entre lo recién acabado, salvo que aún tenga pendiente una elección o una respuesta tuya, en cuyo caso espera en revisión. Las decisiones quedan en tus manos. Lo que llega a tu turno son las elecciones y las respuestas, y aunque la IA presenta las opciones con sus riesgos y una recomendación, solo registra la opción que tú hayas elegido de verdad. Si prefieres aprobar tú el trabajo terminado, díselo a la IA, y las aprobaciones también llegarán a tu turno. El tablero de demo empieza así, y por eso T-15 espera tu aprobación.
+
+<br>
+
+# Cuatro pantallas
+
+Las cuatro pantallas muestran los mismos tickets y se actualizan en cuanto cambia algo.
+
+| Pantalla | Qué ves | |
+|---|---|---|
+| Tablero `/` | Tarjetas por columna. "Mi turno" te deja elegir, aprobar y responder ahí mismo | <img src="../../docs/images/turn.png" width="320" alt="Panel Mi turno abierto en el tablero"> |
+| Ticket `/detail.html?id=T-12` | Resumen, pasos, lo que se comprobó y lo que no, la decisión pendiente, imágenes, comentarios | <img src="../../docs/images/detail.png" width="320" alt="Detalle de un ticket"> |
+| Cronograma `/gantt.html` | Barras de fechas desde el hito hasta cada task, solo para consultar | <img src="../../docs/images/gantt.png" width="320" alt="Cronograma"> |
+| Personas `/people.html` | Cada persona y cada rol de IA con sus tarjetas, y si esa IA está escuchando | <img src="../../docs/images/people.png" width="320" alt="Personas"> |
+
+<br>
+
+# Háblale así a tu IA
+
+No necesitas aprenderte los comandos, porque la skill se los enseña a la IA. Pídeselo con tus propias palabras:
+
+| Tú dices | Qué pasa |
+|---|---|
+| "Abre el tablero y empieza a escuchar" | Inicia el servidor si hace falta, abre el tablero y se queda escuchando |
+| "Pasa esto al viernes" | Lee la tarjeta que estás mirando, mueve su fecha límite y te dice qué fechas de los tickets padre se movieron con ella |
+| "¿Qué hay en mi turno?" | Lista lo que te espera: elegir, aprobar, responder |
+| "Muéstrame el tablero" | Dibuja el tablero en el propio chat, en el formato que el chat pueda mostrar |
+| "Crea una task para el texto del error debajo de T-10" | Crea el ticket bajo el padre correcto |
+| "Revisa el tablero" | Lista lo que está mal: archivos rotos, padres y fechas que rompen las reglas, imágenes que no son WebP, archivos que superan el límite de tamaño |
+| "Agrega una columna de QA" | Agrega o renombra columnas del tablero. Un tablero tiene de tres a siete columnas |
+| "Quiero aprobar yo el trabajo terminado" | El trabajo terminado espera tu aprobación en revisión. Di "Cierra el trabajo terminado automáticamente" para volver al cierre automático |
+| Un comentario de tarjeta que le pregunta a la IA | La IA responde en esa tarjeta, no en el chat |
+
+Si un cambio también va a acortar otros tickets, la IA te pregunta antes, por ejemplo: "Mover la fecha límite de T-10 al 8 de diciembre también acorta su task T-13 del 10 al 8 de diciembre. ¿Sigo adelante?"
+
+<br>
+
+# Úsalo en tu proyecto
+
+Ejecuta `init` en la raíz de tu proyecto:
+
+```bash
+cd my-project
+node <path-to-openticket>/src/cli/main.js init
+```
+
+Instala cuatro cosas y nunca sobrescribe lo que ya existe, así que puedes volver a ejecutarlo sin riesgo:
+
+- `openticket/`, la carpeta del tablero.
+- `.claude/skills/openticket/`, una copia de `skills/openticket/` de este repositorio. Claude Code busca las skills de un proyecto en `.claude/skills/`, y es esta skill la que le enseña a la IA los comandos y las reglas del tablero.
+- Una entrada `openticket` en `.claude/launch.json`, que permite a la app de escritorio de Claude abrir el tablero en su panel de vista previa. La IA también encuentra el comando `openticket` a través de esta entrada, así que no hace falta agregar nada a tu PATH.
+- Un hook en `.claude/settings.json` que agrega tres líneas breves a cada mensaje que envías: qué es el tablero, la regla para registrar el trabajo en él y su estado actual, es decir, la tarjeta que estás mirando, el trabajo en curso y cuántas cosas esperan por ti y por la IA. Así es como el trabajo que pides en el chat termina en un ticket, con el avance anotado por el camino y la evidencia adjunta cuando la IA lo entrega para revisión.
+
+`init` deja como están las demás entradas y ajustes de esos archivos. Desactiva partes con `--no-skill`, `--no-preview` o `--no-hook`, y agrega los tickets de demo con `--sample`. Después abre Claude Code en el proyecto y di "Abre el tablero y empieza a escuchar". Para actualizar la skill más adelante, borra `.claude/skills/openticket/` y vuelve a ejecutar `init`.
+
+## Un proyecto que ya está en marcha
+
+Dile a la IA "Pasa al tablero lo que hemos hecho hasta ahora". La IA lee tus documentos y tu historial de git con `openticket survey` y te muestra un árbol de borradores de tickets con el trabajo terminado, el trabajo en curso y lo que viene. Cuando dices que sí, los agrega todos de una vez con `openticket import`. Los archivos de tu proyecto solo se leen, nunca se cambian. Si `init` encuentra un repositorio git o archivos Markdown en la raíz de tu proyecto, te lo sugiere al terminar.
+
+## Git
+
+La carpeta del tablero tiene su propio `.gitignore`, que deja dos cosas fuera de git: `openticket/run/`, donde el servidor guarda notas mientras está en marcha, y `openticket/config.local.json`, que guarda ajustes solo para esta computadora. Los ajustes, los tickets, los comentarios, las imágenes y el historial son tuyos: haz commit de ellos si quieres tenerlos en tu repositorio. Open ticket nunca hace commit ni push por ti, y solo lee tu historial de git para `openticket survey`.
+
+## Imágenes y revisiones del tablero
+
+Las imágenes que pegas en la pantalla o adjuntas con `openticket attach` se guardan como WebP, un formato que suele ocupar menos de la mitad que el mismo PNG y que mantiene ligero el tablero si haces commit de él. Open ticket convierte los PNG por sí solo, sin ninguna biblioteca de imágenes, y si una imagen convertida sigue superando el límite de 1 MB, la reduce hasta que quepa. No puede convertir JPEG ni GIF, así que esos formatos se rechazan indicando el motivo, igual que una WebP que supere el límite.
+
+Como los tickets son archivos normales que las personas y las IA también pueden editar directamente, el servidor revisa todo el tablero cada 10 cambios y avisa a la pantalla y a la IA que está escuchando cuando algo está mal. Puedes hacer la misma revisión cuando quieras con `openticket doctor`, y `openticket webp --all` convierte de una vez a WebP las imágenes PNG antiguas de un tablero. Los dos números son ajustes de `openticket/config.json`: `check.everyEdits` son los 10 cambios, y 0 desactiva la revisión, mientras que `content.maxBytes` es el límite de 1 MB.
+
+<details>
+<summary>Estructura de carpetas</summary>
+
+```
+my-project/
+├─ .claude/
+│  ├─ skills/openticket/   la skill, copiada por init
+│  ├─ launch.json          ajuste de vista previa, init agrega la entrada openticket
+│  └─ settings.json        ajuste del hook, init agrega un hook
+└─ openticket/              todo lo del tablero vive aquí
+   ├─ config.json           niveles, columnas, personas, qué avisos consultar, cómo se aprueba el trabajo terminado, revisiones del tablero, límite de tamaño
+   ├─ config.local.json     solo para esta computadora: conversación de IA predeterminada, comando o dirección de envío, puerto. No va a git
+   ├─ events.jsonl          historial: quién hizo qué y cuándo, una línea por acción
+   ├─ tickets/
+   │  ├─ M-1.md             un hito
+   │  ├─ T-12.md            un ticket = un archivo de texto
+   │  └─ T-12.comments.md   sus comentarios
+   ├─ images/T-12/1.webp    imágenes WebP por número de ticket
+   └─ run/                  notas mientras está en marcha: quién mira qué, qué IA escucha. No va a git
+```
+</details>
+
+<br>
+
+# Comandos
+
+La IA ejecuta estos comandos, y tú también puedes ejecutarlos; desde tu propia terminal actúan en tu nombre. Aquí `openticket` equivale a `node <path-to-openticket>/src/cli/main.js`, y si ejecutas `npm link` una vez en el repositorio, podrás usar el nombre corto.
+
+| Comando | Qué hace |
+|---|---|
+| `openticket init [--sample]` | Crea el tablero e instala la skill, el ajuste de vista previa y el hook |
+| `openticket survey` | Reúne lo que dicen los documentos y el historial de git de un proyecto en marcha, listo para pasarlo al tablero |
+| `openticket import --from drafts.json --dry-run` | Previsualiza muchos borradores de tickets como un árbol. Quita `--dry-run` para agregarlos de una vez |
+| `openticket serve` | Inicia el servidor local, en `127.0.0.1:4519` de forma predeterminada. Con `--allow-delivery` pasa los eventos al comando o a la dirección de `openticket/config.local.json` |
+| `openticket url` | Imprime el enlace al tablero de esta conversación, que termina en `?session=…` |
+| `openticket list` · `show <id>` | Lista los tickets · muestra uno con sus comentarios |
+| `openticket new task "<title>" --parent T-10` | Crea un ticket |
+| `openticket set <id> --due 2026-12-11` | Cambia los campos de un ticket: fechas, responsable, resumen y más |
+| `openticket move <id> review` | Mueve una tarjeta a otra columna. `review` es la columna "확인 필요" |
+| `openticket config` | Muestra y cambia las columnas del tablero y cómo se aprueba el trabajo terminado |
+| `openticket people` | Muestra, agrega, renombra o quita roles de IA, o hace que la conversación de otro rol reciba los mensajes de un rol |
+| `openticket comment <id> "<text>" --ask --to me` | Comenta como pregunta con `--ask` o como nota con `--note` |
+| `openticket attach <id> shot.png` | Adjunta una imagen. Un PNG se convierte en WebP, reducido para caber en el límite de tamaño |
+| `openticket doctor` | Revisa el tablero: forma de los archivos, padres, niveles y fechas, imágenes que no son WebP, archivos que superan el límite |
+| `openticket webp shot.png` · `webp --all` | Convierte un PNG a WebP junto al original · convierte a WebP todos los PNG antiguos del tablero |
+| `openticket turn --as me` | Lo que te espera |
+| `openticket draw board --format md` | Dibuja el tablero para una ventana de chat |
+| `openticket wait --as <role>` | Espera una vez a que pase algo. Lo usa la IA |
+
+Todos los comandos y su salida: [skills/openticket/references/commands.md](../../skills/openticket/references/commands.md).
+
+<br>
+
+# Requisitos
+
+Necesitas Node 24 o posterior, git para obtener el código y Claude Code para la parte de la IA. Open ticket en sí no necesita cuenta, clave de API, Docker ni ningún servicio de pago.
+
+El sistema compatible es macOS. Despertar una conversación que ya está abierta funciona con Claude Code, en una terminal o en la app de escritorio de Claude, y cualquier herramienta que pueda ejecutar comandos de shell puede leer y escribir tickets.
+
+<br>
+
+# Hoja de ruta
+
+- Instalar desde npm
+- Arrastrar tarjetas en pantallas táctiles
+- Compartir un tablero entre varias computadoras
+- Pantallas en inglés
+- Despertar conversaciones en herramientas de IA distintas de Claude Code
+
+<br>
+
+# Preguntas frecuentes
+
+<details><summary>¿Necesito una cuenta?</summary>
+
+No. Open ticket no tiene registro ni claves, y Claude Code necesita su propio inicio de sesión, como siempre.
+</details>
+
+<details><summary>¿Dónde están mis datos?</summary>
+
+En la carpeta `openticket/` de tu proyecto, como archivos Markdown y JSON, más imágenes WebP. Open ticket no guarda nada en ningún otro lugar.
+</details>
+
+<details><summary>¿Qué debería ver después de <code>init</code>?</summary>
+
+Un tablero vacío con las mismas cuatro columnas que la demo. Pídele a la IA que les cambie el nombre o que cambie cuántas hay, y crea el primer ticket diciéndole a la IA "crea un ticket" o con `openticket new task "<title>"`.
+</details>
+
+<details><summary>¿Cómo cambio el puerto?</summary>
+
+Usa `npm run demo -- --port 4600` para la demo y `openticket serve --port 4600` en los demás casos. Si el puerto está ocupado, el servidor pasa al siguiente libre e imprime la dirección que obtuvo.
+</details>
+
+<details><summary>¿Cómo detengo el servidor?</summary>
+
+Si lo iniciaste tú, presiona Ctrl+C en su terminal. Si lo inició la IA, pídele que lo detenga, o termina el proceso cuyo `pid` está en `openticket/run/server.json`.
+</details>
+
+<details><summary>¿Cómo empiezo de cero o lo quito?</summary>
+
+Para la demo, borra `demo/` y vuelve a ejecutar `npm run demo`. Para tu proyecto, borra `openticket/`, `.claude/skills/openticket/`, la entrada `openticket` de `.claude/launch.json` y el hook `hook.js` de `.claude/settings.json`.
+</details>
+
+<details><summary>¿Puedo tener varios tableros a la vez?</summary>
+
+Sí, con un tablero y un servidor por proyecto. Un segundo servidor sobre el mismo tablero se rechaza con "서버가 이미 떠 있음", que significa que ya hay uno en marcha, y dos proyectos que piden el mismo puerto acaban en puertos vecinos.
+</details>
+
+<details><summary>¿Qué pasa si ninguna IA está escuchando?</summary>
+
+Lo que haces se guarda igual y espera al rol al que va dirigido, y el tablero muestra "듣는 AI 없음" (ninguna IA está escuchando) hasta que una conversación vuelva a escuchar como ese rol.
+</details>
+
+<details><summary>¿Pueden trabajar varios roles de IA al mismo tiempo?</summary>
+
+Sí. Un tablero nuevo empieza contigo y un rol de IA. Agrega más con `openticket people add` y, si un rol no debe tener conversación propia, haz que la conversación de otro rol reciba sus mensajes con `openticket people host`. Cada conversación escucha como un rol y recibe lo que va dirigido a ese rol. El tablero de demo trae cuatro roles: un planificador, un desarrollador web, un desarrollador de servidor y un revisor legal.
+</details>
+
+<details><summary>¿Puedo importar desde Notion o Jira?</summary>
+
+Todavía no.
+</details>
+
+<details><summary>¿Funciona con herramientas de IA distintas de Claude?</summary>
+
+Los comandos de tickets son comandos de shell normales, así que cualquier herramienta que ejecute comandos de shell puede leer y escribir tickets. Despertar una conversación abierta funciona en Claude Code.
+</details>
+
+<br>
+
+# Documentación
+
+Los documentos de abajo están en coreano.
+
+| Quiero | Leer |
+|---|---|
+| Conocer las carpetas, los archivos y los formatos de datos | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Ver qué se le pide hacer a la IA | [skills/openticket/SKILL.md](../../skills/openticket/SKILL.md) |
+
+<br>
+
+# Cómo contribuir
+
+La [especificación](../../docs/specs/data-spec.md) define los archivos y los mensajes que comparten las pantallas, el servidor y los comandos, así que un cambio empieza ahí, pasa después a las pruebas y solo entonces llega al código. Ejecuta `npm test` antes de enviar nada, y por favor no agregues dependencias: Open ticket no tiene ninguna y la idea es que siga así.
+
+<br>
+
+# Colaboradores
+
+[![Colaboradores](https://contrib.rocks/image?repo=scv-c/openticket)](https://github.com/scv-c/openticket/graphs/contributors)
+
+<br>
+
+# Licencia
+
+Copyright © 2026 scv-c
+
+Apache-2.0
+
+<br>
+
+# Tipografía
+
+La interfaz usa [Pretendard 1.3.9](https://github.com/orioncactus/pretendard).
+Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name 'Pretendard'.
+Los archivos de fuente de `web/fonts/` tienen licencia SIL Open Font License 1.1, y el texto de la licencia está en `web/fonts/LICENSE.txt`. La licencia del código de este proyecto no se aplica a ellos.
