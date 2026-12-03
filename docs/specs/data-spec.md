@@ -89,7 +89,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   "content": { "maxBytes": 1048576 } }
 ```
 - `levels[]`: 위에서 아래 차례. 첫째 `milestone`, 끝 `task`, 4~7개(마일스톤 1 + 기본 3 + 더하기 3). `name` 은 화면 글
-  - 명령 `config --from` · 화면(보드 설정)은 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 앞뒤 빈칸을 뺀 1~12자 한 줄(역할 이름과 같은 셈), 단계끼리 겹치지 않음
+  - 명령 `config --from` · 화면(보드 설정)은 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 앞뒤 빈칸을 뺀 1~12자 한 줄(역할 이름과 같은 셈), 단계끼리 겹치지 않음. 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자(역할의 `about` 에 못 쓰는 글자와 같은 목록)가 든 이름은 안 받음(그런 글자만으로 된 이름은 빈 이름)
 - `statuses[]`: 상태 칸. 보드의 왼쪽부터. `id` 는 티켓의 `status` 값(영어 소문자 한 낱말, 겹치지 않음), `name` 은 화면 글, `kind` 는 규칙이 알아보는 종류
   - 종류 넷: `todo` 시작 전, `doing` 하는 중, `review` 사람 확인, `done` 끝남. 규칙은 칸 번호나 이름이 아니라 종류를 봄(Ⅵ-3)
   - 3~7개. 시작 전 · 하는 중 1개 이상, 사람 확인 0~1개, 끝남 1개. 종류 이름과 같은 번호(`done` 등)는 그 종류여야 함(명령의 `move <id> done` 이 어느 보드에서나 끝남 칸으로 가게)
@@ -380,9 +380,9 @@ summaryAt: 2026-12-03T10:40:00+09:00
 |---|---|---|
 | `bad_shape` | 그 묶음(`notices` · `wake` · `check` · `content` · `moves`) · `dryRun` | 객체 · 참 거짓이 아님 |
 | `unknown_field` | 그 칸(묶음 안이면 `wake.x` 꼴) | 모르는 칸. `config.local.json` 의 칸(`llmCommand` · `apiUrl` · `defaultMode` · `defaultSession` · `port`)과 `people` · `spec` · `sample` 포함 |
-| `lang_unknown` | `lang` | `ko` · `en` 이 아님 |
-| `levels_invalid` | `levels` | 번호 · 차례 · 수가 다름, 이름이 1~12자 한 줄이 아님, 이름이 겹침 |
-| `statuses_invalid` | `statuses` | 칸 규칙(글은 설정 검사의 글) |
+| `lang_unknown` | `lang` | `ko` · `en` 인 글이 아님(배열 등 글이 아닌 값 포함) |
+| `levels_invalid` | `levels` | 번호 · 차례 · 수가 다름, 이름이 1~12자 한 줄이 아님(안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자가 든 이름 포함), 이름이 겹침 |
+| `statuses_invalid` | `statuses` | 칸 규칙(글은 설정 검사의 글). 쓰는 길에서는 칸 이름에 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자도 안 받음 |
 | `notice_value` | `notices.<종류>` | 그 종류가 쓰는 길에서 받는 값이 아님 |
 | `review_needed` | `notices.approveDone` | 사람 확인 칸이 없는데 `ask`(같은 요청의 새 칸으로 봄) |
 | `out_of_range` | `wake.debounceMs` · `check.everyEdits` · `content.maxBytes` | 정수가 아니거나 범위 밖. `details.min` · `max` |
