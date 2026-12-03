@@ -69,7 +69,7 @@ export const PROJECT_COMMANDS = {
         : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
       ongoing && "이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요",
       next && `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요`,
-      next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할과 대화는 화면의 작업자별에서 정해요`,
+      next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할과 대화는 화면의 담당별에서 정해요`,
     ];
     return { data: { dir, created, skill, preview, hook }, text: lines.filter(Boolean).join('\n') };
   },
