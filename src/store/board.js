@@ -88,14 +88,18 @@ export function findBoard(from) {
   }
 }
 
-// 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false
+// 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음
 export async function initBoard(dir) {
   if (existsSync(join(dir, 'config.json'))) return false;
   await mkdir(dir, { recursive: true });
   const files = { 'config.json': json(NEW_BOARD), 'config.local.json': json(DEFAULT_LOCAL), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
   for (const path of [...['tickets', 'images', 'run'], ...Object.keys(files)].map((name) => join(dir, name))) await insideBoard(dir, path);
   for (const sub of ['tickets', 'images', 'run']) await mkdir(join(dir, sub), { recursive: true });
-  for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    await writeFile(join(dir, name), text, { flag: 'wx' }).catch((error) => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+  }
   return true;
 }
 

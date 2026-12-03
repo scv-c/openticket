@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { OtError, fail } from '../core/errors.js';
 import { statusName } from '../core/statuses.js';
@@ -11,7 +11,7 @@ import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageF
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
-import { installHook, installPreview, installSkill } from './install.js';
+import { inProject, installHook, installPreview, installSkill } from './install.js';
 import { writeSample } from './sample.js';
 import { survey } from './survey.js';
 
@@ -45,12 +45,17 @@ function importTree(state, { tickets, created, changes }) {
 }
 
 export const PROJECT_COMMANDS = {
-  // 보드 폴더를 만들고, 그 부모(프로젝트)에 스킬 · 미리보기 설정 · 훅을 깖. 이미 있으면 그대로 둠
+  // 보드 폴더를 만들고, 그 부모(프로젝트)에 스킬 · 미리보기 설정 · 훅을 깖. 이미 있으면 그대로 둠.
+  // 새로 만들 보드 폴더가 링크면 그 끝도 프로젝트 안이어야 함(아니면 아무것도 안 쓰고 멈춤). 이미 있는 보드는 읽기만 해서 보지 않음
   async init(args, flags) {
     const dir = resolve(flags.board ?? 'openticket');
+    const project = dirname(dir);
+    if (!existsSync(join(dir, 'config.json'))) {
+      mkdirSync(project, { recursive: true });
+      await inProject(project, join(dir, 'config.json'));
+    }
     const created = await initBoard(dir);
     if (created && flags.sample) await writeSample(dir);
-    const project = dirname(dir);
     const skill = flags.skill === false ? null : await installSkill(project);
     const preview = flags.preview === false ? null : await installPreview(project, dir, (await loadBoard(dir)).local.port);
     const hook = flags.hook === false ? null : await installHook(project);
