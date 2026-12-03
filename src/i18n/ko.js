@@ -43,6 +43,8 @@ export default {
     'hook.fromFile': '파일에 있던 글 {n}건(전하지 않음)',
     'people.fromFile': '파일에 있던 글 {n}건',
     'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
+    // 옮길 재료(survey): 받은 프로젝트의 git 설정에 적힌 명령을 돌리지 않음
+    'survey.gitSkipped': '== git: 이 저장소의 설정(.git/config)에 명령을 부르는 칸이 있어 git 을 부르지 않음: {names} ==',
     // 오류
     'err.file.notRegular': '보통 파일이 아니라 읽지 않음: {path}',
   },

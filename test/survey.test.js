@@ -115,3 +115,20 @@ test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () =>
   assert.match(out, /^== git: 저장소가 아님 ==$/m);
   assert.doesNotMatch(out, /node_modules/);
 });
+
+test('복사해 받은 프로젝트의 git 설정에 명령을 부르는 칸(fsmonitor · 필터 등)이 있으면 git 을 부르지 않고 한 줄로 알림. 그 명령은 안 돎', async () => {
+  const copy = await tempDir('openticket-survey-config-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '* filter=x\n');
+  for (const [name, value] of [['core.fsmonitor', `touch ${join(marks, 'fsmonitor')} #`], ['filter.x.clean', `touch ${join(marks, 'clean')}; cat`]]) {
+    execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  }
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed again');
+  const out = cli(copy, 'survey');
+  assert.deepEqual(readdirSync(marks), []);
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)에 명령을 부르는 칸이 있어 git 을 부르지 않음: core\.fsmonitor · filter\.x\.clean ==$/m);
+  assert.match(out, /^src\/ 파일 3 · js 3$/m);
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, ['core.fsmonitor', 'filter.x.clean']);
+  assert.deepEqual(JSON.parse(cli(project, 'survey', '--json')).data.gitSkipped, []);
+});
