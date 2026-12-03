@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.js';
@@ -77,6 +77,22 @@ test('--max 줄을 넘으면 덜 아쉬운 것부터 줄이고 끝에 한 줄로
   assert.ok(lines.includes('커밋 안 한 변경 2'), '최근 커밋 · 커밋 안 한 변경은 끝까지 남음');
   assert.throws(() => cli(project, 'survey', '--max', '0x'), (error) => error.status === 2 && /--max 는 1 이상의 정수/.test(error.stderr));
   assert.throws(() => cli(project, 'survey', '--since', '11-10'), (error) => error.status === 2);
+});
+
+test('git 저장소의 문서가 심볼릭 링크면(프로젝트 밖의 파일을 가리켜도) 읽지 않고 문서 목록에도 안 넣음', async () => {
+  const root = await tempDir('openticket-survey-link-');
+  const repo = join(root, 'repo');
+  mkdirSync(join(repo, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'notes.txt'), '# 밖의 제목\n- [ ] 밖의 할 일\nTODO: 밖의 메모\n');
+  writeFileSync(join(repo, 'README.md'), '# 안의 앱\n- [ ] 안의 할 일\n');
+  symlinkSync('../../notes.txt', join(repo, 'docs', 'leak.md'));
+  symlinkSync('../notes.txt', join(repo, 'README.local'));
+  for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-q', '-m', 'first']]) execFileSync('git', args, { cwd: repo, env: ENV });
+  const out = cli(repo, 'survey');
+  assert.doesNotMatch(out, /밖의/);
+  assert.match(out, /^== 문서 1\/1 · README 먼저, 그다음 최근에 고친 차례 ==\nREADME\.md · \d{4}-\d{2}-\d{2} 고침\n  제목: 안의 앱\n  - \[ \] 안의 할 일\n/m);
+  const { data } = JSON.parse(cli(repo, 'survey', '--json'));
+  assert.deepEqual(data.docs.map((doc) => doc.path), ['README.md']);
 });
 
 test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () => {

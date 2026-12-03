@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { basename, extname, join, sep } from 'node:path';
 import { localStamp } from '../core/time.js';
 
 // 기존 프로젝트를 보드로 옮길 재료(survey): 프로젝트를 읽기만 해서 폴더 · 문서 · git 이력을 한 묶음으로 냄.
@@ -101,14 +101,26 @@ function outline(text) {
   };
 }
 
+// 프로젝트 안의 진짜 파일만: 끝이 심볼릭 링크가 아니고, 링크를 다 풀어도 프로젝트 안(git 은 링크도 보통 경로로 알려 줌). 아니면 null
+function realFile(top, root, path) {
+  try {
+    const full = join(root, path);
+    const stat = lstatSync(full);
+    return stat.isFile() && realpathSync(full).startsWith(top) ? stat : null;
+  } catch {
+    return null;
+  }
+}
+
 // 문서: README 와 *.md(폴더 깊이 3까지, 시험 · 견본 폴더는 뺌). 맨 위 README 먼저, 그다음 최근에 고친 차례로.
 // 고친 때는 그 파일을 마지막으로 고친 커밋의 시각(touched), 커밋에 없으면 파일의 시각(받아 온 저장소는 파일 시각이 다 같아서)
 function readDocs(root, files, touched = new Map()) {
   const readme = (path) => /^readme/i.test(path);
   const sample = (path) => path.split('/').slice(0, -1).some((name) => /^(tests?|__tests__|fixtures?|testdata)$/i.test(name));
+  const top = realpathSync(root) + sep;
   const found = files.filter((path) => ((/\.md$/i.test(path) && path.split('/').length <= 4) || readme(path)) && !sample(path))
-    .map((path) => ({ path, stat: statSync(join(root, path), { throwIfNoEntry: false }) }))
-    .filter((doc) => doc.stat?.isFile())
+    .map((path) => ({ path, stat: realFile(top, root, path) }))
+    .filter((doc) => doc.stat)
     .map(({ path, stat }) => ({ path, modified: touched.get(path) ?? localStamp(stat.mtime) }))
     .sort((a, b) => readme(b.path) - readme(a.path) || b.modified.localeCompare(a.modified));
   const docs = found.slice(0, LIMIT.docs)
