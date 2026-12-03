@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { makeEvent } from '../core/events.js';
 import { personOf, roleNotes } from '../core/people.js';
+import { lineText, printText } from '../core/text.js';
 
 /**
  * 보내기 허락: 띄우는 명령의 --allow-delivery, 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1(서버 없이 치는 명령 · 미리보기 설정에서).
@@ -21,13 +22,15 @@ export const deliveryAllowed = (flag) => flag === true || process.env.OPENTICKET
  */
 export function deliveryGate(local, allowed) {
   const mode = local.defaultMode;
+  // 알림 줄에 되돌려 보이는 명령 · 주소(보드 폴더의 파일에서 온 글)는 한 줄로 펴서 80자까지(text.js 의 lineText), 글이면 큰따옴표 안에
+  const shown = (name, value) => `${name}: ${typeof value === 'string' ? `"${lineText(value, 80)}"` : lineText(JSON.stringify(value) ?? 'null', 80)}`;
   if (allowed) {
-    const used = mode === 'llm' || mode === 'api' ? `${mode}: ${JSON.stringify(mode === 'llm' ? local.llmCommand : local.apiUrl)}` : null;
+    const used = mode === 'llm' || mode === 'api' ? shown(mode, mode === 'llm' ? local.llmCommand : local.apiUrl) : null;
     return { local, notice: used && `openticket: config.local.json 의 보내기를 씀(${used})`, blocked: false };
   }
   const armed = [['llm', local.llmCommand], ['api', local.apiUrl]].filter(([name, value]) => value || mode === name);
   if (!armed.length) return { local, notice: null, blocked: false };
-  const target = armed.map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join(', ');
+  const target = armed.map(([name, value]) => shown(name, value)).join(', ');
   return {
     local: { ...local, defaultMode: 'session', llmCommand: null, apiUrl: null },
     notice: `openticket: config.local.json 의 보내기(${target})는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1`,
@@ -101,7 +104,7 @@ export async function deliverAll(state, stamped, at) {
   const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state, event) })));
   return sent.flatMap((event, i) => {
     if (!messages[i]) return [];
-    console.error(`openticket: 받는 곳(${event.to})에 #${event.seq} 을 보내지 못함: ${messages[i]}`);
+    console.error(printText(`openticket: 받는 곳(${event.to})에 #${event.seq} 을 보내지 못함: ${lineText(messages[i], 200)}`));
     return [deliveryFailed(state, event, messages[i], at())];
   });
 }

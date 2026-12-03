@@ -70,7 +70,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   setLang(langOf(state.config));
   const gate = deliveryGate(state.local, allowDelivery);
   state.local = gate.local;
-  if (gate.notice) console.error(gate.notice);
+  if (gate.notice) console.error(printText(gate.notice));
   // 화면이 모르는 것(보드 답에만 실음, 파일에는 안 적음): 보드 폴더의 자리와 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분
   const where = resolve(dir);
   state.place = { project: basename(dirname(where)), board: basename(where), path: where };
@@ -527,7 +527,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const change = await reloadFile(state, name);
     if (!change) return;
     if (change.error) {
-      console.error(change.error.message);
+      console.error(printText(change.error.message));
       return sayError(change.error);
     }
     let dates = { tickets: [], changes: [] };
@@ -536,7 +536,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       if (edited) dates = planDates(before, edited);
     } catch (error) {
       if (!(error instanceof OtError)) throw error;
-      console.error(`${change.path}: ${error.message}`);
+      console.error(printText(`${change.path}: ${error.message}`));
       sayError(error);
     }
     const ctx = { by: null, via: 'file', session: null, at: now() };
@@ -554,7 +554,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       next = await readConfigFile(dir);
     } catch (error) {
       if (!(error instanceof OtError)) throw error;
-      console.error(error.message);
+      console.error(printText(error.message));
       return sayError(error);
     }
     // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음)

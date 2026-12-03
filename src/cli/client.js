@@ -113,7 +113,7 @@ export async function write(flags, method, path, body, plan, answer) {
     // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음
     const gate = deliveryGate(state.local, deliveryAllowed());
     state.local = gate.local;
-    if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(gate.notice);
+    if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(printText(gate.notice));
     if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 도구보다 새 판(${state.config.spec})이라 읽기만 됨`);
     checkTextSize(body, state.config.content.maxBytes);
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });

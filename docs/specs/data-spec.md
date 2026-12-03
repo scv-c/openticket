@@ -114,7 +114,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
 - `config.local.json`(git 뺌): `{ "defaultSession": null, "defaultMode": "session", "llmCommand": null, "apiUrl": null, "port": 4519 }`. 포트를 쓰고 있으면 다음 빈 포트, 실제 값은 `run/server.json`. `port` 는 0~65535 의 정수(아니면 기본값 4519 로 읽음)이고, 서버는 늘 `127.0.0.1` 에서만 들음
 - `defaultMode`: `session`(듣는 세션에 알림), `llm`(`llmCommand` 를 실행하고 봉투 JSON 을 표준 입력으로), `api`(`apiUrl` 로 봉투 JSON 을 POST). 비밀값 칸은 두지 않음
   - `llm` · `api` 는 사람이 보드 폴더 밖에서 허락했을 때만 씀: `serve --allow-delivery`, 또는 환경 변수 `OPENTICKET_ALLOW_DELIVERY=1`(서버 없이 치는 명령 · 미리보기 설정). 이 파일은 남이 건넨 보드 폴더에도 들어 있을 수 있어서
-  - 허락이 없으면 기본 방식과 상관없이 `llmCommand` · `apiUrl` 을 쓰지 않고 `session` 처럼 돎(그 일은 받을 역할 몫으로 남음). 둘 가운데 하나라도 걸려 있으면 서버는 뜰 때, 서버 없이 치는 명령은 사람이 쓸 때 그것과 쓰지 않는 까닭을 표준 오류에 한 줄로 찍음. 허락했고 기본 방식이 `llm` · `api` 면 뜰 때 그 명령 · 주소를 한 줄로 찍음
+  - 허락이 없으면 기본 방식과 상관없이 `llmCommand` · `apiUrl` 을 쓰지 않고 `session` 처럼 돎(그 일은 받을 역할 몫으로 남음). 둘 가운데 하나라도 걸려 있으면 서버는 뜰 때, 서버 없이 치는 명령은 사람이 쓸 때 그것과 쓰지 않는 까닭을 표준 오류에 한 줄로 찍음. 허락했고 기본 방식이 `llm` · `api` 면 뜰 때 그 명령 · 주소를 한 줄로 찍음. 이 두 줄의 명령 · 주소는 한 줄로 펴서 80자까지(Ⅴ-2 의 다듬기)
   - `defaultSession` 에 `llm` · `api` 는 못 씀(받는 곳의 이름, Ⅴ-3). 그 값이면 기본 대화가 없는 것으로 셈
 
 ### 2. 티켓 (화면과 명령이 주고받는 JSON)
