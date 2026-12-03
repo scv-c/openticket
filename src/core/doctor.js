@@ -19,8 +19,11 @@ export function checkBoard(state, files) {
   const problems = [];
   const add = (code, path, ticket, message) => problems.push({ code, path, ticket, message });
 
+  // 설정: 틀려 기본값으로 읽은 칸(store 의 readConfigFile)과 지금 판의 설정 검사. 기록: 깨진 줄(전달과 셈에서 뺀 줄)
+  for (const odd of state.configProblems ?? []) add('invalid_field', 'config.json', null, t('config.fieldDefault', odd));
   const configProblem = checkConfig(state.config);
   if (configProblem) add('invalid_field', 'config.json', null, configProblem);
+  for (const { line, why } of state.brokenEvents ?? []) add('broken_file', 'events.jsonl', null, t('doctor.eventLine', { line, why }));
   // 목록 밖의 언어(남이 건넨 보드, 더 새 도구가 적은 값): 보드는 영어로 보이고 값은 그대로. 설정 검사에는 안 넣음(서버가 그대로 뜨게)
   const { lang } = state.config;
   if (lang != null && !matchLang(lang)) add('invalid_field', 'config.json', null, t('doctor.langUnknown', { lang: lineText(lang, 20) }));

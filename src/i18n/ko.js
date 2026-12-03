@@ -24,6 +24,17 @@ export default {
     'config.role.legal': '법무',
     // 보드 점검
     'doctor.langUnknown': '모르는 언어: {lang}. 영어로 보여요',
+    'doctor.eventLine': '{line}째 줄: {why}',
+    // 파일을 읽을 때의 꼴: 설정의 틀린 칸은 기본값으로, 틀린 기록 줄은 깨진 줄로
+    'config.fieldDefault': '{field} 칸을 기본값으로 읽음: {problem}',
+    'config.notObject': '객체여야 함',
+    'config.notWritten': 'config.json 의 {field} 칸이 틀려 설정을 쓰지 않음(먼저 그 칸을 고쳐 주세요): {problem}',
+    'event.why.json': 'JSON 이 아님',
+    'event.why.notObject': '객체가 아님',
+    'event.why.seq': 'seq 는 앞 줄보다 큰 정수(2^31 미만)',
+    'event.why.field': '{field} 칸의 꼴이 틀림',
+    'event.brokenLines': '깨진 기록 줄 {n}개(events.jsonl {lines}째 줄): 전달과 셈에서 뺌 · 자세히: openticket doctor',
+    'err.file.selfParent': '{path}: 상위가 자기 자신',
     // 오류
     'err.file.notRegular': '보통 파일이 아니라 읽지 않음: {path}',
   },

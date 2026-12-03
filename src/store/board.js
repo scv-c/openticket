@@ -3,8 +3,10 @@ import { existsSync, watch } from 'node:fs';
 import { dirname, join, relative as relativePath, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
+import { isStamp, isTicketId } from '../core/forms.js';
 import { cleanPeople } from '../core/people.js';
-import { DEFAULT_STATUSES } from '../core/statuses.js';
+import { DEFAULT_STATUSES, firstOf } from '../core/statuses.js';
+import { CONFIG_CHECKS, NOTICE_VALUES } from '../core/tickets.js';
 import { t } from '../i18n.js';
 import { formatComment, formatTicket, parseComments, parseTicket } from './ticket-file.js';
 
@@ -117,15 +119,41 @@ async function writeAtomic(dir, path, text) {
   await rename(temp, path);
 }
 
-// 기록 한 줄 = 봉투 하나. 덧붙이다 끊긴 반쪽 줄은 건너뜀
+// 기록 한 줄 = 봉투 하나. 줄의 꼴(규격 Ⅳ-4): 객체, seq 는 앞 줄보다 큰 2^31 미만의 정수, at 은 시각, type · via 는 글, ticket 은 null 이나 티켓 번호,
+// by · session · to 는 없거나 null 이나 글, for 는 없거나 글의 목록, wake 는 없거나 now · debounce · none, data 는 객체.
+// 틀린 줄(덧붙이다 끊긴 반쪽 줄도)은 깨진 줄로 세어 점검이 짚고, 전달과 셈에서 뺌. 나머지 줄은 그대로
+const SEQ_LIMIT = 2 ** 31;
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const orText = (value) => value == null || typeof value === 'string';
+function eventProblem(event, lastSeq) {
+  if (!isObject(event)) return t('event.why.notObject');
+  if (!Number.isInteger(event.seq) || event.seq <= lastSeq || event.seq >= SEQ_LIMIT) return t('event.why.seq');
+  const fields = {
+    at: isStamp(event.at), type: typeof event.type === 'string' && event.type !== '', via: typeof event.via === 'string',
+    ticket: event.ticket == null || isTicketId(event.ticket), by: orText(event.by), session: orText(event.session), to: orText(event.to),
+    for: event.for === undefined || (Array.isArray(event.for) && event.for.every((role) => typeof role === 'string')),
+    wake: event.wake === undefined || ['now', 'debounce', 'none'].includes(event.wake), data: isObject(event.data),
+  };
+  const odd = Object.keys(fields).find((field) => !fields[field]);
+  return odd ? t('event.why.field', { field: odd }) : null;
+}
+
 function readEvents(text) {
-  return text.split('\n').filter(Boolean).flatMap((line) => {
+  const events = [];
+  const broken = [];
+  text.split('\n').forEach((line, i) => {
+    if (!line.trim()) return;
+    let event;
     try {
-      return [JSON.parse(line)];
+      event = JSON.parse(line);
     } catch {
-      return [];
+      return broken.push({ line: i + 1, why: t('event.why.json') });
     }
+    const why = eventProblem(event, events.at(-1)?.seq ?? 0);
+    if (why) broken.push({ line: i + 1, why });
+    else events.push(event);
   });
+  return { events, broken };
 }
 
 /**
@@ -138,14 +166,61 @@ export const readRun = (dir, name, fallback) => readJson(dir, join(dir, 'run', `
 export const writeRun = (dir, name, data) => writeAtomic(dir, join(dir, 'run', `${name}.json`), json(data));
 export const removeRun = async (dir, name) => rm(await insideBoard(dir, join(dir, 'run', `${name}.json`)), { force: true });
 
-// 보드 설정: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎). 역할의 하는 일 · 역할 정의는 꼴에 맞는 값만(틀리면 그 칸만 빼고 읽음)
-export async function readConfig(dir) {
-  const file = await readJson(dir, join(dir, 'config.json'), {});
+/**
+ * 보드 설정 읽기: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎). 역할의 하는 일 · 역할 정의 · 색은 꼴에 맞는 값만(틀리면 그 칸만 빼고 읽음).
+ * 칸마다 검사(core/tickets.js 의 CONFIG_CHECKS)해서 틀린 칸은 기본값으로 읽고 {field, problem} 을 problems 에 적음(서버는 그대로 뜨고 점검이 짚음, 규격 Ⅳ-1).
+ * 알림은 종류마다 틀린 값만 기본값으로, 사람 확인 칸이 없는데 끝난 일의 확인 방식이 사람의 승인(ask)이면 notify 로.
+ * @param {string} dir 보드 폴더
+ * @returns {Promise<{config: object, problems: {field: string, problem: string}[]}>} JSON 모양이 틀리거나 객체가 아니면 broken_file 을 던짐
+ */
+export async function readConfigFile(dir) {
+  const path = join(dir, 'config.json');
+  const file = await readJson(dir, path, {});
+  if (!isObject(file)) throw new OtError('broken_file', `JSON 모양이 틀림: ${path}`, { path });
+  const problems = [];
+  const odd = (field, problem) => problems.push({ field, problem });
+  for (const group of ['notices', 'wake', 'check', 'content']) if (file[group] !== undefined && !isObject(file[group])) odd(group, t('config.notObject'));
   const config = {
     ...DEFAULT_CONFIG, ...file,
-    ...Object.fromEntries(['notices', 'wake', 'check', 'content'].map((group) => [group, { ...DEFAULT_CONFIG[group], ...file[group] }])),
+    ...Object.fromEntries(['notices', 'wake', 'check', 'content'].map((group) => [group, { ...DEFAULT_CONFIG[group], ...(isObject(file[group]) ? file[group] : {}) }])),
   };
-  return { ...config, people: cleanPeople(config.people) };
+  config.people = cleanPeople(config.people);
+  for (const [field, check] of Object.entries(CONFIG_CHECKS)) {
+    const problem = check(config);
+    if (!problem) continue;
+    odd(field, problem);
+    config[field] = field !== 'notices' ? structuredClone(DEFAULT_CONFIG[field])
+      : Object.fromEntries(Object.entries(config.notices).map(([kind, value]) => [kind, NOTICE_VALUES[kind]?.includes(value) === false ? DEFAULT_CONFIG.notices[kind] : value]));
+    if (field === 'notices' && config.notices.approveDone === 'ask' && !firstOf(config, 'review')) config.notices.approveDone = 'notify';
+  }
+  return { config, problems };
+}
+
+// 보드 설정만(틀린 칸은 기본값으로 읽은 것)
+export const readConfig = async (dir) => (await readConfigFile(dir)).config;
+
+// run/ 의 표를 읽을 때의 꼴(규격 Ⅳ-5): 꼴이 틀린 줄 · 값은 빼고, 차례 번호는 0 이상의 정수를 기록의 마지막 번호까지로(넘으면 그 번호로)
+const LISTENER_STATES = ['listening', 'writing', 'resting'];
+const isListener = (l) => isObject(l) && typeof l.session === 'string' && l.session !== '' && typeof l.as === 'string'
+  && (l.mode === undefined || ['once', 'watch'].includes(l.mode)) && LISTENER_STATES.includes(l.state) && isStamp(l.since);
+function runTables(raw, lastSeq) {
+  const seq = (value) => (Number.isInteger(value) && value >= 0 ? Math.min(value, lastSeq) : null);
+  const tableOf = (value, pick) => {
+    const out = table();
+    for (const [key, inner] of Object.entries(isObject(value) ? value : {})) {
+      const kept = pick(inner);
+      if (kept != null) out[key] = kept;
+    }
+    return out;
+  };
+  return {
+    pointer: tableOf(raw.pointer, (p) => (isObject(p) && (p.ticket === null || isTicketId(p.ticket)) && isStamp(p.at) ? p : null)),
+    listeners: Array.isArray(raw.listeners) ? raw.listeners.filter(isListener) : [],
+    cursors: tableOf(raw.cursors, (c) => (isObject(c) && seq(c.seq) !== null && isStamp(c.at) ? { ...c, seq: seq(c.seq) } : null)),
+    read: tableOf(raw.read, (inner) => (isObject(inner) ? Object.fromEntries(Object.entries(inner).filter(([id, n]) => isTicketId(id) && Number.isInteger(n) && n >= 0)) : null)),
+    seen: tableOf(raw.seen, seq),
+    received: tableOf(raw.received, seq),
+  };
 }
 
 /**
@@ -157,24 +232,33 @@ export async function readConfig(dir) {
  */
 export async function loadBoard(dir) {
   if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', `보드 폴더가 아님: ${dir} (openticket init)`);
-  const config = await readConfig(dir);
-  // config.local.json 의 port 가 0~65535 의 정수가 아니면 기본 포트로 읽음
-  const local = { ...DEFAULT_LOCAL, ...(await readJson(dir, join(dir, 'config.local.json'), {})) };
+  const { config, problems } = await readConfigFile(dir);
+  // config.local.json 의 port 가 0~65535 의 정수가 아니면 기본 포트로 읽음. 객체가 아니면 기본값
+  const file = await readJson(dir, join(dir, 'config.local.json'), {});
+  const local = { ...DEFAULT_LOCAL, ...(isObject(file) ? file : {}) };
+  const { events, broken } = readEvents(await readEventsFile(dir));
+  // run/ 의 파일은 못 읽으면(모양이 틀림, 링크, 보통 파일이 아님) 없는 것으로 읽음: 보드는 그대로 뜸
+  const run = {};
+  for (const [name, fallback] of [['pointer', {}], ['listeners', []], ['cursors', {}], ['read', {}], ['seen', {}], ['received', {}]]) {
+    run[name] = await readRun(dir, name, fallback).catch(() => fallback);
+  }
   const state = {
-    dir, config,
+    dir, config, configProblems: problems,
     local: isPort(local.port) ? local : { ...local, port: DEFAULT_LOCAL.port },
-    tickets: {}, comments: {}, broken: {}, known: new Map(),
-    events: readEvents(await readFile(await insideBoard(dir, join(dir, 'events.jsonl')), 'utf8').catch(() => '')),
-    pointer: table(await readRun(dir, 'pointer', {})),
-    listeners: await readRun(dir, 'listeners', []),
-    cursors: table(await readRun(dir, 'cursors', {})),
-    read: table(await readRun(dir, 'read', {})),
-    seen: table(await readRun(dir, 'seen', {})),
-    received: table(await readRun(dir, 'received', {})),
+    tickets: {}, comments: {}, broken: {}, known: new Map(), events, brokenEvents: broken,
+    ...runTables(run, events.at(-1)?.seq ?? 0),
   };
   await mkdir(join(dir, 'run'), { recursive: true });
   for (const name of await readdir(join(dir, 'tickets'))) await reloadFile(state, name);
   return state;
+}
+
+// 기록 파일의 글. 링크면(insideBoard) · 보통 파일이 아니면(이름 붙은 파이프 같은 것은 읽다가 멈추지 않게) broken_file, 없으면 빈 글
+async function readEventsFile(dir) {
+  const path = await insideBoard(dir, join(dir, 'events.jsonl'));
+  const stat = await lstat(path).catch(() => null);
+  if (stat && !stat.isFile()) throw new OtError('broken_file', t('err.file.notRegular', { path: 'events.jsonl' }), { path: 'events.jsonl' });
+  return readFile(path, 'utf8').catch(() => '');
 }
 
 /**
@@ -192,8 +276,10 @@ export async function reloadFile(state, name) {
   const path = join(state.dir, 'tickets', name);
   const relative = `tickets/${name}`;
   try {
-    // 링크는 읽지 않고 깨진 파일로 둠(보드 폴더 밖의 글이 티켓 · 댓글로 들어오지 않게)
+    // 링크는 읽지 않고 깨진 파일로 둠(보드 폴더 밖의 글이 티켓 · 댓글로 들어오지 않게). 보통 파일이 아닌 것(폴더, 이름 붙은 파이프)도 읽지 않음(읽다가 멈추지 않게)
     await insideBoard(state.dir, path);
+    const stat = await lstat(path).catch(() => null);
+    if (stat && !stat.isFile()) throw new OtError('broken_file', t('err.file.notRegular', { path: relative }), { path: relative });
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === state.known.get(path)) return null;
     state.known.set(path, text);
@@ -204,6 +290,7 @@ export async function reloadFile(state, name) {
     } else {
       const ticket = parseTicket(text, relative);
       if (ticket.id !== id) throw new OtError('broken_file', `${relative}: 파일 이름과 id가 다름(${ticket.id})`, { path: relative, line: 2 });
+      if (ticket.parent === id) throw new OtError('broken_file', t('err.file.selfParent', { path: relative }), { path: relative });
       state.tickets[id] = ticket;
     }
     // 티켓 파일과 댓글 파일은 깨짐을 따로 봄: 한쪽을 잘 읽었다고 다른 쪽의 깨짐을 지우지 않음
@@ -232,6 +319,8 @@ export async function reloadFile(state, name) {
  * @returns {Promise<object[]>} 차례 번호(seq)를 붙여 기록에 덧붙인 봉투
  */
 export async function commit(state, { config = null, tickets = [], comments = [], events = [], uploads = [], removes = [] }) {
+  // 설정 파일에 틀린 칸이 있으면(그 칸은 기본값으로 읽은 것) 설정을 쓰지 않음: 사람이 고치기 전에 기본값으로 덮지 않게
+  if (config && state.configProblems?.length) throw new OtError('invalid_field', t('config.notWritten', state.configProblems[0]), { field: 'config' });
   // 쓸 자리를 먼저 다 봄: 하나라도 링크면 아무것도 안 씀(반쯤 쓴 판이 남지 않게)
   const at = (...parts) => join(state.dir, ...parts);
   await Promise.all([
@@ -272,8 +361,12 @@ export async function commit(state, { config = null, tickets = [], comments = []
   return stamped;
 }
 
-// 그림 칸의 주소(/images/T-12/1.png)로 파일 바이트. 없으면 null, 링크면 broken_file. 주소 모양은 부르는 쪽(core)이 먼저 봄
-export const readImageFile = async (dir, url) => readFile(await insideBoard(dir, join(dir, ...url.split('/').filter(Boolean)))).catch(() => null);
+// 그림 칸의 주소(/images/T-12/1.png)로 파일 바이트. 없거나 보통 파일이 아니면 null, 링크면 broken_file. 주소 모양은 부르는 쪽(core)이 먼저 봄
+export async function readImageFile(dir, url) {
+  const path = await insideBoard(dir, join(dir, ...url.split('/').filter(Boolean)));
+  const stat = await lstat(path).catch(() => null);
+  return stat?.isFile() ? readFile(path).catch(() => null) : null;
+}
 
 /**
  * 점검 재료(core/doctor.js 의 checkBoard): 티켓 · 댓글 파일의 크기(메모리의 글로 셈)와 images/ 아래 파일마다 크기 · 첫머리 12바이트.
@@ -335,6 +428,11 @@ export async function acquireLock(dir, waitMs = 10_000) {
       return;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
+      // 보통 파일이 아닌 잠금(이름 붙은 파이프 등)은 읽지 않고 지움(읽다가 멈추지 않게)
+      if (!(await lstat(path).catch(() => null))?.isFile()) {
+        await rm(path, { force: true });
+        continue;
+      }
       const holder = Number(await readFile(path, 'utf8').catch(() => 0));
       if (!isAlive(holder)) {
         await rm(path, { force: true });

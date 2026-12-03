@@ -15,11 +15,11 @@ import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { aboutText, changePeople, harnessText, personOf, rolesHeardBy } from '../core/people.js';
 import { listReports, listRequests } from '../core/requests.js';
-import { idText, lineText } from '../core/text.js';
+import { idText, lineText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { langOf, setLang } from '../i18n.js';
+import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, commit, loadBoard, readConfig, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
+  acquireLock, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -70,8 +70,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   state.command = COMMAND;
   const problem = checkConfig(state.config);
   if (problem) throw new OtError('bad_request', `config.json: ${problem}`);
-  // 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음)
-  for (const broken of Object.values(state.broken)) console.error(`깨진 파일: ${Number.isInteger(broken.line) ? `${broken.path} ${broken.line}째 줄` : broken.message}`);
+  // 설정의 틀린 칸(기본값으로 읽음)과 깨진 파일마다 한 줄: 줄 번호가 있으면 그 줄, 없으면(심볼릭 링크 등) 까닭(까닭에 경로가 들어 있음).
+  // 깨진 기록 줄은 한 줄로 묶어(전달과 셈에서 뺌)
+  for (const odd of state.configProblems) console.error(printText(`config.json: ${t('config.fieldDefault', odd)}`));
+  for (const broken of Object.values(state.broken)) console.error(printText(`깨진 파일: ${Number.isInteger(broken.line) ? `${broken.path} ${broken.line}째 줄` : broken.message}`));
+  const brokenLines = state.brokenEvents.map((b) => b.line);
+  if (brokenLines.length) console.error(t('event.brokenLines', { n: brokenLines.length, lines: `${brokenLines.slice(0, 5).join(' · ')}${brokenLines.length > 5 ? ' …' : ''}` }));
   await acquireLock(dir);
 
   const streams = new Set();
@@ -275,7 +279,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 서버를 다시 띄워도 같은 문제를 또 알리지 않음. 자동 점검을 껐으면(everyEdits 0) 점검도 알림도 없음. 설정을 다시 읽으면 그 값을 따름
   const every = () => (state.config.spec > SPEC ? 0 : state.config.check.everyEdits);
   const logged = every() ? state.events.findLast((e) => e.type === 'board.checked') : null;
-  let check = logged ? { count: logged.data.count, problems: logged.data.problems, at: logged.at, seq: logged.seq } : { count: 0, problems: [], at: null, seq: null };
+  let check = logged ? {
+    count: Number.isInteger(logged.data.count) ? logged.data.count : 0, problems: Array.isArray(logged.data.problems) ? logged.data.problems : [], at: logged.at, seq: logged.seq,
+  } : { count: 0, problems: [], at: null, seq: null };
 
   // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 듣는 세션을 모두 깨우고,
   // 있던 문제가 다 풀리면 0건을 한 번(화면이 알림을 지우게, 좋은 소식이라 세션은 안 깨움). 처음부터 문제가 없으면 아무것도 안 남김
@@ -471,8 +477,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   });
 
-  // 지난번에 떠 있던 서버의 기다리기는 끊겼음. 7일 넘게 안 건 세션은 뺌
-  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'listening' ? { ...l, state: 'resting', since: now() } : l));
+  // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 모두 쉬는 중으로(다시 걸면 깨어 있음). 7일 넘게 안 건 세션은 뺌
+  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
   saveRun('listeners', state.listeners);
 
   // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류
@@ -507,19 +513,21 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const configWatcher = watchConfig(dir, () => serial(async () => {
     let next;
     try {
-      next = await readConfig(dir);
+      next = await readConfigFile(dir);
     } catch (error) {
       if (!(error instanceof OtError)) throw error;
       console.error(error.message);
       return sayError(error);
     }
-    if (JSON.stringify(next) === JSON.stringify(state.config)) return;
-    const problem = checkConfig(next);
+    // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음)
+    const problem = next.problems[0]?.problem ?? checkConfig(next.config);
     if (problem) {
-      console.error(`config.json: ${problem}`);
+      console.error(printText(`config.json: ${problem}`));
       return sayError(new OtError('invalid_field', `config.json: ${problem}`, { path: 'config.json' }));
     }
-    state.config = next;
+    state.configProblems = [];
+    if (JSON.stringify(next.config) === JSON.stringify(state.config)) return;
+    state.config = next.config;
     configChanged();
     const seq = lastSeq();
     const ctx = { by: null, via: 'file', session: null, at: now() };

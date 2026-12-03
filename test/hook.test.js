@@ -118,12 +118,15 @@ const statusesWith = (doing) => [
   { id: 'review', name: '확인 필요', kind: 'review' }, { id: 'done', name: '끝남', kind: 'done' },
 ];
 
-test('보드 설정이 서버가 받지 않는 모양이면(칸 이름이 글이 아님 등) 아무것도 안 찍음. init 이 까는 훅 명령도 같음', async () => {
+test('보드 설정의 틀린 칸(칸 이름이 여러 줄 등)은 서버처럼 기본값으로 읽어 찍음(틀린 글은 안 실림). init 이 까는 훅 명령도 같음', async () => {
   const { dir } = await sampleBoard();
   const project = dirname(dir);
   const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
   await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith([`${'x'.repeat(100)}\n둘째 줄`]) }));
-  assert.deepEqual([hook(project, '{}'), installed(project, '{}')], ['', '']);
+  const out = hook(project, '{}');
+  assert.equal(installed(project, '{}'), out);
+  assert.match(out, /^지금: .*진행 중 T-1[12] plan/m);
+  assert.equal(out.includes('x'.repeat(20)) || out.includes('둘째 줄'), false);
 });
 
 test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참여자 이름 · 듣는 대화의 역할에 든 줄바꿈도 지금 줄 안에', async () => {

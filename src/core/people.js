@@ -9,8 +9,8 @@ import { lineText } from './text.js';
 export const SLOT_COUNT = 6;
 const RESERVED = ['me', 'todo', 'doing', 'review', 'done', 'llm', 'api', 'all'];
 const ID = /^[a-z]{2,16}$/;
-// 색: 자리 이름(role-1 ~ role-6) 또는 CSS 색(#색 · 이름 · rgb() 같은 것. 화면 style 에 그대로 들어가므로 ; 같은 글자는 안 받음)
-const isColor = (color) => (/^role-/.test(color) ? /^role-[1-6]$/.test(color) : /^[#\w(),.% -]+$/.test(color));
+// 색: 자리 이름(role-1 ~ role-6) 또는 CSS 색(#색 · 이름 · rgb() 같은 것. 화면 style 에 그대로 들어가므로 ; 같은 글자는 안 받음), 64자까지
+const isColor = (color) => color.length <= 64 && (/^role-/.test(color) ? /^role-[1-6]$/.test(color) : /^[#\w(),.% -]+$/.test(color));
 // 색 칸이 없는 옛 번호 넷의 자리(지금 색 그대로)
 const OLD_SLOTS = { server: 1, plan: 2, web: 3, legal: 4 };
 const ACTIONS = ['add', 'rename', 'host', 'remove', 'harness', 'about'];
@@ -56,17 +56,17 @@ export function aboutOf(value) {
 }
 
 /**
- * 설정을 읽을 때(손으로 고친 config.json 도): 역할마다 하는 일 · 역할 정의를 받을 때와 같이 고쳐 보고, 꼴에 안 맞으면 그 칸만 뺌.
+ * 설정을 읽을 때(손으로 고친 config.json 도): 역할마다 하는 일 · 역할 정의를 받을 때와 같이 고쳐 보고, 꼴에 안 맞으면 그 칸만 뺌. 색도 꼴이 틀리면 그 칸만 뺌.
  * 나머지 칸과 보드는 그대로(틀린 값이 화면 · 훅 글 · 듣기 줄 · 보내는 JSON 으로 가지 않게).
  * 칸 차례는 그대로 둠: 서버는 다시 읽은 설정을 글(JSON) 그대로 견줘 자기가 쓴 것인지 가림
  * @param {*} people 설정의 people. 배열이 아니면 그대로(설정 검사가 짚음)
- * @returns {*} 두 칸이 없는 줄은 그 줄 그대로
+ * @returns {*} 세 칸이 없는 줄은 그 줄 그대로
  */
 export function cleanPeople(people) {
   if (!Array.isArray(people)) return people;
-  const clean = { about: aboutOf, harness: harnessOf };
+  const clean = { about: aboutOf, harness: harnessOf, color: (value) => (typeof value === 'string' && isColor(value) ? value : null) };
   return people.map((p) => {
-    if (!p || typeof p !== 'object' || (!Object.hasOwn(p, 'about') && !Object.hasOwn(p, 'harness'))) return p;
+    if (!p || typeof p !== 'object' || !Object.keys(clean).some((key) => Object.hasOwn(p, key))) return p;
     return Object.fromEntries(Object.entries(p).flatMap(([key, value]) => {
       if (!Object.hasOwn(clean, key)) return [[key, value]];
       const good = clean[key](value);

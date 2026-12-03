@@ -17,8 +17,9 @@ const asksOf = (state, tickets) => {
   return (id) => ['choose', 'answer'].filter((kind) => asks.get(id)?.some((r) => r.kind === kind));
 };
 
-function descendants(kids, id) {
-  return (kids.get(id) ?? []).flatMap((kid) => [kid, ...descendants(kids, kid.id)]);
+// 아래 티켓 모두. 손으로 고친 파일의 상위 고리(T-1 → T-2 → T-1)에서도 한 장은 한 번만 보고 멈춤
+function descendants(kids, id, seen = new Set([id])) {
+  return (kids.get(id) ?? []).filter((kid) => !seen.has(kid.id) && seen.add(kid.id)).flatMap((kid) => [kid, ...descendants(kids, kid.id, seen)]);
 }
 
 /**

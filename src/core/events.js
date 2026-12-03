@@ -33,13 +33,14 @@ const WAKE = {
 const RESTING_MS = 10 * 60_000;
 
 /**
- * 듣는 대화의 지금 상태. 파일에 적힌 상태에 시간을 더해 셈(적는 중으로 10분이 넘으면 쉬는 중).
+ * 듣는 대화의 지금 상태. 파일에 적힌 상태에 시간을 더해 셈(적는 중으로 10분이 넘으면 쉬는 중, 손으로 적은 앞날의 시각도 쉬는 중).
  * @param {{state: 'listening'|'writing'|'resting', since: string}} listener run/listeners.json 의 한 줄
  * @param {string} at 지금 시각(localStamp)
  * @returns {'listening'|'writing'|'resting'}
  */
 export function listenerState(listener, at) {
-  const stale = listener.state === 'writing' && Date.parse(at) - Date.parse(listener.since) > RESTING_MS;
+  const age = Date.parse(at) - Date.parse(listener.since);
+  const stale = listener.state === 'writing' && !(Math.abs(age) <= RESTING_MS);
   return stale ? 'resting' : listener.state;
 }
 

@@ -8,7 +8,7 @@ const HEAD = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'sta
 // 값의 꼴(규격 Ⅳ-3): 머리 칸과 꼬리 칸마다 [맞는지, 틀렸을 때의 글]. null 이거나 없는 칸은 보지 않음(빠진 칸은 점검이 짚음)
 const isText = (value) => typeof value === 'string';
 const isLine = (value) => isText(value) && value.trim() !== '' && !value.includes('\n');
-const DAY = [isDay, 'YYYY-MM-DD 날짜'];
+const DAY = [isDay, 'YYYY-MM-DD 날짜(1970~2200년)'];
 const STAMP = [isStamp, '시각(2026-12-03T11:02:10+09:00 꼴)'];
 const WORD = [isWord, '빈칸 · 꺾쇠 · 따옴표 없는 한 낱말'];
 const TEXT = [isText, '글'];

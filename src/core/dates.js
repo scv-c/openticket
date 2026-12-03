@@ -1,4 +1,5 @@
 import { fail } from './errors.js';
+import { isDay } from './forms.js';
 
 // 날짜 규칙(규격 Ⅵ-1)과 알림 설정(Ⅵ-2). 상위의 기간은 늘 하위의 기간을 담음. 셈하는 날짜는 start 와 due 만
 export const NOTICE_KINDS = ['cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview'];
@@ -11,15 +12,13 @@ const clamp = (date, low, high) => (date == null ? date : low && date < low ? lo
 const kidsOf = (tickets, id) => Object.values(tickets).filter((t) => t.parent === id);
 
 /**
- * 날짜 칸 값 검사: YYYY-MM-DD 이고 달력에 있는 날(02-30 같은 것은 틀림), 또는 null.
+ * 날짜 칸 값 검사: 티켓 파일을 읽을 때와 같은 꼴(forms.js 의 isDay: YYYY-MM-DD 이고 달력에 있는 날, 1970~2200년), 또는 null.
  * @param {'start'|'due'} field 오류의 details.field 와 글에 쓸 칸 이름
  * @param {*} value 들어온 값
  * @returns {string|null} 맞으면 value 그대로. 틀리면 invalid_field 를 던짐
  */
 export function checkDate(field, value) {
-  const real = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
-    && new Date(value).toISOString().startsWith(value);
-  if (value !== null && !real) fail('invalid_field', `${DATE_NAMES[field]}은 YYYY-MM-DD 날짜나 null`, { field });
+  if (value !== null && !isDay(value)) fail('invalid_field', `${DATE_NAMES[field]}은 YYYY-MM-DD 날짜(1970~2200년)나 null`, { field });
   return value;
 }
 
@@ -43,9 +42,12 @@ export function planDates(before, edited) {
     after[ticket.id] = ticket;
   };
 
+  // 손으로 고친 파일의 상위 고리(T-1 → T-2 → T-1)에서도 끝나게 한 장은 한 번만 내려가고 한 번만 올라감
   let clamped = false;
+  const down = new Set();
   const clampKids = (parent) => {
-    for (const kid of kidsOf(after, parent.id)) {
+    down.add(parent.id);
+    for (const kid of kidsOf(after, parent.id).filter((t) => !down.has(t.id))) {
       const start = clamp(kid.start, parent.start, parent.due);
       const due = clamp(kid.due, parent.start, parent.due);
       if (start === kid.start && due === kid.due) continue;
@@ -58,7 +60,9 @@ export function planDates(before, edited) {
 
   // 옛 상위와 새 상위 모두에서 올라감. 상위의 값은 늘 처음 판에서 다시 셈(두 길이 같은 조상을 지나도 같은 답)
   for (let id of new Set([before[edited.id]?.parent, edited.parent])) {
-    while (id && before[id]) {
+    const up = new Set();
+    while (id && before[id] && !up.has(id)) {
+      up.add(id);
       const was = kidsOf(before, id);
       const now = kidsOf(after, id);
       const follow = (field, pick) => {

@@ -1,7 +1,7 @@
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { checkConfirm, checkDate, planDates, requireConfirm } from './dates.js';
-import { isDay, isTicketId } from './forms.js';
+import { isDay, isTicketId, isWord } from './forms.js';
 import { checkPeople } from './people.js';
 import { addressedTo, pendingAsks } from './requests.js';
 import { APPROVE_MODES, approveMode, checkStatuses, findStatus, firstOf, kindOf } from './statuses.js';
@@ -14,31 +14,54 @@ export const SPEC = 2;
 const EDITABLE = ['title', 'summary', 'owner', 'parent', 'start', 'due', 'overview', 'steps', 'checks', 'progress', 'blocked'];
 const CREATABLE = ['level', 'title', 'parent', 'owner', 'start', 'due'];
 
-// 단계 설정 검사: 4~7개, 첫째 milestone, 끝 task. 틀리면 까닭 한 줄
+// 단계 설정 검사: 4~7개, 단계마다 한 낱말 번호와 글 이름, 첫째 milestone, 끝 task. 틀리면 까닭 한 줄
 export function checkLevels(levels) {
-  const ids = (levels ?? []).map((level) => level.id);
-  if (ids.length < 4 || ids.length > 7) return `단계는 4~7개여야 함(지금 ${ids.length}개)`;
-  if (ids[0] !== 'milestone' || ids.at(-1) !== 'task') return '단계의 첫째는 milestone, 끝은 task여야 함';
+  const list = Array.isArray(levels) ? levels : [];
+  if (list.length < 4 || list.length > 7) return `단계는 4~7개여야 함(지금 ${list.length}개)`;
+  if (!list.every((level) => isWord(level?.id) && typeof level.name === 'string' && level.name.trim())) return '단계마다 번호(한 낱말)와 이름(글)이 있어야 함';
+  if (list[0].id !== 'milestone' || list.at(-1).id !== 'task') return '단계의 첫째는 milestone, 끝은 task여야 함';
   return null;
 }
 
+// 알림 종류마다 받는 값(규격 Ⅵ-2). 반려 이유는 ask · off 둘만
+export const NOTICE_VALUES = {
+  cascadeDates: ['ask', 'notify', 'off'], shrinkOutside: ['ask', 'notify', 'off'], rejectReason: ['ask', 'off'], evidenceForReview: ['ask', 'notify', 'off'],
+  approveDone: APPROVE_MODES,
+};
+const between = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
+
 /**
- * 보드 설정 검사(서버가 뜰 때와 설정을 다시 읽을 때, 점검): 단계, 상태 칸, 참여자(번호 · 이름 · 자리 · 맡기기 · 넘김),
- * 끝난 일의 확인 방식(사람 확인 칸이 없으면 ask 불가), 자동 점검 횟수(0 이면 끔), 내용 하나의 한도(바이트).
+ * 설정 칸마다의 검사(규격 Ⅳ-1), 칸 이름 → (기본값을 채운 설정) → 틀리면 까닭 한 줄, 맞으면 null. 차례가 곧 검사 차례(확인 방식은 상태 칸 뒤).
+ * 파일을 읽을 때(store/board.js 의 readConfigFile)는 틀린 칸만 기본값으로 읽고, checkConfig 는 처음 걸린 까닭을 돌려줌.
+ * 값의 크기: 손을 멈춘 뒤 깨우는 시간 0~60000ms, 자동 점검 0~1000000건마다(0 은 끔), 내용 하나의 한도 1B~64MB
+ */
+export const CONFIG_CHECKS = {
+  spec: (config) => (between(config.spec, 1, 1000) ? null : 'spec은 1 이상의 정수여야 함'),
+  levels: (config) => checkLevels(config.levels),
+  statuses: (config) => checkStatuses(config.statuses),
+  people: (config) => checkPeople(config.people),
+  notices: (config) => {
+    const notices = config.notices ?? {};
+    const odd = Object.entries(NOTICE_VALUES).find(([kind, values]) => !values.includes(notices[kind]));
+    if (odd) return `notices.${odd[0]}은 ${odd[1].join(', ')} 가운데 하나`;
+    return notices.approveDone === 'ask' && !firstOf(config, 'review') ? '사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함' : null;
+  },
+  check: (config) => (between(config.check?.everyEdits, 0, 1_000_000) ? null : 'check.everyEdits는 0 이상의 정수여야 함(0이면 자동 점검을 끔)'),
+  content: (config) => (between(config.content?.maxBytes, 1, 64 * 1024 * 1024) ? null : 'content.maxBytes는 1 이상 64MB 이하의 정수(바이트)여야 함'),
+  wake: (config) => (between(config.wake?.debounceMs, 0, 60_000) ? null : 'wake.debounceMs는 0~60000 의 정수(밀리초)여야 함'),
+};
+
+/**
+ * 보드 설정 검사(설정을 쓰기 전, 점검): CONFIG_CHECKS 를 차례로 보아 처음 걸린 까닭.
  * @param {object} config 기본값을 채운 설정(store/board.js 의 readConfig)
  * @returns {string|null} 틀리면 앞에서부터 처음 걸린 까닭 한 줄, 맞으면 null
  */
 export function checkConfig(config) {
-  const { everyEdits } = config.check ?? {};
-  const { maxBytes } = config.content ?? {};
-  const mode = config.notices?.approveDone;
-  return checkLevels(config.levels)
-    ?? checkStatuses(config.statuses)
-    ?? checkPeople(config.people)
-    ?? (APPROVE_MODES.includes(mode) ? null : `notices.approveDone은 ${APPROVE_MODES.join(', ')} 가운데 하나`)
-    ?? (mode === 'ask' && !firstOf(config, 'review') ? '사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함' : null)
-    ?? (Number.isInteger(everyEdits) && everyEdits >= 0 ? null : 'check.everyEdits는 0 이상의 정수여야 함(0이면 자동 점검을 끔)')
-    ?? (Number.isInteger(maxBytes) && maxBytes > 0 ? null : 'content.maxBytes는 1 이상의 정수(바이트)여야 함');
+  for (const check of Object.values(CONFIG_CHECKS)) {
+    const problem = check(config);
+    if (problem) return problem;
+  }
+  return null;
 }
 
 /**
