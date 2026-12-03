@@ -1,4 +1,4 @@
-/* 댓글 묶음: 핀을 누르면 열리는 떠 있는 창. 보드 · 일정 · 작업자별이 같이 쓰고, 댓글 한 건의 모양은 상세도 같이 씀.
+/* 댓글 묶음: 핀을 누르면 열리는 떠 있는 창. 보드 · 일정 · 담당별이 같이 쓰고, 댓글 한 건의 모양은 상세도 같이 씀.
    열면 티켓 한 장(GET /api/tickets/<id>)의 댓글과 그 티켓에서 내게 온 열린 물음을 읽어 그리고, 안 읽은 것은 읽음(POST …/read).
    댓글 칸의 보낼 곳은 상세와 같음(composer.js): 내게 온 물음이 있으면 먼저 그 답. 보내기는 POST …/comments.
    화면마다 다른 것(카드 찾기, 핀 자리, 가리키기, 다시 그리기)은 setupThread 로 받음 */
@@ -43,7 +43,7 @@ const ownerAi = id => {
 export const threadId = () => thread?.id ?? null;
 
 /**
- * 보드 카드의 댓글 묶음 창을 한 번 만들고 누르기 · 글쇠를 엮음(보드 · 일정 · 작업자별이 씀).
+ * 보드 카드의 댓글 묶음 창을 한 번 만들고 누르기 · 글쇠를 엮음(보드 · 일정 · 담당별이 씀).
  * @param {object} options 화면이 넘기는 것
  * @param {(id: string) => object|undefined} options.card 티켓 번호로 보드 답의 카드
  * @param {() => object[]} options.people 보드 답의 참여자

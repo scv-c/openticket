@@ -1,17 +1,20 @@
 /* openticket 보드 화면.
    서버의 보드(GET /api/board)를 그리고, 사람이 카드를 누르고 · 옮기고 · 댓글을 달면 서버에 보냄.
    서버가 밀어 주는 실시간 줄(SSE)이 오면 보드를 다시 읽어 AI 가 한 일을 새로 고침 없이 보임(설정의 칸이 바뀌면 칸을 다시 세움).
-   카드를 두 번 누르면 티켓 상세로 감 */
+   카드를 두 번 누르면 티켓 상세로 감. 놓을 카드가 없으면 칸 띠 위에 빈 보드 글.
+   처음 열면 화면 안내(tour.js)를 이 브라우저에서 한 번 띄우고, 도움말 단추나 다른 화면의 도움말(#tour)로 다시 띄움 */
 import * as api from './api.js';
 import { enableDrag, isDragging } from './drag.js';
 import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
-import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion } from './ui.js';
-import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf } from './model.js';
+import { startTour, shouldAutoStart } from './tour.js';
+import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml } from './ui.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderPhrase, tourSteps } from './model.js';
 
 const $ = selector => document.querySelector(selector);
 const board = $('#board');
+const start = $('#start');
 const rejectPop = $('#reject');
 const cardNodes = new Map();
 
@@ -53,10 +56,28 @@ function buildBoard(columns) {
 function render() {
   if (!state.data) return;
   renderGroups();
+  renderStart();
   renderColumns();
   renderPresence();
   renderPins();
   topbar.render();
+}
+
+/* 빈 보드 글: 놓을 카드가 없을 때만. 듣는 AI 가 있으면 대화창으로 이끄는 한 줄, 없으면 시작하는 길 둘(AI와 함께: 말할 한 줄과 복사 / 직접: 담당별로).
+   폴더 이름은 보드 답의 자리(옛 서버면 문장에서 빠짐) */
+function renderStart() {
+  start.hidden = cards().length > 0;
+  if (start.hidden) return;
+  const box = start.firstElementChild;
+  if ((state.data.listeners ?? []).some(isAwake)) {
+    setHtml(box, '<p>아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.</p>');
+    return;
+  }
+  setHtml(box, `
+    <p>아직 카드가 없어요. 시작하는 길은 둘이에요.</p>
+    <p><b>AI와 함께:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.</p>
+    ${copyLineHtml('openticket 보드 띄우고 듣기 시작해')}
+    <p><b>직접:</b> 역할을 더하고 대화를 잇는 차례는 담당별 화면에 있어요. <a class="start-go" href="${escapeHtml(api.withSession('people.html'))}">담당별로 가기</a></p>`);
 }
 
 /* 카드 노드: 번호마다 하나를 두고, 글이 바뀐 때만 속을 다시 씀(꼬리표 · 핀 · 초점 유지) */
@@ -179,7 +200,20 @@ async function reloadBoard() {
   // AI 가 방금 고친 카드를 한 번 깜빡임
   for (const id of state.flash) replay(cardNodes.get(id), 'is-flash');
   state.flash.clear();
-  if (first) scrollToMine();
+  if (first) {
+    scrollToMine();
+    // 화면 안내: 다른 화면의 도움말로 왔으면(#tour) 늘, 아니면 이 브라우저에서 처음일 때만. 주소의 #tour 는 지움(새로 고침에 다시 뜨지 않게)
+    const asked = location.hash === '#tour';
+    if (asked) history.replaceState(null, '', location.pathname + location.search);
+    if (asked || shouldAutoStart()) openTour();
+  }
+}
+
+/* 화면 안내를 띄움: 열린 댓글 묶음 · 되돌리는 이유 창은 닫고, 지금 보드로 장을 고름 */
+function openTour() {
+  closeThread();
+  closeReject(false);
+  startTour(tourSteps(state.data));
 }
 
 const scheduleReload = api.batchReads(reloadBoard);
@@ -390,7 +424,14 @@ const topbar = mountTopbar({
     threadEvent(event.ticket);
   },
   onPointer: renderPresence,
+  // 듣는 대화가 붙거나 떨어지면 빈 보드 글이 바뀜
+  onListeners: () => { if (state.data) renderStart(); },
+  onHelp: () => { if (state.data) openTour(); },
 });
+// 빈 보드 글의 높이 기록(칸 띠가 꼬리말까지 첫 화면 안에 들게. 숨으면 0)
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--start-h', `${Math.ceil(start.getBoundingClientRect().height)}px`);
+}).observe(start);
 setupThread({
   card: ticketById,
   people: () => state.data?.people ?? [],

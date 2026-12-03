@@ -1,15 +1,17 @@
-/* openticket 작업자별 화면.
+/* openticket 담당별 화면.
    설정의 참여자(people)마다 구역 하나: 머리(맡은 일 수 · 마감 지남 · AI 세션 상태 · 지금 보는 카드)와 그 담당의 task 카드.
    카드는 마감 가까운 순, 끝난 일(끝남 종류의 칸)은 접어 둠. 나의 구역 맨 위에는 내 차례(turn.js 의 목록을 펼쳐 둠).
+   AI 역할의 대화가 깨어 있지 않으면 머리에 '연결하는 법'(펴면 새 대화에 넣을 한 줄 · 대신 받게 하는 명령), 구역들 맨 아래에 '역할 더하기' 상자.
    카드를 다른 구역으로 끌면 담당을 바꿈(PATCH). 실시간 줄(SSE)이 오면 보드와 내 차례를 다시 읽음 */
 import * as api from './api.js';
-import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, timeLabel, activeRole, countOf } from './model.js';
+import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, listenLine, hostFor, folderPhrase, commandOf } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { turnList } from './turn.js';
+import { seatHtml } from './connect.js';
 import { setupThread, closeThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { enableDrag, isDragging, near } from './drag.js';
-import { escapeHtml, ICON, showError, replay, reduceMotion } from './ui.js';
+import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml } from './ui.js';
 
 const $ = selector => document.querySelector(selector);
 const peopleEl = $('#people');
@@ -19,6 +21,7 @@ const cardNodes = new Map();
 const state = {
   data: null,           // GET /api/board 의 data
   openFolds: new Set(), // '끝난 일'을 편 구역
+  openHowto: new Set(), // '연결하는 법'을 편 역할
   reloadWaiting: false, // 끄는 중이라 미룬 다시 읽기
 };
 let myTurns = null;     // '나' 구역의 내 차례 목록(turnList)
@@ -48,13 +51,14 @@ function render() {
     buildWorkers();
   }
   renderWorkers();
+  renderAddRole();
   renderPresence();
   renderPins();
   topbar.render();
   placeThread();
 }
 
-/* 구역 틀을 한 번 만듦(참여자가 바뀔 때만). 나의 구역에는 내 차례 자리 */
+/* 구역 틀을 한 번 만듦(참여자가 바뀔 때만). 나의 구역에는 내 차례 자리, AI 역할에는 '연결하는 법' 단추와 펴는 자리. 맨 아래 역할 더하기 상자 */
 function buildWorkers() {
   peopleEl.innerHTML = workers().map(worker => {
     const p = person(worker.id);
@@ -62,13 +66,16 @@ function buildWorkers() {
     const turns = p.id === 'me'
       ? '<div class="turns-wrap"><h3 class="sub">내 차례 <span class="count" id="turn-count"></span></h3><div class="turns"></div></div>'
       : '';
+    const ai = p.kind === 'ai';
     return `
     <section class="worker${p.kind === 'human' ? ' is-human' : ''}" data-owner="${id}" style="--who:${escapeHtml(p.color)}" aria-labelledby="name-${id}">
       <header class="worker-head">
         <h2 class="worker-name" id="name-${id}"><i></i>${escapeHtml(p.name)}</h2>
-        <span class="session" hidden></span>
+        <div class="seat"><span class="session" hidden></span>${ai
+          ? `<button class="howto-btn" type="button" aria-expanded="false" aria-controls="how-${id}" hidden>연결하는 법${ICON.chevron}</button>` : ''}</div>
         <div class="worker-meta"><span class="counts"></span><button class="looking" type="button" hidden></button></div>
       </header>
+      ${ai ? `<div class="howto" id="how-${id}" hidden></div>` : ''}
       ${turns}
       <div class="cards"></div>
       <div class="fold" hidden>
@@ -76,10 +83,22 @@ function buildWorkers() {
         <div class="cards" hidden></div>
       </div>
     </section>`;
-  }).join('');
+  }).join('') + '<section class="add-role" aria-labelledby="add-role-title"></section>';
   const box = peopleEl.querySelector('.turns');
   myTurns = box && turnList(box, { board: () => state.data, onChange: scheduleReload });
   myTurns?.refresh();
+}
+
+/* 역할 더하기 상자(늘): AI 에게 말하는 법, 직접 칠 명령(번호와 이름은 예시). 명령의 앞부분은 보드 답의 command(옛 서버면 명령 줄을 감춤) */
+function renderAddRole() {
+  const box = peopleEl.querySelector('.add-role');
+  const command = commandOf(state.data);
+  setHtml(box, `
+    <h2 class="add-role-title" id="add-role-title">역할 더하기</h2>
+    <p>AI에게 '디자인 맡을 역할 더해 줘'처럼 말하면 이름을 묻고 더해 줘요.${command ? ` 직접 하려면 ${escapeHtml(folderPhrase(state.data, '의'))}터미널에서 쳐요.` : ''}</p>
+    ${command ? `${copyLineHtml(`${command} people add design 디자인`)}
+    <p class="add-role-note">위 명령의 번호(design)와 이름(디자인)은 예시예요. 번호는 영어 소문자 2~16자, 이름은 직접 지어요. 이름 바꾸기는 people rename ${escapeHtml('<번호> <새 이름>')}.</p>` : ''}
+    <p class="add-role-note">더한 역할은 위의 '연결하는 법'으로 대화를 이어요.</p>`);
 }
 
 /* 카드 노드: 번호마다 하나를 두고, 글이 바뀐 때만 속을 다시 씀(꼬리표 · 핀 · 초점 유지) */
@@ -161,33 +180,60 @@ function placeNodes(list, want) {
   if (want.length !== have.length || want.some((node, i) => node !== have[i])) list.replaceChildren(...want);
 }
 
-/* 대화 자리(AI 만): 그 역할로 든 대화 가운데 가장 깨어 있는 것. 적는 중(역할 색 점) · 듣는 중(번지는 점) ·
+/* 대화 자리(AI 만, model.js 의 seatOf): 그 역할로 든 대화 가운데 가장 깨어 있는 것. 적는 중(역할 색 점) · 듣는 중(번지는 점) ·
    쉬는 중(빈 점, 언제부터) · 대화 없음(7일 안에 들은 적 없음, 빈 점). 맡긴 역할(host)은 제 대화가 깨어 있지 않으면
-   'OO 대화가 대신 받음'이고 점은 맡은 대화의 상태. 그 역할 몫으로 남은 글(보드 답의 waiting)이 있으면 뒤에 '쌓인 글 n건' */
-const SESSION_TEXT = { writing: '적는 중', listening: '듣는 중', resting: '쉬는 중', none: '대화 없음' };
-function talkOf(role) {
-  const mine = (state.data.listeners ?? []).filter(listener => listener.as === role);
-  const now = ['writing', 'listening'].find(name => mine.some(listener => listener.state === name)) ?? (mine.length ? 'resting' : 'none');
-  return { now, since: now === 'resting' ? mine.map(listener => listener.since).filter(Boolean).sort().at(-1) : null };
-}
+   'OO 대화가 대신 받음'이고 점은 맡은 대화의 상태. 그 역할 몫으로 남은 글(보드 답의 waiting)이 있으면 뒤에 '쌓인 글 n건'.
+   제 대화도 맡은 대화도 깨어 있지 않으면 옆에 '연결하는 법' 단추 */
 function renderSession(section, worker) {
   const slot = section.querySelector('.session');
   slot.hidden = worker.kind !== 'ai';
   if (slot.hidden) return;
-  const own = talkOf(worker.id);
-  const host = ['writing', 'listening'].includes(own.now) ? null : worker.host ?? null;
-  const shown = host ? talkOf(host) : own;
-  const waiting = countOf(state.data.waiting?.[worker.id]);
-  const key = `${host ?? ''}|${shown.now}|${shown.since ?? ''}|${waiting}`;
+  const seat = seatOf({ role: worker.id, people: state.data.people, listeners: state.data.listeners ?? [], waiting: state.data.waiting });
+  renderHowto(section, worker, seat);
+  const key = `${seat.host ?? ''}|${seat.now}|${seat.since ?? ''}|${seat.waiting}`;
   if (slot.dataset.key === key) return;
   slot.dataset.key = key;
-  slot.classList.toggle('is-busy', !host && shown.now === 'writing');
-  const dot = shown.now === 'writing' ? `<span class="listen-dot" style="--dot:${escapeHtml(person(host ?? worker.id).color)}"></span>`
-    : shown.now === 'listening' ? '<span class="listen-dot"></span>' : '<span class="rest-dot"></span>';
-  const text = host ? `${escapeHtml(person(host).name)} 대화가 대신 받음`
-    : `${SESSION_TEXT[shown.now]}${shown.since ? ` · ${escapeHtml(timeLabel(shown.since))}` : ''}`;
-  slot.innerHTML = `${dot}<span>${text}${waiting ? `<span class="waiting"> · 쌓인 글 ${waiting}건</span>` : ''}</span>`;
+  slot.classList.toggle('is-busy', !seat.host && seat.now === 'writing');
+  slot.innerHTML = seatHtml(seat, worker.id, person);
 }
+
+/* 연결하는 법(펴면 머리 아래): 새 대화에 넣을 한 줄, 다른 AI 역할의 대화가 깨어 있으면 그 대화가 대신 받게 하는 명령(보드 답의 command 가 있을 때).
+   연결되면(깨어 있으면) 단추와 펼친 자리를 감춤 */
+function renderHowto(section, worker, seat) {
+  const button = section.querySelector('.howto-btn');
+  const panel = section.querySelector('.howto');
+  const open = !seat.awake && state.openHowto.has(worker.id);
+  button.hidden = seat.awake;
+  button.setAttribute('aria-expanded', String(open));
+  panel.hidden = !open;
+  if (!open) return;
+  const p = person(worker.id);
+  const command = commandOf(state.data);
+  const host = command && hostFor({ role: worker.id, people: state.data.people, listeners: state.data.listeners ?? [] });
+  setHtml(panel, `
+    <p><b>새 대화로 듣게 하기:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 넣으세요.</p>
+    ${copyLineHtml(listenLine(p.name, p.id))}
+    ${host ? `<p><b>지금 듣는 대화가 대신 받게 하기:</b> ${escapeHtml(folderPhrase(state.data, '의'))}터미널에서</p>
+    ${copyLineHtml(`${command} people host ${p.id} ${host}`)}` : ''}
+    <p class="howto-note">연결되면 이 자리가 '듣는 중'${host ? `이나 '${escapeHtml(person(host).name)} 대화가 대신 받음'` : ''}으로 바뀌어요.</p>`);
+}
+
+function toggleHowto(owner) {
+  if (state.openHowto.has(owner)) state.openHowto.delete(owner); else state.openHowto.add(owner);
+  renderWorkers();
+}
+
+/* 다른 화면의 '연결하는 법 ›'(주소 #how-<역할>)으로 오면 그 역할의 연결하는 법을 펴고 그 구역으로 감 */
+function openHowtoFromHash() {
+  const worker = workers().find(w => w.kind === 'ai' && location.hash === `#how-${encodeURIComponent(w.id)}`);
+  if (!worker) return;
+  state.openHowto.add(worker.id);
+  renderWorkers();
+  const section = sectionOf(worker.id);
+  section?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  section?.querySelector('.howto-btn:not([hidden])')?.focus({ preventScroll: true });
+}
+addEventListener('hashchange', () => { if (state.data) openHowtoFromHash(); });
 
 /* 지금 보는 카드(가리키기): 누르면 그 카드로 감 */
 function renderLooking(section, id) {
@@ -235,8 +281,10 @@ async function reload() {
   }
   if (seq !== reloadSeq) return;
   if (isDragging()) { state.reloadWaiting = true; return; }
+  const first = !state.data;
   state.data = data;
   render();
+  if (first) openHowtoFromHash();
 }
 
 const scheduleReload = api.batchReads(reload);
@@ -265,7 +313,7 @@ function goTo(id, pingPin) {
   if (pingPin) replay(node.querySelector(':scope > .pin'), 'is-ping');
 }
 
-/* 누르기: 핀이면 댓글 묶음, 보는 중 단추면 그 카드로, 끝난 일 단추면 펴고 접기, 카드면 가리키기. 내 차례 목록은 제 손으로 처리 */
+/* 누르기: 핀이면 댓글 묶음, 보는 중 단추면 그 카드로, 끝난 일 · 연결하는 법 단추면 펴고 접기, 카드면 가리키기. 내 차례 목록은 제 손으로 처리 */
 peopleEl.addEventListener('click', event => {
   if (event.target.closest('.turns')) return;
   const pin = event.target.closest('.pin');
@@ -274,6 +322,8 @@ peopleEl.addEventListener('click', event => {
   if (go) { goTo(go.dataset.go, false); return; }
   const fold = event.target.closest('.fold-btn');
   if (fold) { toggleFold(fold.closest('.worker').dataset.owner); return; }
+  const howto = event.target.closest('.howto-btn');
+  if (howto) { toggleHowto(howto.closest('.worker').dataset.owner); return; }
   const node = event.target.closest('.card');
   if (node) select(node.dataset.id);
 });

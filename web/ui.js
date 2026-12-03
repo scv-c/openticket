@@ -1,4 +1,4 @@
-/* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 움직임 다시 틀기) */
+/* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 복사 줄, 움직임 다시 틀기) */
 
 export const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -72,6 +72,38 @@ export function setHtml(node, html) {
   if (node.lastHtml === html) return;
   node.lastHtml = html;
   node.innerHTML = html;
+}
+
+/**
+ * 복사 줄: 붙여 넣을 글 + [복사] 단추(누르기는 copyOnClick). 단추는 이 줄에 보이는 글을 그대로 복사함.
+ * @param {string} text 붙여 넣을 글. 서버가 준 글(이름 · 폴더 · 명령)이 섞여도 글로만 넣음
+ * @returns {string}
+ */
+export const copyLineHtml = text =>
+  `<div class="copy-line"><span class="copy-text">${escapeHtml(text)}</span><button class="copy-btn" type="button" aria-live="polite">복사</button></div>`;
+
+/**
+ * [복사] 누르기(화면마다 문서에 한 번 엮음): 그 줄의 글을 클립보드로 보내고 단추 글을 1.4초 "복사했어요"로.
+ * 클립보드를 못 쓰는 창이면 글을 골라 복사 명령으로, 그것도 안 되면 글을 골라 둔 채로 둠(직접 복사하게)
+ * @param {MouseEvent} event
+ */
+export async function copyOnClick(event) {
+  const button = event.target.closest?.('.copy-btn');
+  const line = button?.closest('.copy-line')?.querySelector('.copy-text');
+  if (!line) return;
+  try {
+    await navigator.clipboard.writeText(line.textContent);
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    if (!document.execCommand('copy')) return;
+    getSelection().removeAllRanges();
+  }
+  button.textContent = '복사했어요';
+  clearTimeout(button.copyTimer);
+  button.copyTimer = setTimeout(() => { button.textContent = '복사'; }, 1400);
 }
 
 /**

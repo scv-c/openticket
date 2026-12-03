@@ -1,4 +1,4 @@
-/* 보드 규칙(화면용 순수 함수): DOM 도 서버도 모름. 다음 화면(일정 · 작업자별)도 같이 씀 */
+/* 보드 규칙(화면용 순수 함수): DOM 도 서버도 모름. 다음 화면(일정 · 담당별)도 같이 씀 */
 
 /* 상태 칸(규격 Ⅳ-1): 보드 답의 statuses 를 왼쪽부터. 칸마다 종류 하나(todo 시작 전 · doing 하는 중 · review 사람 확인 · done 끝남),
    규칙은 칸 번호나 이름이 아니라 종류를 봄. 칸이 없는 답(옛 서버)은 기본 넷. board 는 보드 답(statuses · notices 를 읽음) */
@@ -60,7 +60,7 @@ export function heldLabel(board, card) {
 }
 
 /**
- * 작업자별 구역 머리의 수: 끝남이 아닌 칸마다(설정 차례) 그 칸의 카드 수.
+ * 담당별 구역 머리의 수: 끝남이 아닌 칸마다(설정 차례) 그 칸의 카드 수.
  * @returns {object[]} {...칸, count}. 0건인 칸은 뺌(칸이 많아도 한 줄에 들게)
  */
 export function openCounts(board, cards) {
@@ -184,11 +184,159 @@ export function routeText({ to, people = [], listeners = [], person, preview = n
   return heard(role) ? `${name}${topicParticle(name)} 지금 듣고 있지 않아요. 다음에 들을 때 받아요` : `${name} 대화가 아직 없어요. 열리면 그때 받아요`;
 }
 
+/* ── AI 연결: 맨 위 칩 · 연결 창 · 담당별의 대화 자리와 '연결하는 법' ── */
+
+/* 깨어 있는 대화: 듣는 중 · 적는 중 */
+const AWAKE = ['listening', 'writing'];
+export const isAwake = listener => AWAKE.includes(listener?.state);
+
+/**
+ * 맨 위 AI 연결 칩의 상태와 글.
+ * @param {object} p
+ * @param {boolean} p.live 서버와 실시간 줄이 이어져 있나
+ * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화
+ * @param {(id: string) => {name: string}} p.person 참여자(이름)
+ * @param {{defaultMode: string}|null} [p.delivery=null] 보드 답의 delivery. 없는 답(옛 서버)은 대화(session)로 셈
+ * @returns {{state: 'offline'|'writing'|'listening'|'none'|'llm'|'api', text: string, role: string|null}}
+ *   차례: 끊김 → 적는 AI → 듣는 역할(하나면 그 이름, 여럿이면 수) → 듣는 대화 없음(기본 방식이 명령 · 주소면 그것이 받음). role 은 적거나 듣는 역할 하나
+ */
+export function listenChip({ live, listeners = [], person, delivery = null }) {
+  if (!live) return { state: 'offline', text: '다시 잇는 중', role: null };
+  const named = id => { const name = person(id).name; return `${name}${subjectParticle(name)}`; };
+  const writer = listeners.find(listener => listener.state === 'writing');
+  if (writer) return { state: 'writing', text: `${named(writer.as)} 적는 중`, role: writer.as };
+  const roles = [...new Set(listeners.filter(listener => listener.state === 'listening').map(listener => listener.as))];
+  if (roles.length === 1) return { state: 'listening', text: `${named(roles[0])} 듣는 중`, role: roles[0] };
+  if (roles.length) return { state: 'listening', text: `역할 ${roles.length}개가 듣는 중`, role: null };
+  if (delivery?.defaultMode === 'llm') return { state: 'llm', text: '정해 둔 명령이 받음', role: null };
+  if (delivery?.defaultMode === 'api') return { state: 'api', text: '정해 둔 주소가 받음', role: null };
+  return { state: 'none', text: '듣는 AI 없음', role: null };
+}
+
+/* 한 역할로 든 대화 가운데 가장 깨어 있는 것: 적는 중 · 듣는 중 · 쉬는 중(가장 최근에 쉰 때) · 대화 없음 */
+function talkOf(listeners, role) {
+  const mine = listeners.filter(listener => listener.as === role);
+  const now = ['writing', 'listening'].find(name => mine.some(listener => listener.state === name)) ?? (mine.length ? 'resting' : 'none');
+  return { now, since: now === 'resting' ? mine.map(listener => listener.since).filter(Boolean).sort().at(-1) : null };
+}
+
+/**
+ * 대화 자리: 그 AI 역할의 대화가 지금 어떤지(담당별 구역 머리 · AI 연결 창의 역할 줄).
+ * 맡긴 역할(host)은 제 대화가 깨어 있지 않으면 맡은 역할의 대화 상태.
+ * @param {object} p
+ * @param {string} p.role 역할 번호
+ * @param {object[]} [p.people=[]] 보드 답의 참여자
+ * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화
+ * @param {object} [p.waiting={}] 보드 답의 waiting(역할마다 쌓인 글 수)
+ * @returns {{now: 'writing'|'listening'|'resting'|'none', since: string|null, host: string|null, waiting: number, awake: boolean}}
+ *   now · since 는 보이는 대화(맡겼으면 맡은 역할의 것), awake 는 그 대화가 깨어 있나(아니면 '연결하는 법'을 보임)
+ */
+export function seatOf({ role, people = [], listeners = [], waiting = {} }) {
+  const own = talkOf(listeners, role);
+  const host = AWAKE.includes(own.now) ? null : findPerson(people, role)?.host ?? null;
+  const shown = host ? talkOf(listeners, host) : own;
+  return { ...shown, host, waiting: countOf(waiting?.[role]), awake: AWAKE.includes(shown.now) };
+}
+
+const SEAT_TEXT = { writing: '적는 중', listening: '듣는 중', resting: '쉬는 중', none: '대화 없음' };
+/**
+ * 대화 자리의 글: "듣는 중", "쉬는 중 · 3분 전", "대화 없음", "팀장 대화가 대신 받음". 쌓인 글은 화면이 따로 작게 붙임.
+ * @param {object} seat seatOf 의 답
+ * @param {(id: string) => {name: string}} person 참여자(이름)
+ * @param {Date} [now=new Date()] 지금(시험에서는 고정한 시각)
+ * @returns {string}
+ */
+export const seatText = (seat, person, now = new Date()) => (seat.host
+  ? `${person(seat.host).name} 대화가 대신 받음`
+  : `${SEAT_TEXT[seat.now]}${seat.since ? ` · ${timeLabel(seat.since, now)}` : ''}`);
+
+/**
+ * 새 대화에 넣을 한 줄. 조사는 이름 끝 글자의 받침으로("디자인(design)으로", "디자이너(design)로").
+ * @param {string} name 역할 이름
+ * @param {string} id 역할 번호
+ * @returns {string}
+ */
+export const listenLine = (name, id) => `openticket 보드에서 ${name}(${id})${towardParticle(name)} 듣기 시작해`;
+
+/* 터미널에 붙일 명령에 넣는 역할 번호: 서버가 people add 로 받는 꼴(영어 소문자 2~16자)만. 설정에 손으로 적은 다른 꼴은 넣지 않음(복사해 그대로 칠 글이라) */
+const ROLE_ID = /^[a-z]{2,16}$/;
+/**
+ * '연결하는 법'의 둘째 덩이(people host <역할> <맡을 역할>)에 넣을 맡을 역할: 대화가 깨어 있는 다른 AI 역할.
+ * 서버 규칙대로 맡을 역할은 맡긴 데가 없는 살아 있는 AI 역할이고, 다른 역할을 맡고 있는 역할은 맡길 수 없음.
+ * @param {object} p
+ * @param {string} p.role 연결할 역할 번호
+ * @param {object[]} [p.people=[]] 보드 답의 참여자
+ * @param {object[]} [p.listeners=[]] 보드 답의 듣는 대화
+ * @returns {string|null} 설정 차례로 첫째. 없거나 번호가 명령에 넣을 꼴이 아니면 null
+ */
+export function hostFor({ role, people = [], listeners = [] }) {
+  if (!ROLE_ID.test(role) || people.some(p => p.host === role && !p.handover)) return null;
+  const awake = id => listeners.some(listener => listener.as === id && isAwake(listener));
+  return people.find(p => p.kind === 'ai' && !p.handover && !p.host && p.id !== role && ROLE_ID.test(p.id) && awake(p.id))?.id ?? null;
+}
+
+/**
+ * 보드 폴더의 자리(보드 답의 place: 프로젝트 폴더 이름 · 보드 폴더 이름 · 절대 경로). 옛 서버에는 없음.
+ * @param {object|null} board 보드 답
+ * @returns {{project: string, folder: string, path: string}|null} folder 는 "my-project/openticket". 보드 폴더 이름이 없으면 null
+ */
+export function placeOf(board) {
+  const place = board?.place;
+  if (typeof place?.board !== 'string' || !place.board) return null;
+  const project = typeof place.project === 'string' ? place.project : '';
+  return { project, folder: project ? `${project}/${place.board}` : place.board, path: typeof place.path === 'string' ? place.path : '' };
+}
+/**
+ * 글 속 폴더 자리: "my-project 폴더에서 ", "my-project 폴더의 ". 프로젝트 폴더를 모르면(옛 서버) 빈 글이라 문장에서 빠짐.
+ * @param {object|null} board 보드 답
+ * @param {string} [tail='에서'] 폴더 뒤 조사
+ * @returns {string}
+ */
+export const folderPhrase = (board, tail = '에서') => { const project = placeOf(board)?.project; return project ? `${project} 폴더${tail} ` : ''; };
+/**
+ * 이 컴퓨터에서 칠 명령의 앞부분(보드 답의 command, 예: "node /…/src/cli/main.js"). 옛 서버에는 없음.
+ * @returns {string|null}
+ */
+export const commandOf = board => (typeof board?.command === 'string' && board.command.trim() ? board.command.trim() : null);
+
 /* 보드에 놓을 카드: task 단계이고 보관하지 않은 것. 칸 안 순서(order)가 작을수록 위 */
 export function boardCards(tickets) {
   return tickets
     .filter(ticket => ticket.level === 'task' && !ticket.archivedAt)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en', { numeric: true }));
+}
+
+/* 처음 한 번의 화면 안내(보드)의 장: [제목, 글]. 가리키는 곳은 장의 key(tour.js 가 찾음) */
+export const GUIDE_TITLE = 'Open ticket 처음 해 보기';
+const TOUR = {
+  columns: ['칸', '일은 카드 한 장씩 이 칸들에 놓여요. 카드를 끌어 칸을 옮기면 그 일을 맡은 AI가 바로 알아요.'],
+  card: ['카드와 칸', '일 하나가 카드 한 장이에요. 카드를 누르면 AI도 내가 보는 카드를 알고, 끌어서 칸을 옮기면 맡은 AI에게 바로 전해져요.'],
+  pin: ['댓글', '카드 모서리의 단추로 댓글을 달아 AI에게 물을 수 있어요. 답도 그 카드에 달려요.'],
+  turn: ['내 차례', 'AI가 내 결정이나 답을 기다리는 일이 여기 모여요. 누르면 그 자리에서 고르거나 답할 수 있어요.'],
+  listen: ['AI 연결', '이 보드를 듣는 AI 대화가 있는지 여기 보여요. 듣는 AI가 없어도 하신 일은 쌓였다가 연결되면 가요. 누르면 연결하는 법이 나와요.'],
+  people: ['담당별', '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할을 더하는 법과 역할마다 대화를 잇는 법도 여기 있어요.'],
+  start: ['시작하기', '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 담당별 화면을 따라가면 돼요.'],
+  guide: ['처음 해 보기', "이 카드의 다섯 단계를 AI와 한 단계씩 해 봐요. 대화창에 '처음 해 보기 하자'라고 하면 이어서 해요."],
+};
+const START_AWAKE = 'AI가 대화창에서 이어서 물어봐요. 답하면 첫 카드가 생겨요.';
+
+/**
+ * 처음 한 번의 화면 안내(보드)의 장들. 판은 셋: 빈 보드(놓을 카드 없음) · 카드가 있는 보드 · 시연 보드(보드 답의 sample).
+ * 빈 보드: 칸 · 내 차례 · AI 연결 · 담당별 · 시작하기(듣는 AI 가 있으면 다른 글). 카드가 있는 보드: 카드와 칸 · 댓글 · 내 차례 · AI 연결 · 담당별,
+ * 끝나지 않은 '처음 해 보기' 카드가 있으면 그 카드 한 장 더. 시연 보드는 앞의 다섯 장만(시연이라는 말은 띠가 함).
+ * @param {object} board 보드 답(tickets · statuses · listeners · sample)
+ * @returns {{key: string, title: string, text: string, ticket?: string}[]} key 는 가리키는 곳, ticket 은 처음 해 보기 카드의 번호
+ */
+export function tourSteps(board) {
+  const step = key => ({ key, title: TOUR[key][0], text: TOUR[key][1] });
+  const cards = boardCards(board?.tickets ?? []);
+  if (!cards.length) {
+    const start = step('start');
+    if ((board?.listeners ?? []).some(isAwake)) start.text = START_AWAKE;
+    return [...['columns', 'turn', 'listen', 'people'].map(step), start];
+  }
+  const guide = board.sample !== true && cards.find(card => card.title === GUIDE_TITLE && kindOf(board, card.status) !== 'done');
+  return [...['card', 'pin', 'turn', 'listen', 'people'].map(step), ...(guide ? [{ ...step('guide'), ticket: guide.id }] : [])];
 }
 
 /* 상위 일 번호: 위로 가는 길(path)의 마지막 = 바로 위 티켓 */

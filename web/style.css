@@ -42,8 +42,9 @@
   --brand-shadow: 0 12px 28px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
 }
 
-/* 시스템 설정 따르기: 위 [data-theme="dark"] 와 같은 값 */
-:root { color-scheme: light; --topbar-h: 96px; --footer-h: calc(var(--brand-size-xs) * 1.45 + 12px); }
+/* 시스템 설정 따르기: 위 [data-theme="dark"] 와 같은 값.
+   화면 틀 값(토큰 아님): 맨 위 막대 · 시연 띠 · 빈 보드 글 · 꼬리말의 높이. 화면이 잰 값으로 바꿈(topbar.js · app.js) */
+:root { color-scheme: light; --topbar-h: 96px; --band-h: 0px; --start-h: 0px; --footer-h: calc(var(--brand-size-xs) * 1.45 + 12px); }
 [data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -75,11 +76,41 @@ button, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--brand-me); outline-offset: 2px; }
 
-/* 꼬리말: 저작권 한 줄(네 화면 같음). 쪽의 흐름 안, 왼쪽 맞춤, 좌우는 화면의 가장자리.
-   위 내용과의 사이 12px 은 위 내용의 아래 여백이 맡고, 꼬리말은 글 한 줄 + 아래 12px(--footer-h) */
+/* 꼬리말: 자료 자리 한 줄(보드 답에 자리가 있을 때) + 저작권 한 줄(네 화면 같음). 쪽의 흐름 안, 왼쪽 맞춤, 좌우는 화면의 가장자리.
+   위 내용과의 사이 12px 은 위 내용의 아래 여백이 맡고, 꼬리말은 글 + 아래 12px(--footer-h). 두 줄 사이 4px */
 .footer { margin: 0; padding: 0 16px 12px; font-size: var(--brand-size-xs); font-weight: 400; line-height: 1.45; color: var(--brand-text-muted); }
+.place { margin: 0 0 4px; }
 
-/* 맨 위 막대: 좁으면 두 줄(이름 · 듣는 중 / 상태 칩), 넓으면 한 줄 */
+/* 시연 보드 띠(topbar.js): 맨 위 막대 바로 아래, 쪽의 흐름 안. [시연 보드] 이름표 + 한 문장 */
+.band {
+  margin: 0; padding: 8px 16px;
+  background: var(--brand-surface); border-bottom: 1px solid var(--brand-line);
+  font-size: var(--brand-size-small); line-height: 1.45; color: var(--brand-text);
+}
+.band-tag {
+  display: inline-block; margin-right: 8px; padding: 0 6px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm);
+  font-size: var(--brand-size-xs); font-weight: 600; line-height: 18px;
+}
+
+/* 복사 줄: 붙여 넣을 글(화면 글꼴 그대로, 띠 바탕) + [복사]. 긴 명령 · 경로는 줄 안에서 접힘 */
+.copy-line {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--brand-radius-sm); background: var(--brand-lane);
+}
+.copy-text { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--brand-text); user-select: text; -webkit-user-select: text; }
+.copy-btn {
+  flex: none; min-height: 30px; padding: 0 10px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-xs); font-weight: 600; white-space: nowrap;
+  transition: border-color .12s ease, transform .1s ease;
+}
+.copy-btn:hover { border-color: color-mix(in srgb, var(--brand-text) 40%, var(--brand-line)); }
+.copy-btn:active { transform: scale(.97); }
+
+/* 맨 위 막대: 좁으면 두 줄(이름 · AI 연결 / 상태 칩. 더 좁으면 AI 연결이 한 줄 더), 넓으면 한 줄 */
 .topbar {
   position: sticky; top: 0; z-index: 30;
   display: flex; flex-wrap: wrap; align-items: center;
@@ -104,22 +135,29 @@ button { cursor: pointer; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .brand-mark { background-image: url(icons/mark-dark.svg); }
 }
-/* 보기 바꾸기: 보드 · 일정 · 작업자별. 지금 보기는 주색 바탕, 아직 안 되는 보기는 흐리게 */
+/* 보기 바꾸기: 보드 · 일정 · 담당별. 지금 보기는 주색 바탕, 아직 안 되는 보기는 흐리게 */
 .views { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md); }
 .views a { padding: 3px 10px; border-radius: 6px; font-size: var(--brand-size-small); font-weight: 600; color: var(--brand-text-muted); text-decoration: none; }
 .views a.is-on { background: var(--brand-primary); color: var(--brand-on-primary); }
 .views a:not(.is-on):hover { color: var(--brand-text); }
 .views a[aria-disabled="true"] { opacity: .45; cursor: default; }
 .status { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.listening {
-  margin-left: auto;
-  display: inline-flex; align-items: center; gap: 8px;
-  font-size: var(--brand-size-small); color: var(--brand-text-muted); white-space: nowrap;
-}
-.listening.is-busy { color: var(--brand-text); }
+/* 첫 줄 맨 오른쪽: AI 연결 칩 + 도움말 단추. 자리가 모자라면 둘이 함께 다음 줄 오른쪽으로 */
+.top-end { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 @media (min-width: 880px) {
   .status { order: 0; flex: 0 1 auto; margin-left: 12px; }
 }
+/* 도움말 단추: 둥근 "?" 하나(누르는 영역 32px). 사용법 다시 보기 */
+.help-btn {
+  flex: none; display: grid; place-items: center;
+  width: 32px; height: 32px; padding: 0;
+  border: 1px solid var(--brand-line); border-radius: 50%;
+  background: var(--brand-surface);
+  font-size: var(--brand-size-body); font-weight: 650; color: var(--brand-text-muted);
+  transition: border-color .15s ease, transform .1s ease;
+}
+.help-btn:hover { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); color: var(--brand-text); }
+.help-btn:active { transform: scale(.96); }
 
 /* 듣는 중 점: 천천히 번지는 고리 하나. 듣는 AI 가 없으면 고리 없이 흐린 점 */
 .listen-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--brand-text-muted)); }
@@ -131,6 +169,8 @@ button { cursor: pointer; }
 .listening.is-off .listen-dot { opacity: .5; }
 .listening.is-off .listen-dot::after { animation: none; }
 @keyframes listen { from { transform: scale(.45); opacity: .7; } to { transform: scale(1.25); opacity: 0; } }
+/* 대화가 쉬거나 없을 때의 빈 점(담당별 구역 머리 · AI 연결 창의 역할 줄) */
+.rest-dot { flex: none; width: 8px; height: 8px; border: 1.5px solid var(--brand-text-muted); border-radius: 50%; }
 
 /* 상태 칩: 보고 있는 카드 · 안 읽은 댓글 */
 .chip {
@@ -148,6 +188,9 @@ button { cursor: pointer; }
 .chip:disabled:hover { border-color: var(--brand-line); }
 .chip:disabled:active { transform: none; }
 .chip[hidden] { display: none; }
+/* AI 연결 칩: 점(번지는 고리가 글에 닿지 않게 틈 8px) + 흐린 글. 적는 AI 가 있거나, 듣는 대화도 정해 둔 곳도 없어 테두리가 진할 때(is-pending)는 글자색 */
+.chip.listening { gap: 8px; color: var(--brand-text-muted); }
+.chip.listening.is-busy, .chip.listening.is-pending { color: var(--brand-text); }
 /* 점검 문제 칩(check.js): 새 점검이 오면 카드처럼 한 번 깜빡임 */
 .chip.is-flash { animation: card-flash 1.4s ease-out; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--brand-me); }
@@ -161,14 +204,14 @@ button { cursor: pointer; }
 }
 
 /* 보드: 설정의 칸(3~7개)을 옆으로 놓음. 칸은 최소 200px 에 남는 폭을 나눔. 좁으면 옆으로 밀고, 넓으면 다 들어감.
-   높이는 첫 화면을 채우되 꼬리말까지 첫 화면 안에(아래 여백 12px 이 꼬리말과의 사이) */
+   높이는 첫 화면을 채우되 꼬리말까지 첫 화면 안에(아래 여백 12px 이 꼬리말과의 사이). 시연 띠 · 빈 보드 글이 있으면 그만큼 뺌 */
 .board {
   position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(200px, 1fr);
   gap: 10px;
-  min-height: calc(100dvh - var(--topbar-h) - 46px - var(--footer-h));
+  min-height: calc(100dvh - var(--topbar-h) - var(--band-h) - 46px - var(--start-h) - var(--footer-h));
   padding: 10px 16px 12px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -178,6 +221,25 @@ button { cursor: pointer; }
 .board.is-dragging { scroll-snap-type: none; }
 /* 처음 읽는 중 · 서버에 닿지 않을 때의 한 줄 */
 .board-note { margin: 0; padding: 4px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
+/* 빈 보드 글(app.js): 놓을 카드가 없을 때만, 상위 거르기 줄 아래 · 칸 띠 위. 쪽 폭 전체(좌우 16px) */
+.start { padding: 10px 16px 0; }
+.start[hidden] { display: none; }
+.start-box {
+  display: grid; gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-lg);
+  background: var(--brand-surface);
+  font-size: var(--brand-size-small); line-height: 1.45;
+}
+.start-box p { margin: 0; }
+.start-box b { font-weight: 600; }
+.start-go {
+  display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-md);
+  background: var(--brand-surface); color: inherit;
+  font-size: var(--brand-size-xs); font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.start-go:hover { border-color: color-mix(in srgb, var(--brand-text) 40%, var(--brand-line)); }
 /* 칸은 바탕과 테두리가 있는 세로 띠. 머리 줄은 아래 선으로 카드 자리와 가름 */
 .column {
   display: flex; flex-direction: column; min-width: 0; scroll-snap-align: start;
@@ -301,9 +363,10 @@ button { cursor: pointer; }
 .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--brand-surface); animation: pop .22s ease-out; }
 .pin.is-new { animation: pin-in .26s cubic-bezier(.2, .9, .3, 1.15); }
 .pin.is-ping { animation: ping .9s ease-out 2; }
-/* 댓글이 없는 카드의 댓글 단추: 마우스를 올리거나, 초점이 있거나, 내가 고른 카드일 때만 보임 */
+/* 댓글이 없는 카드의 댓글 단추: 마우스를 올리거나, 초점이 있거나, 내가 고른 카드일 때만 보임. 화면 안내가 가리키는 동안도(is-shown) */
 .pin.is-add { padding: 0 6px; color: var(--brand-text-muted); opacity: 0; pointer-events: none; }
 .card:hover > .pin.is-add, .card:focus-within > .pin.is-add, .card.is-mine > .pin.is-add { opacity: 1; pointer-events: auto; }
+.pin.is-add.is-shown { opacity: 1; }
 @keyframes pin-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes ping {
@@ -359,6 +422,22 @@ a.problem:hover { background: color-mix(in srgb, var(--brand-text) 4%, transpare
 .problem-path { font-size: var(--brand-size-xs); color: var(--brand-text-muted); }
 .check-more { padding: 8px 8px 4px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .check-more b { font-weight: 650; color: var(--brand-text); }
+
+/* AI 연결 창(connect.js): 역할 줄(색 점 · 이름 / 대화 자리 · 연결하는 법) → 상태의 글 → 역할 더하기 한 줄. 넘치면 안에서 내림 */
+.connect-pop { display: flex; flex-direction: column; }
+.connect-pop[hidden] { display: none; }
+.connect-body { display: grid; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 14px; font-size: var(--brand-size-small); }
+.connect-body p { margin: 0; }
+.connect-roles { display: grid; gap: 2px; margin: 0; padding: 0 0 10px; list-style: none; border-bottom: 1px solid var(--brand-line); }
+.connect-role { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 28px; }
+.connect-name { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
+.connect-name i { width: 8px; height: 8px; border-radius: 50%; background: var(--who); }
+.connect-seat { display: inline-flex; align-items: center; gap: 7px; color: var(--brand-text-muted); white-space: nowrap; }
+.connect-seat .waiting { font-size: var(--brand-size-xs); }
+.connect-how { margin-left: auto; color: var(--brand-text); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.connect-how:hover { text-decoration: underline; text-underline-offset: 3px; }
+.connect-state { display: grid; gap: 8px; }
+.connect-add { color: var(--brand-text-muted); }
 
 /* 화면에는 안 보이고 화면 읽기 프로그램만 읽는 글 */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
