@@ -116,6 +116,16 @@ const ABOUT_TABLE = [
   ['\u{202E}거꾸로', 'about_format'],
   ['\u{3164}', 'about_format'],
   ['\u{1F469}\u{200D}\u{1F4BB} 개발', 'about_format'],
+  // 홀로 안 보이는 글자: 결합 글자 이음표, 크메르 둘, 점자 빈칸, 모양 고르개(U+FE0F 를 뺀 것, 보충 판의 처음과 끝). 그림 글자에 붙는 U+FE0F 는 받음
+  ['결합\u{034F}이음', 'about_format'],
+  ['\u{17B4}크메르', 'about_format'],
+  ['\u{17B5}', 'about_format'],
+  ['점자\u{2800}빈칸', 'about_format'],
+  ['고르개\u{FE00}', 'about_format'],
+  ['고르개\u{FE0E}', 'about_format'],
+  ['보충\u{E0100}', 'about_format'],
+  ['보충\u{E01EF}', 'about_format'],
+  ['\u{2764}\u{FE0F} 디자인', null],
   ['', 'about_format'],
   ['   ', 'about_format'],
 ];

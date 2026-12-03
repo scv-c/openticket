@@ -40,10 +40,12 @@ export function idProblem(id, people = []) {
 export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && nameLength(name) <= NAME_MAX ? null : 'name_format');
 
 /* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
-   하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 조절 · 서식(안 보이는 · 방향을 바꾸는) 글자, 짝 없는 대리 · 사용자 정의 글자, 줄 · 문단 나눔, 한글 채움 글자는 못 넣음.
-   둘 다 서버(src/core/people.js 의 harnessOf · aboutOf)와 같은 규칙. 칸이 비면(빈칸뿐이면) 없는 값(null): 더하기에서는 안 보내고, 고치기에서는 지움 */
+   하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 조절 · 서식(안 보이는 · 방향을 바꾸는) 글자, 짝 없는 대리 · 사용자 정의 글자, 줄 · 문단 나눔,
+   한글 채움 글자, 그 밖에 홀로 안 보이는 글자(결합 글자 이음표 U+034F, 크메르 U+17B4 · U+17B5, 점자 빈칸 U+2800, 모양 고르개 U+FE00~U+FE0E · U+E0100~U+E01EF)는 못 넣음.
+   그림 글자에 붙는 모양 고르개 U+FE0F 는 받음. 소스에는 글자 번호로만 적음.
+   둘 다 서버(src/core/people.js 의 harnessOf · aboutOf, 정규식 UNSAFE)와 같은 규칙. 칸이 비면(빈칸뿐이면) 없는 값(null): 더하기에서는 안 보내고, 고치기에서는 지움 */
 const HARNESS_FORM = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{115F}\u{1160}\u{3164}\u{FFA0}]/u;
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{034F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{2800}\u{3164}\u{FE00}-\u{FE0E}\u{FFA0}\u{E0100}-\u{E01EF}]/u;
 export const HARNESS_MAX = 64;
 export const ABOUT_MAX = 60;
 
