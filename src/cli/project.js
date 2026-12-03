@@ -8,6 +8,7 @@ import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
+import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
 import { installHook, installPreview, installSkill } from './install.js';
@@ -55,6 +56,10 @@ export const PROJECT_COMMANDS = {
     const hook = flags.hook === false ? null : await installHook(project);
     // 문서나 git 이 이미 있는 프로젝트면 옮기는 법 한 줄. 옮기기는 사람이 AI 에게 말할 때 스킬대로(survey → 초안 → 확인 → import)
     const ongoing = created && !flags.sample && (existsSync(join(project, '.git')) || readdirSync(project).some((name) => /\.md$/i.test(name)));
+    // 새 보드(시연 보드 말고)면 맨 끝에 다음 걸음 두 줄: AI 와 함께 · 직접. 같은 터미널에서 그대로 치면 되게, 보드가 이 폴더의 openticket 이 아니면 그 자리(--board)를 넣음
+    const next = created && !flags.sample;
+    const where = project === process.cwd() ? '이 폴더' : `${dirname(flags.board)} 폴더`;
+    const serve = `${COMMAND} serve${dir === resolve('openticket') ? '' : ` --board ${shellWord(flags.board)}`}`;
     const lines = [
       created ? `보드 폴더를 만듦: ${dir}${flags.sample ? ' (시연용 티켓 포함)' : ''}` : `보드 폴더가 이미 있어 그대로 둠: ${dir}`,
       skill && (skill.created ? `스킬을 깖: ${skill.path}` : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
@@ -63,6 +68,8 @@ export const PROJECT_COMMANDS = {
       hook && (hook.broken ? `훅을 못 더함: ${hook.path} 가 JSON 이 아니거나 hooks 모양이 다름(직접 고쳐 주세요)`
         : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
       ongoing && "이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요",
+      next && `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요`,
+      next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할과 대화는 화면의 작업자별에서 정해요`,
     ];
     return { data: { dir, created, skill, preview, hook }, text: lines.filter(Boolean).join('\n') };
   },

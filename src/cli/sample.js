@@ -84,13 +84,14 @@ const COMMENTS = [
 /**
  * 갓 만든 보드 폴더에 시연용 티켓 · 댓글 · 가리키기를 씀. 끝난 일은 사람이 승인(ask): T-15 가 확인 필요에서 승인을 기다리는 모습을 보이려고.
  * 참여자는 나 + 기획자 · 웹 개발자 · 서버 개발자 · 법무(README 의 시연이 '기획자에게 묻기'를 씀).
+ * 설정의 sample: true 는 시연 보드라는 표시(보드 답에 실리고 명령 config 가 첫 줄로 알림).
  * @param {string} dir initBoard 가 방금 만든 보드 폴더(티켓이 없어야 함: 번호가 겹치면 덮어씀)
  * @returns {Promise<void>}
  */
 export async function writeSample(dir) {
   const state = { dir, tickets: {}, comments: {}, events: [], known: new Map() };
   const config = await readConfig(dir);
-  const sample = { ...config, people: DEFAULT_CONFIG.people, notices: { ...config.notices, approveDone: 'ask' } };
+  const sample = { ...config, people: DEFAULT_CONFIG.people, notices: { ...config.notices, approveDone: 'ask' }, sample: true };
   await commit(state, { config: sample, tickets: TICKETS, comments: COMMENTS });
   // 규격 Ⅳ-5 의 예처럼: 나는 T-12 를, 서버 개발자는 T-15 를 봄. T-12 의 댓글은 3번까지 읽음
   await writeRun(dir, 'pointer', {

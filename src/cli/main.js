@@ -111,7 +111,8 @@ function lineNumber(list, n, field) {
 
 const changedText = (changes) => (changes?.length ? ` · 함께 바뀜: ${changesText(changes).join(', ')}` : '');
 
-// 설정 글(config): 칸마다 이름(번호, 종류), 끝난 일의 확인 방식
+// 설정 글(config): 칸마다 이름(번호, 종류), 끝난 일의 확인 방식. 시연 보드(init --sample)면 첫 줄에 시연 보드 줄(스킬이 이 줄로 알아봄)
+const SAMPLE_LINE = '시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것';
 const MODE_NAMES = { ask: '사람이 승인', notify: '자동으로 끝내고 보고', off: '자동으로 끝내기만' };
 const columnsText = (statuses) => `상태 칸: ${statuses.map((s) => `${s.name}(${s.id}, ${KIND_LABELS[s.kind]})`).join(' · ')}`;
 const modeText = (mode) => `끝난 일의 확인: ${mode}(${MODE_NAMES[mode]})`;
@@ -194,7 +195,11 @@ const COMMANDS = {
     if (!Object.keys(body).length) {
       const conn = await connect(flags);
       const config = conn.base ? await call(conn, flags, 'GET', '/api/board') : await readConfig(conn.dir);
-      return { data: { statuses: config.statuses, notices: config.notices }, text: `${columnsText(config.statuses)}\n${modeText(config.notices.approveDone)}` };
+      const sample = config.sample === true;
+      return {
+        data: { statuses: config.statuses, notices: config.notices, sample },
+        text: [sample && SAMPLE_LINE, columnsText(config.statuses), modeText(config.notices.approveDone)].filter(Boolean).join('\n'),
+      };
     }
     const answer = await write(flags, 'PATCH', '/api/config', body, (state, ctx) => changeConfig(state, body, ctx), (state, r) => r.answer);
     return { data: answer, text: configChangedText(answer) };

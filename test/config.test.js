@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { changeConfig } from '../src/core/config.js';
 import { eventLine } from '../src/core/events.js';
 import { listReports } from '../src/core/requests.js';
 import { DEFAULT_STATUSES } from '../src/core/statuses.js';
 import { moveTicket } from '../src/core/tickets.js';
 import { startServer } from '../src/server/server.js';
-import { DEFAULT_CONFIG } from '../src/store/board.js';
-import { ctx, sampleBoard } from './helpers.js';
+import { DEFAULT_CONFIG, initBoard } from '../src/store/board.js';
+import { ctx, sampleBoard, tempDir } from './helpers.js';
 
 // 설정 바꾸기(openticket config, PATCH /api/config): 상태 칸과 끝난 일의 확인 방식. 서버는 config.json 을 직접 고친 것도 다시 읽음
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -219,10 +220,12 @@ test('config.json 에 칸 · 확인 방식이 없는 옛 보드: 기본 칸 넷�
 
 // 명령: 서버 없이 파일에서 바로
 const cli = (project, args, input) => spawnSync(process.execPath, [MAIN, ...args], { cwd: project, input, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+// 시연 보드(init --sample)의 config 첫 줄(스킬이 이 줄로 시연 보드를 알아봄)
+const SAMPLE_LINE = '시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것';
 
 test('명령 config: 보기, --approve-done, --from 으로 칸 바꾸기, 틀리면 종료 1 과 까닭. move 의 답은 자동 · 머묾 · 승인 기다림을 한 줄로', async () => {
   const project = dirname((await sampleBoard()).dir);
-  assert.equal(cli(project, ['config']).stdout, '상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: ask(사람이 승인)\n');
+  assert.equal(cli(project, ['config']).stdout, `${SAMPLE_LINE}\n상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: ask(사람이 승인)\n`);
   assert.equal(cli(project, ['config', '--approve-done', 'notify']).stdout, '설정 바꿈: 확인 방식 ask → notify\n확인 필요에 있던 1장을 끝남으로, 새로 끝난 일로 알림: T-15\n');
   assert.equal(cli(project, ['config', '--from', '-'], JSON.stringify({ statuses: FIVE })).stdout,
     '설정 바꿈: 상태 칸\n상태 칸: 대기(todo, 시작 전) · 진행 중(doing, 하는 중) · 검수(check, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n');
@@ -239,4 +242,22 @@ test('명령 config: 보기, --approve-done, --from 으로 칸 바꾸기, 틀리
   cli(project, ['config', '--approve-done', 'ask']);
   cli(project, ['check', 'T-13', '화면 시험', '--as', 'web']);
   assert.equal(cli(project, ['move', 'T-13', 'done', '--as', 'web']).stdout, 'T-13 → 확인 필요. 사람의 승인을 기다림\n');
+});
+
+test('명령 config 의 시연 보드 줄: 시연 보드만 첫 줄에, --json 은 sample. 서버가 떠 있으면 보드 답의 sample 로 같게', async () => {
+  const fresh = await tempDir();
+  await initBoard(join(fresh, 'openticket'));
+  assert.equal(cli(fresh, ['config']).stdout, '상태 칸: 할 일(todo, 시작 전) · 진행 중(doing, 하는 중) · 확인 필요(review, 사람 확인) · 끝남(done, 끝남)\n끝난 일의 확인: notify(자동으로 끝내고 보고)\n');
+  assert.equal(JSON.parse(cli(fresh, ['config', '--json']).stdout).data.sample, false);
+
+  const project = dirname((await sampleBoard()).dir);
+  assert.equal(JSON.parse(cli(project, ['config', '--json']).stdout).data.sample, true);
+  // 서버가 이 시험 안에 떠 있어 명령은 따로 돌려 기다림(spawnSync 는 서버의 답을 막음)
+  const server = await startServer({ dir: join(project, 'openticket'), port: 0 });
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [MAIN, 'config'], { cwd: project, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+    assert.equal(stdout.split('\n')[0], SAMPLE_LINE);
+  } finally {
+    await server.close();
+  }
 });
