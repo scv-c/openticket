@@ -158,7 +158,7 @@ test('문서나 git 이 이미 있는 프로젝트면 끝에 옮기는 법 한 �
 
 // 처음 쓰는 사람의 다음 걸음 두 줄(새 보드이고 --sample 이 아닐 때만, 맨 끝): AI 와 함께 · 직접. 직접 줄의 명령은 같은 터미널에서 그대로 치면 되는 꼴
 const next = (where, board = '') => `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요\n`
-  + `다음(직접): node ${shellWord(MAIN)} serve${board} 로 보드를 띄우고 찍힌 주소를 여세요. 역할과 대화는 화면의 담당별에서 정해요\n`;
+  + `다음(직접): node ${shellWord(MAIN)} serve${board} 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요\n`;
 const bare = (cwd, ...args) => init(cwd, '--no-skill', '--no-preview', '--no-hook', ...args);
 const configOf = async (dir) => JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
 
