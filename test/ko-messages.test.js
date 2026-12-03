@@ -81,11 +81,11 @@ function rawPng(width, height, idat) {
   ihdr[9] = 6;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]);
 }
-// 눌리지 않는 그림(픽셀마다 다른 색): 줄여도 한도에 안 드는 그림
-const noisy = (width, height) => pngOf(width, height, (x, y) => {
+// 눌리지 않는 그림(픽셀마다 다른 색): 줄여도 한도에 안 드는 그림. level 은 PNG 의 압축 수준(helpers.js 의 makePng)
+const noisy = (width, height, level) => pngOf(width, height, (x, y) => {
   const v = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663);
   return [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, 255];
-});
+}, level);
 const fakeWebp = (size) => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(size)]);
 
 // 규칙(core) · 파일 읽기(store)의 오류 글과 깨운 줄: 이 시험 프로세스 안에서 바로 부름
@@ -615,7 +615,8 @@ test('한국어 보드의 오류 글 · 서버 줄 · 깨운 줄 · 훅 글 · �
   const picBoard = join(pics, 'openticket');
   const picConfig = JSON.parse(readFileSync(join(picBoard, 'config.json'), 'utf8'));
   writeFileSync(join(picBoard, 'config.json'), JSON.stringify({ ...picConfig, content: { maxBytes: 20_000 } }));
-  const wide = input('wide.png', noisy(1400, 10));
+  // 출력에 PNG 크기가 실려 압축 없이 씀(압축한 크기는 압축 라이브러리의 판 · 기계마다 다름)
+  const wide = input('wide.png', noisy(1400, 10, 0));
   await run(pics, ['attach', 'T-12', wide, '--name', '넓은 그림']);
   await run(pics, ['webp', wide]);
   await run(pics, ['webp', join(inputs, 'wide.webp')]);

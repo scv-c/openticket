@@ -948,7 +948,7 @@ openticket file: web 의 하는 일은 이 컴퓨터의 화면 · 명령에서 �
 ▶ attach T-12 <tmp>/inputs/wide.png --name 넓은 그림
 T-12 그림 1 붙임: 넓은 그림 (/images/T-12/1.webp) · WebP 8KB · 한도 20KB 에 맞춰 가로 세로를 1/2 로 줄임
 ▶ webp <tmp>/inputs/wide.png
-<tmp>/inputs/wide.png → <tmp>/inputs/wide.webp (PNG 47KB → WebP 8KB, 한도 20KB 에 맞춰 가로 세로를 1/2 로 줄임)
+<tmp>/inputs/wide.png → <tmp>/inputs/wide.webp (PNG 55KB → WebP 8KB, 한도 20KB 에 맞춰 가로 세로를 1/2 로 줄임)
 ▶ webp <tmp>/inputs/wide.webp
 <tmp>/inputs/wide.webp: 이미 WebP (8KB)
 ▶ webp --all
