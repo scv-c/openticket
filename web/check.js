@@ -4,7 +4,7 @@
 import * as api from './api.js';
 import { timeLabel, countOf } from './model.js';
 import { escapeHtml, ICON, placePop, replay, setHtml, safely } from './ui.js';
-import { t } from './i18n.js';
+import { t, tHtml, applyText } from './i18n.js';
 
 /**
  * '점검 문제' 칩과 그 창.
@@ -15,15 +15,17 @@ import { t } from './i18n.js';
  *   fresh 는 실시간 줄로 방금 온 것(문제가 있으면 칩이 깜빡임)
  */
 export function mountCheck(chip, { board }) {
+  // 창의 틀: 고정 글은 열쇠 칸(언어가 바뀌면 applyText 가 함께 바꿈)
   const pop = document.createElement('section');
   pop.className = 'pop check-pop';
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', '보드 점검');
+  pop.dataset.tAria = 'check.title';
   pop.hidden = true;
   pop.innerHTML = `
-    <div class="pop-head"><span class="title">보드 점검</span><span class="check-when"></span>
-      <button class="icon-btn" type="button" data-close aria-label="닫기">${ICON.close}</button></div>
+    <div class="pop-head"><span class="title" data-t="check.title"></span><span class="check-when"></span>
+      <button class="icon-btn" type="button" data-close data-t-aria="ui.close">${ICON.close}</button></div>
     <ol class="check-list"></ol>`;
+  applyText(pop);
   const said = document.createElement('span');
   said.className = 'sr-only';
   said.setAttribute('role', 'status');
@@ -49,13 +51,13 @@ export function mountCheck(chip, { board }) {
     const total = count();
     chip.hidden = !total;
     if (!total) return close();
-    setHtml(chip, `점검 문제 <span><b>${total}</b>건</span>`);
-    pop.querySelector('.check-when').textContent = `${timeLabel(last.at)} 점검`;
+    setHtml(chip, tHtml('check.chipHtml', { n: total }));
+    pop.querySelector('.check-when').textContent = t('check.when', { time: timeLabel(last.at) });
     const problems = Array.isArray(last.problems) ? last.problems : [];
     const rest = total - problems.length;
     const unreadable = `<li><div class="problem"><span class="problem-text">${escapeHtml(t('value.unreadable'))}</span></div></li>`;
     setHtml(list, problems.map(problem => safely(() => rowHtml(problem), unreadable)).join('')
-      + (rest > 0 ? `<li class="check-more">나머지 <b>${rest}</b>건은 <code>openticket doctor</code>로 볼 수 있어요</li>` : ''));
+      + (rest > 0 ? `<li class="check-more">${tHtml('check.moreHtml', { n: rest })}</li>` : ''));
   }
 
   /* 점검 결과 받기: 보드 답의 check 와 실시간 줄의 board.checked 를 seq 로 견줘 옛것은 버림(seq 가 null 이면 점검 전).
@@ -66,7 +68,7 @@ export function mountCheck(chip, { board }) {
     render();
     if (!fresh || !count()) return;
     replay(chip, 'is-flash');
-    said.textContent = `보드 점검: 문제 ${count()}건`;
+    said.textContent = t('check.said', { n: count() });
   }
 
   /* 창 열기 · 닫기: 칩 아래, 남은 높이만큼. 키보드로 열면 창 안으로 초점을 옮기고, 닫으면 칩으로 돌림 */

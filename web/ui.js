@@ -1,7 +1,8 @@
-/* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 한 조각 그리기, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 복사 줄, 움직임 다시 틀기) */
-import { t } from './i18n.js';
+/* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 한 조각 그리기, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 복사 줄, 움직임 다시 틀기).
+   글 이스케이프는 언어 틀(i18n.js, 표시가 든 문장의 값도 같은 셈)의 것을 그대로 내보냄 */
+import { t, escapeHtml, applyText } from './i18n.js';
 
-export const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+export { escapeHtml };
 
 /* 파일에만 있던 글(서버가 댓글 · 요청에 싣는 origin: 'file', 이 컴퓨터의 화면 · 명령에서 받지 않은 글)의 딱지.
    내 차례의 종류 딱지(kind-tag)와 같은 모양, 풀이는 title. 칸이 없으면 빈 글 */
@@ -19,7 +20,7 @@ export function safely(draw, fallback) {
   try {
     return draw();
   } catch (error) {
-    console.warn('openticket: 화면 한 조각을 그리지 못함', error);
+    console.warn(t('ui.drawFailed'), error);
     return fallback;
   }
 }
@@ -34,15 +35,16 @@ export const ICON = {
 
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* 서버의 오류 한 줄을 아래에 6초 보임. 틀은 처음 쓸 때 만듦 */
+/* 서버의 오류 한 줄을 아래에 6초 보임. 틀은 처음 쓸 때 만듦(닫기 단추의 이름은 열쇠 칸: 언어가 바뀌면 함께 바뀜) */
 let toast = null;
 let toastTimer = null;
 export function showError(error) {
   if (!toast) {
     document.body.insertAdjacentHTML('beforeend', `
       <div class="toast" role="alert" hidden><span class="toast-text"></span>
-        <button class="icon-btn" type="button" data-close aria-label="닫기">${ICON.close}</button></div>`);
+        <button class="icon-btn" type="button" data-close data-t-aria="ui.close">${ICON.close}</button></div>`);
     toast = document.body.lastElementChild;
+    applyText(toast);
     toast.querySelector('[data-close]').addEventListener('click', () => { toast.hidden = true; });
   }
   toast.querySelector('.toast-text').textContent = error?.message || String(error);
@@ -104,7 +106,7 @@ export function setHtml(node, html) {
  * @returns {string}
  */
 export const copyLineHtml = text =>
-  `<div class="copy-line"><span class="copy-text">${escapeHtml(text)}</span><button class="copy-btn" type="button" aria-live="polite">복사</button></div>`;
+  `<div class="copy-line"><span class="copy-text">${escapeHtml(text)}</span><button class="copy-btn" type="button" aria-live="polite">${escapeHtml(t('ui.copy'))}</button></div>`;
 
 /**
  * [복사] 누르기(화면마다 문서에 한 번 엮음): 그 줄의 글을 클립보드로 보내고 단추 글을 1.4초 "복사했어요"로.
@@ -125,9 +127,9 @@ export async function copyOnClick(event) {
     if (!document.execCommand('copy')) return;
     getSelection().removeAllRanges();
   }
-  button.textContent = '복사했어요';
+  button.textContent = t('ui.copied');
   clearTimeout(button.copyTimer);
-  button.copyTimer = setTimeout(() => { button.textContent = '복사'; }, 1400);
+  button.copyTimer = setTimeout(() => { button.textContent = t('ui.copy'); }, 1400);
 }
 
 /**

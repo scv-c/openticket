@@ -5,9 +5,10 @@ import { listRequests } from '../src/core/requests.js';
 import { boardOf } from '../src/core/cards.js';
 import { activeRole, kindOf } from '../web/model.js';
 import {
-  TEXT, RESERVED_IDS, idProblem, nameProblem, addProblem, revivedRole, sameInitialOf, layerOf, hostChoices, suggestHost,
-  removeProblem, handoverOf, problemText, refusalText, fieldValue, harnessName,
+  RESERVED_IDS, idProblem, nameProblem, addProblem, revivedRole, sameInitialOf, layerOf, hostChoices, suggestHost,
+  removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName,
 } from '../web/roles.js';
+import { t } from '../web/i18n.js';
 import { ctx, sampleBoard } from './helpers.js';
 
 // 보드 설정 쪽의 역할 다루기(web/roles.js): 화면의 미리 검사 · 맡을 수 있는 역할 · 빼기에서 넘어갈 것이 서버(src/core/people.js)의 셈과 같은지.
@@ -247,26 +248,26 @@ test('빼기에서 넘어갈 것: 끝나지 않은 그 역할의 티켓(넘겨�
 });
 
 test('확인 창 · 다음 걸음 · 끝난 일의 글: 이름의 받침에 맞춘 조사, 넘어갈 것이 있을 때와 없을 때', () => {
-  assert.equal(TEXT.removeTitle('법무'), '법무를 뺄까요?');
-  assert.equal(TEXT.removeWhat({ name: '법무', cards: ['T-14', 'T-21'], asks: 1 }), '법무가 맡은 열린 카드 2장(T-14, T-21)과 법무 앞 물음 1건이 넘어가요. 넘겨받을 역할을 골라 주세요.');
-  assert.equal(TEXT.removeWhat({ name: '디자인', cards: ['T-3'], asks: 0 }), '디자인이 맡은 열린 카드 1장(T-3)이 넘어가요. 넘겨받을 역할을 골라 주세요.');
-  assert.equal(TEXT.removeWhat({ name: '법무', cards: [], asks: 2 }), '법무 앞 물음 2건이 넘어가요. 넘겨받을 역할을 골라 주세요.');
-  assert.equal(TEXT.removeWhat({ name: '법무', cards: [], asks: 0 }), '넘어갈 카드와 물음은 없어요. 지난 기록을 이을 역할을 하나 골라 주세요.');
-  assert.match(TEXT.removeWhat({ name: '법무', cards: ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6', 'T-7'] }), /카드 7장\(T-1, T-2, T-3, T-4, T-5, T-6 …\)이 넘어가요/);
-  assert.equal(TEXT.removeStops('법무'), '법무로 듣던 대화는 듣기를 멈춰요.');
-  assert.equal(TEXT.removeKeeps('법무'), '지난 댓글과 기록에는 법무의 이름과 색이 남아요. 같은 번호로 다시 더하면 되살아나요.');
-  assert.equal(TEXT.removed('법무', 2, '기획자'), '법무를 뺐어요. 카드 2장이 기획자에게 넘어갔어요.');
-  assert.equal(TEXT.removed('디자인', 0, '기획자'), '디자인을 뺐어요.');
-  assert.equal(TEXT.added('디자인', 'design'), '디자인(design)을 더했어요.');
-  assert.equal(TEXT.added('디자이너', 'design'), '디자이너(design)를 더했어요.');
-  assert.equal(TEXT.nextNeed('디자인'), '디자인이 일을 받으려면 들을 대화가 있어야 해요. 둘 중 하나를 골라요.');
-  assert.equal(TEXT.sameInitial('디', ['디자이너']), "이름 첫 글자 '디'가 디자이너와 같아 동그라미 표시로는 둘이 안 갈라져요.");
-  assert.equal(TEXT.sameInitial('디', ['디자이너', '디자인']), "이름 첫 글자 '디'가 디자이너, 디자인과 같아 동그라미 표시로는 둘이 안 갈라져요.");
-  assert.equal(TEXT.hostButton('AI'), 'AI 대화가 대신 받기');
-  assert.equal(TEXT.howAsk('디자인'), '디자인 앞의 글을 어느 대화가 받을까요?');
-  assert.equal(TEXT.hostDone('AI', '디자인'), 'AI 대화가 디자인 앞의 글을 대신 받아요.');
-  assert.equal(TEXT.selfDone('디자인'), '디자인은 자기 대화로 받아요.');
-  assert.equal(TEXT.revive('옛 역할'), '예전에 뺀 옛 역할을 되살려요. 지난 댓글과 기록이 이어져요');
+  assert.equal(t('settings.remove.title', { name: '법무' }), '법무를 뺄까요?');
+  assert.equal(removeWhat({ name: '법무', cards: ['T-14', 'T-21'], asks: 1 }), '법무가 맡은 열린 카드 2장(T-14, T-21)과 법무 앞 물음 1건이 넘어가요. 넘겨받을 역할을 골라 주세요.');
+  assert.equal(removeWhat({ name: '디자인', cards: ['T-3'], asks: 0 }), '디자인이 맡은 열린 카드 1장(T-3)이 넘어가요. 넘겨받을 역할을 골라 주세요.');
+  assert.equal(removeWhat({ name: '법무', cards: [], asks: 2 }), '법무 앞 물음 2건이 넘어가요. 넘겨받을 역할을 골라 주세요.');
+  assert.equal(removeWhat({ name: '법무', cards: [], asks: 0 }), '넘어갈 카드와 물음은 없어요. 지난 기록을 이을 역할을 하나 골라 주세요.');
+  assert.match(removeWhat({ name: '법무', cards: ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6', 'T-7'] }), /카드 7장\(T-1, T-2, T-3, T-4, T-5, T-6 …\)이 넘어가요/);
+  assert.equal(t('settings.remove.stops', { name: '법무' }), '법무로 듣던 대화는 듣기를 멈춰요.');
+  assert.equal(t('settings.remove.keeps', { name: '법무' }), '지난 댓글과 기록에는 법무의 이름과 색이 남아요. 같은 번호로 다시 더하면 되살아나요.');
+  assert.equal(t('settings.removed.cards', { name: '법무', n: 2, to: '기획자' }), '법무를 뺐어요. 카드 2장이 기획자에게 넘어갔어요.');
+  assert.equal(t('settings.removed', { name: '디자인' }), '디자인을 뺐어요.');
+  assert.equal(t('settings.added', { name: '디자인', id: 'design' }), '디자인(design)을 더했어요.');
+  assert.equal(t('settings.added', { name: '디자이너', id: 'design' }), '디자이너(design)를 더했어요.');
+  assert.equal(t('settings.next.need', { name: '디자인' }), '디자인이 일을 받으려면 들을 대화가 있어야 해요. 둘 중 하나를 골라요.');
+  assert.equal(t('settings.sameInitial', { initial: '디', names: '디자이너' }), "이름 첫 글자 '디'가 디자이너와 같아 동그라미 표시로는 둘이 안 갈라져요.");
+  assert.equal(t('settings.sameInitial', { initial: '디', names: ['디자이너', '디자인'].join(t('word.listSep')) }), "이름 첫 글자 '디'가 디자이너, 디자인과 같아 동그라미 표시로는 둘이 안 갈라져요.");
+  assert.equal(t('settings.host.button', { name: 'AI' }), 'AI 대화가 대신 받기');
+  assert.equal(t('settings.how.ask', { name: '디자인' }), '디자인 앞의 글을 어느 대화가 받을까요?');
+  assert.equal(t('settings.host.done', { host: 'AI', name: '디자인' }), 'AI 대화가 디자인 앞의 글을 대신 받아요.');
+  assert.equal(t('settings.self.done', { name: '디자인' }), '디자인은 자기 대화로 받아요.');
+  assert.equal(t('settings.revive', { name: '옛 역할' }), '예전에 뺀 옛 역할을 되살려요. 지난 댓글과 기록이 이어져요');
 });
 
 test('까닭 이름의 화면 글: 서버가 실을 수 있는 까닭 모두에 명령 꼴이 없는 화면의 말, 까닭 이름이 없으면 서버의 글', () => {
@@ -307,7 +308,7 @@ test('까닭 이름의 화면 글: 서버가 실을 수 있는 까닭 모두에 
   assert.equal(refusalText(refusal(board(), { action: 'about', id: 'legal', about: '가'.repeat(72) }), { about: '가'.repeat(72) }), '60자 안으로 적어 주세요(지금 72자)');
   assert.equal(refusalText(refusal(board(), { action: 'about', id: 'nobody', about: '글' })), '그사이 역할이 바뀌었어요. 지금 목록을 보고 다시 해 주세요');
   assert.equal(refusalText(refusal(board(), { action: 'rename', id: 'nobody', name: '누구' })), '그사이 역할이 바뀌었어요. 지금 목록을 보고 다시 해 주세요');
-  assert.equal(refusalText({ code: 'offline', message: '서버에 닿지 않아요' }), TEXT.offline);
+  assert.equal(refusalText({ code: 'offline', message: '서버에 닿지 않아요' }), '서버와 이어지지 않아 지금은 바꿀 수 없어요.');
   assert.equal(refusalText({ code: 'locked', message: '다른 곳이 보드에 쓰는 중' }), '다른 곳이 보드에 쓰는 중');
   // 모르는 까닭은 물려받는 이름(__proto__ · constructor 등)이어도 모르는 까닭: 서버의 글
   for (const reason of ['__proto__', 'constructor', 'toString']) {

@@ -8,7 +8,14 @@ import { mountAim } from './composer.js';
 import { t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
-const FIELD = { title: '제목', summary: '요약', owner: '담당', parent: '상위', steps: '작업 순서', progress: '진행', blocked: '막힌 점', checks: '확인한 것', overview: '개요', start: '시작', due: '마감', archived: '보관', images: '그림' };
+/* 기록에 나오는 티켓 칸의 이름(서버의 명령 글과 같은 낱말) */
+const FIELD = {
+  title: 'word.field.title', summary: 'word.field.summary', owner: 'word.field.owner', parent: 'word.field.parent', steps: 'word.field.steps',
+  progress: 'word.field.progress', blocked: 'word.field.blocked', checks: 'word.field.checks', overview: 'word.field.overview',
+  start: 'word.field.start', due: 'word.field.due', archived: 'word.field.archived', images: 'word.field.images',
+};
+/* 날짜를 바꾼 기록 한 칸: "시작 12-01 → 12-03" */
+const DATE_CHANGE = { start: 'detail.history.start', due: 'detail.history.due' };
 
 /* page: id, state{ticket, events, questions(내게 온 열린 물음)}, person · avatar · linkFigures · ownerAi, load · render */
 export function setupTalk(page) {
@@ -34,8 +41,8 @@ export function setupTalk(page) {
     $('#comment-count').textContent = comments.length;
     setHtml($('#comments'), comments.map(comment => {
       const isUnread = unread.has(comment.n);
-      const buttons = (open.has(comment.n) ? `<button class="text-btn" type="button" data-answer="${escapeHtml(comment.n)}">답하기</button>` : '')
-        + (isUnread ? '<button class="text-btn" type="button" data-read>읽음 표시</button>' : '');
+      const buttons = (open.has(comment.n) ? `<button class="text-btn" type="button" data-answer="${escapeHtml(comment.n)}">${escapeHtml(t('detail.comment.answer'))}</button>` : '')
+        + (isUnread ? `<button class="text-btn" type="button" data-read>${escapeHtml(t('detail.comment.read'))}</button>` : '');
       return commentHtml(comment, person, { unread: isUnread, buttons, text: linkFigures(escapeHtml(comment.text)) });
     }).join(''));
     aim.update({ owner: ownerAi(), questions: state.questions });
@@ -55,24 +62,26 @@ export function setupTalk(page) {
     const d = event.data ?? {};
     const name = who => person(who).name;
     const column = id => statusName(state.board, id);
-    const dates = ['start', 'due'].filter(field => d[field]).map(field => `${FIELD[field]} ${shortDate(d[field][0])} → ${shortDate(d[field][1])}`);
+    const sep = t('word.sep');
+    const fieldName = field => { const key = ownEntry(FIELD, field); return key ? t(key) : field; };
+    const dates = ['start', 'due'].filter(field => d[field]).map(field => t(DATE_CHANGE[field], { from: shortDate(d[field][0]), to: shortDate(d[field][1]) }));
     const others = (d.changes ?? []).map(change => change.id);
     const texts = {
-      'ticket.created': () => `만듦${d.parent ? ` · 상위 ${d.parent}` : ''}`,
-      'ticket.updated': () => `${(d.fields ?? []).map(field => ownEntry(FIELD, field) ?? field).join(' · ')} 고침`,
+      'ticket.created': () => (d.parent ? t('detail.history.createdParent', { parent: d.parent }) : t('detail.history.created')),
+      'ticket.updated': () => t('detail.history.updated', { fields: (d.fields ?? []).map(fieldName).join(sep) }),
       'ticket.moved': () => `${column(d.from)} → ${column(d.to)}`,
-      'ticket.assigned': () => `담당 ${name(d.from)} → ${name(d.to)}`,
-      'ticket.reordered': () => '칸 안 순서 바꿈',
-      'ticket.approved': () => (d.auto ? '자동으로 끝남' : '승인함'),
-      'ticket.rejected': () => `되돌림${d.reason ? `: “${d.reason}”` : ''}`,
-      'ticket.rescheduled': () => `${dates.join(' · ')}${others.length ? ` · 함께 바뀜: ${[...new Set(others)].join(', ')}` : ''}`,
-      'ticket.archived': () => '보관함',
-      'ticket.unarchived': () => '보관에서 꺼냄',
-      'comment.added': () => `댓글: “${d.text ?? ''}”`,
-      'image.added': () => `그림 ${d.n} 붙임`,
-      'decision.asked': () => `정하실 것 올림: ${d.ask ?? ''}`,
-      'decision.picked': () => `${d.key} 고름${d.name ? ` · ${d.name}` : ''}`,
-      'file.changed': () => '파일을 직접 고침',
+      'ticket.assigned': () => t('detail.history.assigned', { from: name(d.from), to: name(d.to) }),
+      'ticket.reordered': () => t('detail.history.reordered'),
+      'ticket.approved': () => t(d.auto ? 'detail.history.autoDone' : 'detail.history.approved'),
+      'ticket.rejected': () => (d.reason ? t('detail.history.rejectedReason', { reason: d.reason }) : t('detail.history.rejected')),
+      'ticket.rescheduled': () => `${dates.join(sep)}${others.length ? `${sep}${t('detail.history.together', { ids: [...new Set(others)].join(t('word.listSep')) })}` : ''}`,
+      'ticket.archived': () => t('detail.history.archived'),
+      'ticket.unarchived': () => t('detail.history.unarchived'),
+      'comment.added': () => t('detail.history.comment', { text: d.text ?? '' }),
+      'image.added': () => t('detail.history.image', { n: d.n }),
+      'decision.asked': () => t('detail.history.asked', { ask: d.ask ?? '' }),
+      'decision.picked': () => (d.name ? t('detail.picked.name', { key: d.key, name: d.name }) : t('detail.picked', { key: d.key })),
+      'file.changed': () => t('detail.history.fileChanged'),
     };
     return linkFigures(escapeHtml(ownEntry(texts, event.type)?.() ?? event.type));
   }

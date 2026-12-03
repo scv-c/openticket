@@ -3,16 +3,27 @@
    역할마다 이름 아래 흐린 한 줄(역할 정의 · 하는 일)과 [고치기](칸 둘). 더하기 폼에도 같은 칸 둘.
    더하면 폼 자리에 다음 걸음 상자(대신 받기 먼저, 새 대화의 한 줄 다음). 빼기는 확인 창(넘어갈 카드 · 물음, 넘겨받을 역할).
    칸과 끝난 일은 보기만. 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
-   서버와 이어지지 않으면 바꾸는 단추를 막고 한 줄. 미리 검사 · 셈 · 화면 글은 roles.js */
+   서버와 이어지지 않으면 바꾸는 단추를 막고 한 줄. 미리 검사 · 셈 · 까닭의 글은 roles.js, 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
-import { personOf, boardCards, statusesOf, seatOf, seatText, listenLine, folderPhrase, countOf, ownEntry } from './model.js';
+import { personOf, boardCards, statusesOf, seatOf, seatText, listenLine, placeOf, countOf, ownEntry } from './model.js';
 import {
-  TEXT, layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
-  removeProblem, handoverOf, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem,
+  layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
+  removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem, NAME_MAX,
 } from './roles.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
-import { bootLang, setBoardLang } from './i18n.js';
+import { bootLang, setBoardLang, t, currentLang } from './i18n.js';
+
+/* 줄의 단추 이름(층 1 은 이름 바꾸기만, 층 2 는 어떻게 받나 · 빼기도), 더 알아보기의 네 줄 [이름, 글], 끝난 일의 확인 방식 */
+const ACTION_TEXT = { rename: 'settings.rename', how: 'settings.how' };
+const MORE_LINES = [
+  ['settings.more.one.label', 'settings.more.one'],
+  ['settings.more.split.label', 'settings.more.split'],
+  ['settings.more.each.label', 'settings.more.each'],
+  ['settings.more.send.label', 'settings.more.send'],
+];
+const APPROVE_TEXT = { ask: 'word.approve.ask', notify: 'word.approve.notify', off: 'word.approve.off' };
+const approveText = mode => { const key = ownEntry(APPROVE_TEXT, mode); return key ? t(key) : mode; };
 
 const root = document.getElementById('settings');
 const rows = new Map();  // 역할 번호 → 줄 노드(다시 그려도 펼친 판 · 적던 글 · 초점이 남게)
@@ -40,39 +51,40 @@ const locked = () => !state.live || state.busy;
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
-/* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄), 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기), 칸과 끝난 일 */
+/* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄), 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기), 칸과 끝난 일.
+   언어가 바뀌면 다시 세움(줄 노드는 그대로 다시 꽂힘, 펼친 더하기 폼은 새로 만듦) */
 function build() {
   root.innerHTML = `
     <header class="settings-head">
-      <h2 class="settings-title">${escapeHtml(TEXT.title)}</h2>
-      <p class="settings-lead">${escapeHtml(TEXT.lead)}</p>
-      <p class="settings-offline" role="status" hidden>${escapeHtml(TEXT.offline)}</p>
+      <h2 class="settings-title">${escapeHtml(t('settings.title'))}</h2>
+      <p class="settings-lead">${escapeHtml(t('settings.lead'))}</p>
+      <p class="settings-offline" role="status" hidden>${escapeHtml(t('settings.offline'))}</p>
     </header>
     <section class="settings-box" aria-labelledby="roles-title">
-      <h3 class="box-title" id="roles-title">${escapeHtml(TEXT.roles)}</h3>
+      <h3 class="box-title" id="roles-title">${escapeHtml(t('settings.roles'))}</h3>
       <div class="box-lead"></div>
       <ul class="role-list"></ul>
       <p class="role-done" role="status"></p>
       <div class="role-next" role="group" aria-labelledby="next-title" hidden></div>
       <div class="role-add"></div>
       <div class="role-more" hidden>
-        <button class="fold-btn" type="button" data-act="more" aria-expanded="false" aria-controls="more-list">${ICON.chevron}${escapeHtml(TEXT.more)}</button>
-        <ul class="more-list" id="more-list" hidden>${TEXT.moreLines.map(([label, text]) => `<li><b>${escapeHtml(label)}:</b> ${escapeHtml(text)}</li>`).join('')}</ul>
+        <button class="fold-btn" type="button" data-act="more" aria-expanded="${state.more}" aria-controls="more-list">${ICON.chevron}${escapeHtml(t('settings.more'))}</button>
+        <ul class="more-list" id="more-list"${state.more ? '' : ' hidden'}>${MORE_LINES.map(([label, text]) => `<li><b>${escapeHtml(t(label))}:</b> ${escapeHtml(t(text))}</li>`).join('')}</ul>
       </div>
     </section>
     <section class="settings-box" aria-labelledby="columns-title">
-      <h3 class="box-title" id="columns-title">${escapeHtml(TEXT.columnsTitle)}</h3>
+      <h3 class="box-title" id="columns-title">${escapeHtml(t('settings.columns'))}</h3>
       <dl class="facts"></dl>
-      <p class="box-note">${escapeHtml(TEXT.columnsNote)}</p>
+      <p class="box-note">${escapeHtml(t('settings.columns.note'))}</p>
     </section>`;
   const $ = selector => root.querySelector(selector);
-  el = { offline: $('.settings-offline'), lead: $('.box-lead'), list: $('.role-list'), done: $('.role-done'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'), facts: $('.facts') };
+  el = { lang: currentLang(), offline: $('.settings-offline'), lead: $('.box-lead'), list: $('.role-list'), done: $('.role-done'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'), facts: $('.facts') };
 }
 
 /* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
 function render() {
   if (!state.data) return;
-  if (!el) build();
+  if (el?.lang !== currentLang()) build();
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
   for (const draw of [() => renderRoles(layer), renderNext, renderAdd, renderFacts, () => topbar.render()]) safely(draw);
@@ -82,7 +94,7 @@ function render() {
 /* 역할 구역: 층에 따른 머리 글(AI 하나 / 이름표 풀이), 살아 있는 AI 역할마다 한 줄(설정 차례). 줄은 번호로 찾아 다시 씀.
    펼친 판의 역할이 없어졌으면(다른 곳에서 뺌) 판을 닫음 */
 function renderRoles(layer) {
-  setHtml(el.lead, (layer === 1 ? TEXT.oneAi : [TEXT.manyAi]).map(line => `<p>${escapeHtml(line)}</p>`).join(''));
+  setHtml(el.lead, (layer === 1 ? ['settings.oneAi', 'settings.oneAi.split'] : ['settings.manyAi']).map(line => `<p>${escapeHtml(t(line))}</p>`).join(''));
   const roles = aiRoles();
   if (state.panel && !roles.some(role => role.id === state.panel.id)) state.panel = null;
   for (const id of rows.keys()) if (!roles.some(role => role.id === id)) rows.delete(id);
@@ -114,13 +126,13 @@ function renderRow(role, layer) {
   const seat = seatOf({ role: role.id, people: state.data.people, listeners: state.data.listeners ?? [], waiting: state.data.waiting });
   row.style.setProperty('--who', p.color);
   setHtml(row.querySelector('.role-info'), `<i></i><b class="role-name">${escapeHtml(p.name)}</b> `
-    + `<span class="role-meta">· ${escapeHtml(role.id)} · ${escapeHtml(seatText(seat, person))}${seat.waiting ? ` · ${escapeHtml(TEXT.waiting(seat.waiting))}` : ''}</span>`);
-  const def = [role.harness && TEXT.harnessLine(role.harness), role.about].filter(Boolean);
-  row.querySelector('.role-def-text').textContent = def.length ? `${def.join(' · ')} ` : '';
-  row.querySelector('[data-act="define"]').textContent = def.length ? TEXT.define : TEXT.defineEmpty;
+    + `<span class="role-meta">· ${escapeHtml(role.id)} · ${escapeHtml(seatText(seat, person))}${seat.waiting ? ` · ${escapeHtml(t('count.queued', { n: seat.waiting }))}` : ''}</span>`);
+  const def = [role.harness && t('settings.harness.line', { name: role.harness }), role.about].filter(Boolean);
+  row.querySelector('.role-def-text').textContent = def.length ? `${def.join(t('word.sep'))} ` : '';
+  row.querySelector('[data-act="define"]').textContent = t(def.length ? 'settings.define' : 'settings.define.empty');
   setHtml(row.querySelector('.role-actions'), (layer === 1 ? ['rename'] : ['rename', 'how', 'remove']).map(act => (act === 'remove'
-    ? `<button class="chip" type="button" data-act="remove">${escapeHtml(TEXT.remove)}</button>`
-    : `<button class="chip" type="button" data-act="${act}" aria-expanded="false" aria-controls="${row.panelId}">${escapeHtml(TEXT[act])}</button>`)).join(''));
+    ? `<button class="chip" type="button" data-act="remove">${escapeHtml(t('settings.remove'))}</button>`
+    : `<button class="chip" type="button" data-act="${act}" aria-expanded="false" aria-controls="${row.panelId}">${escapeHtml(t(ACTION_TEXT[act]))}</button>`)).join(''));
   for (const button of row.querySelectorAll('.role-line button')) {
     button.disabled = locked();
     if (button.hasAttribute('aria-expanded')) button.setAttribute('aria-expanded', String(state.panel?.id === role.id && state.panel.kind === button.dataset.act));
@@ -134,7 +146,7 @@ function renderPanel(row, role) {
   const panel = row.querySelector('.role-panel');
   const kind = state.panel?.id === role.id ? state.panel.kind : '';
   const { choices, hosted } = hostChoices({ role: role.id, people: state.data.people });
-  const key = ['rename', 'define'].includes(kind) ? kind : kind && `${kind}|${choices}|${hosted}|${role.host ?? ''}`;
+  const key = kind && `${currentLang()}|${['rename', 'define'].includes(kind) ? kind : `${kind}|${choices}|${hosted}|${role.host ?? ''}`}`;
   if (panel.dataset.key !== key) {
     panel.dataset.key = key;
     panel.innerHTML = kind ? PANELS[kind](role) : '';
@@ -145,22 +157,24 @@ function renderPanel(row, role) {
   if (kind === 'how') checkHow(panel.querySelector('form'), role);
 }
 
-const actionsHtml = submit => `<div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(submit)}</button>`
-  + `<button class="act" type="button" data-act="close">${escapeHtml(TEXT.cancel)}</button></div><p class="form-error" role="alert" hidden></p>`;
-/* 칸 하나: 이름표 · 입력 칸 · 칸 아래 한 줄(까닭이나 안내, 검사가 채움). 값은 서버가 준 글일 수 있어 이스케이프 */
+/* 폼 아래 단추 둘(보내기 · 그만두기)과 서버의 거절 줄. submit 은 보내기 단추 글의 열쇠 */
+const actionsHtml = submit => `<div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(t(submit))}</button>`
+  + `<button class="act" type="button" data-act="close">${escapeHtml(t('settings.cancel'))}</button></div><p class="form-error" role="alert" hidden></p>`;
+/* 칸 하나: 이름표 · 입력 칸 · 칸 아래 한 줄(까닭이나 안내, 검사가 채움). label · placeholder 는 열쇠, 값은 서버가 준 글일 수 있어 이스케이프 */
 const fieldHtml = (field, label, placeholder, value = '') => {
   const id = `f${++uid}`;
-  return `<div class="field"><label class="field-label" for="${id}">${escapeHtml(label)}</label>
-    <input class="field-input" id="${id}" data-field="${field}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="${id}-line">
+  return `<div class="field"><label class="field-label" for="${id}">${escapeHtml(t(label))}</label>
+    <input class="field-input" id="${id}" data-field="${field}" value="${escapeHtml(value)}" placeholder="${escapeHtml(t(placeholder))}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="${id}-line">
     <p class="field-line" id="${id}-line"></p></div>`;
 };
 /* 역할 정의 · 하는 일 칸 둘(더하기 폼 · 고치기 판이 같이 씀) */
-const defFieldsHtml = (role = {}) => fieldHtml('harness', TEXT.harnessLabel, TEXT.harnessPlaceholder, role.harness ?? '')
-  + fieldHtml('about', TEXT.aboutLabel, TEXT.aboutPlaceholder, role.about ?? '');
+const defFieldsHtml = (role = {}) => fieldHtml('harness', 'settings.harness', 'settings.harness.placeholder', role.harness ?? '')
+  + fieldHtml('about', 'settings.about', 'settings.about.placeholder', role.about ?? '');
 /* 새 대화로 듣게 하기: 폴더 · Claude Code · 넣을 한 줄과 복사. 번호 · 이름이 받는 꼴이 아니면(listenLine) 없음 */
 const newTalkHtml = (name, id) => {
   const line = listenLine(name, id);
-  return line ? `<p><b>${escapeHtml(TEXT.newTalkLabel)}</b> ${escapeHtml(TEXT.newTalk(folderPhrase(state.data)))}</p>${copyLineHtml(line)}` : '';
+  const project = placeOf(state.data)?.project;
+  return line ? `<p><b>${escapeHtml(t('settings.newTalk.label'))}</b> ${escapeHtml(t(project ? 'settings.newTalk.folder' : 'settings.newTalk', { project }))}</p>${copyLineHtml(line)}` : '';
 };
 
 const PANELS = {
@@ -168,10 +182,10 @@ const PANELS = {
   rename(role) {
     const id = `f${++uid}`;
     return `<form class="role-form" data-form="rename" novalidate>
-      <div class="field"><label class="field-label" for="${id}">${escapeHtml(TEXT.newName)}</label>
+      <div class="field"><label class="field-label" for="${id}">${escapeHtml(t('settings.newName'))}</label>
         <input class="field-input" id="${id}" data-field="name" value="${escapeHtml(person(role.id).name)}" autocomplete="off" spellcheck="false" aria-describedby="${id}-line">
         <p class="field-line" id="${id}-line"></p></div>
-      ${actionsHtml(TEXT.save)}</form>`;
+      ${actionsHtml('settings.save')}</form>`;
   },
   /* 어떻게 받나: 대신 받을 수 있는 역할(층 차례: 대신 받기 먼저, 자기 대화 다음)과 그 대화 상태. 자기 대화를 고르면 새 대화의 한 줄.
      다른 역할을 대신 받고 있는 역할은 맡길 수 없다는 글과 자기 대화만 */
@@ -182,17 +196,18 @@ const PANELS = {
     const now = role.host ?? '';
     const option = (value, label) => `<label class="aim-option how-option"><input type="radio" name="${group}" value="${escapeHtml(value)}"${value === now ? ' checked' : ''}>`
       + `<span>${escapeHtml(label)}${value ? ` <span class="how-seat" data-role="${escapeHtml(value)}"></span>` : ''}</span></label>`;
+    const options = choices.map(host => option(host, t('settings.host.button', { name: person(host).name }))).join('') + option('', t('settings.how.self', { name }));
     const talk = newTalkHtml(name, role.id);
     return `<form class="role-form" data-form="how" novalidate>
-      <fieldset class="how-set"><legend class="field-label">${escapeHtml(TEXT.howAsk(name))}</legend>
+      <fieldset class="how-set"><legend class="field-label">${escapeHtml(t('settings.how.ask', { name }))}</legend>
         ${hosted.length ? `<p class="field-line is-error">${escapeHtml(problemText('hosting', { name, hosted: names(hosted), action: 'host' }))}</p>` : ''}
-        ${choices.map(host => option(host, TEXT.hostButton(person(host).name))).join('')}${option('', TEXT.howSelf(name))}</fieldset>
+        ${options}</fieldset>
       ${talk ? `<div class="how-self" hidden>${talk}</div>` : ''}
-      ${actionsHtml(TEXT.save)}</form>`;
+      ${actionsHtml('settings.save')}</form>`;
   },
   /* 역할 정의 · 하는 일 고치기: 칸 둘(지금 값을 넣어 둠). 비우고 저장하면 그 칸을 지움 */
   define(role) {
-    return `<form class="role-form" data-form="define" novalidate>${defFieldsHtml(role)}${actionsHtml(TEXT.save)}</form>`;
+    return `<form class="role-form" data-form="define" novalidate>${defFieldsHtml(role)}${actionsHtml('settings.save')}</form>`;
   },
   /* 못 빼는 까닭: 다른 역할을 대신 받고 있음 */
   blocked(role) {
@@ -221,7 +236,7 @@ function checkRename(form, role) {
   const input = form.querySelector('[data-field="name"]');
   const problem = nameProblem(input.value);
   const count = nameLength(input.value);
-  showLine(input, problem && input.value.trim() ? problemText(problem, { count }) : '', TEXT.nameCount(count));
+  showLine(input, problem && input.value.trim() ? problemText(problem, { count }) : '', `${count}/${NAME_MAX}`);
   form.querySelector('[type="submit"]').disabled = Boolean(problem) || input.value.trim() === person(role.id).name || locked();
 }
 
@@ -234,8 +249,8 @@ function checkDefFields(form) {
   const about = fieldValue(aboutInput.value);
   const harnessIssue = harnessProblem(harness);
   const aboutIssue = aboutProblem(about);
-  showLine(harnessInput, harnessIssue ? problemText(harnessIssue, { harness }) : '', TEXT.harnessHint);
-  showLine(aboutInput, aboutIssue ? problemText(aboutIssue, { about }) : '', TEXT.aboutHint);
+  showLine(harnessInput, harnessIssue ? problemText(harnessIssue, { harness }) : '', t('settings.harness.hint'));
+  showLine(aboutInput, aboutIssue ? problemText(aboutIssue, { about }) : '', t('settings.about.hint'));
   return { harness: harnessName(harness), about: about?.trim() ?? null, issue: harnessIssue ?? aboutIssue };
 }
 
@@ -269,13 +284,14 @@ function renderNext() {
   const name = person(role.id).name;
   const host = suggestHost({ role: role.id, people: state.data.people, listeners: state.data.listeners ?? [] });
   const same = names(sameInitialOf({ role: role.id, people: state.data.people }));
+  const sameText = same.length ? t('settings.sameInitial', { initial: Array.from(name)[0], names: same.join(t('word.listSep')) }) : '';
   const id = escapeHtml(role.id);
   setHtml(el.next, `
-    <p id="next-title"><b>${escapeHtml(TEXT.added(name, role.id))}</b> ${escapeHtml(TEXT.addedNote)}</p>
-    ${same.length ? `<p>${escapeHtml(TEXT.sameInitial(Array.from(name)[0], same))} <button class="link-btn" type="button" data-act="rename" data-id="${id}">${escapeHtml(TEXT.rename)}</button></p>` : ''}
-    ${host ? `<p>${escapeHtml(TEXT.nextNeed(name))}</p>
-    <div class="next-host"><button class="act is-primary" type="button" data-act="host" data-id="${id}" data-host="${escapeHtml(host.host)}">${escapeHtml(TEXT.hostButton(person(host.host).name))}</button>${host.awake ? '' : `<span class="next-wait">${escapeHtml(TEXT.hostLater)}</span>`}
-      <span class="next-why">${escapeHtml(TEXT.hostEasy)}</span></div>` : ''}
+    <p id="next-title"><b>${escapeHtml(t('settings.added', { name, id: role.id }))}</b> ${escapeHtml(t('settings.added.note'))}</p>
+    ${same.length ? `<p>${escapeHtml(sameText)} <button class="link-btn" type="button" data-act="rename" data-id="${id}">${escapeHtml(t('settings.rename'))}</button></p>` : ''}
+    ${host ? `<p>${escapeHtml(t('settings.next.need', { name }))}</p>
+    <div class="next-host"><button class="act is-primary" type="button" data-act="host" data-id="${id}" data-host="${escapeHtml(host.host)}">${escapeHtml(t('settings.host.button', { name: person(host.host).name }))}</button>${host.awake ? '' : `<span class="next-wait">${escapeHtml(t('settings.host.later'))}</span>`}
+      <span class="next-why">${escapeHtml(t('settings.host.easy'))}</span></div>` : ''}
     ${newTalkHtml(name, role.id)}`);
   for (const button of el.next.querySelectorAll('button[data-act]')) button.disabled = locked();
 }
@@ -283,24 +299,24 @@ function renderNext() {
 /* 역할 더하기: 닫혀 있으면 [역할 더하기] 단추, 펴면 폼(번호 · 이름 · 미리 검사). 폼은 펼 때 한 번 만듦(적던 글 유지) */
 function renderAdd() {
   if (state.adding && !el.add.querySelector('form')) el.add.innerHTML = addFormHtml();
-  if (!state.adding && !el.add.querySelector('[data-act="add"]')) el.add.innerHTML = `<button class="act" type="button" data-act="add">${escapeHtml(TEXT.add)}</button>`;
+  if (!state.adding && !el.add.querySelector('[data-act="add"]')) el.add.innerHTML = `<button class="act" type="button" data-act="add">${escapeHtml(t('settings.add'))}</button>`;
   if (state.adding) checkAdd();
   else el.add.querySelector('[data-act="add"]').disabled = locked();
 }
 
 const addFormHtml = () => `
   <form class="add-form" data-form="add" novalidate aria-labelledby="add-title">
-    <h4 class="add-title" id="add-title">${escapeHtml(TEXT.addTitle)}</h4>
-    <div class="field"><label class="field-label" for="add-id">${escapeHtml(TEXT.idLabel)}</label>
-      <input class="field-input" id="add-id" data-field="id" placeholder="${escapeHtml(TEXT.idPlaceholder)}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="add-id-line">
+    <h4 class="add-title" id="add-title">${escapeHtml(t('settings.add.title'))}</h4>
+    <div class="field"><label class="field-label" for="add-id">${escapeHtml(t('settings.id'))}</label>
+      <input class="field-input" id="add-id" data-field="id" placeholder="${escapeHtml(t('settings.id.placeholder'))}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="add-id-line">
       <p class="field-line" id="add-id-line"></p></div>
-    <div class="field"><label class="field-label" for="add-name">${escapeHtml(TEXT.nameLabel)}</label>
-      <input class="field-input" id="add-name" data-field="name" placeholder="${escapeHtml(TEXT.namePlaceholder)}" autocomplete="off" spellcheck="false" aria-describedby="add-name-line">
+    <div class="field"><label class="field-label" for="add-name">${escapeHtml(t('settings.name'))}</label>
+      <input class="field-input" id="add-name" data-field="name" placeholder="${escapeHtml(t('settings.name.placeholder'))}" autocomplete="off" spellcheck="false" aria-describedby="add-name-line">
       <p class="field-line" id="add-name-line"></p></div>
     ${defFieldsHtml()}
-    <div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(TEXT.addButton)}</button><button class="act" type="button" data-act="add-close">${escapeHtml(TEXT.cancel)}</button></div>
+    <div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(t('settings.add.submit'))}</button><button class="act" type="button" data-act="add-close">${escapeHtml(t('settings.cancel'))}</button></div>
     <p class="form-error" role="alert" hidden></p>
-    <p class="field-line">${escapeHtml(TEXT.sayToAi)}</p>
+    <p class="field-line">${escapeHtml(t('settings.sayToAi'))}</p>
   </form>`;
 
 /* 더하기 검사(서버와 같은 규칙): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 번호 · 이름이 빈 칸이면 글 없이 단추만 막음,
@@ -311,9 +327,9 @@ function checkAdd() {
   const nameInput = form.querySelector('[data-field="name"]');
   const idIssue = idProblem(idInput.value, state.data.people);
   const revived = idIssue ? null : revivedRole(idInput.value, state.data.people);
-  showLine(idInput, idIssue && idInput.value ? problemText(idIssue, { id: idInput.value }) : '', revived ? TEXT.revive(revived.name) : TEXT.idHint);
+  showLine(idInput, idIssue && idInput.value ? problemText(idIssue, { id: idInput.value }) : '', revived ? t('settings.revive', { name: revived.name }) : t('settings.id.hint'));
   const nameIssue = nameProblem(nameInput.value);
-  showLine(nameInput, nameIssue && nameInput.value.trim() ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', TEXT.nameHint);
+  showLine(nameInput, nameIssue && nameInput.value.trim() ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', t('settings.name.hint'));
   const { issue: defIssue } = checkDefFields(form);
   if (idIssue || nameIssue || defIssue) showRefusal(form, '');
   form.querySelector('[type="submit"]').disabled = Boolean(idIssue || nameIssue || defIssue) || locked();
@@ -323,8 +339,8 @@ function checkAdd() {
 function renderFacts() {
   const mode = state.data.notices?.approveDone ?? 'ask';
   setHtml(el.facts, `
-    <div><dt>${escapeHtml(TEXT.statusesLabel)}</dt><dd>${escapeHtml(statusesOf(state.data).map(status => status.name).join(' · '))}</dd></div>
-    <div><dt>${escapeHtml(TEXT.approveLabel)}</dt><dd>${escapeHtml(ownEntry(TEXT.approveWords, mode) ?? mode)}</dd></div>`);
+    <div><dt>${escapeHtml(t('settings.statuses'))}</dt><dd>${escapeHtml(statusesOf(state.data).map(status => status.name).join(' · '))}</dd></div>
+    <div><dt>${escapeHtml(t('settings.approve'))}</dt><dd>${escapeHtml(approveText(mode))}</dd></div>`);
 }
 
 /* ── 서버에 보내기 ────────────────────────────────────── */
@@ -355,7 +371,7 @@ async function addRole(form) {
     state.adding = false;
     state.added = { id };
     render();
-    if (el.next.hidden) say(`${TEXT.added(person(id).name, id)} ${TEXT.addedNote}`);
+    if (el.next.hidden) say(`${t('settings.added', { name: person(id).name, id })} ${t('settings.added.note')}`);
     (el.next.querySelector('button[data-act="host"]') ?? el.add.querySelector('button')).focus();
   } catch (error) {
     render();
@@ -375,7 +391,7 @@ async function defineRole(form, id) {
     if (newHarness) await send({ action: 'harness', id, harness });
     if (about !== (role.about ?? null)) await send({ action: 'about', id, about });
     state.panel = null;
-    say(newHarness && harness ? TEXT.defined : TEXT.changed);
+    say(t(newHarness && harness ? 'settings.defined' : 'settings.changed'));
     render();
     focusAction(id, 'define');
   } catch (error) {
@@ -391,7 +407,7 @@ async function renameRole(form, id) {
   try {
     await send({ action: 'rename', id, name });
     state.panel = null;
-    say(TEXT.renamed);
+    say(t('settings.renamed'));
     render();
     focusAction(id, 'rename');
   } catch (error) {
@@ -407,7 +423,7 @@ async function hostRole(id, host, form = null) {
   try {
     await send({ action: 'host', id, host });
     if (form) state.panel = null; else state.added = null;
-    say(host ? TEXT.hostDone(person(host).name, name) : TEXT.selfDone(name));
+    say(host ? t('settings.host.done', { host: person(host).name, name }) : t('settings.self.done', { name }));
     render();
     if (form) focusAction(id, 'how'); else el.add.querySelector('button')?.focus();
   } catch (error) {
@@ -447,16 +463,16 @@ function openRemove(id, info) {
   dialog.setAttribute('aria-labelledby', 'remove-title');
   dialog.setAttribute('aria-describedby', 'remove-what');
   dialog.innerHTML = `
-    <div class="pop-head"><span class="title" id="remove-title">${escapeHtml(TEXT.removeTitle(name))}</span>
-      <button class="icon-btn" type="button" data-close aria-label="${escapeHtml(TEXT.cancel)}">${ICON.close}</button></div>
+    <div class="pop-head"><span class="title" id="remove-title">${escapeHtml(t('settings.remove.title', { name }))}</span>
+      <button class="icon-btn" type="button" data-close aria-label="${escapeHtml(t('settings.cancel'))}">${ICON.close}</button></div>
     <form class="remove-body" novalidate>
-      <p id="remove-what">${escapeHtml(TEXT.removeWhat({ name, ...info }))}</p>
-      <div class="field"><label class="field-label" for="remove-to">${escapeHtml(TEXT.removeTo)}</label>
+      <p id="remove-what">${escapeHtml(removeWhat({ name, ...info }))}</p>
+      <div class="field"><label class="field-label" for="remove-to">${escapeHtml(t('settings.remove.to'))}</label>
         <select class="field-input" id="remove-to">${info.targets.map(to => `<option value="${escapeHtml(to)}">${escapeHtml(`${person(to).name} · ${to}`)}</option>`).join('')}</select></div>
-      ${info.listening ? `<p>${escapeHtml(TEXT.removeStops(name))}</p>` : ''}
-      <p class="remove-note">${escapeHtml(TEXT.removeKeeps(name))}</p>
+      ${info.listening ? `<p>${escapeHtml(t('settings.remove.stops', { name }))}</p>` : ''}
+      <p class="remove-note">${escapeHtml(t('settings.remove.keeps', { name }))}</p>
       <p class="form-error" role="alert" hidden></p>
-      <div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(TEXT.remove)}</button><button class="act" type="button" data-close>${escapeHtml(TEXT.cancel)}</button></div>
+      <div class="form-actions"><button class="act is-primary" type="submit">${escapeHtml(t('settings.remove'))}</button><button class="act" type="button" data-close>${escapeHtml(t('settings.cancel'))}</button></div>
     </form>`;
   document.body.append(dialog);
   const form = dialog.querySelector('form');
@@ -472,7 +488,7 @@ function openRemove(id, info) {
     submit.disabled = true;
     try {
       await send({ action: 'remove', id, to });
-      say(TEXT.removed(name, info.cards.length, person(to).name));
+      say(info.cards.length ? t('settings.removed.cards', { name, n: info.cards.length, to: person(to).name }) : t('settings.removed', { name }));
       dialog.close();
       render();
     } catch (error) {

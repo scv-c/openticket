@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, towardParticle, recentReports, personOf,
+  DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, recentReports, personOf,
   levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName,
 } from '../web/model.js';
+import { format } from '../web/i18n.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES, toward } from '../src/core/statuses.js';
 import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
 import { moveTicket } from '../src/core/tickets.js';
@@ -68,7 +69,7 @@ test('담당별 구역 머리의 수: 끝남이 아닌 칸마다 설정 차례�
 });
 
 test('칸 이름 뒤 로 · 으로는 서버의 글과 같음("끝남으로", "완료로", ㄹ 받침과 영어는 로)', () => {
-  for (const name of ['끝남', '완료', '검수', '배포됨', '확인 필요', '마감할', 'Done']) assert.equal(name + towardParticle(name), toward(name), name);
+  for (const name of ['끝남', '완료', '검수', '배포됨', '확인 필요', '마감할', 'Done']) assert.equal(format('{name:으로/로}', { name }, 'ko'), toward(name), name);
 });
 
 test('새로 끝난 일 목록: 서버의 오래된 것부터를 최근 20건, 새것이 위로', () => {

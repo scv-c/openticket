@@ -8,13 +8,12 @@ import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion, safely } from './ui.js';
-import { bootLang, setBoardLang, t } from './i18n.js';
+import { bootLang, setBoardLang, t, monthDay, monthName, weekdayName, currentLang } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const scroller = $('#scroller');
 const plot = $('#plot');
 const rowsEl = $('#rows');
-const WEEKDAYS = '일월화수목금토';
 
 /* 날짜 셈: 'YYYY-MM-DD' 는 UTC 자정으로 읽혀 날 번호(1970-01-01 부터)로 셈. 서머타임에도 하루는 하루 */
 const DAY_MS = 86400000;
@@ -126,7 +125,8 @@ function render() {
     const tickets = liveTickets();
     state.byId = new Map(tickets.map(ticket => [ticket.id, ticket]));
     state.kids = buildTree(tickets, state.data.levels);
-    const range = rangeOf(tickets, dayNo(localDate()));
+    // 머리(달 · 요일 글)는 기간이나 언어가 바뀔 때만 다시 세움
+    const range = { ...rangeOf(tickets, dayNo(localDate())), lang: currentLang() };
     if (JSON.stringify(range) !== JSON.stringify(state.range)) {
       state.range = range;
       buildFrame();
@@ -143,7 +143,7 @@ function buildFrame() {
   const isWeekend = n => [0, 6].includes(weekdayOf(n));
   const first10 = dateOf(first);
   const last10 = dateOf(first + days - 1);
-  const label = date => (first10.slice(0, 4) === last10.slice(0, 4) ? date.slice(5) : date);
+  const label = date => (first10.slice(0, 4) === last10.slice(0, 4) ? monthDay(date) : date);
   $('#chart').style.setProperty('--days', days);
   $('#range').textContent = `${label(first10)} ~ ${label(last10)}${cut ? ` · ${t('gantt.range.cut', { years: CUT_YEARS })}` : ''}`;
   $('#range').classList.toggle('is-cut', cut);
@@ -156,10 +156,10 @@ function buildFrame() {
     else months.push({ month, from: i, span: 1 });
   });
   $('#head-dates').innerHTML =
-    months.map(m => `<div class="month" style="grid-column:${m.from + 1} / span ${m.span}"><span>${Number(m.month.slice(5))}월</span></div>`).join('')
+    months.map(m => `<div class="month" style="grid-column:${m.from + 1} / span ${m.span}"><span>${escapeHtml(monthName(Number(m.month.slice(5))))}</span></div>`).join('')
     + numbers.map((n, i) => {
       const classes = ['date', isWeekend(n) && 'is-weekend', i === today && 'is-today'].filter(Boolean).join(' ');
-      return `<div class="${classes}" style="grid-column:${i + 1}"><small>${i === today ? '오늘' : WEEKDAYS[weekdayOf(n)]}</small><b>${Number(dateOf(n).slice(8))}</b></div>`;
+      return `<div class="${classes}" style="grid-column:${i + 1}"><small>${i === today ? escapeHtml(t('gantt.today.mark')) : escapeHtml(weekdayName(weekdayOf(n)))}</small><b>${Number(dateOf(n).slice(8))}</b></div>`;
     }).join('');
 }
 
@@ -170,7 +170,7 @@ function renderRows() {
   const focusId = rowsEl.contains(active) ? active.closest('.row')?.dataset.id : null;
   const onFold = active?.classList?.contains('fold');
   const rows = treeRows();
-  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : '<p class="rows-note">비어 있음</p>');
+  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : `<p class="rows-note">${escapeHtml(t('gantt.empty'))}</p>`);
   renderPresence();
   renderPins();
   placeThread();
@@ -184,7 +184,7 @@ function noteHtml(ticket, late, owner) {
   const name = escapeHtml(statusName(state.data, ticket.status));
   if (isDone(ticket)) return `<span class="done">${ICON.check}${name}</span>${ownerHtml}`;
   const ratio = countOf(ticket.stepsTotal) ? `<span>${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}</span>` : '';
-  const lateHtml = late ? `<span class="late">${late}일 지남</span>` : '';
+  const lateHtml = late ? `<span class="late">${escapeHtml(t('due.late', { n: late }))}</span>` : '';
   const flag = kindOf(state.data, ticket.status) === 'review' ? `<span class="flag">${name}</span>` : '';
   return ratio + lateHtml + flag + ownerHtml;
 }
@@ -199,10 +199,11 @@ function rowHtml({ ticket, depth, isGroup }) {
   const bar = barOf(ticket, first + today);
   const note = noteHtml(ticket, bar?.late ?? 0, owner);
   const short = shortDate;
-  const dates = bar ? `${short(bar.start)} ~ ${short(bar.due)}` : '날짜 없음';
+  const dates = bar ? `${short(bar.start)} ~ ${short(bar.due)}` : t('gantt.noDate');
   const isGoal = ticket.level === state.data.levels[0]?.id && isoDate(ticket.due);
+  const goal = isGoal ? t('gantt.goal', { date: short(ticket.due) }) : '';
 
-  let track = `<span class="note no-date"><span>날짜 없음</span>${note}</span>`;
+  let track = `<span class="note no-date"><span>${escapeHtml(t('gantt.noDate'))}</span>${note}</span>`;
   if (bar) {
     let from = dayNo(bar.start) - first;
     let span = dayNo(bar.due) - dayNo(bar.start) + 1;
@@ -215,23 +216,23 @@ function rowHtml({ ticket, depth, isGroup }) {
     const length = span + over;
     const fill = (ticket.stepsTotal ? ticket.stepsDone / ticket.stepsTotal : 0) * span / length * 100;
     const tail = isGoal
-      ? `<span class="goal" style="--at:${goalAt}">목표 ${short(ticket.due)}<span class="goal-note">${note}</span></span>`
+      ? `<span class="goal" style="--at:${goalAt}">${escapeHtml(goal)}<span class="goal-note">${note}</span></span>`
       : `<span class="note" style="--at:${from + length}">${note}</span>`;
     track = `
-      <div class="span${isGroup ? ' is-group' : ''}" style="--from:${from};--len:${length}" title="${dates}${countOf(ticket.stepsTotal) ? ` · ${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}` : ''}">
+      <div class="span${isGroup ? ' is-group' : ''}" style="--from:${from};--len:${length}" title="${escapeHtml(dates)}${countOf(ticket.stepsTotal) ? ` · ${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}` : ''}">
         <i class="fill${fill >= 99.9 ? ' is-full' : ''}" style="width:${fill}%"></i>
         ${over ? `<i class="over" style="width:calc(${over} / ${length} * 100% + 1px)"></i>` : ''}
         <div class="tags"></div>
       </div>${tail}`;
   }
   const fold = isGroup
-    ? `<button class="fold" type="button" aria-label="${escapeHtml(ticket.title)} ${folded ? '펴기' : '접기'}" aria-expanded="${!folded}">${ICON.chevron}</button>`
+    ? `<button class="fold" type="button" aria-label="${escapeHtml(t(folded ? 'gantt.unfold' : 'gantt.fold', { title: ticket.title }))}" aria-expanded="${!folded}">${ICON.chevron}</button>`
     : '';
   const ownerHtml = owner
     ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i><span class="owner-name">${escapeHtml(owner.name)}</span></span>`
     : '';
   const done = isDone(ticket);
-  const label = `${level} ${ticket.id} ${ticket.title}${owner ? `, ${owner.name}` : ''}, ${dates}${isGoal ? `, 목표 ${short(ticket.due)}` : ''}${done ? `, ${statusName(state.data, ticket.status)}` : ''}`;
+  const label = `${level} ${ticket.id} ${ticket.title}${owner ? `, ${owner.name}` : ''}, ${dates}${isGoal ? `, ${goal}` : ''}${done ? `, ${statusName(state.data, ticket.status)}` : ''}`;
   return `
     <div class="row${isGroup ? ' is-group' : ''}${folded ? ' is-folded' : ''}${done ? ' is-done' : ''}" data-id="${escapeHtml(ticket.id)}" role="treeitem" tabindex="0"
          aria-level="${depth + 1}"${isGroup ? ` aria-expanded="${!folded}"` : ''} aria-label="${escapeHtml(label)}" style="--depth:${depth}">

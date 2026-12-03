@@ -5,6 +5,7 @@
    - 일꾼(SharedWorker)에 줄을 맡기지 않는 까닭: Claude 앱 미리보기에서 일꾼의 fetch 와 모듈 가져오기가 막힘
    - 숨은 탭이 저마다 줄을 놓는 것만으로 풀지 않는 까닭: Claude 앱 미리보기의 뒤 탭은 숨김(hidden)으로 안 잡혀 탭마다 줄을 그대로 묾
    - BroadcastChannel · Web Locks 가 없는 브라우저는 탭마다 제 줄(readStream) */
+import { t } from './i18n.js';
 
 /**
  * 줄 하나 읽기: EventSource 는 머리글을 못 붙여 fetch 로 읽음.
@@ -46,7 +47,7 @@ export function readStream(headers, onMessage, onLive, lastId = null) {
             else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
           }
           if (!data.length) continue;
-          try { onMessage(JSON.parse(data.join('\n'))); } catch (error) { console.warn('실시간 줄을 읽지 못함', error); }
+          try { onMessage(JSON.parse(data.join('\n'))); } catch (error) { console.warn(t('api.streamUnreadable'), error); }
         }
       }
     } catch { /* 끊김: 아래에서 다시 붙음 */ }

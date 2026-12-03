@@ -2,6 +2,7 @@
    [다음] · [건너뛰기], 마지막 장은 [끝]. Esc 는 건너뛰기, Enter 는 다음(처음 초점이 [다음]). 모달 창이라 뒤 화면은 눌리지 않고, Tab 은 창 안에서 돎.
    한 번 = 이 브라우저에서 한 번: [끝] · [건너뛰기] · Esc 면 저장소에 적고 저절로는 다시 안 띄움. 저장소를 못 쓰면 저절로는 안 띄움(도움말 단추로만).
    덮개 · 구멍 · 설명 창의 모양은 tour.css, 자리만 여기서 셈(CSSOM) */
+import { t, applyText } from './i18n.js';
 
 const SEEN_KEY = 'openticket.tour';
 const PAD = 6;    // 가리키는 곳 둘레
@@ -86,10 +87,11 @@ function build() {
       </div>
       <div class="tour-actions">
         <span class="tour-count"></span>
-        <button class="tour-skip" type="button" data-tour="skip">건너뛰기</button>
-        <button class="act is-primary tour-next" type="button" data-tour="next">다음</button>
+        <button class="tour-skip" type="button" data-tour="skip" data-t="tour.skip"></button>
+        <button class="act is-primary tour-next" type="button" data-tour="next"></button>
       </div>
     </div>`;
+  applyText(node);
   document.body.append(node);
   node.addEventListener('click', event => {
     const action = event.target.closest('[data-tour]')?.dataset.tour;
@@ -135,7 +137,7 @@ function write() {
   dialog.querySelector('.tour-title').textContent = step.title;
   dialog.querySelector('.tour-text').textContent = step.text;
   dialog.querySelector('.tour-count').textContent = `${at + 1}/${steps.length}`;
-  dialog.querySelector('.tour-next').textContent = last ? '끝' : '다음';
+  dialog.querySelector('.tour-next').textContent = t(last ? 'tour.end' : 'tour.next');
   dialog.querySelector('.tour-skip').hidden = last;
 }
 

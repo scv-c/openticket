@@ -3,6 +3,7 @@
 import * as api from './api.js';
 import { escapeHtml, showError, replay } from './ui.js';
 import { countOf } from './model.js';
+import { t } from './i18n.js';
 
 const lastTags = new Map();  // 티켓 번호 → 지난번 꼬리표(누가)
 const lastPins = new Map();  // 티켓 번호 → 지난번 핀 {key, count}
@@ -59,7 +60,9 @@ export function pointTo(board, id) {
  */
 export const pinHtml = (who, count, unread, still = false) =>
   `<span class="who">${escapeHtml(who.short)}</span>${countOf(count)}${unread ? `<span class="mark${still ? ' is-still' : ''}">!</span>` : ''}`;
-export const pinLabel = (count, unread) => `댓글 ${countOf(count)}개${unread ? `, 안 읽음 ${countOf(unread)}개` : ''}`;
+export const pinLabel = (count, unread) => (unread
+  ? t('comment.pin.unread', { n: countOf(count), unread: countOf(unread) })
+  : t('comment.pin', { n: countOf(count) }));
 
 /**
  * 댓글 핀: host 오른쪽 위에 걸림. 첫 댓글이 생기면 커지며 나타남.
@@ -84,6 +87,8 @@ export function paintPin(host, card, { person, unread, addable = false }) {
     pin.type = 'button';
     host.append(pin);
   }
+  // 이름(aria-label)은 늘 지금 언어로: 아래 속 그리기는 수 · 안 읽음 · 처음 말 건 사람이 바뀔 때만
+  pin.setAttribute('aria-label', count ? `${card.id} ${pinLabel(count, unread)}` : t('comment.pin.add', { id: card.id }));
   const key = `${count}|${unread}|${card.firstCommentBy ?? ''}`;
   if (pin.dataset.key === key) return;
   pin.dataset.key = key;
@@ -92,14 +97,12 @@ export function paintPin(host, card, { person, unread, addable = false }) {
     pin.className = 'pin is-add';
     pin.style.removeProperty('--who');
     pin.innerHTML = ICON_COMMENT;
-    pin.setAttribute('aria-label', `${card.id}에 댓글 달기`);
     return;
   }
   const starter = person(card.firstCommentBy);
   pin.className = 'pin';
   pin.style.setProperty('--who', starter.color);
   pin.innerHTML = pinHtml(starter, count, unread, before?.key === key);
-  pin.setAttribute('aria-label', `${card.id} ${pinLabel(count, unread)}`);
   if (before?.count === 0) replay(pin, 'is-new');
 }
 

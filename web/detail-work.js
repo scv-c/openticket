@@ -1,9 +1,9 @@
 /* 티켓 상세의 일(task): 정하실 것 · 작업 순서 · 확인한 것 · 그림(크게 보기 · 붙이기) · 개요.
    detail.js 가 setupWork(page) 로 부르고, 돌려받은 render 를 쪽을 그릴 때마다 부름 */
 import * as api from './api.js';
-import { localDate, subjectParticle, objectParticle, timeLabel, shortDate, isoDate } from './model.js';
+import { localDate, timeLabel, shortDate, isoDate } from './model.js';
 import { escapeHtml, ICON, setHtml, showError } from './ui.js';
-import { applyText } from './i18n.js';
+import { applyText, t, tHtml, tSplit } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const ICON_IMAGE = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="2" width="9" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.6 9 5 6.4l1.5 1.5L8 6.6 9.5 8.3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
@@ -23,46 +23,48 @@ export function setupWork(page) {
     const picked = options.find(option => option.key === decision.picked);
     const asker = person(decision.askedBy).name;
     $('#decide').classList.toggle('is-pending', !picked);
-    $('#decide-by').textContent = decision.askedBy ? `${asker}${subjectParticle(asker)} 물음${decision.askedAt ? ` · ${timeLabel(decision.askedAt)}` : ''}` : '';
-    setHtml($('#decide-ask'), `<b>${escapeHtml(decision.ask)}</b>${objectParticle(decision.ask)} 정해 주세요`);
+    $('#decide-by').textContent = decision.askedBy
+      ? (decision.askedAt ? t('detail.decide.byTime', { name: asker, time: timeLabel(decision.askedAt) }) : t('detail.decide.by', { name: asker }))
+      : '';
+    setHtml($('#decide-ask'), tHtml('detail.decide.askHtml', { ask: decision.ask }));
     $('#decide-note').textContent = decision.note ?? '';
     $('#decide-note').hidden = Boolean(picked) || !decision.note;
     setHtml($('#options'), options.map(option => `
       <button class="option" type="button" data-pick="${escapeHtml(option.key)}" aria-pressed="${option.key === decision.picked}">
         <span class="key">${escapeHtml(option.key)}</span>
         <span class="option-body">
-          <span class="option-name">${escapeHtml(option.name)}${option.recommended ? '<span class="rec">추천</span>' : ''}</span>
+          <span class="option-name">${escapeHtml(option.name)}${option.recommended ? `<span class="rec">${escapeHtml(t('detail.option.recommended'))}</span>` : ''}</span>
           ${option.what ? `<span class="option-what">${escapeHtml(option.what)}</span>` : ''}
-          ${option.risk ? `<span class="option-risk"><b>리스크</b>${escapeHtml(option.risk)}</span>` : ''}
+          ${option.risk ? `<span class="option-risk"><b>${escapeHtml(t('detail.option.risk'))}</b>${escapeHtml(option.risk)}</span>` : ''}
         </span>
       </button>`).join(''));
-    $('#options').setAttribute('aria-label', `${decision.ask} 선택지`);
+    $('#options').setAttribute('aria-label', t('detail.options.label', { ask: decision.ask }));
     $('#options').hidden = Boolean(picked) && !state.choosing;
     $('#decided').hidden = !picked || state.choosing;
-    if (picked) setHtml($('#decided-text'), `<span><b>${escapeHtml(picked.key)} 고름</b>${decision.pickedAt ? ` · ${escapeHtml(timeLabel(decision.pickedAt))}` : ''}</span><span class="soft">${escapeHtml(picked.name)}</span>`);
+    if (picked) setHtml($('#decided-text'), `<span><b>${escapeHtml(t('detail.picked', { key: picked.key }))}</b>${decision.pickedAt ? ` · ${escapeHtml(timeLabel(decision.pickedAt))}` : ''}</span><span class="soft">${escapeHtml(picked.name)}</span>`);
   }
 
   /* 작업 순서(task): 끝난 단계는 날짜, 지금 단계는 "지금" + 담당 + 막힘 */
   function renderSteps() {
     $('#steps-box').hidden = !isTask();
     if (!isTask()) return;
-    const t = state.ticket;
-    const steps = t.steps ?? [];
+    const ticket = state.ticket;
+    const steps = ticket.steps ?? [];
     const current = steps.findIndex(step => !step.done);
     $('#steps-count').textContent = `${steps.filter(step => step.done).length}/${steps.length}`;
     setHtml($('#steps'), steps.length ? steps.map((step, i) => {
       const isNow = i === current;
       let note = '';
-      if (step.done) note = isoDate(step.doneAt) ? `${shortDate(step.doneAt)} 끝남` : '';
+      if (step.done) note = isoDate(step.doneAt) ? escapeHtml(t('detail.step.done', { date: shortDate(step.doneAt) })) : '';
       else if (isNow) {
-        note = `<span class="now">지금</span>${t.owner ? ownerTag(t.owner) : ''}`;
-        if (step.waitsForDecision && t.decision && t.decision.picked == null) note += `<button class="text-btn" type="button" data-go="decide">막힘 · ${escapeHtml(t.decision.ask)}${objectParticle(t.decision.ask)} 기다림</button>`;
+        note = `<span class="now">${escapeHtml(t('detail.step.now'))}</span>${ticket.owner ? ownerTag(ticket.owner) : ''}`;
+        if (step.waitsForDecision && ticket.decision && ticket.decision.picked == null) note += `<button class="text-btn" type="button" data-go="decide">${escapeHtml(t('detail.step.blocked', { ask: ticket.decision.ask }))}</button>`;
       }
       return `<li class="step${step.done ? ' is-done' : ''}${isNow ? ' is-now' : ''}">
-        <button class="step-check" type="button" role="checkbox" aria-checked="${Boolean(step.done)}" data-step="${i}" aria-label="${i + 1}단계 ${escapeHtml(step.text)}">${ICON.check}</button>
+        <button class="step-check" type="button" role="checkbox" aria-checked="${Boolean(step.done)}" data-step="${i}" aria-label="${escapeHtml(t('detail.step.label', { n: i + 1, text: step.text }))}">${ICON.check}</button>
         <div><span class="step-name">${escapeHtml(step.text)}</span>${note ? `<span class="step-note">${note}</span>` : ''}</div>
       </li>`;
-    }).join('') : '<li><p class="empty-line">비어 있음</p></li>');
+    }).join('') : `<li><p class="empty-line">${escapeHtml(t('detail.empty'))}</p></li>`);
   }
 
   /* 확인한 것 · 못 한 것(task): 근거 그림은 "그림 N" 단추로 이음 */
@@ -71,14 +73,20 @@ export function setupWork(page) {
     if (!isTask()) return;
     const checks = state.ticket.checks ?? [];
     const line = check => `<li>${check.verified ? ICON_VERIFIED : ICON_OPEN}<span>${escapeHtml(check.text)} ${(check.images ?? []).map(figLink).join('')}</span></li>`;
-    const list = items => (items.length ? items.map(line).join('') : '<li class="empty-line">비어 있음</li>');
+    const list = items => (items.length ? items.map(line).join('') : `<li class="empty-line">${escapeHtml(t('detail.empty'))}</li>`);
     setHtml($('#checks-done'), list(checks.filter(check => check.verified)));
     setHtml($('#checks-open'), list(checks.filter(check => !check.verified)));
   }
   const hasImage = n => (state.ticket.images ?? []).some(image => image.n === Number(n));
-  const figLink = n => (hasImage(n) ? `<button class="fig-link" type="button" data-fig="${Number(n)}">${ICON_IMAGE}그림 ${Number(n)}</button>` : `그림 ${escapeHtml(n)}`);
-  /* 글 속 "그림 N" 을 그 그림을 여는 단추로 바꿈(있는 그림만). 이미 이스케이프한 글에 씀 */
-  const linkFigures = html => html.replace(/그림 (\d+)/g, (text, n) => (hasImage(n) ? figLink(n) : text));
+  const figLink = n => (hasImage(n)
+    ? `<button class="fig-link" type="button" data-fig="${Number(n)}">${ICON_IMAGE}${escapeHtml(t('word.imageRef', { n: Number(n) }))}</button>`
+    : escapeHtml(t('word.imageRef', { n })));
+  /* 글 속 "그림 N" 을 그 그림을 여는 단추로 바꿈(있는 그림만). 이미 이스케이프한 글에 씀. 낱말은 보드 언어의 것(word.imageRef: 그림 N · Image N) */
+  const figureRef = () => {
+    const [before, after] = tSplit('word.imageRef', 'n').map(part => escapeHtml(part).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(`${before}(\\d+)${after}`, 'g');
+  };
+  const linkFigures = html => html.replace(figureRef(), (text, n) => (hasImage(n) ? figLink(n) : text));
 
   /* 그림(task): 작은 그림들. 끌어 놓기 자리는 그 아래 한 줄로 고정 */
   function renderFigures() {
@@ -87,20 +95,23 @@ export function setupWork(page) {
     const images = state.ticket.images ?? [];
     $('#fig-count').textContent = images.length;
     setHtml($('#thumbs'), images.map(image => `
-      <li><button class="thumb" type="button" data-fig="${escapeHtml(image.n)}" aria-label="그림 ${escapeHtml(image.n)} ${escapeHtml(image.name)} 크게 보기">
+      <li><button class="thumb" type="button" data-fig="${escapeHtml(image.n)}" aria-label="${escapeHtml(t('detail.figure.open', { n: image.n, name: image.name }))}">
         <span class="thumb-art"><img src="${escapeHtml(image.url)}" alt="" loading="lazy"></span>
-        <span class="thumb-cap"><b>그림 ${escapeHtml(image.n)}</b>${escapeHtml(image.name)}</span>
+        <span class="thumb-cap"><b>${escapeHtml(t('word.imageRef', { n: image.n }))}</b>${escapeHtml(image.name)}</span>
       </button></li>`).join(''));
   }
 
   /* 개요: 무엇을 · 왜 · 어디까지 */
+  const OVERVIEW = [['detail.overview.what', 'what'], ['detail.overview.why', 'why'], ['detail.overview.scope', 'scope']];
   function renderOverview() {
-    const t = state.ticket;
-    const overview = t.overview ?? {};
-    const rows = [['무엇을', overview.what], ['왜', overview.why], ['어디까지', overview.scope]].filter(([, text]) => text);
+    const ticket = state.ticket;
+    const overview = ticket.overview ?? {};
+    const rows = OVERVIEW.map(([label, field]) => [label, overview[field]]).filter(([, text]) => text);
     $('#overview-box').hidden = false;
-    $('#overview-by').textContent = t.createdBy ? `${person(t.createdBy).name} · ${shortDate(t.createdAt)}` : '';
-    setHtml($('#overview'), rows.length ? rows.map(([label, text]) => `<dt>${label}</dt><dd>${escapeHtml(text)}</dd>`).join('') : '<dd class="soft">비어 있음</dd>');
+    $('#overview-by').textContent = ticket.createdBy ? `${person(ticket.createdBy).name} · ${shortDate(ticket.createdAt)}` : '';
+    setHtml($('#overview'), rows.length
+      ? rows.map(([label, text]) => `<dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(text)}</dd>`).join('')
+      : `<dd class="soft">${escapeHtml(t('detail.empty'))}</dd>`);
   }
 
   /* ── 정하실 것 고르기 · 단계 체크 ── */
@@ -168,10 +179,10 @@ export function setupWork(page) {
   function renderViewer() {
     const images = state.ticket.images ?? [];
     const image = images[viewing];
-    $('#viewer-num').textContent = `그림 ${image.n}`;
+    $('#viewer-num').textContent = t('word.imageRef', { n: image.n });
     $('#viewer-title').textContent = image.name;
     $('#viewer-stage').innerHTML = `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.name)}">`;
-    $('#viewer-by').innerHTML = image.by ? `${avatar(image.by, '', true)}${escapeHtml(person(image.by).name)} · ${escapeHtml(timeLabel(image.at))} 붙임` : '';
+    $('#viewer-by').innerHTML = image.by ? `${avatar(image.by, '', true)}${escapeHtml(t('detail.viewer.by', { name: person(image.by).name, time: timeLabel(image.at) }))}` : '';
     $('#viewer-pos').textContent = `${viewing + 1} / ${images.length}`;
   }
   function stepViewer(delta) {
@@ -202,16 +213,16 @@ export function setupWork(page) {
     const notes = $('#drop-notes');
     notes.innerHTML = '';
     // "붙이는 중" 은 오래 걸릴 때만(큰 PNG 를 줄이는 중): 금방 끝나면 줄이 나왔다 사라지며 깜빡이지 않게
-    const busy = setTimeout(() => { notes.innerHTML = '<p>그림을 붙이는 중</p>'; }, 300);
+    const busy = setTimeout(() => { notes.innerHTML = `<p>${escapeHtml(t('detail.figure.adding'))}</p>`; }, 300);
     // 파일 고르기 칸의 목록은 칸을 비우면 같이 비므로 먼저 옮겨 둠
     for (const file of [...files]) {
       const base = file.name.replace(/\.[^.]+$/, '');
       if (!file.type.startsWith('image/')) {
-        results.push({ name: file.name, why: '그림이 아님: PNG나 WebP만 받음' });
+        results.push({ name: file.name, why: t('detail.figure.notImage') });
         continue;
       }
       try {
-        results.push({ image: await api.addImage(id, file, !base || base === 'image' ? '붙인 그림' : base) });
+        results.push({ image: await api.addImage(id, file, !base || base === 'image' ? t('detail.figure.pasted') : base) });
       } catch (error) {
         results.push({ name: file.name, why: error.message });
       }
@@ -221,10 +232,13 @@ export function setupWork(page) {
     clearTimeout(busy);
     notes.innerHTML = results.map(noteHtml).join('');
   }
-  /* 붙인 결과 한 줄: 못 붙였으면 까닭, 줄였으면 얼마나. 그대로 붙인 것은 작은 그림이 보이므로 줄을 안 둠 */
+  /* 붙인 결과 한 줄: 못 붙였으면 까닭, 줄였으면 얼마나. 그대로 붙인 것은 작은 그림이 보이므로 줄을 안 둠.
+     "그림 N 붙임"의 그림 N 은 단추라 문장을 그 자리에서 갈라 끼움(tSplit) */
   const noteHtml = ({ name, why, image }) => {
-    if (!image) return `<p><b>${escapeHtml(name)} 못 붙임</b> · ${escapeHtml(why)}</p>`;
-    return image.scale < 1 ? `<p><b>${figLink(image.n)} 붙임</b> · 용량 한도에 맞춰 가로 세로를 1/${1 / image.scale}로 줄임</p>` : '';
+    if (!image) return `<p><b>${escapeHtml(t('detail.figure.failed', { name }))}</b> · ${escapeHtml(why)}</p>`;
+    if (!(image.scale < 1)) return '';
+    const [before, after] = tSplit('detail.figure.added', 'figure');
+    return `<p><b>${escapeHtml(before)}${figLink(image.n)}${escapeHtml(after)}</b> · ${escapeHtml(t('detail.figure.scaled', { n: 1 / image.scale }))}</p>`;
   };
   const hasFiles = event => [...(event.dataTransfer?.types ?? [])].includes('Files');
   window.addEventListener('dragover', event => {

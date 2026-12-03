@@ -9,6 +9,7 @@
 import * as api from './api.js';
 import { aimPlan, commentBody, routeText } from './model.js';
 import { escapeHtml, setHtml } from './ui.js';
+import { t } from './i18n.js';
 
 let count = 0;
 
@@ -88,7 +89,7 @@ export function mountAim(box, quote, route, { person, board = () => null, change
       render();
     },
     /* 글 칸 안내: 답이면 '답 적기', 아니면 '댓글 적기' */
-    placeholder: () => (plan().aim === 'reply' ? '답 적기' : '댓글 적기'),
+    placeholder: () => t(plan().aim === 'reply' ? 'comment.writeAnswer' : 'comment.write'),
     /* 보낼 댓글(model.js 의 commentBody) */
     body: text => commentBody(plan(), text),
   };

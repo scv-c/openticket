@@ -6,6 +6,10 @@ import * as api from './api.js';
 import { personOf, timeLabel } from './model.js';
 import { escapeHtml, ICON, showError, placePop, growInput, submitOnEnter, fromFileTag } from './ui.js';
 import { mountAim, openQuestions } from './composer.js';
+import { t, applyText } from './i18n.js';
+
+/* 댓글 한 건의 머리: 누구에게 물음 · 답 · 알림 */
+const TO_TEXT = { ask: 'comment.to.ask', reply: 'comment.to.reply', note: 'comment.to.note' };
 
 /**
  * 댓글 한 건의 HTML: 동그라미(안 읽었으면 !), 이름, 시각 · 누구에게 물음/답/알림, 단추, 글.
@@ -19,9 +23,9 @@ import { mountAim, openQuestions } from './composer.js';
  */
 export function commentHtml(comment, person, { unread = false, buttons = '', text = escapeHtml(comment.text) } = {}) {
   const who = person(comment.by);
-  const to = (comment.to ?? []).map(id => person(id).name).join(', ');
-  const kind = comment.intent === 'ask' ? '물음' : comment.replyTo ? '답' : '알림';
-  const meta = [timeLabel(comment.at), to && `${to}에게 ${kind}`].filter(Boolean).join(' · ');
+  const to = (comment.to ?? []).map(id => person(id).name).join(t('word.listSep'));
+  const kind = comment.intent === 'ask' ? 'ask' : comment.replyTo ? 'reply' : 'note';
+  const meta = [timeLabel(comment.at), to && t(TO_TEXT[kind], { to })].filter(Boolean).join(t('word.sep'));
   return `<li class="comment${unread ? ' is-unread' : ''}" data-n="${escapeHtml(comment.n)}">
     <span class="avatar" style="--who:${escapeHtml(who.color)}">${escapeHtml(who.short)}${unread ? '<span class="mark">!</span>' : ''}</span>
     <div><div class="comment-head"><b>${escapeHtml(who.name)}</b><span>${escapeHtml(meta)}</span>${fromFileTag(comment)}${buttons}</div><p>${text}</p></div>
@@ -54,24 +58,26 @@ export const threadId = () => thread?.id ?? null;
  */
 export function setupThread(options) {
   page = options;
+  // 창의 틀: 고정 글은 열쇠 칸(언어가 바뀌면 applyText 가 함께 바꿈). 글 칸의 안내는 보낼 곳에 따라 composer.js 가 바꿈
   document.body.insertAdjacentHTML('beforeend', `
-    <section class="pop" id="thread" role="dialog" aria-label="댓글" hidden>
+    <section class="pop" id="thread" role="dialog" data-t-aria="detail.comments" hidden>
       <div class="pop-head">
         <span class="id"></span><span class="title"></span>
-        <button class="icon-btn" type="button" data-close aria-label="닫기">${ICON.close}</button>
+        <button class="icon-btn" type="button" data-close data-t-aria="ui.close">${ICON.close}</button>
       </div>
       <ol class="comments" id="thread-comments"></ol>
       <form class="reply" id="thread-reply">
-        <div class="aim" role="radiogroup" aria-label="보낼 곳" hidden></div>
+        <div class="aim" role="radiogroup" data-t-aria="comment.aim" hidden></div>
         <p class="aim-quote" hidden></p>
         <div class="reply-row">
-          <textarea rows="1" placeholder="댓글 적기" aria-label="댓글 적기"></textarea>
-          <button class="send" type="submit">보내기</button>
+          <textarea rows="1" placeholder="${escapeHtml(t('comment.write'))}" data-t-aria="comment.write"></textarea>
+          <button class="send" type="submit" data-t="comment.send"></button>
         </div>
         <p class="aim-route"></p>
       </form>
     </section>`);
   pop = document.getElementById('thread');
+  applyText(pop);
   list = document.getElementById('thread-comments');
   const form = document.getElementById('thread-reply');
   input = form.querySelector('textarea');
@@ -140,7 +146,7 @@ async function refreshThread() {
     const card = page.card(id);
     if (card) Object.assign(card, { commentCount: ticket.commentCount, firstCommentBy: ticket.firstCommentBy, lastCommentBy: ticket.lastCommentBy });
     const comments = ticket.comments ?? [];
-    list.innerHTML = comments.length ? comments.map(comment => commentHtml(comment, person)).join('') : '<li class="empty">아직 댓글이 없어요</li>';
+    list.innerHTML = comments.length ? comments.map(comment => commentHtml(comment, person)).join('') : `<li class="empty">${escapeHtml(t('detail.comments.empty'))}</li>`;
     list.scrollTop = list.scrollHeight;
     aim.update({ owner: ownerAi(id), questions });
     page.changed();

@@ -5,8 +5,8 @@
    구역들 맨 아래에 '역할 더하기' 상자(보드 설정으로).
    카드를 다른 구역으로 끌면 담당을 바꿈(PATCH). 실시간 줄(SSE)이 오면 보드와 내 차례를 다시 읽음 */
 import * as api from './api.js';
-import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderPhrase, shownName } from './model.js';
-import { TEXT, hostChoices, refusalText } from './roles.js';
+import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, placeOf, shownName } from './model.js';
+import { hostChoices, refusalText } from './roles.js';
 import { mountTopbar } from './topbar.js';
 import { turnList } from './turn.js';
 import { seatHtml } from './connect.js';
@@ -14,7 +14,7 @@ import { setupThread, closeThread, toggleThread, threadId, threadEvent, placeThr
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { enableDrag, isDragging, near } from './drag.js';
 import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
-import { bootLang, setBoardLang, applyText } from './i18n.js';
+import { bootLang, setBoardLang, applyText, t, tHtml, currentLang } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const peopleEl = $('#people');
@@ -49,9 +49,9 @@ const ownerSection = card => activeRole(state.data?.people ?? [], card.owner);
 /* 쪽은 조각마다 그림: 보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게 */
 function render() {
   if (!state.data) return;
-  // 구역 틀은 참여자 · 이름 · 하는 일 · 역할 정의가 바뀔 때 다시 만듦(보드 설정에서 바꾸면 바로 보이게)
+  // 구역 틀은 참여자 · 이름 · 하는 일 · 역할 정의(보드 설정에서 바꾸면 바로 보이게)나 언어가 바뀔 때 다시 만듦
   safely(() => {
-    const key = JSON.stringify(workers().map(worker => [worker.id, worker.kind, worker.name, worker.about, worker.harness]));
+    const key = JSON.stringify([currentLang(), ...workers().map(worker => [worker.id, worker.kind, worker.name, worker.about, worker.harness])]);
     if (peopleEl.dataset.key !== key) {
       peopleEl.dataset.key = key;
       buildWorkers();
@@ -67,24 +67,24 @@ function buildWorkers() {
     const p = person(worker.id);
     const id = escapeHtml(p.id);
     const turns = p.id === 'me'
-      ? '<div class="turns-wrap"><h3 class="sub">내 차례 <span class="count" id="turn-count"></span></h3><div class="turns"></div></div>'
+      ? `<div class="turns-wrap"><h3 class="sub">${escapeHtml(t('people.turns'))} <span class="count" id="turn-count"></span></h3><div class="turns"></div></div>`
       : '';
     const ai = p.kind === 'ai';
-    const harness = ai && worker.harness ? ` title="${escapeHtml(TEXT.harnessLine(worker.harness))}"` : '';
+    const harness = ai && worker.harness ? ` title="${escapeHtml(t('settings.harness.line', { name: worker.harness }))}"` : '';
     const about = ai && worker.about ? `<span class="worker-about" title="${escapeHtml(worker.about)}">${escapeHtml(worker.about)}</span>` : '';
     return `
     <section class="worker${p.kind === 'human' ? ' is-human' : ''}" data-owner="${id}" style="--who:${escapeHtml(p.color)}" aria-labelledby="name-${id}">
       <header class="worker-head">
         <h2 class="worker-name" id="name-${id}"${harness}><i></i>${escapeHtml(p.name)}</h2>${about}
         <div class="seat"><span class="session" hidden></span>${ai
-          ? `<button class="howto-btn" type="button" aria-expanded="false" aria-controls="how-${id}" hidden>연결하는 법${ICON.chevron}</button>` : ''}</div>
+          ? `<button class="howto-btn" type="button" aria-expanded="false" aria-controls="how-${id}" hidden>${escapeHtml(t('people.howto'))}${ICON.chevron}</button>` : ''}</div>
         <div class="worker-meta"><span class="counts"></span><button class="looking" type="button" hidden></button></div>
       </header>
       ${ai ? `<div class="howto" id="how-${id}" hidden></div>` : ''}
       ${turns}
       <div class="cards" data-t-empty="people.empty"></div>
       <div class="fold" hidden>
-        <button class="fold-btn" type="button" aria-expanded="false">${ICON.chevron}끝난 일 <span><b></b>건</span></button>
+        <button class="fold-btn" type="button" aria-expanded="false"></button>
         <div class="cards" data-t-empty="board.empty" hidden></div>
       </div>
     </section>`;
@@ -96,11 +96,10 @@ function buildWorkers() {
 }
 
 /* 역할 더하기 상자(늘): 역할을 더하고 바꾸는 곳은 보드 설정, AI 에게 말해도 됨 */
-const ADD_ROLE = ['역할 더하기 · 이름 바꾸기 · 빼기는 보드 설정에서 해요.', '보드 설정 열기', "AI에게 '디자인 맡을 역할 더해 줘'처럼 말해도 돼요."];
 function renderAddRole() {
   setHtml(peopleEl.querySelector('.add-role'), `
-    <p>${ADD_ROLE[0]} <a class="start-go" href="${escapeHtml(api.withSession('settings.html'))}">${ADD_ROLE[1]}</a></p>
-    <p class="add-role-note">${ADD_ROLE[2]}</p>`);
+    <p>${escapeHtml(t('people.addRole'))} <a class="start-go" href="${escapeHtml(api.withSession('settings.html'))}">${escapeHtml(t('settings.open'))}</a></p>
+    <p class="add-role-note">${escapeHtml(t('settings.sayToAi'))}</p>`);
 }
 
 /* 카드 노드: 번호마다 하나를 두고, 글이 바뀐 때만 속을 다시 씀(꼬리표 · 핀 · 초점 유지) */
@@ -153,8 +152,8 @@ function renderWorkers() {
     const done = owned.filter(isDone);
     const late = active.filter(card => card.due && card.due < today).length;
     section.querySelector('.counts').innerHTML = [
-      ...openCounts(state.data, active).map(status => `${escapeHtml(status.name)} <b>${status.count}</b>건`),
-      ...(late ? [`<span class="late">마감 지남 ${late}건</span>`] : []),
+      ...openCounts(state.data, active).map(status => tHtml('people.countHtml', { name: status.name, n: status.count })),
+      ...(late ? [`<span class="late">${escapeHtml(t('people.late', { n: late }))}</span>`] : []),
     ].join(' · ');
     renderSession(section, worker);
     renderLooking(section, worker.id);
@@ -162,7 +161,7 @@ function renderWorkers() {
     const fold = section.querySelector('.fold');
     const isOpen = state.openFolds.has(worker.id);
     fold.hidden = done.length === 0;
-    fold.querySelector('.fold-btn b').textContent = done.length;
+    setHtml(fold.querySelector('.fold-btn'), `${ICON.chevron}${tHtml('people.doneHtml', { n: done.length })}`);
     fold.querySelector('.fold-btn').setAttribute('aria-expanded', String(isOpen));
     fold.querySelector('.cards').hidden = !isOpen;
 
@@ -211,11 +210,12 @@ function renderHowto(section, worker, seat) {
   button.setAttribute('aria-expanded', String(open));
   panel.hidden = !open;
   if (!open) return;
+  const project = placeOf(state.data)?.project;
   setHtml(panel, `
-    ${host ? `<p><b>지금 듣는 대화가 대신 받게 하기:</b> <button class="start-go host-btn" type="button" data-host="${escapeHtml(host)}">${escapeHtml(TEXT.hostButton(person(host).name))}</button></p>` : ''}
-    ${line ? `<p><b>새 대화로 듣게 하기:</b> ${escapeHtml(folderPhrase(state.data))}Claude Code를 열고 이 한 줄을 넣으세요.</p>
+    ${host ? `<p><b>${escapeHtml(t('people.howto.host'))}</b> <button class="start-go host-btn" type="button" data-host="${escapeHtml(host)}">${escapeHtml(t('settings.host.button', { name: person(host).name }))}</button></p>` : ''}
+    ${line ? `<p><b>${escapeHtml(t('settings.newTalk.label'))}</b> ${escapeHtml(t(project ? 'people.howto.sayFolder' : 'people.howto.say', { project }))}</p>
     ${copyLineHtml(line)}` : ''}
-    <p class="howto-note">연결되면 이 자리가 '듣는 중'${host ? `이나 '${escapeHtml(person(host).name)} 대화가 대신 받음'` : ''}으로 바뀌어요.</p>`);
+    <p class="howto-note">${escapeHtml(t(host ? 'people.howto.noteHost' : 'people.howto.note', { name: host && person(host).name }))}</p>`);
 }
 
 /* 대신 받게 하기(연결하는 법의 단추): 서버에 맡기기를 보내고(POST /api/people), 되면 보드를 다시 읽음(대화 자리가 'OO 대화가 대신 받음'으로).
@@ -258,7 +258,7 @@ function renderLooking(section, id) {
   button.hidden = !ticket;
   if (!ticket) return;
   button.dataset.go = ticket;
-  button.innerHTML = `<b>${escapeHtml(ticket)}</b> 보는 중`;
+  button.innerHTML = tHtml('people.lookingHtml', { id: ticket });
 }
 
 /* 가리키기: 내 테두리 · AI 테두리와 이름 꼬리표(보드와 같음) */

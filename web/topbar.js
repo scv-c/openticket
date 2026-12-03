@@ -12,39 +12,41 @@
    돌려주는 것: render() 막대를 다시 그림 */
 import * as api from './api.js';
 import { personOf, countOf, listenChip, placeOf } from './model.js';
-import { escapeHtml, showError, copyOnClick, ICON, safely } from './ui.js';
+import { escapeHtml, showError, copyOnClick, ICON, safely, setHtml } from './ui.js';
 import { mountTurns } from './turn.js';
 import { mountReports } from './report.js';
 import { mountCheck } from './check.js';
 import { mountConnect } from './connect.js';
+import { t, tHtml, tSplit, applyText, currentLang } from './i18n.js';
 
-const VIEWS = [['index.html', '보드'], ['gantt.html', '일정'], ['people.html', '담당별']];
-const SETTINGS = ['settings.html', '보드 설정'];
-const BAND = '티켓 · 댓글 · 역할 모두 보여 드리려고 지어낸 예시예요. 내 프로젝트의 보드는 나와 AI 둘로 시작하고, 역할은 직접 이름 지어 더해요. '
-  + "시작하는 법은 설명서의 '바로 해 보기'에 있어요.";
+/* 보기 바꾸기: [화면 파일, 이름의 열쇠] */
+const VIEWS = [['index.html', 'topbar.view.board'], ['gantt.html', 'topbar.view.gantt'], ['people.html', 'topbar.view.people']];
+const SETTINGS = 'settings.html';
 
 export function mountTopbar(page) {
   const bar = document.getElementById('topbar');
   const here = location.pathname.split('/').pop() || 'index.html';
+  // 막대의 틀: 고정 글은 열쇠 칸(언어가 바뀌면 applyText 가 함께 바꿈), 칩의 글은 render 가 그때그때 씀
   bar.innerHTML = `
     <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Open ticket</h1>
-    <nav class="views" aria-label="보기">${VIEWS.map(([file, name]) => (file === here
-      ? `<a class="is-on" href="${api.withSession(file)}" aria-current="page">${name}</a>`
-      : `<a href="${api.withSession(file)}">${name}</a>`)).join('')}</nav>
+    <nav class="views" data-t-aria="topbar.views">${VIEWS.map(([file, name]) => (file === here
+      ? `<a class="is-on" href="${api.withSession(file)}" aria-current="page" data-t="${name}"></a>`
+      : `<a href="${api.withSession(file)}" data-t="${name}"></a>`)).join('')}</nav>
     <div class="status">
-      <button class="chip" id="viewing" type="button" disabled>보고 있는 카드 없음</button>
-      <button class="chip" id="turn" type="button">내 차례 없음</button>
-      <button class="chip" id="unread" type="button" disabled>안 읽은 댓글 없음</button>
+      <button class="chip" id="viewing" type="button" disabled>${escapeHtml(t('topbar.viewing.none'))}</button>
+      <button class="chip" id="turn" type="button">${escapeHtml(t('topbar.turn.none'))}</button>
+      <button class="chip" id="unread" type="button" disabled>${escapeHtml(t('topbar.unread.none'))}</button>
       <button class="chip" id="reports" type="button" hidden></button>
       <button class="chip is-pending" id="check" type="button" hidden></button>
     </div>
     <div class="top-end">
       <button class="chip listening is-off" id="listening" type="button">
-        <span class="listen-dot"></span><span class="listening-text" aria-live="polite">서버에 잇는 중</span>
+        <span class="listen-dot"></span><span class="listening-text" aria-live="polite">${escapeHtml(t('topbar.listen.connecting'))}</span>
       </button>
-      <a class="help-btn settings-btn" href="${api.withSession(SETTINGS[0])}" aria-label="${SETTINGS[1]}" title="${SETTINGS[1]}"${here === SETTINGS[0] ? ' aria-current="page"' : ''}>${ICON.gear}</a>
-      <button class="help-btn" id="help" type="button" aria-label="사용법 다시 보기" title="사용법 다시 보기">?</button>
+      <a class="help-btn settings-btn" href="${api.withSession(SETTINGS)}" data-t-aria="settings.title" data-t-title="settings.title"${here === SETTINGS ? ' aria-current="page"' : ''}>${ICON.gear}</a>
+      <button class="help-btn" id="help" type="button" data-t-aria="topbar.help" data-t-title="topbar.help">?</button>
     </div>`;
+  applyText(bar);
   const viewing = bar.querySelector('#viewing');
   const turnChip = bar.querySelector('#turn');
   const unreadChip = bar.querySelector('#unread');
@@ -58,11 +60,12 @@ export function mountTopbar(page) {
   let helloSeq = null;  // 첫 읽기 중에 온 hello 의 마지막 차례 번호
   const connect = mountConnect(listening, { board: page.board, live: () => live });
 
-  /* 시연 보드 띠: 맨 위 막대 바로 아래, 쪽의 흐름 안(붙박지 않고 닫는 단추 없음). 보드 답의 sample 이 true 일 때만 */
+  /* 시연 보드 띠: 맨 위 막대 바로 아래, 쪽의 흐름 안(붙박지 않고 닫는 단추 없음). 보드 답의 sample 이 true 일 때만 보임(글은 늘 둠) */
   const band = document.createElement('p');
   band.className = 'band';
   band.hidden = true;
-  band.innerHTML = `<span class="band-tag">시연 보드</span>${BAND}`;
+  const renderBand = () => setHtml(band, `<span class="band-tag">${escapeHtml(t('topbar.band.tag'))}</span>${escapeHtml(t('topbar.band'))}`);
+  renderBand();
   bar.after(band);
   /* 자료 자리 한 줄: 꼬리말의 저작권 줄 바로 위. 보드 답의 place 가 있을 때만(옛 서버는 감춤), 폴더에 마우스를 올리면 절대 경로 */
   const footer = document.querySelector('.footer');
@@ -83,20 +86,21 @@ export function mountTopbar(page) {
     const mine = data.tickets.find(ticket => ticket.id === data.pointer?.me?.ticket);
     viewing.disabled = !mine;
     viewing.innerHTML = mine
-      ? `<span class="swatch"></span>보고 있는 카드: <b>${escapeHtml(mine.id)}</b><span class="viewing-title">${escapeHtml(mine.title)}</span>`
-      : '보고 있는 카드 없음';
+      ? `<span class="swatch"></span>${tHtml('topbar.viewingHtml', { id: mine.id })}<span class="viewing-title">${escapeHtml(mine.title)}</span>`
+      : escapeHtml(t('topbar.viewing.none'));
     const count = countOf(data.myTurnCount);
     turnChip.classList.toggle('is-pending', count > 0);
-    // 숫자와 단위는 한 덩이로(칩은 flex 라 조각마다 틈이 생김)
-    turnChip.innerHTML = count ? `내 차례 <span><b>${count}</b>건</span>` : '내 차례 없음';
+    // 숫자와 단위는 한 덩이로(칩은 flex 라 조각마다 틈이 생김): 묶음의 글에 <span> 으로 둠
+    turnChip.innerHTML = count ? tHtml('topbar.turnHtml', { n: count }) : escapeHtml(t('topbar.turn.none'));
     const unread = countOf(page.unread());
     unreadChip.disabled = unread === 0;
-    unreadChip.innerHTML = unread ? `<span class="mark">!</span>안 읽은 댓글 <span><b>${unread}</b>건</span>` : '안 읽은 댓글 없음';
+    unreadChip.innerHTML = unread ? `<span class="mark">!</span>${tHtml('topbar.unreadHtml', { n: unread })}` : escapeHtml(t('topbar.unread.none'));
     // 칩과 창은 조각마다: 보드 파일의 값(기록의 점검 · 듣는 대화 · 자리) 하나로 한 조각이 던져도 다른 조각은 그려지게
     safely(() => reports.render());
     safely(() => check.take(data.check));
     renderListening();
     band.hidden = data.sample !== true;
+    renderBand();
     safely(() => renderPlace(data));
   }
 
@@ -121,7 +125,7 @@ export function mountTopbar(page) {
   /* 자료 자리 한 줄: "티켓은 이 컴퓨터의 my-project/openticket 폴더에 …". 서버가 준 이름 · 경로는 글로만 넣음 */
   function renderPlace(data) {
     const place = placeOf(data);
-    const key = place ? `${place.folder}\n${place.path}` : '';
+    const key = place ? `${currentLang()}\n${place.folder}\n${place.path}` : '';
     if (where.dataset.key === key) return;
     where.dataset.key = key;
     where.hidden = !place;
@@ -130,7 +134,9 @@ export function mountTopbar(page) {
     folder.className = 'place-folder';
     folder.textContent = place.folder;
     if (place.path) folder.title = place.path;
-    where.replaceChildren('티켓은 이 컴퓨터의 ', folder, ' 폴더에 글 파일로 있어요. Open ticket은 이 폴더를 다른 곳에 올리지 않아요.');
+    // 문장 속 폴더 이름 자리에 칸을 끼움(그 앞 · 뒤 글은 묶음의 한 문장에서 가름)
+    const [before, after] = tSplit('topbar.place', 'folder');
+    where.replaceChildren(before, folder, after);
   }
 
   viewing.addEventListener('click', () => page.onViewing(page.board()?.pointer?.me?.ticket));

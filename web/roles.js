@@ -1,7 +1,8 @@
 /* 역할 다루기(보드 설정 쪽 · 담당별의 대신 받기): 화면용 순수 함수(DOM 도 서버도 모름).
    번호 · 이름 미리 검사는 서버(src/core/people.js 의 changePeople)와 같은 규칙 · 같은 차례라 시험이 같은 표로 두 쪽을 봄.
-   맡을 수 있는 역할 · 빼기에서 넘어갈 것도 서버의 셈을 따름. 이 일의 화면 글은 아래 TEXT 한곳에 */
-import { activeRole, kindOf, isAwake, objectParticle, subjectParticle, topicParticle, towardParticle, andParticle, UNSAFE, ownEntry } from './model.js';
+   맡을 수 있는 역할 · 빼기에서 넘어갈 것도 서버의 셈을 따름. 이 일의 화면 글은 언어 묶음(i18n/<언어>.js 의 settings.*)에 */
+import { activeRole, kindOf, isAwake, UNSAFE, ownEntry } from './model.js';
+import { t } from './i18n.js';
 
 /* 번호: 영어 소문자 2~16자, 못 쓰는 낱말 여덟(규격 Ⅰ의 5). 이름: 빈 글이 아닌 한 줄, 앞뒤 빈칸을 빼고 12자 안(글자 수는 코드 포인트) */
 const ID_FORM = /^[a-z]{2,16}$/;
@@ -168,136 +169,51 @@ export function handoverOf({ board, role, requests = [] }) {
   return { cards, asks, listening, targets };
 }
 
-/* ── 화면 글(보드 설정 쪽 · 다음 걸음 · 어떻게 받나 · 빼기 확인 창 · 오류). 이름을 끼우면 받침에 맞춰 조사를 고름 ── */
+/* ── 화면 글(빼기 확인 창 · 오류): 글은 언어 묶음(settings.*), 이름을 끼우면 받침에 맞춰 조사를 고름 ── */
 
-const list = names => names.join(', ');
-const lastOf = names => names.at(-1) ?? '';
 const SHOWN_CARDS = 6;  // 확인 창에 번호를 늘어놓는 카드 수(넘으면 …)
 
-export const TEXT = {
-  loading: '보드 설정을 읽는 중',
-  title: '보드 설정',
-  lead: '이 보드에서 일하는 역할을 정하고, 칸과 끝난 일의 확인 방식을 보는 곳이에요.',
-  offline: '서버와 이어지지 않아 지금은 바꿀 수 없어요.',
-
-  // 역할 구역: 층 1(AI 하나) · 층 2(둘 이상), 역할 줄, 단추
-  roles: '역할',
-  oneAi: ['지금은 AI 하나가 화면에서 하신 일을 다 받아요. 처음에는 이것으로 충분해요.', "일을 나눠 맡기고 싶으면 역할을 더해요. 예를 들면 '디자인', '개발'처럼요."],
-  manyAi: '역할은 보드의 이름표예요. 일을 받으려면 그 역할로 듣는 대화가 있거나, 다른 역할의 대화가 대신 받아야 해요.',
-  waiting: count => `쌓인 글 ${count}건`,
-  rename: '이름 바꾸기',
-  how: '어떻게 받나',
-  remove: '빼기',
-  add: '역할 더하기',
-  save: '저장',
-  cancel: '그만두기',
-  more: '더 알아보기',
-  moreLines: [
-    ['AI 하나로', '지금 대화 하나가 다 받아요.'],
-    ['역할을 더하고 지금 대화가 다 받기', '대화는 하나이고, 카드와 댓글의 받는 사람만 역할로 나뉘어요.'],
-    ['역할마다 대화', '역할마다 Claude Code 대화를 하나씩 열어 둬요.'],
-    ['명령이나 주소로 보내기', '대화 대신 config.local.json에 정해 둔 프로그램이 받아요. 서버를 허락해 띄웠을 때만 돼요.'],
-  ],
-
-  // 이름 바꾸기(줄 안에서)
-  newName: '새 이름',
-  nameCount: count => `${count}/${NAME_MAX}`,
-  renamed: '이름을 바꿨어요. 지난 기록도 새 이름으로 보여요.',
-
-  // 역할 정의 · 하는 일: 역할 줄 이름 아래 흐린 한 줄, [고치기](둘 다 없으면 두 칸 이름)를 누르면 칸 둘. 더하기 폼에도 같은 칸
-  harnessLabel: '역할 정의',
-  harnessPlaceholder: '예: researcher-agent',
-  harnessHint: 'Claude Code의 에이전트나 스킬 이름이에요. 이 역할로 새로 듣는 대화가 그 정의를 읽고 일해요. /researcher-agent처럼 붙여 넣어도 이름만 남아요.',
-  aboutLabel: '하는 일',
-  aboutPlaceholder: '예: 화면 디자인과 문구',
-  aboutHint: '역할을 알아보게 하는 한 줄이에요. 대화와 명령에 참고로 함께 가요.',
-  harnessLine: name => `역할 정의 ${name}`,
-  define: '고치기',
-  defineEmpty: '역할 정의 · 하는 일',
-  defined: '바꿨어요. 새로 듣는 대화부터 이 정의를 읽어요.',
-  changed: '바꿨어요.',
-
-  // 역할 더하기 폼
-  addTitle: '역할 더하기',
-  addButton: '더하기',
-  idLabel: '번호',
-  idPlaceholder: '예: design',
-  idHint: '명령과 연결하는 한 줄에 쓰는 영어 낱말이에요. 소문자 2~16자, 한 번 정하면 못 바꿔요',
-  nameLabel: '이름',
-  namePlaceholder: '예: 디자인',
-  nameHint: '화면에 보이는 이름이에요. 12자 안',
-  sayToAi: "AI에게 '디자인 맡을 역할 더해 줘'처럼 말해도 돼요.",
-  revive: name => `예전에 뺀 ${name}${objectParticle(name)} 되살려요. 지난 댓글과 기록이 이어져요`,
-
-  // 더한 뒤 다음 걸음(대신 받기 먼저, 새 대화 다음)
-  added: (name, id) => `${name}(${id})${objectParticle(name)} 더했어요.`,
-  addedNote: '이름은 언제든 바꿀 수 있어요.',
-  sameInitial: (initial, names) => `이름 첫 글자 '${initial}'${subjectParticle(initial)} ${list(names)}${andParticle(lastOf(names))} 같아 동그라미 표시로는 둘이 안 갈라져요.`,
-  nextNeed: name => `${name}${subjectParticle(name)} 일을 받으려면 들을 대화가 있어야 해요. 둘 중 하나를 골라요.`,
-  hostButton: hostName => `${hostName} 대화가 대신 받기`,
-  hostLater: '· 그 대화가 열리면 받아요',
-  hostEasy: '처음에는 이게 쉬워요. 대화는 하나 그대로예요',
-  newTalkLabel: '새 대화로 듣게 하기:',
-  newTalk: folder => `${folder}Claude Code를 열고 이 한 줄을 넣어요.`,
-
-  // 어떻게 받나(줄 안에서)
-  howAsk: name => `${name} 앞의 글을 어느 대화가 받을까요?`,
-  howSelf: name => `${name} 대화가 받기(자기 대화)`,
-  hostDone: (hostName, name) => `${hostName} 대화가 ${name} 앞의 글을 대신 받아요.`,
-  selfDone: name => `${name}${topicParticle(name)} 자기 대화로 받아요.`,
-
-  // 빼기 확인 창
-  removeTitle: name => `${name}${objectParticle(name)} 뺄까요?`,
-  removeWhat({ name, cards = [], asks = 0 }) {
-    const ids = cards.length > SHOWN_CARDS ? `${cards.slice(0, SHOWN_CARDS).join(', ')} …` : cards.join(', ');
-    const what = [
-      cards.length && `${name}${subjectParticle(name)} 맡은 열린 카드 ${cards.length}장(${ids})`,
-      asks && `${name} 앞 물음 ${asks}건`,
-    ].filter(Boolean);
-    if (!what.length) return '넘어갈 카드와 물음은 없어요. 지난 기록을 이을 역할을 하나 골라 주세요.';
-    return `${what.join('과 ')}이 넘어가요. 넘겨받을 역할을 골라 주세요.`;
-  },
-  removeTo: '넘겨받을 역할',
-  removeStops: name => `${name}${towardParticle(name)} 듣던 대화는 듣기를 멈춰요.`,
-  removeKeeps: name => `지난 댓글과 기록에는 ${name}의 이름과 색이 남아요. 같은 번호로 다시 더하면 되살아나요.`,
-  removed: (name, count, toName) => `${name}${objectParticle(name)} 뺐어요.${count ? ` 카드 ${count}장이 ${toName}에게 넘어갔어요.` : ''}`,
-
-  // 칸과 끝난 일(보기만)
-  columnsTitle: '칸과 끝난 일',
-  statusesLabel: '상태 칸',
-  approveLabel: '끝난 일의 확인',
-  approveWords: { ask: '사람이 승인', notify: '자동으로 끝내고 보고', off: '자동으로 끝내기만' },
-  columnsNote: "바꾸려면 AI에게 '검수 칸 더해 줘', '끝난 일은 내가 승인할게'처럼 말해요. 이 쪽에서 바꾸는 건 다음 판에서 돼요.",
-};
+/**
+ * 빼기 확인 창의 넘어갈 것 한 줄: 맡은 열린 카드와 그 역할 앞 물음이 있는지에 따라 글이 넷.
+ * @param {{name: string, cards?: string[], asks?: number}} p 역할 이름, 넘어갈 카드 번호(handoverOf 의 cards), 열린 물음 수
+ * @returns {string}
+ */
+export function removeWhat({ name, cards = [], asks = 0 }) {
+  const ids = cards.length > SHOWN_CARDS ? `${cards.slice(0, SHOWN_CARDS).join(t('word.listSep'))} …` : cards.join(t('word.listSep'));
+  const values = { name, n: cards.length, ids, asks };
+  if (cards.length && asks) return t('settings.remove.what.both', values);
+  if (cards.length) return t('settings.remove.what.cards', values);
+  if (asks) return t('settings.remove.what.asks', values);
+  return t('settings.remove.what.none');
+}
 
 /* 까닭 이름(서버의 details.reason · 미리 검사) → 화면 글. 서버의 글에는 명령 꼴이 섞여 화면에 그대로 보이지 않음.
-   그사이 다른 곳에서 바뀐 경우(없는 · 뺀 역할, 맡을 · 넘겨받을 역할이 이제 안 됨)는 한 글로 */
-const CHANGED = '그사이 역할이 바뀌었어요. 지금 목록을 보고 다시 해 주세요';
+   그사이 다른 곳에서 바뀐 경우(없는 · 뺀 역할, 맡을 · 넘겨받을 역할이 이제 안 됨)는 한 글로.
+   목록(대신 받는 역할 이름들)은 이어 끼우고, 조사는 그 끝 이름에 맞춤 */
+const CHANGED = () => t('settings.problem.changed');
+const tooLong = (max, count) => t('settings.problem.tooLong', { max, n: count });
 const PROBLEM = {
-  id_format: () => "영어 소문자 2~16자로 적어 주세요. 숫자와 빈칸, '-'는 못 써요",
-  id_reserved: ({ id }) => `'${id}'는 Open ticket이 쓰는 낱말이라 못 써요`,
-  id_taken: ({ id }) => `이미 있는 번호예요: ${id}`,
-  name_format: ({ count = 0 }) => (count > NAME_MAX ? `12자 안으로 적어 주세요(지금 ${count}자)` : '12자 안으로 적어 주세요'),
+  id_format: () => t('settings.problem.idFormat'),
+  id_reserved: ({ id }) => t('settings.problem.idReserved', { id }),
+  id_taken: ({ id }) => t('settings.problem.idTaken', { id }),
+  name_format: ({ count = 0 }) => (count > NAME_MAX ? tooLong(NAME_MAX, count) : t('settings.problem.maxChars', { max: NAME_MAX })),
   // 역할 정의: 꼴은 맞는데 길기만 하면 글자 수, 그 밖은 이름 꼴. 하는 일: 길면 글자 수, 아니면 못 넣는 글자
   harness_format: ({ harness }) => {
     const name = harnessName(harness) ?? '';
-    return name.length > HARNESS_MAX && HARNESS_FORM.test(name) ? `${HARNESS_MAX}자 안으로 적어 주세요(지금 ${name.length}자)`
-      : "이름만 적어 주세요. 영어 소문자, 숫자, '-'만 쓰고 경로와 점은 못 써요";
+    return name.length > HARNESS_MAX && HARNESS_FORM.test(name) ? tooLong(HARNESS_MAX, name.length) : t('settings.problem.harnessFormat');
   },
   about_format: ({ about }) => {
     const count = [...String(about ?? '').trim()].length;
-    return count > ABOUT_MAX ? `${ABOUT_MAX}자 안으로 적어 주세요(지금 ${count}자)` : '안 보이는 글자는 빼고 적어 주세요';
+    return count > ABOUT_MAX ? tooLong(ABOUT_MAX, count) : t('settings.problem.aboutUnsafe');
   },
-  hosting: ({ name, hosted = [], action }) => (action === 'remove'
-    ? `${name}${subjectParticle(name)} 대신 받던 ${list(hosted)}부터 다른 대화로 옮겨 주세요`
-    : `${name}${topicParticle(name)} ${list(hosted)}${objectParticle(lastOf(hosted))} 대신 받고 있어 맡길 수 없어요`),
-  last_ai: () => '마지막 AI 역할이라 뺄 수 없어요',
-  handover_missing: () => '넘겨받을 역할을 골라 주세요',
-  people_invalid: () => 'config.json의 참여자 칸이 틀려 지금은 바꿀 수 없어요',
-  id_unknown: () => CHANGED,
-  id_removed: () => CHANGED,
-  host_invalid: () => CHANGED,
-  handover_invalid: () => CHANGED,
+  hosting: ({ name, hosted = [], action }) => t(action === 'remove' ? 'settings.problem.hosting.remove' : 'settings.problem.hosting', { name, hosted: hosted.join(t('word.listSep')) }),
+  last_ai: () => t('settings.problem.lastAi'),
+  handover_missing: () => t('settings.problem.handoverMissing'),
+  people_invalid: () => t('settings.problem.peopleInvalid'),
+  id_unknown: CHANGED,
+  id_removed: CHANGED,
+  host_invalid: CHANGED,
+  handover_invalid: CHANGED,
 };
 
 /**
@@ -316,6 +232,6 @@ export const problemText = (reason, values = {}) => ownEntry(PROBLEM, reason)?.(
  * @returns {string}
  */
 export function refusalText(error, values = {}) {
-  if (error?.code === 'offline') return TEXT.offline;
+  if (error?.code === 'offline') return t('settings.offline');
   return problemText(error?.details?.reason, values) || error?.message || String(error);
 }

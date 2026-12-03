@@ -3,9 +3,10 @@
    창에 보인 안 본 것은 본 것으로 침(POST /api/reports/read, 사람마다 run/seen.json). 한 장마다 되돌리기:
    이유를 한 줄 적으면 첫 하는 중 칸으로 옮김(기록은 반려와 같고 담당 AI 가 깸) */
 import * as api from './api.js';
-import { personOf, parentIdOf, firstOfKind, timeLabel, towardParticle, recentReports, countOf, shownName } from './model.js';
-import { formHtml } from './turn.js';
+import { personOf, parentIdOf, firstOfKind, timeLabel, recentReports, countOf, shownName } from './model.js';
+import { formHtml, proofHtml, doneHtml } from './turn.js';
 import { escapeHtml, ICON, setHtml, showError } from './ui.js';
+import { t, tHtml, applyText } from './i18n.js';
 
 /**
  * '새로 끝난 일' 칩과 그 창.
@@ -16,16 +17,18 @@ import { escapeHtml, ICON, setHtml, showError } from './ui.js';
  * @returns {{render: () => void, refresh: () => void}} render 는 칩과 (열려 있으면) 창을 다시 그림, refresh 는 창이 열려 있을 때만 목록을 다시 읽음
  */
 export function mountReports(chip, { board, onChange }) {
+  // 창의 틀: 고정 글은 열쇠 칸(언어가 바뀌면 applyText 가 함께 바꿈)
   const pop = document.createElement('section');
   pop.className = 'pop turn-pop report-pop';
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', '새로 끝난 일');
+  pop.dataset.tAria = 'report.title';
   pop.hidden = true;
   pop.innerHTML = `
-    <div class="pop-head"><span class="title">새로 끝난 일</span>
-      <button class="icon-btn" type="button" data-close aria-label="닫기">${ICON.close}</button></div>
+    <div class="pop-head"><span class="title" data-t="report.title"></span>
+      <button class="icon-btn" type="button" data-close data-t-aria="ui.close">${ICON.close}</button></div>
     <div class="turn-body"><div class="asks"></div></div>
     <p class="report-foot"></p>`;
+  applyText(pop);
   document.body.append(pop);
   const asks = pop.querySelector('.asks');
   const foot = pop.querySelector('.report-foot');
@@ -78,18 +81,18 @@ export function mountReports(chip, { board, onChange }) {
     const unseen = countOf(board()?.reportCount);
     const count = pop.hidden ? unseen : Math.max(openCount, seenNow.size, unseen);
     chip.hidden = pop.hidden && !count;
-    if (!chip.hidden) setHtml(chip, `${ICON.check}새로 끝난 일 <span><b>${count}</b>건</span>`);
+    if (!chip.hidden) setHtml(chip, `${ICON.check}${tHtml('report.chipHtml', { n: count })}`);
   }
 
   /* 칩과 창 그리기. 한 장마다 따로 그려서 적던 이유가 다른 장의 변화에 지워지지 않게 함(내 차례 목록과 같음) */
   function render() {
     renderChip();
     if (pop.hidden) return;
-    const done = firstOfKind(board(), 'done')?.name ?? '끝남';
-    foot.textContent = `AI가 끝낸 일은 바로 ${done}${towardParticle(done)} 가요`;
+    const done = firstOfKind(board(), 'done')?.name ?? t('word.status.done');
+    foot.textContent = t('report.foot', { name: done });
     const shown = (reports ?? []).filter(report => !mine(report).gone);
     if (!shown.length) {
-      asks.innerHTML = `<p class="turns-empty">${reports ? '지금은 새로 끝난 일이 없어요' : '읽는 중'}</p>`;
+      asks.innerHTML = `<p class="turns-empty">${escapeHtml(t(reports ? 'report.empty' : 'turn.loading'))}</p>`;
       return;
     }
     const nodes = shown.map(report => {
@@ -115,15 +118,13 @@ export function mountReports(chip, { board, onChange }) {
 
   /* 한 장: 동그라미(올린 AI) · 제목 · 누가 · 번호 · 상위 · 끝난 때 / 요약(제목과 같으면 뺌) / 근거 수 / 되돌리기. 제목 · 근거 수는 보드 카드에서 */
   function reportHtml(report, state) {
-    if (state.doneText) return `${ICON.check}<span><b>처리함</b> · ${escapeHtml(state.doneText)}</span>`;
+    if (state.doneText) return doneHtml(state.doneText);
     const who = person(report.by);
     const card = cardOf(report.ticket);
     const parent = card && cardOf(parentIdOf(card));
     const title = card?.title ?? report.ticket;
     const from = [who.name, report.ticket, parent && shownName(parent.title)].filter(Boolean).map(escapeHtml).join(' · ');
-    const proof = card
-      ? `<p class="ask-proof">확인한 것 <b>${countOf(card.checksVerified)}</b>건 · 못 한 것 <b>${countOf(card.checksTotal) - countOf(card.checksVerified)}</b>건 · 그림 <b>${countOf(card.imageCount)}</b>장</p>`
-      : '';
+    const proof = card ? proofHtml(card) : '';
     return `
       <div class="ask-head">
         <span class="avatar" style="--who:${escapeHtml(who.color)}">${escapeHtml(who.short)}</span>
@@ -133,8 +134,8 @@ export function mountReports(chip, { board, onChange }) {
       ${report.ask && report.ask !== title ? `<p class="ask-text">${escapeHtml(report.ask)}</p>` : ''}
       ${proof}
       ${state.open
-        ? formHtml(state, 'reason', '되돌리는 이유를 한 줄로')
-        : '<div class="ask-actions"><button class="act" type="button" data-act="open">되돌리기</button></div>'}`;
+        ? formHtml(state, 'reason', 'board.reject.placeholder')
+        : `<div class="ask-actions"><button class="act" type="button" data-act="open">${escapeHtml(t('board.reject.send'))}</button></div>`}`;
   }
 
   const reportOf = element => reports?.find(report => keyOf(report) === element.closest('[data-key]')?.dataset.key);
@@ -161,7 +162,7 @@ export function mountReports(chip, { board, onChange }) {
     if (state.busy) return;
     const text = form.querySelector('.ask-input').value.trim();
     if (!text && board()?.notices?.rejectReason !== 'off') {
-      state.hint = '이유를 한 줄 적어야 되돌릴 수 있어요';
+      state.hint = t('turn.reason.need');
       render();
       focusInput(report);
       return;
@@ -170,7 +171,7 @@ export function mountReports(chip, { board, onChange }) {
     render();
     try {
       await api.moveTicket(report.ticket, { status: firstOfKind(board(), 'doing').id, reason: text || undefined });
-      Object.assign(state, { doneText: `${report.ticket} 되돌림`, open: false, hint: null, busy: false, draft: '' });
+      Object.assign(state, { doneText: t('turn.sentBack', { id: report.ticket }), open: false, hint: null, busy: false, draft: '' });
       render();
       onChange();
       setTimeout(() => { state.gone = true; render(); }, 1600);

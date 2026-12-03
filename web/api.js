@@ -2,6 +2,7 @@
    화면 주소에 ?session=<번호> 가 있으면 미리보기(preview), 없으면 따로 띄운 화면(browser) 로 밝힘 */
 import { readStream, shareStream } from './stream.js';
 import { plainText } from './model.js';
+import { t } from './i18n.js';
 
 const session = new URLSearchParams(location.search).get('session');
 /* 미리보기 창의 대화 번호(따로 띄운 화면이면 null): 화면에서 한 일은 서버가 이 대화로 보냄(댓글 칸의 닿는 대화 줄이 씀) */
@@ -26,12 +27,12 @@ async function call(method, path, body) {
   try {
     response = await fetch(path, { method, headers, body: body === undefined || isBlob ? body : JSON.stringify(body) });
   } catch {
-    throw Object.assign(new Error('서버에 닿지 않아요'), { code: 'offline' });
+    throw Object.assign(new Error(t('api.offline')), { code: 'offline' });
   }
   const reply = await response.json().catch(() => null);
   if (reply?.ok) return plainTitles(reply.data);
   const error = reply?.error ?? {};
-  throw Object.assign(new Error(error.message || `서버 답을 읽지 못했어요 (${response.status})`), { code: error.code, details: error.details });
+  throw Object.assign(new Error(error.message || t('api.badReply', { status: response.status })), { code: error.code, details: error.details });
 }
 
 export const getBoard = () => call('GET', '/api/board');
