@@ -277,6 +277,22 @@ test('people add 의 두 칸, action harness · about 로 바꾸고 null 이면 
   assert.equal(changePeople(board, { action: 'add', id: 'design', name: '디자인', about: '다시' }, ctx('ai')).answer.person.about, '다시');
 });
 
+test('같은 값으로 다시 바꾸면(이름 · 맡기기 · 역할 정의 · 하는 일) 설정도 기록도 없이 답만: 답의 before 와 person 이 같음', () => {
+  const design = { id: 'design', name: '디자인', kind: 'ai', color: 'role-2', host: 'ai', harness: 'researcher-agent', about: '화면 시안을 그림' };
+  const board = { ...fresh, config: { ...fresh.config, people: [ME, AI, design, { id: 'docs', name: '문서', kind: 'ai', color: 'role-3' }] } };
+  for (const body of [
+    { action: 'rename', id: 'design', name: ' 디자인 ' }, { action: 'host', id: 'design', host: 'ai' }, { action: 'host', id: 'docs', host: null },
+    { action: 'harness', id: 'design', harness: '/researcher-agent' }, { action: 'about', id: 'design', about: '화면 시안을 그림 ' },
+    { action: 'harness', id: 'docs', harness: null }, { action: 'about', id: 'docs' },
+  ]) {
+    const same = changePeople(board, body, ctx('ai'));
+    const name = JSON.stringify(body);
+    assert.deepEqual([Object.hasOwn(same, 'config'), same.events, same.tickets], [false, [], []], name);
+    assert.deepEqual(same.answer.person, same.answer.before, name);
+    assert.deepEqual(same.answer.people, board.config.people, name);
+  }
+});
+
 test('하는 일 · 역할 정의가 틀리면 아무것도 안 바뀌고 까닭: harness_format(받은 값을 한 줄로 보임) · about_format', () => {
   const board = apply(fresh, changePeople(fresh, { action: 'add', id: 'design', name: '디자인' }, ctx('ai')));
   const harnessProblem = (value) => `역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): ${value}`;
@@ -355,6 +371,11 @@ test('POST /api/people 의 두 칸: 보드 답 · 화면 줄(config)의 people �
     assert.deepEqual(await why({ action: 'add', id: 'dev', name: '개발', harness: 'x.md' }), ['invalid_field', 'harness_format', 'people']);
     assert.deepEqual(await why({ action: 'harness', id: 'nobody', harness: 'x' }), ['not_found', 'id_unknown', undefined]);
     assert.deepEqual(await why({ action: 'fly', id: 'design' }), ['bad_request', undefined, undefined]);
+    // 같은 값으로 두 번: 답은 둘 다 성공, 기록은 한 줄만
+    const count = async () => (await call('GET', '/api/events')).data.length;
+    const before = await count();
+    for (const body of [{ action: 'about', id: 'design', about: '하는 일 새로' }, { action: 'about', id: 'design', about: '하는 일 새로' }]) assert.equal((await call('POST', '/api/people', body)).ok, true);
+    assert.equal(await count(), before + 1);
     // 지움(null)
     assert.equal(Object.hasOwn((await call('POST', '/api/people', { action: 'harness', id: 'design', harness: null })).data.person, 'harness'), false);
     assert.equal(Object.hasOwn((await call('POST', '/api/people', { action: 'about', id: 'design', about: null })).data.person, 'about'), false);

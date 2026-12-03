@@ -249,6 +249,13 @@ test('명령 people 의 역할 정의 · 하는 일: add --harness --about, peop
   assert.equal(out('people', 'harness', 'design', '@team-designer'), '바꿈: 디자인(design)의 역할 정의 → team-designer. 새로 듣는 대화부터 이 정의를 읽어요\n');
   assert.equal(out('people', 'about', 'design', '화면 디자인과 문구'), '바꿈: 디자인(design)의 하는 일\n');
   assert.equal(cli(project, 'people').stdout.split('\n')[2], '디자인(design) 자리 2 · 대화 없음 · 역할 정의 team-designer · 하는 일: 화면 디자인과 문구');
+  // 같은 값으로 다시: 바뀐 것 없음, 기록은 늘지 않음(이름 바꾸기도 같음)
+  const logged = async () => (await readFile(join(project, 'openticket', 'events.jsonl'), 'utf8')).trim().split('\n').length;
+  const count = await logged();
+  assert.equal(out('people', 'about', 'design', '화면 디자인과 문구'), '바뀐 것 없음: 디자인(design)\n');
+  assert.equal(out('people', 'harness', 'design', 'team-designer'), '바뀐 것 없음: 디자인(design)\n');
+  assert.equal(out('people', 'rename', 'design', '디자인'), '바뀐 것 없음: 디자인(design)\n');
+  assert.equal(await logged(), count);
 
   const wrong = [
     cli(project, 'people', 'harness', 'design', '.claude/agents/x.md', '--as', 'ai'),

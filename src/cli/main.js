@@ -142,12 +142,13 @@ const TALK_NAMES = { listening: '듣는 중', writing: '적는 중', resting: '�
 const PEOPLE_USAGE = 'people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none'
   + ' | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]';
 
-// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 역할 정의 · 하는 일을 바꾼 결과
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 역할 정의 · 하는 일을 바꾼 결과, 같은 값이라 바뀐 것이 없을 때
 const TEXT = {
   harnessSet: (who, name) => `바꿈: ${who}의 역할 정의 → ${name}. 새로 듣는 대화부터 이 정의를 읽어요`,
   harnessCleared: (who) => `지움: ${who}의 역할 정의`,
   aboutSet: (who) => `바꿈: ${who}의 하는 일`,
   aboutCleared: (who) => `지움: ${who}의 하는 일`,
+  unchanged: (who) => `바뀐 것 없음: ${who}`,
 };
 
 // 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태는 받는 차례대로(자기 대화가 깨어 있으면 그 상태, 맡겼으면 맡은 대화, 아니면 쉬는 중 · 대화 없음),
@@ -163,12 +164,14 @@ function peopleText(state, at) {
   }).join('\n');
 }
 
-// 바꾼 결과 글. 더할 때 역할 정의가 있으면 그 이름, 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더
+// 바꾼 결과 글. 더할 때 역할 정의가 있으면 그 이름, 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더.
+// 같은 값이라 바뀐 것이 없으면(답의 before 와 person 이 같음) 그 한 줄
 function peopleChangedText(action, a) {
   const nameOf = (id) => a.people.find((p) => p.id === id)?.name ?? id;
   const who = (id) => `${nameOf(id)}(${id})`;
   const { person } = a;
   const self = who(person.id);
+  if (JSON.stringify(a.before) === JSON.stringify(person)) return TEXT.unchanged(self);
   if (action === 'add') {
     const talk = a.listening ? '이 역할로 듣는 대화가 받아요' : person.host ? `${who(person.host)} 대화가 대신 받아요` : '이 역할로 듣는 대화가 아직 없어요';
     const initial = Array.from(person.name)[0];

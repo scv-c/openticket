@@ -169,7 +169,8 @@ export function nextSlot(people) {
  * 기록은 config.changed {people: [전, 후]}. 빼기는 끝나지 않고 보관하지 않은 티켓의 담당을 넘겨받는 역할로 옮김(ticket.assigned).
  * 둘 다 사람 몫이 아니라 아무도 안 깨움(to null, wake none, 받을 역할 칸 없음).
  * 규칙에 걸리면 details.reason 에 까닭 이름(규격 Ⅴ-1 의 표): 화면은 이 이름으로 자기 글을 고르고, 글(message)은 명령에 찍는 글 그대로.
- * 하는 일 · 역할 정의는 받을 때의 고침(aboutOf · harnessOf)을 거쳐 둠. 뺀 번호로 다시 더하면 맡는 역할과 두 칸도 몸통의 값(없으면 지움)
+ * 하는 일 · 역할 정의는 받을 때의 고침(aboutOf · harnessOf)을 거쳐 둠. 뺀 번호로 다시 더하면 맡는 역할과 두 칸도 몸통의 값(없으면 지움).
+ * 같은 값으로 다시 바꾸면(바뀐 것 없음) 설정도 기록도 안 씀(명령 config 와 같음): config 가 없고 events 는 빈 목록, 답의 before 와 person 이 같음
  * @param {object} state 보드 한 판
  * @param {object} input 몸통
  * @param {'add'|'rename'|'host'|'remove'|'harness'|'about'} input.action
@@ -180,7 +181,7 @@ export function nextSlot(people) {
  * @param {string|null} [input.harness=null] add · harness 의 역할 정의 이름. harness 에서 null 이면 지움
  * @param {string|null} [input.about=null] add · about 의 하는 일. about 에서 null 이면 지움
  * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리
- * @returns {{config: object, tickets: object[], events: object[], answer: object}} answer 는
+ * @returns {{config?: object, tickets: object[], events: object[], answer: object}} answer 는
  *   {person, before, people, moved, sameInitial?, listening}. before 는 바꾸기 전 줄(새로 더하면 null),
  *   listening 은 이 역할로 듣는 중인 대화가 있나
  */
@@ -243,10 +244,12 @@ export function changePeople(state, input, ctx) {
   const person = after.find((p) => p.id === id);
   const initial = (text) => Array.from(text)[0];
   const sameInitial = after.filter((p) => p.kind === 'ai' && !p.handover && p.id !== id && initial(p.name) === initial(person.name)).map((p) => p.id);
+  // 같은 값으로 다시 바꾼 것(빼기 · 더하기는 늘 바뀜)은 설정 쓰기도 기록도 없이 답만
+  const unchanged = JSON.stringify(after) === JSON.stringify(before);
   return {
-    config,
+    ...(!unchanged && { config }),
     tickets,
-    events: [envelope('config.changed', null, { people: [before, after] }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
+    events: unchanged ? [] : [envelope('config.changed', null, { people: [before, after] }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
     answer: {
       person, before: old ?? null, people: after, moved: tickets.map((t) => t.id),
       ...(action === 'add' && sameInitial.length && { sameInitial }),
