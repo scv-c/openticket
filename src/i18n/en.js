@@ -38,6 +38,7 @@ export default {
     'hook.fromFile': 'from the files {n} (not passed on)',
     'people.fromFile': 'from the files {n}',
     'cli.runClaimed': 'openticket: run/ has no mark of this computer (a received board, or the first run after an update), so the listening conversations, read positions, pointers and server note were cleared. Already in the files: records {events}, comments {comments}; these are not passed on as a person\'s words (still shown)',
+    'draw.ganttClipped': 'Long span: only {from} to {to} ({days} days) drawn · whole span {allFrom} to {allTo} ({all} days)',
     'survey.gitSkipped': '== git: the repository settings (.git/config) name commands, git not run: {names} ==',
     'err.file.notRegular': 'Not a regular file, not read: {path}',
   },

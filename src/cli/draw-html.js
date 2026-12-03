@@ -157,7 +157,7 @@ const VIEWS = {
       const target = r.level === 'milestone' && r.due ? `<span class="g-target" style="left: calc(${at(r.due, true)} + 4px)">◆ 목표 ${escape(r.due.slice(5))}</span>` : '';
       return `${name}<div class="g-track">${span}${late}${target}${today}</div>`;
     };
-    return `<h2>${escape(m.title)} · ${escape(m.from.slice(5))} ~ ${escape(m.to.slice(5))}</h2><div class="gantt"><div class="g-name g-head">일</div><div class="g-track g-head">${escape(m.from.slice(5))} · 오늘 ${escape(m.today.slice(5))} · ${escape(m.to.slice(5))}</div>${m.rows.map(row).join('')}</div>`;
+    return `<h2>${escape(m.title)} · ${escape(m.from.slice(5))} ~ ${escape(m.to.slice(5))}</h2>${m.clipped ? `<p class="muted">${escape(m.clipped)}</p>` : ''}<div class="gantt"><div class="g-name g-head">일</div><div class="g-track g-head">${escape(m.from.slice(5))} · 오늘 ${escape(m.today.slice(5))} · ${escape(m.to.slice(5))}</div>${m.rows.map(row).join('')}</div>`;
   },
 };
 

@@ -3,12 +3,15 @@ import { kindOf, statusName, statusOf } from '../core/statuses.js';
 import { toCards, toFull } from '../core/cards.js';
 import { listRequests, myTurn } from '../core/requests.js';
 import { blockText, lineText, oneLine } from '../core/text.js';
+import { t } from '../i18n.js';
 import { drawHtml } from './draw-html.js';
 
 // 대화창에 그릴 재료(규격 Ⅴ-4): 무엇(board, ticket, turn, gantt)마다 한 모델을 만들고, 모양(html, md, text)마다 그림.
 // 생김새는 화면과 같은 표시: 가리키는 참여자의 꼬리표, 안 읽은 댓글, 담당, 상위 일 › 번호
 export const KIND_NAMES = { choose: '고르기', approve: '승인', answer: '답하기', fyi: '참고' };
 const DAY = 86_400_000;
+// 일정을 그리는 기간의 한도(날): 넘으면 잘라 그리고 알림 줄(터무니없이 긴 기간이 수 MB 의 글이 되지 않게)
+const GANTT_DAYS = 366;
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const addDays = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10);
 
@@ -90,10 +93,16 @@ function model(state, { what, id, viewer, today }) {
     };
     walk(null, 0);
     const dates = rows.flatMap((r) => [r.start, r.due]).filter(Boolean);
-    const from = [...dates, today].sort()[0];
+    const first = [...dates, today].sort()[0];
     // 마감 뒤로 사흘을 두어 목표 표시가 들어갈 자리를 둠
-    const to = addDays([...dates, today].sort().at(-1), 3);
-    return { title: '일정', from, to, days: daysBetween(from, to) + 1, today, rows };
+    const last = addDays([...dates, today].sort().at(-1), 3);
+    // 기간이 한도를 넘으면 오늘 석 달 앞부터(처음이 그보다 늦으면 처음부터) 한도만큼만 그리고 알림 줄(clipped)
+    const all = daysBetween(first, last) + 1;
+    const from = all > GANTT_DAYS ? [first, addDays(today, -91)].sort().at(-1) : first;
+    const to = all > GANTT_DAYS ? [addDays(from, GANTT_DAYS - 1), last].sort()[0] : last;
+    const days = daysBetween(from, to) + 1;
+    const clipped = all > GANTT_DAYS ? t('draw.ganttClipped', { from, to, days, allFrom: first, allTo: last, all }) : null;
+    return { title: '일정', from, to, days, today, rows, clipped };
   }
   fail('bad_request', `draw 는 board, ticket <id>, turn, gantt 가운데 하나: ${what ?? '(없음)'}`);
 }
@@ -185,7 +194,7 @@ const TEXT = {
     }).join('');
     const axis = `${' '.repeat(size)}  ${m.from.slice(5)}${' '.repeat(Math.max(1, todayAt * 2 - 5))}오늘 ${m.today.slice(5)}`;
     const rows = m.rows.map((r) => `${fit(label(r), size)}  ${line(r).trimEnd()}${r.level === 'milestone' && r.due ? `  목표 ${r.due.slice(5)}` : ''}${r.late ? `  ${dueLabel(r.due, m.today).text.split(' · ')[1]}` : ''}`);
-    return [`${m.title} · ${m.from.slice(5)} ~ ${m.to.slice(5)}`, axis, ...rows].join('\n');
+    return [`${m.title} · ${m.from.slice(5)} ~ ${m.to.slice(5)}`, ...(m.clipped ? [m.clipped] : []), axis, ...rows].join('\n');
   },
 };
 
@@ -205,7 +214,7 @@ const MD = {
   },
   gantt(m) {
     const rows = m.rows.map((r) => `| ${'· '.repeat(r.depth)}${r.id} ${md(r.title)} | ${md(r.owner?.name ?? '')} | ${r.start?.slice(5) ?? ''} | ${r.due?.slice(5) ?? ''} | ${r.done ? md(r.statusName) : r.late ? `**${dueLabel(r.due, m.today).text.split(' · ')[1]}**` : ''} |`);
-    return [`**${m.title}** · ${m.from.slice(5)} ~ ${m.to.slice(5)} · 오늘 ${m.today.slice(5)}`, '', '| 일 | 담당 | 시작 | 마감 | 표시 |', '|---|---|---|---|---|', ...rows].join('\n');
+    return [`**${m.title}** · ${m.from.slice(5)} ~ ${m.to.slice(5)} · 오늘 ${m.today.slice(5)}`, ...(m.clipped ? ['', m.clipped] : []), '', '| 일 | 담당 | 시작 | 마감 | 표시 |', '|---|---|---|---|---|', ...rows].join('\n');
   },
 };
 
