@@ -12,7 +12,7 @@
    - 결과: <out>/base.json · head.json, <out>/base/*.png · head/*.png(눈으로 나란히 견줌). 콘솔 오류 · 실패한 요청 · 바깥 요청은 판마다 셈
      (서버가 끊긴 장면의 실패한 요청도 그 장면 이름을 달고 셈에 듦)
    - --lang en: 기준 판 없이 지금 판만, 보드 설정에 그 언어를 적어 같은 장면을 뜸. 보드에서 온 글(서버 답의 모든 글: 티켓 · 댓글 · 기록 ·
-     칸 · 역할 이름, 서버가 적은 점검 글)을 뺀 뒤에도 한글이 남은 줄을 찍음(<out>/head.json). 남은 줄이 있으면 종료 1
+     칸 · 역할 이름, 서버가 적은 점검 글)과 언어 이름(언어 고르기의 선택지)을 뺀 뒤에도 한글이 남은 줄을 찍음(<out>/head.json). 남은 줄이 있으면 종료 1
    - 종료: 0 같음, 1 다름(다른 줄을 찍음), 2 못 돌림, 끊기면(SIGINT · SIGTERM) 130 · 143.
      못 돌리거나 끊기면 띄운 브라우저 · 서버를 끄고 임시 폴더와 스스로 만든 결과 폴더를 지움(SIGKILL 로 죽이면 남을 수 있음) */
 import { spawn, spawnSync } from 'node:child_process';
@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { LANGS } from '../web/i18n.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const { values: opts } = parseArgs({ options: {
@@ -459,14 +460,15 @@ function diffLines(a, b) {
   return out;
 }
 
-/* 언어를 바꿔 뜬 화면에 남은 한글: 보드에서 온 글(이름의 첫 글자인 동그라미 글자 포함)을 지운 뒤에도 한글이 남은 줄을
+/* 언어를 바꿔 뜬 화면에 남은 한글: 보드에서 온 글(이름의 첫 글자인 동그라미 글자 포함)과 언어 이름(보드 설정의 언어 고르기는
+   언어마다 제 말로 씀: web/i18n.js 의 LANGS)을 지운 뒤에도 한글이 남은 줄을
    서버가 거절하며 준 글(서버 쪽 옮기기의 몫)로 풀리는 줄과 화면 글(이 쪽에서 못 옮긴 글)로 가름. 화면 글이 남으면 1 */
 async function reportLang(head, started) {
   await writeFile(join(dir, 'head.json'), `${JSON.stringify(head.result, null, 1)}\n`);
   const hangul = /\p{Script=Hangul}/u;
   const pieces = texts => [...texts].filter(text => hangul.test(text)).sort((a, b) => b.length - a.length);
   const initials = [...head.texts].map(text => String.fromCodePoint(text.codePointAt(0) ?? 32));
-  const board = pieces(new Set([...head.texts, ...initials]));
+  const board = pieces(new Set([...head.texts, ...initials, ...Object.values(LANGS)]));
   const server = pieces(head.serverTexts);
   const strip = (text, list) => list.reduce((rest, piece) => rest.split(piece).join(' '), text);
   const fromServer = [];
