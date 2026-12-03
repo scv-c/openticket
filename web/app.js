@@ -15,6 +15,7 @@ import { bootLang, setBoardLang, applyText } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const board = $('#board');
+const groupsRow = $('#groups');
 const start = $('#start');
 const rejectPop = $('#reject');
 const cardNodes = new Map();
@@ -179,6 +180,7 @@ function renderGroups() {
     + parents.map(parent => chip(parent.id, parent.title, counts.get(parent.id))).join('');
   const groups = $('#groups');
   if (groups.lastHtml !== html) { groups.lastHtml = html; groups.innerHTML = html; }
+  markGroupEdges();
 }
 
 /* ── 서버 읽기 ────────────────────────────────────────── */
@@ -379,6 +381,27 @@ $('#groups').addEventListener('click', event => {
   closeThread();
   render();
 });
+
+/* 거르기 줄의 양 끝: 옆으로 더 있는 쪽에 has-before · has-after(그 끝이 옅어지고 넘김 단추가 보임), 칩이 다 들면 둘 다 없음.
+   칩 · 폭 · 글꼴이 바뀌거나 밀 때마다 다시 셈. 넘김 단추는 보이는 폭의 4/5 씩 밂(스크롤은 브라우저 그대로) */
+function markGroupEdges() {
+  const end = groupsRow.scrollWidth - groupsRow.clientWidth;
+  groupsRow.parentElement.classList.toggle('has-before', groupsRow.scrollLeft > 1);
+  groupsRow.parentElement.classList.toggle('has-after', groupsRow.scrollLeft < end - 1);
+}
+groupsRow.addEventListener('scroll', markGroupEdges, { passive: true });
+new ResizeObserver(markGroupEdges).observe(groupsRow);
+document.fonts.addEventListener('loadingdone', markGroupEdges);
+// 키보드로 칩에 닿으면 옅은 끝에 걸리지 않게 줄 안에서 마저 밂: 브라우저의 초점 따라가기는 옅은 자리를 모름(scroll-padding 만큼 띄움)
+groupsRow.addEventListener('focusin', event => {
+  if (event.target.matches(':focus-visible')) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
+$('#groups-bar').addEventListener('click', event => {
+  const step = event.target.closest('[data-step]');
+  if (step) groupsRow.scrollBy({ left: Number(step.dataset.step) * groupsRow.clientWidth * .8, behavior: reduceMotion ? 'auto' : 'smooth' });
+});
+// 넘김 단추는 막대처럼 초점을 가져가지 않음(누르기 전의 초점 그대로)
+$('#groups-bar').addEventListener('mousedown', event => { if (event.target.closest('[data-step]')) event.preventDefault(); });
 
 /* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 칸 차례로), 핀에 빨간 고리 */
 function nextUnread() {

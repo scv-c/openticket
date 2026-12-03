@@ -43,7 +43,6 @@
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scroll-padding-left: var(--name-w);
-  scrollbar-width: thin;
 }
 .plot { position: relative; min-width: calc(var(--name-w) + var(--days) * var(--day-min)); }
 .rows-note { margin: 0; padding: 12px 15px; font-size: var(--brand-size-small); color: var(--brand-text-muted); }

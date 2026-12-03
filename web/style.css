@@ -76,6 +76,23 @@ button, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--brand-me); outline-offset: 2px; }
 
+/* 스크롤 막대: 네 화면 · 보드 설정 · 뜨는 창이 모두 이 한 벌(화면마다 따로 적지 않음). 얇은 막대, 길은 비침,
+   손잡이는 보조 글자색 70% + 선 색(밝은 바탕에서도 바탕 · 면 · 띠 바탕과 3:1 넘게).
+   표준 속성은 크롬 계열(121~) · 파이어폭스, ::-webkit-scrollbar 는 표준 색을 모르는 사파리 · 옛 크롬. 둘 다 모르면 기본 막대.
+   쪽 막대의 자리는 늘 잡아 둠: 거르기 · 댓글로 쪽 길이가 바뀌어도 칸이 옆으로 밀리지 않게(막대가 떠 있는 설정에서는 자리 없음).
+   뒤를 덮는 창이 떠 있는 동안만 풂: 덮개는 그 자리를 못 덮어 옅은 띠가 남으므로 */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--brand-text-muted) 70%, var(--brand-line));
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+:root:not(:has(:modal)) { scrollbar-gutter: stable; }
+* { scrollbar-width: thin; }
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 11px; height: 11px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: var(--brand-radius-pill); background: var(--scroll-thumb) padding-box; }
+}
+
 /* 꼬리말: 자료 자리 한 줄(보드 답에 자리가 있을 때) + 저작권 한 줄(네 화면 같음). 쪽의 흐름 안, 왼쪽 맞춤, 좌우는 화면의 가장자리.
    위 내용과의 사이 12px 은 위 내용의 아래 여백이 맡고, 꼬리말은 글 + 아래 12px(--footer-h). 두 줄 사이 4px */
 .footer { margin: 0; padding: 0 16px 12px; font-size: var(--brand-size-xs); font-weight: 400; line-height: 1.45; color: var(--brand-text-muted); }
@@ -207,15 +224,17 @@ button { cursor: pointer; }
 }
 
 /* 보드: 설정의 칸(3~7개)을 옆으로 놓음. 칸은 최소 200px 에 남는 폭을 나눔. 좁으면 옆으로 밀고, 넓으면 다 들어감.
-   높이는 첫 화면을 채우되 꼬리말까지 첫 화면 안에(아래 여백 12px 이 꼬리말과의 사이). 시연 띠 · 빈 보드 글이 있으면 그만큼 뺌 */
+   높이는 첫 화면을 채우되 꼬리말까지 첫 화면 안에(아래 여백 12px 이 꼬리말과의 사이). 시연 띠 · 빈 보드 글이 있으면 그만큼 뺌.
+   아래 여백은 안쪽 6px + 바깥 6px: 옆으로 미는 막대가 생기면 칸과 꼬리말 사이 가운데에 놓임(꼬리말 글에 붙지 않게) */
 .board {
   position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(200px, 1fr);
   gap: 10px;
-  min-height: calc(100dvh - var(--topbar-h) - var(--band-h) - 46px - var(--start-h) - var(--footer-h));
-  padding: 10px 16px 12px;
+  min-height: calc(100dvh - var(--topbar-h) - var(--band-h) - 46px - var(--start-h) - var(--footer-h) - 6px);
+  margin-bottom: 6px;
+  padding: 10px 16px 6px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -317,8 +336,43 @@ button { cursor: pointer; }
 .card.is-flash { animation: card-flash 1.4s ease-out; }
 @keyframes card-flash { from { background-color: color-mix(in srgb, var(--brand-text) 10%, var(--brand-surface)); } }
 
-/* 상위 일로 거르는 줄: 보드 위에 한 줄, 좁으면 옆으로 밂 */
-.groups { display: flex; gap: 6px; padding: 10px 16px 0; overflow-x: auto; white-space: nowrap; }
+/* 상위 일로 거르는 줄: 보드 위에 한 줄, 좁으면 옆으로 밂(손가락 · 트랙패드 · Shift+휠 · 키보드). 막대는 감추고,
+   옆으로 더 있으면 그쪽 끝이 옅어짐(app.js 가 has-before · has-after). 마우스가 있으면 그 끝에 넘김 단추. 칩이 다 들면 아무 표시도 없음.
+   키보드로 끝의 칩에 닿으면 옅은 자리 밖까지 따라옴(scroll-padding). 아래 4px 은 칩의 초점 선이 잘리지 않게(같은 만큼 당겨 자리는 그대로) */
+@property --fade-before { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-after { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.groups-bar { position: relative; }
+.groups {
+  display: flex; gap: 6px; margin-bottom: -4px; padding: 10px 16px 4px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 72px; white-space: nowrap;
+  /* 옅게: 끝에서 절반은 비우고 나머지 절반에서 차오름(마스크는 알파만 씀) */
+  mask-image: linear-gradient(to right, transparent calc(var(--fade-before) / 2), #000 var(--fade-before), #000 calc(100% - var(--fade-after)), transparent calc(100% - var(--fade-after) / 2));
+  transition: --fade-before .15s ease, --fade-after .15s ease;
+}
+.groups::-webkit-scrollbar { display: none; }
+.has-before > .groups { --fade-before: 40px; }
+.has-after > .groups { --fade-after: 40px; }
+/* 넘김 단추(마우스가 있을 때만): 칩과 같은 높이의 동그라미를 옅은 끝 위에. 키보드 · 화면 읽기는 칩으로 바로 가므로 단추는 건너뜀 */
+.groups-step { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .has-before > .groups { --fade-before: 72px; }
+  .has-after > .groups { --fade-after: 72px; }
+  .groups-step {
+    --size: calc(var(--brand-size-small) * 1.45 + 10px);
+    position: absolute; top: 10px; z-index: 1;
+    display: grid; place-items: center;
+    width: var(--size); height: var(--size); padding: 0;
+    border: 1px solid var(--brand-line); border-radius: 50%;
+    background: var(--brand-surface); color: var(--brand-text-muted);
+    opacity: 0; visibility: hidden;
+    transition: opacity .15s ease, visibility .15s, border-color .15s ease, transform .1s ease;
+  }
+  .groups-step.is-back { left: 10px; }
+  .groups-step.is-next { right: 10px; }
+  .groups-step:hover { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); color: var(--brand-text); }
+  .groups-step:active { transform: scale(.96); }
+  .has-before > .is-back, .has-after > .is-next { opacity: 1; visibility: visible; }
+}
 .group {
   flex: none; padding: 4px 10px;
   border: 1px solid var(--brand-line); border-radius: var(--brand-radius-pill);
