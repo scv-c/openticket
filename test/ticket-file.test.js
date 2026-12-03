@@ -42,6 +42,42 @@ test('모르는 머리 칸 · 절 · 꼬리 칸은 지우지 않고 다시 씀(�
   assert.deepEqual([numberTitle.title, numberTitle.summary], ['123', 'null']);
 });
 
+test('긴 빈칸 · 빈 줄 · 괄호가 든 줄도 글 길이에 비례한 시간에 읽고 씀: 댓글 글, 진행, 작업 순서의 꼬리, 그림 줄', async () => {
+  const ticket = parseTicket(await fixture('T-12.md'), 'x');
+  const started = performance.now();
+  const spaces = `a${' '.repeat(50_000)}b`;
+  const [comment] = parseComments(`### 1 me 2026-12-03T11:00:00+09:00 {"intent":"note","to":[]}\n${spaces}  \n\n`, 'x');
+  assert.equal(comment.text, spaces);
+  const progress = `a${'\n'.repeat(50_000)}b`;
+  assert.equal(parseTicket(formatTicket({ ...ticket, progress }), 'x').progress, progress);
+  const braces = ' {"k":['.repeat(10_000);
+  assert.deepEqual(parseTicket(`---\nid: T-1\n---\n## steps\n- [ ] x${braces}\n`, 'x').steps, [{ text: `x${braces}`, done: false }]);
+  assert.throws(() => parseTicket(`---\nid: T-1\n---\n## images\n- ![a${'](../images/'.repeat(5_000)}x\n`, 'x'), { code: 'broken_file' });
+  const took = performance.now() - started;
+  assert.ok(took < 500, `${Math.round(took)}ms`);
+});
+
+test('목록 줄의 꼬리: 글과 꼬리에 { } · 따옴표 · 역슬래시가 섞여도 읽고 다시 써서 같음. 손으로 적은 꼬리의 빈칸도 읽음', async () => {
+  const base = await fixture('T-12.md');
+  const ticket = parseTicket(base, 'x');
+  const steps = [
+    { text: 'a {"b":1}', done: false },
+    { text: 'if (x) { y } else { z }', done: true, doneAt: '2026-12-02' },
+    { text: 'back\\slash "quote" {', done: false, waitsForDecision: true },
+  ];
+  const options = [
+    { key: 'A', name: '하나 {}', recommended: true, what: '} {"x": "\\"} {', risk: '줄\n바꿈 \\' },
+    { key: 'B', name: '둘 {"key":"Z"}', recommended: false },
+  ];
+  const decision = { ...ticket.decision, note: '덧붙임 {"n":1}', options };
+  const again = parseTicket(formatTicket({ ...ticket, steps, decision }), 'x');
+  assert.deepEqual([again.steps, again.decision.options, again.decision.note], [steps, options, '덧붙임 {"n":1}']);
+  const image = parseTicket(base.replace('![로그인 첫 화면](../images/T-12/1.png)', '![로그인](..첫](../images/T-12/1.png)'), 'x').images[0];
+  assert.deepEqual([image.name, image.url], ['로그인](..첫', '/images/T-12/1.png']);
+  const hand = parseTicket(base.replace('{"doneAt":"2026-12-02"}', '{ "doneAt" : "2026-12-02" }  '), 'x');
+  assert.deepEqual(hand.steps[0], { text: '로그인 첫 화면 그리기', done: true, doneAt: '2026-12-02' });
+});
+
 test('머리 칸 이름으로 모든 객체가 물려받는 이름(constructor · toString · __proto__ 등)은 못 씀: 그 줄이 broken_file', async () => {
   const base = await fixture('T-12.md');
   for (const line of ['constructor: 1', 'toString: x', 'hasOwnProperty: 1', 'valueOf: 2', '__proto__: {"title":"다른 제목"}']) {

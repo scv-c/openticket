@@ -96,7 +96,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - 설정 검사: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색 모양, 맡기기 · 넘김의 상대, 빠지지 않은 AI 역할 하나 이상. 번호 · 이름의 모양(영어 소문자 2~16자와 못 쓰는 번호, 12자 안의 한 줄)은 `people` 로 더하거나 바꿀 때만 봄(손으로 적은 옛 번호가 있어도 보드가 그대로 뜨게)
   - 참여자는 명령 `people`(Ⅴ-2)로만 바꿈. `config --from` 의 `people` 은 모르는 칸(`invalid_field`)
 - `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
-- `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1)
+- `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1). 쓰기 요청에 든 글 하나도 이 한도까지(넘으면 `too_large`, 서버 없이 쓰는 명령도 같음)
 - 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
 - `config.local.json`(git 뺌): `{ "defaultSession": null, "defaultMode": "session", "llmCommand": null, "apiUrl": null, "port": 4519 }`. 포트를 쓰고 있으면 다음 빈 포트, 실제 값은 `run/server.json`. `port` 는 0~65535 의 정수(아니면 기본값 4519 로 읽음)이고, 서버는 늘 `127.0.0.1` 에서만 들음
 - `defaultMode`: `session`(듣는 세션에 알림), `llm`(`llmCommand` 를 실행하고 봉투 JSON 을 표준 입력으로), `api`(`apiUrl` 로 봉투 JSON 을 POST). 비밀값 칸은 두지 않음
@@ -391,7 +391,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
 | `spec_too_new` | 503 | 1 | 보드 폴더가 서버보다 새 판(읽기만 됨) |
 | `server_down` | 503 | 1 | 서버가 꺼져 있거나 닿지 않음 |
-| `too_large` · `unsupported_type` | 413 · 415 | 1 | 그림이 너무 큼 · 그림이 아님 |
+| `too_large` · `unsupported_type` | 413 · 415 | 1 | 그림이나 글이 너무 큼 · 그림이 아님 |
 | `internal` | 500 | 1 | 서버나 명령 안의 오류 |
 
 ## Ⅵ. 규칙을 지키는 곳

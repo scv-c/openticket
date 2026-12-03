@@ -15,6 +15,21 @@ const apply = (board, result) => ({
   events: [...board.events, ...(result.events ?? []).map((e, i) => ({ seq: board.events.length + i + 1, ...e }))],
 });
 
+test('물음 한 줄(ask): 줄바꿈과 그 둘레의 빈칸은 한 칸으로. 빈칸이 아주 길어도 글 길이에 비례한 시간에 셈', () => {
+  const ask = (text) => {
+    const comment = { n: 9, by: 'me', at: '2026-12-03T11:00:00+09:00', text, intent: 'ask', to: ['plan'] };
+    return listRequests({ ...state, comments: { ...state.comments, 'T-11': [comment] } }).find((r) => r.id === 'T-11:c9').ask;
+  };
+  assert.equal(ask('첫 줄  \n \t\n  둘째 줄\r\n셋째\n'), '첫 줄 둘째 줄 셋째 ');
+  assert.equal(ask('\n  앞에 빈 줄'), ' 앞에 빈 줄');
+  assert.equal(ask(`a${' \n'.repeat(500)}b`), 'a b');
+  const long = `a${' '.repeat(50_000)}b`;
+  const started = performance.now();
+  assert.equal(ask(long), long);
+  const took = performance.now() - started;
+  assert.ok(took < 300, `${Math.round(took)}ms`);
+});
+
 test('시연 보드의 내 차례: 고르기 T-12, 승인 T-15, 답하기 T-12:c4 · T-14:c1. 읽은 참고는 처리됨', () => {
   const requests = listRequests(state);
   assert.deepEqual(myTurn(requests, 'me').map((r) => `${r.kind} ${r.id}`).sort(),

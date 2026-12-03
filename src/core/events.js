@@ -1,6 +1,7 @@
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
 import { activeRole, firstAi, hostOf, receivingRoles } from './people.js';
+import { oneLine } from './requests.js';
 import { firstOf, statusName } from './statuses.js';
 
 const FIELD_NAMES = {
@@ -257,5 +258,5 @@ export function eventLine(event, state) {
     : event.type === 'board.checked' ? checked()
     : `${name(event.by)}: ${texts[event.type]?.() ?? title}`;
   const head = `openticket #${event.seq} ${event.type} ${event.ticket ?? '-'} ${event.by ?? '-'}@${event.via}`;
-  return `${head} :: ${text}`.replace(/\s*\n\s*/g, ' ');
+  return oneLine(`${head} :: ${text}`);
 }

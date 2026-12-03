@@ -145,6 +145,22 @@ export function checkKeys(input, allowed) {
 }
 
 /**
+ * 쓰기 몸통의 글 값은 하나하나 보드의 한도(content.maxBytes) 안: 글 하나가 파일 하나의 한도를 넘지 않게.
+ * 객체 · 배열은 깊이와 상관없이 안까지 봄(그림 바이트는 건너뜀).
+ * @param {*} body 요청 몸통(JSON), 또는 그림 바이트가 든 것
+ * @param {number} maxBytes 보드의 한도(바이트)
+ * @returns {void} 넘는 글이 있으면 too_large 를 던짐
+ */
+export function checkTextSize(body, maxBytes) {
+  const values = [body];
+  for (const value of values) {
+    const bytes = typeof value === 'string' ? Buffer.byteLength(value) : 0;
+    if (bytes > maxBytes) fail('too_large', `글이 너무 큼(${bytes}바이트): 글 하나는 보드의 한도(${maxBytes}바이트)까지`, { bytes, maxBytes });
+    if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) for (const inner of Object.values(value)) values.push(inner);
+  }
+}
+
+/**
  * 만들기. 번호는 nextId, 상태는 첫 시작 전 칸, 순서는 그 칸의 맨 아래. 하위로 만들면 상위의 날짜가 따라 늘 수 있음.
  * @param {object} state 보드 한 판
  * @param {{level: string, title: string, parent?: string|null, owner?: string|null, start?: string|null, due?: string|null, confirm?: string[]}} input 몸통

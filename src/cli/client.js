@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { OtError, fail } from '../core/errors.js';
-import { SPEC, updateTicket } from '../core/tickets.js';
+import { SPEC, checkTextSize, updateTicket } from '../core/tickets.js';
 import { actorOf } from '../core/events.js';
 import { toFull } from '../core/cards.js';
 import { imageType } from '../core/images.js';
@@ -87,7 +87,7 @@ export async function readDirect(conn, flags, pick) {
  * @param {object} flags 명령의 옵션(--board, --as)
  * @param {string} method 서버가 있을 때의 HTTP 방법
  * @param {string} path 서버가 있을 때의 주소
- * @param {object|Buffer} body 서버가 있을 때의 몸통
+ * @param {object|Buffer} body 서버가 있을 때의 몸통. 없을 때도 글 하나의 한도(content.maxBytes)는 이것으로 봄
  * @param {(state: object, ctx: object) => object|Promise<object>} plan 서버가 없을 때 core 로 셈해 commit 에 넘길 것
  *   (파일을 읽는 일도 있어 기다림)
  * @param {(state: object, result: object, viewer: string) => *} answer 서버가 없을 때 서버의 답과 같은 모양을 만듦
@@ -106,6 +106,7 @@ export async function write(flags, method, path, body, plan, answer) {
     state.local = gate.local;
     if (gate.blocked && state.config.people.find((p) => p.id === as)?.kind === 'human') console.error(gate.notice);
     if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 도구보다 새 판(${state.config.spec})이라 읽기만 됨`);
+    checkTextSize(body, state.config.content.maxBytes);
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
     const stamped = await commit(state, result);
     // 서버가 없을 때도 llm · api 앞의 것은 보냄(사람이 터미널에서 친 것). 끝날 때까지 기다리고 실패는 기록에

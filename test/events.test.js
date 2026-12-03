@@ -124,6 +124,16 @@ test('세션이 받는 것: 자기 앞 · null 만, 자기가 명령으로 한 �
   assert.equal(startSeq(events, 'S', 3, null), 3);
 });
 
+test('기다리는 줄: 글 속 빈칸이 아주 길어도 글 길이에 비례한 시간에 한 줄로', () => {
+  const said = (text) => eventLine({ seq: 60, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'browser', data: { n: 6, text, intent: 'note', to: [] } }, state);
+  const long = `a${' '.repeat(50_000)}b`;
+  const started = performance.now();
+  assert.equal(said(long), `openticket #60 comment.added T-12 me@browser :: 나: "${long}" (알림)`);
+  const took = performance.now() - started;
+  assert.ok(took < 300, `${Math.round(took)}ms`);
+  assert.equal(said('첫 줄 \n\n  둘째 줄'), 'openticket #60 comment.added T-12 me@browser :: 나: "첫 줄 둘째 줄" (알림)');
+});
+
 test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글, 한 줄', () => {
   const event = { seq: 58, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'preview', data: { n: 5, text: '버튼 글만\n줄여 주세요', intent: 'ask', to: ['plan'] } };
   assert.equal(eventLine(event, state), 'openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)');

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { OtError, fail } from '../core/errors.js';
-import { SPEC, addComment, answerAsk, checkConfig, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
+import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
@@ -268,11 +268,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
-  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게)
+  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지
   async function write(req, res, ctx, id, plan, answer, read = readBody) {
     if (!ctx.as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요');
     if (state.config.spec > SPEC) fail('spec_too_new', `보드 폴더가 이 서버보다 새 판(${state.config.spec})이라 읽기만 됨`);
     const body = await read(req);
+    checkTextSize(body, state.config.content.maxBytes);
     const result = await serial(async () => {
       const planned = await plan(body);
       const before = lastSeq();

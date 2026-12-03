@@ -254,6 +254,24 @@ test('듣는 자리는 늘 127.0.0.1: 포트는 0~65535 의 정수만 받음. co
   assert.deepEqual([await portOf({ port: 4803, host: '::1' }), await portOf('4803'), await portOf(-1), await portOf(4803), await portOf(0)], [4519, 4519, 4519, 4803, 0]);
 });
 
+test('글 하나는 보드의 한도(content.maxBytes)까지: 넘는 글이 든 쓰기는 too_large 이고 아무것도 안 씀', async () => {
+  const { dir: board } = await sampleBoard();
+  const config = JSON.parse(await readFile(join(board, 'config.json'), 'utf8'));
+  await writeFile(join(board, 'config.json'), JSON.stringify({ ...config, content: { maxBytes: 1000 } }));
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const send = (method, path, body) => fetch(`http://127.0.0.1:${own.port}${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((res) => res.json());
+    const comments = () => readFile(join(board, 'tickets', 'T-12.comments.md'), 'utf8');
+    const before = [await comments(), await readFile(join(board, 'tickets', 'T-12.md'), 'utf8')];
+    assert.equal((await send('POST', '/api/tickets/T-12/comments', { text: '가'.repeat(334), intent: 'note' })).error?.code, 'too_large');
+    assert.equal((await send('PATCH', '/api/tickets/T-12', { steps: [{ text: 'x'.repeat(1001), done: false }] })).error?.code, 'too_large');
+    assert.deepEqual([await comments(), await readFile(join(board, 'tickets', 'T-12.md'), 'utf8')], before);
+    assert.equal((await send('POST', '/api/tickets/T-12/comments', { text: 'x'.repeat(1000), intent: 'note' })).ok, true);
+  } finally {
+    await own.close();
+  }
+});
+
 // 읽음 표시(run/read.json): 참여자 번호와 기록의 티켓 칸이 그 표의 열쇠
 test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여자의 칸에만 적고, 티켓 번호 꼴이 아닌 기록은 건너뜀. 다른 객체는 그대로', async () => {
   const { dir: board } = await sampleBoard();
