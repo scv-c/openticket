@@ -78,12 +78,17 @@ test('더하기 미리 검사: 같은 표를 화면과 서버에 넣으면 같�
   }
 });
 
-// 역할 정의: [보낼 값, 까닭]. 맨 앞의 / 나 @ 하나와 앞뒤 빈칸은 떼고 받음, 경로 · 점 · 빈칸 · 대문자 · 64자 넘음은 거절
+// 역할 정의: [보낼 값, 까닭]. 맨 앞의 @agent- 나, / 나 @ 하나와 앞뒤 빈칸은 떼고 받음, 경로 · 점 · 빈칸 · 대문자 · 64자 넘음은 거절
 const HARNESS_TABLE = [
   ['researcher-agent', null],
   ['/researcher-agent', null],
   ['@team-designer', null],
   ['  /researcher-agent  ', null],
+  ['@agent-researcher-agent', null],
+  [' @agent-team-qa ', null],
+  ['@agent-', 'harness_format'],
+  ['@agent-Upper', 'harness_format'],
+  ['@agent-/x', 'harness_format'],
   ['plugin:skill-name', null],
   ['a1-b2', null],
   ['x'.repeat(64), null],

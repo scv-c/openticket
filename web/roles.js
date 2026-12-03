@@ -39,7 +39,7 @@ export function idProblem(id, people = []) {
  */
 export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && nameLength(name) <= NAME_MAX ? null : 'name_format');
 
-/* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
+/* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 @agent- 나, / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
    하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 못 넣는 글자는 model.js 의 UNSAFE(복사 줄과 같은 목록 하나).
    둘 다 서버(src/core/people.js 의 harnessOf · aboutOf, 정규식 UNSAFE)와 같은 규칙. 칸이 비면(빈칸뿐이면) 없는 값(null): 더하기에서는 안 보내고, 고치기에서는 지움 */
 const HARNESS_FORM = /^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$/;
@@ -54,11 +54,11 @@ export const ABOUT_MAX = 60;
 export const fieldValue = raw => (typeof raw === 'string' && raw.trim() ? raw : null);
 
 /**
- * 받을 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 뺌("/researcher-agent" → "researcher-agent"). 대문자는 고치지 않음(검사에서 거절).
+ * 받을 역할 정의 이름: 앞뒤 빈칸과 맨 앞의 @agent- 나, / 나 @ 하나를 뺌("/researcher-agent" · "@agent-researcher-agent" → "researcher-agent"). 대문자는 고치지 않음(검사에서 거절).
  * @param {string|null} value
  * @returns {string|null} 없는 값이면 null
  */
-export const harnessName = value => (typeof value === 'string' ? value.trim().replace(/^[/@]/, '') : null);
+export const harnessName = value => (typeof value === 'string' ? value.trim().replace(/^(@agent-|[/@])/, '') : null);
 
 /**
  * 역할 정의 검사.
