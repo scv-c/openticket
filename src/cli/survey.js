@@ -22,22 +22,25 @@ const clip = (text, size = Infinity) => {
 const cap = (list, size) => (list.length > size ? [...list.slice(0, size), `… 외 ${list.length - size}`] : list);
 
 // git 은 읽기 전용으로만(ls-files, log, branch, tag, status). 잠금 파일도 안 만들게 --no-optional-locks,
-// 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 받은 프로젝트의 설정에 적힌 명령이 돌지 않게 fsmonitor · 훅 자리 · 서명 확인을 끔.
-// 30초 안에 안 끝나면 멈춤. 저장소가 아니거나 실패하면 null
+// 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 받은 프로젝트의 설정에 적힌 명령이 돌지 않게 fsmonitor · 훅 자리 · 서명 확인을 끄고
+// 빠진 객체를 받아 오지 않게(GIT_NO_LAZY_FETCH). 30초 안에 안 끝나면 멈춤. 저장소가 아니거나 실패하면 null
 const QUIET = ['-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
-function git(root, args) {
+export function git(root, args) {
   try {
-    return execFileSync('git', ['--no-optional-locks', ...QUIET, ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 });
+    return execFileSync('git', ['--no-optional-locks', ...QUIET, ...args], {
+      cwd: root, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+    });
   } catch {
     return null;
   }
 }
 
-// 저장소의 설정(.git/config 와 그것이 불러오는 파일)에 명령을 부르는 칸이 있으면 그 칸 이름들: 필터(clean · smudge · process), fsmonitor, 훅 자리,
-// ssh · 비밀번호 · 편집기 · 페이저 · gpg · diff 의 바깥 명령, 다른 설정 불러오기, 작업 폴더 설정. 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음).
-// 하나라도 있으면 git 을 더 부르지 않음(받은 폴더에서 그 명령이 돌지 않게)
-const RISKY = /^(filter\..+|core\.(fsmonitor|hookspath|sshcommand|askpass|editor|pager|gitproxy)|gpg\..+|diff\..*(textconv|command|external)|pager\..+|credential\..+|include\.path|includeif\..+|uploadpack\..+|extensions\.worktreeconfig)$/i;
-const riskyConfig = (root) => [...new Set((git(root, ['config', '--local', '--includes', '--name-only', '--list']) ?? '').split('\n').filter((name) => RISKY.test(name)))];
+// 저장소의 설정(.git/config 와 그것이 불러오는 파일)의 칸이 모두 받는 목록에 있을 때만 git 을 부름: 저장소를 만들고 받아 올 때 git 이 적는 칸,
+// 가지 · 원격 · 하위 모듈의 주소와 이름, 사용자 이름 · 메일(이 칸들로는 읽기 명령이 다른 명령을 돌리거나 다른 폴더를 보지 않음).
+// 그 밖의 칸(필터, fsmonitor, 훅 자리, 다른 작업 폴더, 받아 오는 명령, 불러오기, 확장 등)이 하나라도 있으면 그 칸 이름들을 돌려주고 git 을 더 부르지 않음.
+// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음)
+const KNOWN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf)|remote\..+\.(url|pushurl|fetch)|branch\..+\.(remote|merge|rebase|pushremote|description|vscode-merge-base)|submodule\..+\.(url|active)|user\.(name|email)|pull\.(rebase|ff))$/i;
+export const unknownConfig = (root) => [...new Set((git(root, ['config', '--local', '--includes', '--name-only', '--list']) ?? '').split('\n').filter((name) => name && !KNOWN.test(name)))];
 
 // 파일 목록(뿌리에서 본 경로). git 저장소면 git 이 아는 것(무시 목록을 따름), 아니면(또는 git 을 부르지 않을 때) 폴더를 걸음. 숨은 것 · 빌드 · 흔적 · 보드 폴더는 뺌
 function listFiles(root, board, useGit = true) {
@@ -279,12 +282,12 @@ function fit(m, max) {
  * @param {string} [options.board='openticket'] 건너뛸 보드 폴더 이름
  * @param {string} [options.since] git 이력의 시작 날짜 'YYYY-MM-DD'. 없으면 처음부터
  * @param {number} [options.max=400] 글의 줄 수 한도. 넘으면 덜 아쉬운 것부터 줄이고 끝에 줄인 것을 한 줄로
- * @returns {{data: object, text: string}} 명령의 답 모양(--json 의 data, 사람과 AI 가 읽는 글). git 저장소가 아니거나 저장소 설정에 명령을 부르는 칸이 있으면
+ * @returns {{data: object, text: string}} 명령의 답 모양(--json 의 data, 사람과 AI 가 읽는 글). git 저장소가 아니거나 저장소 설정에 받는 목록 밖의 칸이 있으면
  *   data.git 이 null(data.gitSkipped 는 그 칸 이름들, 없으면 빈 목록)
  */
 export function survey(root, { board = 'openticket', since, max = 400 } = {}) {
-  // 저장소 설정에 명령을 부르는 칸이 있으면 git 을 부르지 않고 폴더를 걸어 파일만 셈(git 이력은 그 까닭 한 줄)
-  const gitSkipped = riskyConfig(root);
+  // 저장소 설정에 받는 목록 밖의 칸이 있으면 git 을 부르지 않고 폴더를 걸어 파일만 셈(git 이력은 그 까닭 한 줄)
+  const gitSkipped = unknownConfig(root);
   const { repo, files, capped } = listFiles(root, board, !gitSkipped.length);
   const { touched, ...history } = repo ? readGit(root, since, board) : {};
   const model = {

@@ -68,8 +68,8 @@ export default {
     // 그리기: 일정의 기간이 길어 잘라 그림
     'draw.ganttClipped': '기간이 길어 {from} ~ {to}({days}일)만 그림 · 전체 {allFrom} ~ {allTo}({all}일)',
     'draw.fromFile': '파일에 있던 글',
-    // 옮길 재료(survey): 받은 프로젝트의 git 설정에 적힌 명령을 돌리지 않음
-    'survey.gitSkipped': '== git: 이 저장소의 설정(.git/config)에 명령을 부르는 칸이 있어 git 을 부르지 않음: {names} ==',
+    // 옮길 재료(survey): 받은 프로젝트의 git 설정에 이 도구가 모르는 칸(명령 · 다른 폴더를 부를 수 있는 칸)이 있으면 git 을 부르지 않음
+    'survey.gitSkipped': '== git: 이 저장소의 설정(.git/config)에 이 도구가 모르는 칸이 있어 git 을 부르지 않음: {names} ==',
     // 오류
     'err.file.notRegular': '보통 파일이 아니라 읽지 않음: {path}',
   },

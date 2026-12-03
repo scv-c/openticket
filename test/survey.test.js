@@ -52,7 +52,8 @@ test('git 저장소: 폴더 · 문서의 제목과 할 일 · 주마다 고친 �
   assert.match(out, /^맨 위 파일 1: README\.md$/m);
   assert.match(out, /^src\/ 파일 3 · js 3$/m);
   assert.match(out, /^docs\/ 파일 2 · md 2$/m);
-  assert.doesNotMatch(out, /node_modules|openticket\/|남의 꾸러미|코드 안의 할 일|코드 블록의 주석|이건 할 일이 아님/);
+  // 첫 줄(프로젝트 경로)은 빼고 봄: 시험이 도는 임시 폴더의 경로에 어떤 글자가 들었든
+  assert.doesNotMatch(out.split('\n').slice(1).join('\n'), /node_modules|openticket\/|남의 꾸러미|코드 안의 할 일|코드 블록의 주석|이건 할 일이 아님/);
 
   // 문서의 고친 때는 마지막으로 고친 커밋의 날짜(받아 온 저장소의 파일 시각이 아니라)
   assert.match(out, /^== 문서 3\/3 · README 먼저, 그다음 최근에 고친 차례 ==\nREADME\.md · 2026-11-02 고침\n  제목: 가게 앱 \/ 할 일 \/ 쓰는 법\n  - 결제 붙이기\n  - \[ \] 영수증 메일\ndocs\/plan\.md · 2026-11-12 고침\n  제목: 계획\n  - \[x\] 로그인\n  - 장바구니\n  TODO: 쿠폰\ndocs\/회의록\.md · 2026-11-12 고침\n  제목: 회의\n  - \[ \] 다음 회의 잡기\n/m);
@@ -127,8 +128,26 @@ test('복사해 받은 프로젝트의 git 설정에 명령을 부르는 칸(fsm
   writeFileSync(join(copy, 'src', 'app.js'), 'changed again');
   const out = cli(copy, 'survey');
   assert.deepEqual(readdirSync(marks), []);
-  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)에 명령을 부르는 칸이 있어 git 을 부르지 않음: core\.fsmonitor · filter\.x\.clean ==$/m);
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)에 이 도구가 모르는 칸이 있어 git 을 부르지 않음: core\.fsmonitor · filter\.x\.clean ==$/m);
   assert.match(out, /^src\/ 파일 3 · js 3$/m);
   assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, ['core.fsmonitor', 'filter.x.clean']);
   assert.deepEqual(JSON.parse(cli(project, 'survey', '--json')).data.gitSkipped, []);
+});
+
+test('저장소 설정의 칸이 모두 저장소를 만들고 받아 올 때 적히는 칸(받는 목록)일 때만 git 을 부름: 다른 작업 폴더 · 받아 오는 명령 같은 칸이 있으면 부르지 않음', async () => {
+  const copy = await tempDir('openticket-survey-known-');
+  cpSync(project, copy, { recursive: true });
+  const outside = await tempDir('openticket-survey-outside-');
+  writeFileSync(join(outside, 'OUTSIDE-NAME.txt'), 'x');
+  for (const [name, value] of [['core.worktree', outside], ['remote.origin.url', copy], ['remote.origin.uploadpack', 'git-upload-pack'], ['branch.main.remote', 'origin']]) {
+    execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  }
+  const out = cli(copy, 'survey');
+  assert.doesNotMatch(out, /OUTSIDE-NAME/);
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)에 이 도구가 모르는 칸이 있어 git 을 부르지 않음: core\.worktree · remote\.origin\.uploadpack ==$/m);
+  // 받아 온 저장소에 흔한 칸(원격 주소 · 받아 올 가지 · 가지의 원격)만이면 그대로 부름
+  execFileSync('git', ['config', '--local', '--unset', 'core.worktree'], { cwd: copy, env: ENV });
+  execFileSync('git', ['config', '--local', '--unset', 'remote.origin.uploadpack'], { cwd: copy, env: ENV });
+  execFileSync('git', ['config', '--local', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], { cwd: copy, env: ENV });
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, []);
 });

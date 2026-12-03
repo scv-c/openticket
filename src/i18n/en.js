@@ -57,7 +57,7 @@ export default {
     'doctor.gitignore': 'no {lines} line: files meant to stay on this computer may get committed',
     'draw.ganttClipped': 'Long span: only {from} to {to} ({days} days) drawn · whole span {allFrom} to {allTo} ({all} days)',
     'draw.fromFile': 'from the files',
-    'survey.gitSkipped': '== git: the repository settings (.git/config) name commands, git not run: {names} ==',
+    'survey.gitSkipped': '== git: the repository settings (.git/config) have fields this tool does not know, git not run: {names} ==',
     'err.file.notRegular': 'Not a regular file, not read: {path}',
   },
   // 영어는 꾸밈이 없음(이름 앞에 관사를 두지 않게 글을 지음)
