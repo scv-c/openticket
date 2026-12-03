@@ -317,7 +317,7 @@ test('역할 줄의 이름은 한 줄로 펴서 12자까지(못 넣는 글자는
       res.on('data', (chunk) => (text += chunk)).on('end', () => resolve(text.trim().split('\n')));
     }));
     const closing = 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait';
-    assert.deepEqual(await first('plan'), ['openticket role: 기획자(plan) ·…(plan) · 하는 일: 기획', closing]);
+    assert.deepEqual(await first('plan'), ['openticket role: 기획자（plan） ·…(plan) · 하는 일: 기획', closing]);
     assert.deepEqual(await first('web'), [
       'openticket role: 웹 openticke…(web) · 역할 정의 team-web-dev',
       'openticket role: 서버 opentick…(server) · 이 대화가 대신 받음 · 역할 정의 team-server-dev',

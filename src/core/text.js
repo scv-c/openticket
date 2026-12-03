@@ -64,6 +64,16 @@ export const lineText = (value, size = Infinity) => {
 };
 
 /**
+ * 깨운 줄 · 역할 줄 · 훅 글에 싣는 보드 설정 · 티켓 파일의 이름 · 제목 · 칸 이름: lineText 로 size 자까지, 큰따옴표 꼴은 작은따옴표로,
+ * 괄호는 전각 괄호로(사람의 말 꼴 `: "…" (ask: …)` 을 이 글로 지어내지 못하게. 파일의 값은 그대로)
+ * @param {*} value
+ * @param {number} size 글자 수(이름 · 칸 이름 12, 제목 40)
+ * @returns {string}
+ */
+const QUOTES = /["\u201C-\u201F\u2033\u301D\u301E\uFF02]/g;
+export const nameText = (value, size) => lineText(value, size).replace(QUOTES, "'").replaceAll('(', '\uFF08').replaceAll(')', '\uFF09');
+
+/**
  * 줄에 실을 번호(참여자 · 역할): 번호 꼴(forms.js 의 isId)이면 그대로, 아니면 '-'(손으로 고친 설정의 번호가 줄의 다른 토막처럼 읽히지 않게).
  * @param {*} id
  * @returns {string}

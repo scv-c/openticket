@@ -6,7 +6,7 @@ import { aboutText, harnessText, hostOf, personOf, rolesHeardBy } from '../core/
 import { fromFileRequest, listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
-import { idText, lineText, printText } from '../core/text.js';
+import { idText, lineText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import { findBoard, loadBoard } from '../store/board.js';
@@ -40,13 +40,14 @@ function hookInput() {
   }
 }
 
-// 쌓인 글(규격 Ⅴ-1 의 보드 답 waiting 과 같은 셈): 자기 대화도 맡은 대화도 깨어 있지 않은 역할 앞에 남은 사람의 글. "디자이너 1건(대화 없음)", 쉬는 대화가 있으면 (쉬는 중)
+// 쌓인 글(규격 Ⅴ-1 의 보드 답 waiting 과 같은 셈): 자기 대화도 맡은 대화도 깨어 있지 않은 역할 앞에 남은 사람의 글. "디자이너 1건(대화 없음)", 쉬는 대화가 있으면 (쉬는 중).
+// 역할 이름은 역할 줄과 같이 줄에 싣는 꼴로 12자까지
 function piledText(state) {
   const at = localStamp(new Date());
   return Object.entries(waitingOf(state)).filter(([, n]) => n).flatMap(([role, n]) => {
     const talks = [role, hostOf(state.config, role)].filter(Boolean).map((id) => talkOf(state, id, at));
     if (talks.some((talk) => talk === 'listening' || talk === 'writing')) return [];
-    return [`${personOf(state.config, role)?.name ?? role} ${n}건(${talks.includes('resting') ? '쉬는 중' : '대화 없음'})`];
+    return [`${nameText(personOf(state.config, role)?.name ?? idText(role), 12)} ${n}건(${talks.includes('resting') ? '쉬는 중' : '대화 없음'})`];
   }).join(', ');
 }
 
@@ -80,7 +81,7 @@ export async function promptText(flags = {}) {
   const reports = unseenReports(state, 'me');
   const piled = piledText(state);
   const now = [
-    seen && `사람이 보는 티켓 ${seen.id} ${clip(seen.title, 20)}(${ago(state.pointer.me.at)})`,
+    seen && `사람이 보는 티켓 ${seen.id} ${nameText(typeof seen.title === 'string' ? seen.title : '', 20)}(${ago(state.pointer.me.at)})`,
     `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((t) => (role ? t.id : `${t.id} ${idText(t.owner)}`)).join(', '), 60) || '없음'}`.trim(),
     `사람 차례 ${myTurn(requests, 'me').length}건${role ? ` · ${role} 차례 ${myTurn(requests, [role, ...rolesHeardBy(config, role)]).length}건` : ''}`,
     reports.length && `새로 끝난 일 ${reports.length}건(${clip(reports.map((r) => r.ticket).join(', '), 30)})`,
@@ -92,7 +93,7 @@ export async function promptText(flags = {}) {
   return printText([
     `Open ticket: 이 프로젝트는 ${lineText(basename(dir))}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
     firstOf(config, 'review') ? t('hook.ruleReview') : t('hook.ruleDone'),
-    notes.length && clip(TEXT.role(`${lineText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
+    notes.length && clip(TEXT.role(`${nameText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
     `지금: ${now.filter(Boolean).join(' · ')}`,
   ].filter(Boolean).join('\n'));
 }

@@ -3,7 +3,7 @@ import { DATE_NAMES, changesText, monthDay } from './dates.js';
 import { isTicketId } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
-import { idText, lineText, oneLine } from './text.js';
+import { idText, nameText, oneLine } from './text.js';
 import { firstOf, statusName } from './statuses.js';
 
 const FIELD_NAMES = {
@@ -207,17 +207,17 @@ const TEXT = {
 };
 
 // 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂 · 역할 정의 · 하는 일.
-// 역할 정의는 이름 꼴(harnessOf)일 때만 그 이름을 찍고, 아니면(손으로 적은 기록 등) 바뀌었다고만
+// 역할 정의는 이름 꼴(harnessOf)일 때만 그 이름을 찍고, 아니면(손으로 적은 기록 등) 바뀌었다고만. 이름은 줄에 싣는 꼴(nameText)로 12자까지
 function peopleChanges([before, after]) {
-  const nameOf = (id) => after.find((p) => p.id === id)?.name ?? id;
+  const nameOf = (id) => nameText(after.find((p) => p.id === id)?.name ?? idText(id), 12);
   return after.flatMap((p) => {
     const old = before.find((b) => b.id === p.id);
-    const who = `${p.name}(${p.id})`;
+    const who = `${nameText(p.name, 12)}(${idText(p.id)})`;
     if (!old) return [`더함 ${who}`];
     if (!old.handover && p.handover) return [`뺌 ${who} → ${nameOf(p.handover)}`];
     return [
       old.handover && !p.handover && `다시 더함 ${who}`,
-      old.name !== p.name && `이름 ${old.name} → ${who}`,
+      old.name !== p.name && `이름 ${nameText(old.name, 12)} → ${who}`,
       (old.host ?? null) !== (p.host ?? null) && (p.host ? `맡김 ${who} → ${nameOf(p.host)}` : `맡김 풂 ${who}`),
       (old.harness ?? null) !== (p.harness ?? null) && (!p.harness ? TEXT.harnessCleared(who)
         : harnessOf(p.harness) ? TEXT.harnessSet(who, harnessOf(p.harness)) : TEXT.harnessChanged(who)),
@@ -254,13 +254,14 @@ export function eventLine(event, state) {
   }
 }
 
-// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 이름은 한 줄로 편 것, 모르는 번호는 번호 꼴이 아니면 -
+// 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 모르는 번호는 번호 꼴이 아니면 -.
+// 지금 설정 · 티켓 파일에서 가져오는 이름 · 칸 이름(12자) · 제목(40자)은 줄에 싣는 꼴(nameText): 그 글로 사람의 말 꼴을 지어내지 못하게
 function fullLine(event, state) {
-  const name = (id) => lineText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? '없음' : idText(id)));
-  const title = state.tickets[event.ticket]?.title ?? event.ticket;
+  const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? '없음' : idText(id)), 12);
+  const title = nameText(state.tickets[event.ticket]?.title ?? event.ticket, 40);
   const d = event.data ?? {};
   // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
-  const column = (id) => statusName(state.config, id);
+  const column = (id) => nameText(statusName(state.config, id), 12);
   const first = (kind) => column(firstOf(state.config, kind));
   // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자.
   // 끝 괄호는 영어 열쇠 ask · note 로 시작(AI 는 이 낱말로 물음과 알림을 가름, 뒤의 글은 읽는 글)
@@ -293,7 +294,7 @@ function fullLine(event, state) {
     'ticket.rejected': () => `${title} 반려(${d.from ? column(d.from) : first('review')} → ${d.to ? column(d.to) : first('doing')})${d.reason ? `: "${d.reason}"` : ''}`,
     'config.changed': () => `설정 바꿈: ${[
       d.approveDone && `확인 방식 ${d.approveDone.join(' → ')}`,
-      d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => s.name).join(' · ')).join(' → ')}`,
+      d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => nameText(s.name, 12)).join(' · ')).join(' → ')}`,
       d.people && `참여자 ${peopleChanges(d.people).join(', ')}`,
     ].filter(Boolean).join(', ')}`,
   };
