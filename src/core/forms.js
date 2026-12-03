@@ -6,8 +6,9 @@ export const isDay = (value) => {
   const time = Date.parse(`${value}T00:00:00Z`);
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
 };
-// 시각: ISO 8601, 초까지에 시차(+09:00 · Z). 손으로 적은 소수 초도 받음
-export const isStamp = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.test(value);
+// 시각: ISO 8601, 초까지에 시차(+09:00 · Z)이고 날짜로 읽히는 값(13월 같은 것은 틀림). 손으로 적은 소수 초도 받음
+export const isStamp = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.test(value)
+  && !Number.isNaN(Date.parse(value));
 export const isTicketId = (value) => typeof value === 'string' && /^[MT]-\d+$/.test(value);
 // 1 이상의 정수: 댓글 · 그림 번호, 답글이 가리키는 번호
 export const isCount = (value) => Number.isInteger(value) && value > 0;

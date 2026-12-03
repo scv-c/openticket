@@ -111,6 +111,16 @@ test('run/: 배열이 아닌 듣는 대화 · null 이 든 목록 · 앞날의 �
     assert.match(text, /^openticket #1 comment\.added T-12 me@browser :: 나 → 기획자: "사람의 물음"/m, JSON.stringify(listeners));
     assert.equal(board.listeners.some((l) => l.session === 'ghost' && l.state !== 'resting'), false);
   }
+  // since 가 날짜로 읽히지 않는 줄(바꾸다 오류가 나는 객체, 글, 13월)은 그 줄만 버리고 뜸
+  const { dir } = await sampleBoard();
+  const odd = [{ toString: 1, valueOf: 1 }, 'x', '2026-13-45T00:00:00+09:00', 5].map((since, i) => ({ session: `S-${i}`, as: 'plan', mode: 'once', state: 'resting', since }));
+  writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify([...odd, { session: 'S-ok', as: 'plan', mode: 'once', state: 'resting', since: '2026-12-03T10:00:00+09:00' }]));
+  const { result: server } = await quiet(() => startServer({ dir, port: 0 }));
+  try {
+    assert.deepEqual(server.state.listeners.map((l) => l.session), ['S-ok']);
+  } finally {
+    await server.close();
+  }
   assert.equal(listenerState({ state: 'writing', since: '2099-01-01T00:00:00+09:00' }, '2026-12-03T11:00:00+09:00'), 'resting');
   assert.equal(listenerState({ state: 'writing', since: '2026-12-03T10:58:00+09:00' }, '2026-12-03T11:00:00+09:00'), 'writing');
 });
