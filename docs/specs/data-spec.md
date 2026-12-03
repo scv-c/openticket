@@ -50,6 +50,7 @@ src/core/     규칙: 날짜, 단계, 상태, 알림 판단, 요청 셈, 이벤�
 src/store/    저장: 폴더 배치, 티켓과 댓글 파일 문법, 원자적 쓰기, 기록 덧붙이기, 잠금 | 모름: 규칙의 뜻
 src/server/   전달(HTTP): 주소, 화면 실시간 줄(SSE), 기다리기, 대기자 목록 | 모름: 파일 문법(store 를 거침)
 src/cli/      전달(명령줄): 인자, 출력 모양, 그릴 재료, 서버 찾기, 서버가 없을 때 직접 쓰기 | 모름: 파일 문법
+src/i18n.js · src/i18n/   글: 언어마다 한 파일(<언어>.js 의 글과 조사 같은 규칙), 글 찾기 t(열쇠, 값, 언어), 보드의 언어 langOf | 모름: 파일, HTTP, 명령줄
 web/          화면: 빌드 없는 정적 파일(index, detail, gantt, people 의 html 과 app.js, style.css) | 아는 것은 주소와 JSON 뿐
 skills/openticket/   AI 용 안내(SKILL.md, references/, evals/). init 이 evals/ 를 빼고 프로젝트의 .claude/skills/openticket/ 로 복사 | 아는 것은 명령 이름과 출력뿐
 test/         node:test. 소스와 같은 이름 + .test.js. 소스 파일은 kebab-case .js, 함수 camelCase, 상수 UPPER_SNAKE
@@ -103,6 +104,9 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
 - `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1). 쓰기 요청에 든 글 하나도 이 한도까지(넘으면 `too_large`, 서버 없이 쓰는 명령도 같음)
 - 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
 - `sample`: 시연 보드(`init --sample`)만 `true`(티켓 · 댓글 · 역할이 보여 주려고 지어낸 것이라는 표시). 보드 답에 싣고 명령 `config` 가 첫 줄로 알림. 칸이 없으면 `false`
+- `lang`(선택): 보드의 언어, 언어 번호(BCP 47 꼴: `ko`, `en`). 화면 · 명령 · 훅 · 깨운 줄 · 오류가 이 언어를 따름. 적힌 값은 고치지 않고 보일 언어는 읽을 때 셈: 칸이 없거나 `null` 이면 `ko`(이 칸이 생기기 전의 보드), 지원 언어와 같으면 그것, 아니면 맨 앞 언어 낱말(`-` 앞, 소문자)이 같은 것(`ko-KR` → `ko`), 그 밖(목록 밖의 값, 글이 아닌 값)은 `en`
+  - 목록 밖의 값(남이 건넨 보드, 더 새 도구가 적은 `zh-Hans` 등)은 영어로 보이되 값은 그대로 둠(다른 설정을 바꿔 다시 쓸 때도). 보드 점검이 문제 하나로 알림: `invalid_field`, 자리 `config.json`, 받은 값을 한 줄로 다듬어 20자까지 넣은 글(그 보드의 언어라 영어: `Unknown language: zh-Hans. Shown in English`, 한국어 글은 `모르는 언어: zh-Hans. 영어로 보여요`). 설정 검사에는 넣지 않음(서버가 그대로 뜸)
+  - 지금 판의 도구는 읽기만 함: 새 보드에 적지 않고 바꾸는 명령 · 화면도 아직 없음(손으로 적은 값을 읽음). 새 보드의 기본 이름(칸 넷, 마일스톤, 나, 옛 역할 넷)도 아직 한국어
 - `config.local.json`(git 뺌): `{ "defaultSession": null, "defaultMode": "session", "llmCommand": null, "apiUrl": null, "port": 4519 }`. 포트를 쓰고 있으면 다음 빈 포트, 실제 값은 `run/server.json`. `port` 는 0~65535 의 정수(아니면 기본값 4519 로 읽음)이고, 서버는 늘 `127.0.0.1` 에서만 들음
 - `defaultMode`: `session`(듣는 세션에 알림), `llm`(`llmCommand` 를 실행하고 봉투 JSON 을 표준 입력으로), `api`(`apiUrl` 로 봉투 JSON 을 POST). 비밀값 칸은 두지 않음
   - `llm` · `api` 는 사람이 보드 폴더 밖에서 허락했을 때만 씀: `serve --allow-delivery`, 또는 환경 변수 `OPENTICKET_ALLOW_DELIVERY=1`(서버 없이 치는 명령 · 미리보기 설정). 이 파일은 남이 건넨 보드 폴더에도 들어 있을 수 있어서
@@ -288,7 +292,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 | 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |
 |---|---|---|
-| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
+| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, lang, tickets: [카드], pointer, listeners, waiting, delivery, myTurnCount, reportCount, lastSeq, check}` |
 | `GET /api/tickets/<id>` | 티켓 한 장 | → 티켓(Ⅳ-2) |
 | `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?}` → 티켓 |
 | `POST /api/imports` | 들여오기(명령 `import`): 여러 장을 한 번에 | `[초안]` → `{created, changes}` |
@@ -310,6 +314,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 - `confirm` 은 사람이 받아들인 알림 종류의 목록(`["shrinkOutside", "cascadeDates"]`), `dryRun: true` 는 쓰지 않고 `changes` 만 돌려받기(확인 검사는 그대로 해서 `needs_confirm` 도 옴). `needs_confirm` 의 `details.kinds` 에는 아직 확인이 필요한 종류만 담음. 댓글의 `intent` · `to` 가 빠지면 `note` · `[]`
 - 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠
+- 보드 답의 `lang` 은 보일 언어(Ⅳ-1 의 셈을 거친 지원 언어 하나. 적힌 값이 아님). 이 칸이 없는 답(옛 서버)은 `ko` 로 봄
 - 보드 답의 `delivery` 는 `{defaultSession, defaultMode}`: `config.local.json` 의 기본 대화와 기본 방식 가운데 서버가 쓰는 값(Ⅴ-3. 허락이 없으면 `defaultMode` 는 `session`, `llm` · `api` 인 `defaultSession` 은 null). 화면이 "이 글이 어디에 닿는지"를 서버와 같은 차례로 셈하는 재료. `llmCommand` · `apiUrl` · `port` 는 화면으로 내보내지 않음
 - 보드 답의 `waiting` 은 `{역할: 수}`: 빠지지 않은 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만, 뺀 역할 몫은 넘겨받은 역할에 셈). 담당별의 "쌓인 글 n건"
 - 보드 답과 화면 줄 `config` 의 `people` 에는 역할의 `about` · `harness` 가 있으면 그대로 실림(꼴에 맞는 값만, Ⅳ-1). 화면의 보드 설정 · 담당별이 그리는 재료
@@ -342,7 +347,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - 옛 그림 바꾸기는 같은 번호의 `.webp` 를 쓰고 그림 칸의 주소를 고친 뒤 옛 파일을 지움. 바꾸지 못한 것(깨진 티켓, 없는 파일, JPEG · GIF, 한도에 안 듦)은 `failed` 에 까닭과 함께 두고 나머지는 계속함
 - 지금 점검은 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림(`board.checked`)도 갈음(고친 뒤 부르면 화면의 알림이 지워짐)
 - 본 것 표시의 `seq` 는 화면이 보인 새로 끝난 일 가운데 가장 큰 차례 번호. 줄어들지 않음. 번호가 올라가면 화면 줄에 `seen` 을 보냄(기록에는 안 남김)
-- SSE 는 모두 `data: <JSON>` 한 줄이고 `kind` 로 가름: `hello`(`{spec, lastSeq}`), `event`(`{"kind":"event","event":봉투}`), `pointer`(`{"kind":"pointer","pointer":가리키기}`), `listeners`(`{"kind":"listeners","listeners":[…]}`), `config`(`{"kind":"config","config":{levels, statuses, people, notices}}`, 설정이 바뀌면), `seen`(`{"kind":"seen","seen":{"me":61}}`, 본 것 표시가 올라가면. 같은 사람의 다른 탭이 칩을 다시 셈), `error`(`{"kind":"error","error":{code, message, details}}`, 예: `broken_file`, 틀린 `config.json`). 이벤트에만 `id: <seq>` 를 붙임. 다시 붙을 때 보내는 `Last-Event-ID` 다음부터 서버가 다시 보냄. 화면은 머리글을 붙이려고 SSE 를 `fetch` 로 읽고 `Last-Event-ID` 를 직접 보냄
+- SSE 는 모두 `data: <JSON>` 한 줄이고 `kind` 로 가름: `hello`(`{spec, lastSeq}`), `event`(`{"kind":"event","event":봉투}`), `pointer`(`{"kind":"pointer","pointer":가리키기}`), `listeners`(`{"kind":"listeners","listeners":[…]}`), `config`(`{"kind":"config","config":{levels, statuses, people, notices, lang}}`, 설정이 바뀌면), `seen`(`{"kind":"seen","seen":{"me":61}}`, 본 것 표시가 올라가면. 같은 사람의 다른 탭이 칩을 다시 셈), `error`(`{"kind":"error","error":{code, message, details}}`, 예: `broken_file`, 틀린 `config.json`). 이벤트에만 `id: <seq>` 를 붙임. 다시 붙을 때 보내는 `Last-Event-ID` 다음부터 서버가 다시 보냄. 화면은 머리글을 붙이려고 SSE 를 `fetch` 로 읽고 `Last-Event-ID` 를 직접 보냄
 - `/api/wait` · `/api/watch` 는 세션 번호(`X-Openticket-Session`)가 꼭 있어야 하고, Ⅴ-3 의 줄을 글로 보냄(맺는 줄도 서버가 찍음). `?json=1` 이면 봉투 한 줄씩(`application/x-ndjson`), `?since=<n>` 이면 그 번호 다음부터
   - 듣던 중에 끊는 일(듣던 역할이 빠짐, Ⅴ-3)은 두 모양 다 끝 줄 하나가 실패 답과 같은 `{"ok": false, "error": {code, message, details}}`(답의 상태는 이미 200). 명령은 이 줄을 찍지 않고 그 오류로 끝남(Ⅴ-5 의 모양과 종료 코드). 봉투 · 글 줄은 이 꼴로 시작하지 않음
 
@@ -357,7 +362,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음. 문서는 프로젝트 안의 진짜 파일만 읽음(심볼릭 링크는 건너뜀) |
 | `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |
 | `doctor` · `webp <그림 파일>... \| --all` | 보드 점검(고치지 않고 알림. 서버가 떠 있으면 서버가 점검) · PNG 를 WebP 로(옆에 같은 이름의 `.webp`. `--all` 은 보드의 옛 그림을 한 번에) |
-| `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves}`. 옵션이 없으면 지금 칸과 확인 방식을 찍음(시연 보드면 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`, `--json` 은 `{statuses, notices, sample}`) |
+| `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves}`. 옵션이 없으면 지금 칸과 확인 방식을 찍음(시연 보드면 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`, `--json` 은 `{statuses, notices, sample, lang}`, `lang` 은 보일 언어) |
 | `people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] \| rename <번호> <이름> \| host <번호> <역할> \| host <번호> --none \| harness <번호> <이름> \| harness <번호> --none \| about <번호> <글> \| about <번호> --none \| remove <번호> --to <역할>]` | 역할 보기(뺀 역할 빼고 한 줄씩: 자리, 대화 상태 듣는 중 · 적는 중 · 쉬는 중 · 대화 없음 · "OO 대화가 대신 받음", 쌓인 글, 줄 끝에 `역할 정의 <이름>` · `하는 일: <글>`) · 바꾸기(`POST /api/people`). 역할 정의 · 하는 일은 `--none` 으로 지움. 더할 때 역할 정의가 있으면 답 줄에 그 이름(`더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. …`). 같은 값이라 바뀐 것이 없으면 `바뀐 것 없음: 디자인(design)` |
 | `list [--status --owner --level --parent --archived]` · `show <id>` | 티켓 목록 · 한 장(댓글, 그림, 하위 포함). `--status` 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두). `--archived` 는 보관한 것만 |
 | `new <level> <title> [--parent --owner --start --due]` | 만들기 |
@@ -510,4 +515,5 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 판 2 에 더한 칸(판 번호 그대로): `run/server.json` 과 `GET /api/health` 의 `token`(Ⅴ-2). 이 칸이 생기기 전에 뜬 서버의 파일에는 없어서, 도구를 바꾼 뒤에는 떠 있던 서버를 다시 띄워야 명령이 그 서버를 씀
 - 판 2 에 더한 칸(판 번호 그대로): 역할의 하는 일 · 역할 정의(`people[].about` · `harness`, Ⅳ-1), `POST /api/people` 의 action `harness` · `about` 과 까닭 이름 `harness_format` · `about_format`(Ⅴ-1), 명령 `people` 의 옵션과 줄 끝(Ⅴ-2), 듣기 시작할 때의 역할 줄과 보내는 JSON 의 `roles`(Ⅴ-3), 훅 글의 역할 줄. 옛 도구는 두 칸을 모르는 칸으로 두고(다시 쓸 때도 남김) 쓰지 않음
 - 판 2 에 더한 것(판 번호 그대로): AI 가 사람이 읽는 글의 낱말 대신 알아보는 영어 열쇠. 오류 코드 `role_removed`(뺀 역할로 듣기를 걸 때와 듣던 역할이 빠져 끊길 때. 예전에는 걸 때 `bad_request`, 끊길 때 종료 0 의 맺는 줄), 기다리기 · 감시의 오류 한 줄(Ⅴ-1), 댓글 깨운 줄의 끝 괄호 `ask:` · `note:`(Ⅴ-3), `init --json` 의 `ongoing` 과 `people --json` 의 `talk`(Ⅴ-2). 도구를 바꾼 뒤에도 떠 있던 옛 서버는 끊길 때 예전 맺는 줄을 보냄(다시 띄우면 오류 한 줄)
+- 판 2 에 더한 칸(판 번호 그대로): 설정의 `lang`(Ⅳ-1), 보드 답 · 화면 줄 `config` · `config --json` 의 `lang`(Ⅴ-1 · 2). 옛 도구는 모르는 칸이라 무시하고 한국어로 보이며, 다시 쓸 때 칸을 지우지 않음
 - 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1), 상위도 있는 티켓의 번호만(Ⅳ-2. 물려받는 이름이나 번호가 아닌 값은 없는 상위)

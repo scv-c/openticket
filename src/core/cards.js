@@ -1,3 +1,4 @@
+import { langOf } from '../i18n.js';
 import { SPEC } from './tickets.js';
 import { isSession, listenerState, waitingOf } from './events.js';
 import { humanAsks, listRequests, myTurn, unseenReports } from './requests.js';
@@ -93,6 +94,7 @@ export function toCards(state, viewer, archived = false) {
  * waiting: 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 글 수(쌓인 글).
  * sample: 시연 보드(init --sample)면 true. place · command: 보드 폴더의 자리({project, board, path})와 이 컴퓨터에서 이 도구를 부르는
  *   명령의 앞부분. 화면이 모르는 것이라 서버가 뜰 때 state 에 붙인 것을 그대로 실음(파일에는 안 적음).
+ * lang: 보일 언어(langOf: 지원 언어 하나. 적힌 값이 목록 밖이면 en, 칸이 없으면 ko).
  * @param {object} state 보드 한 판
  * @param {string} viewer 읽음 · 내 차례 · 새로 끝난 일을 셀 사람
  * @param {string} at 지금 시각(듣는 대화의 쉬는 중을 셈)
@@ -100,7 +102,7 @@ export function toCards(state, viewer, archived = false) {
  */
 export function boardOf(state, viewer, at) {
   return {
-    spec: SPEC, levels: state.config.levels, statuses: state.config.statuses, people: state.config.people, notices: state.config.notices,
+    spec: SPEC, levels: state.config.levels, statuses: state.config.statuses, people: state.config.people, notices: state.config.notices, lang: langOf(state.config),
     tickets: toCards(state, viewer), pointer: state.pointer,
     listeners: state.listeners.map((l) => ({ ...l, state: listenerState(l, at) })),
     waiting: waitingOf(state),

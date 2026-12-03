@@ -16,6 +16,7 @@ import { importTickets } from '../core/imports.js';
 import { aboutText, changePeople, harnessText, idText, lineText, personOf, rolesHeardBy } from '../core/people.js';
 import { listReports, listRequests } from '../core/requests.js';
 import { localStamp } from '../core/time.js';
+import { langOf, setLang } from '../i18n.js';
 import {
   acquireLock, commit, loadBoard, readConfig, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
 } from '../store/board.js';
@@ -57,6 +58,8 @@ export const COMMAND = `node ${shellWord(fileURLToPath(new URL('../cli/main.js',
  */
 export async function startServer({ dir, port: wanted, allowDelivery = false }) {
   const state = await loadBoard(dir);
+  // 서버의 글(오류, 깨운 줄, 점검)은 이 보드의 언어. 설정이 바뀌면 configChanged 가 다시 고름
+  setLang(langOf(state.config));
   const gate = deliveryGate(state.local, allowDelivery);
   state.local = gate.local;
   if (gate.notice) console.error(gate.notice);
@@ -131,12 +134,14 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     waiter.timer = setTimeout(() => flush(waiter), Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
   }
 
-  // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
+  // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
   // 뺀 역할로 듣던 대화는 오류 한 줄(role_removed, 오류의 모양 그대로. 글에 다시 걸 역할)로 끊음(그 대화의 듣기는 쉬는 중으로).
   // 명령은 이 줄을 찍지 않고 그 오류로 끝남. 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움
   const configChanged = () => {
     const { levels, statuses, people, notices } = state.config;
-    broadcast({ kind: 'config', config: { levels, statuses, people, notices } });
+    const lang = langOf(state.config);
+    setLang(lang);
+    broadcast({ kind: 'config', config: { levels, statuses, people, notices, lang } });
     const handover = (role) => people.find((p) => p.id === role)?.handover;
     for (const waiter of [...waiters.values()].filter((w) => handover(w.as))) {
       waiters.delete(waiter.session);

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { basename, extname } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { langOf, setLang } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { eventLine, talkOf, waitingOf } from '../core/events.js';
@@ -13,7 +14,7 @@ import { askDecision, pickDecision } from '../core/decisions.js';
 import { addImage, sizeText, toWebp } from '../core/images.js';
 import { listRequests } from '../core/requests.js';
 import { localStamp } from '../core/time.js';
-import { loadBoard, readConfig } from '../store/board.js';
+import { findBoard, loadBoard, readConfig } from '../store/board.js';
 import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
@@ -221,7 +222,7 @@ const COMMANDS = {
       const config = conn.base ? await call(conn, flags, 'GET', '/api/board') : await readConfig(conn.dir);
       const sample = config.sample === true;
       return {
-        data: { statuses: config.statuses, notices: config.notices, sample },
+        data: { statuses: config.statuses, notices: config.notices, sample, lang: langOf(config) },
         text: [sample && SAMPLE_LINE, columnsText(config.statuses), modeText(config.notices.approveDone)].filter(Boolean).join('\n'),
       };
     }
@@ -440,6 +441,9 @@ const COMMANDS = {
 
 async function main(argv) {
   const { values: flags, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true });
+  // 글은 찾은 보드의 언어로(보드가 없거나 설정을 못 읽으면 처음 값 ko)
+  const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  if (board) setLang(langOf(await readConfig(board).catch(() => ({}))));
   const [command, ...args] = positionals;
   if (flags.help) return console.log(USAGE);
   const run = COMMANDS[command] ?? fail('bad_request', `모르는 명령: ${command ?? '(없음)'}\n${USAGE}`);

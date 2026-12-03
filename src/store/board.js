@@ -5,22 +5,24 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
 import { cleanPeople } from '../core/people.js';
 import { DEFAULT_STATUSES } from '../core/statuses.js';
+import { t } from '../i18n.js';
 import { formatComment, formatTicket, parseComments, parseTicket } from './ticket-file.js';
 
 // 보드 폴더(규격 Ⅱ-1): config.json, config.local.json, events.jsonl, tickets/, images/, run/
 // 설정 파일에 없는 칸은 이 값으로 읽음. statuses: 상태 칸(기본 넷), notices.approveDone: 끝난 일의 확인 방식(값이 없는 옛 보드는 ask, 지금 동작 그대로)
 // check.everyEdits: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(0 이면 끔). content.maxBytes: 그림 · 티켓 · 댓글 파일 하나의 한도(1MB)
+// 기본 이름(마일스톤 · 나 · 옛 역할 넷)의 정본은 언어 파일이고, 아직 늘 한국어 이름으로 읽고 적음
 export const DEFAULT_CONFIG = {
   spec: 1,
   levels: [
-    { id: 'milestone', name: '마일스톤' }, { id: 'epic', name: 'epic' },
+    { id: 'milestone', name: t('word.level.milestone', {}, 'ko') }, { id: 'epic', name: 'epic' },
     { id: 'feature', name: 'feature' }, { id: 'task', name: 'task' },
   ],
   statuses: DEFAULT_STATUSES,
   people: [
-    { id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' },
-    { id: 'web', name: '웹 개발자', kind: 'ai' }, { id: 'server', name: '서버 개발자', kind: 'ai' },
-    { id: 'legal', name: '법무', kind: 'ai' },
+    { id: 'me', name: t('config.person.me', {}, 'ko'), kind: 'human' }, { id: 'plan', name: t('config.role.plan', {}, 'ko'), kind: 'ai' },
+    { id: 'web', name: t('config.role.web', {}, 'ko'), kind: 'ai' }, { id: 'server', name: t('config.role.server', {}, 'ko'), kind: 'ai' },
+    { id: 'legal', name: t('config.role.legal', {}, 'ko'), kind: 'ai' },
   ],
   notices: { cascadeDates: 'ask', shrinkOutside: 'ask', rejectReason: 'ask', evidenceForReview: 'ask', approveDone: 'ask' },
   wake: { debounceMs: 3000 },
@@ -31,7 +33,7 @@ export const DEFAULT_CONFIG = {
 // people 칸이 없는 옛 설정은 DEFAULT_CONFIG 의 다섯으로 읽음(옛 담당이 이름을 잃지 않게)
 const NEW_BOARD = {
   ...DEFAULT_CONFIG,
-  people: [{ id: 'me', name: '나', kind: 'human' }, { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' }],
+  people: [{ id: 'me', name: t('config.person.me', {}, 'ko'), kind: 'human' }, { id: 'ai', name: 'AI', kind: 'ai', color: 'role-1' }],
   notices: { ...DEFAULT_CONFIG.notices, approveDone: 'notify' },
 };
 export const DEFAULT_LOCAL = { defaultSession: null, defaultMode: 'session', llmCommand: null, apiUrl: null, port: 4519 };

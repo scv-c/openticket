@@ -1,6 +1,8 @@
+import { matchLang, t } from '../i18n.js';
 import { OtError, fail } from './errors.js';
 import { checkDate } from './dates.js';
 import { imageType, sizeText } from './images.js';
+import { lineText } from './people.js';
 import { statusOf } from './statuses.js';
 import { bad, checkConfig, checkParent, isPerson } from './tickets.js';
 
@@ -19,6 +21,9 @@ export function checkBoard(state, files) {
 
   const configProblem = checkConfig(state.config);
   if (configProblem) add('invalid_field', 'config.json', null, configProblem);
+  // 목록 밖의 언어(남이 건넨 보드, 더 새 도구가 적은 값): 보드는 영어로 보이고 값은 그대로. 설정 검사에는 안 넣음(서버가 그대로 뜨게)
+  const { lang } = state.config;
+  if (lang != null && !matchLang(lang)) add('invalid_field', 'config.json', null, t('doctor.langUnknown', { lang: lineText(lang, 20) }));
   for (const [id, broken] of Object.entries(state.broken)) add('broken_file', broken.path, id, broken.message ?? `${broken.line}째 줄의 모양이 틀림`);
 
   // 티켓: 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일
