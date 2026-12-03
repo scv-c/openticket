@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -41,38 +41,40 @@ Open ticket est aussi pensé pour la façon dont de plus en plus de gens travail
 
 # Démarrage rapide
 
-Le tableau de démo est le moyen le plus rapide de l'essayer, puisqu'il est livré avec des tickets d'exemple, quelques commentaires et quatre rôles d'IA déjà configurés. Il vous faut Node 24 ou une version plus récente, ainsi que Claude Code. Open ticket est pris en charge sur macOS, et ses écrans sont pour l'instant en coréen.
+Il vous faut Node 24 ou une version plus récente, ainsi que Claude Code. Open ticket est pris en charge sur macOS, et ses écrans sont pour l'instant en coréen. Commencez par récupérer le code, dans le dossier de votre choix :
 
 ```bash
 git clone https://github.com/scv-c/openticket
+```
+
+Mettez ensuite en place un tableau dans le projet que vous voulez gérer, soit en demandant à Claude Code de le faire, soit à la main. Les deux voies aboutissent au même résultat : un tableau, les rôles que vous avez choisis et une conversation qui reçoit les messages de chaque rôle. Ci-dessous, `<openticket>` désigne le dossier que vous avez cloné, et `openticket` dans une commande est l'abréviation de `node <openticket>/src/cli/main.js` (lancez `npm link` une fois dans ce dossier pour pouvoir taper `openticket` tel quel).
+
+| | Demander à l'IA | Ou le faire vous-même |
+|---|---|---|
+| Créer le tableau | Ouvrez Claude Code dans votre projet (`claude` dans un terminal, ou ouvrez le dossier dans l'application de bureau Claude) et collez :<br>`Lis <openticket>/skills/openticket/SKILL.md et mets en place Open ticket dans ce projet` | Dans votre projet, lancez `openticket init` |
+| L'ouvrir | L'IA lance le serveur du tableau et ouvre le tableau | Lancez `openticket serve` dans votre projet et ouvrez l'adresse qu'il affiche |
+| Rôles | L'IA demande si une seule conversation avec l'IA doit tout prendre en charge ou si vous préférez répartir le travail en rôles, et utilise les noms que vous donnez. Aucun nom n'est fixé à l'avance | Ajoutez chaque rôle sous le nom de votre choix, par exemple `openticket people add design Designer` |
+| Conversations | L'IA écoute dans cette conversation et, pour les rôles que vous ajoutez, soit elle y reçoit leurs messages, soit elle vous aide à ouvrir une conversation pour chacun | Pour chaque rôle, ouvrez Claude Code dans votre projet et collez `Commence à écouter sur le tableau openticket en tant que Designer (design)`, ou confiez ses messages à un rôle déjà à l'écoute avec `openticket people host design ai`. L'écran Personnes (작업자별) montre quels rôles écoutent |
+| Premiers pas | L'IA place sur le tableau une carte intitulée « Open ticket 처음 해 보기 » (essayer Open ticket pour la première fois) et vous guide à travers ses cinq étapes, de la mise de votre travail sur des cartes à une question sur la carte où vous venez de cliquer | Dites « Ouvre le tableau et commence à écouter » dans cette conversation ; sur un tableau qui n'a pas encore de tickets, l'IA propose la même carte |
+
+Quand l'IA ouvre le tableau pour vous, elle utilise un lien qui se termine par `?session=…`. Une session est une conversation ouverte avec l'IA, et, en ouvrant le tableau par ce lien, vous lui indiquez à quelle conversation appartient votre écran, si bien que tout ce que vous y faites et qui ne s'adresse pas à un rôle précis arrive dans cette conversation. L'application de bureau Claude ouvre le lien dans son volet d'aperçu. Dans un terminal, collez-le dans la barre d'adresse de votre navigateur et, si vous le perdez, demandez à l'IA de relancer `openticket url`.
+
+En cas de blocage, ouvrez Claude Code à la racine du dossier `openticket` cloné et collez :
+
+```
+Lis docs/readme/README_fr.md et skills/openticket/SKILL.md, puis aide-moi à mettre en place Open ticket dans mon projet situé à <chemin> et dis-moi où cliquer.
+```
+
+## Voir d'abord les écrans
+
+Pour jeter un coup d'œil avant de connecter une IA, lancez le tableau de démo. Ses tickets, ses commentaires et ses quatre rôles d'IA (un chef de produit, un développeur web, un développeur serveur et un juriste) sont inventés pour la démo. Un tableau dans votre propre projet démarre avec vous et une seule IA, et les autres rôles, c'est à vous de les ajouter et de les nommer.
+
+```bash
 cd openticket
 npm run demo
 ```
 
 `npm run demo` crée le tableau dans `demo/openticket`, puis lance le serveur du tableau dans ce terminal. Gardez ce terminal ouvert (Ctrl+C arrête le serveur) et allez sur <http://127.0.0.1:4519>. Vous devriez voir six cartes réparties en quatre colonnes : « 할 일 », « 진행 중 », « 확인 필요 » et « 끝남 », c'est-à-dire à faire, en cours, à vérifier et terminé. La pastille « 내 차례 » en haut affiche quatre éléments, car la démo commence avec une décision à prendre, deux questions auxquelles répondre et une tâche terminée, T-15, qui attend votre approbation.
-
-## Connecter votre IA
-
-Connectez ensuite une conversation Claude Code pour qu'elle puisse écouter le tableau.
-
-1. Ouvrez un deuxième terminal et allez dans le dossier `demo` du dépôt cloné ; depuis le dossier où vous avez lancé `git clone`, c'est `cd openticket/demo`. Lancez-y Claude Code avec `claude`. Dans l'application de bureau Claude, ouvrez plutôt le dossier `demo`.
-2. Collez cette ligne :
-
-   ```
-   Ouvre le tableau et commence à écouter en tant que chef de produit
-   ```
-
-   La démo a déjà placé le skill Open ticket dans ce dossier, l'IA connaît donc les commandes. Elle voit que le serveur tourne et s'y connecte au lieu d'en lancer un second. Puis elle commence à écouter : elle exécute en arrière-plan une commande qui rend la main dès qu'il se passe quelque chose sur le tableau, et la conversation reste libre pour tout ce que vous voudriez lui demander entre-temps.
-3. L'IA vous donne un lien qui se termine par `?session=…`. Une session est une conversation ouverte avec l'IA, et, en ouvrant le tableau par ce lien, vous lui indiquez à quelle conversation appartient votre écran. Tout ce que vous y faites et qui ne s'adresse pas à un rôle précis, comme une modification sur une carte sans responsable, arrive alors dans cette conversation. L'application de bureau Claude ouvre le lien pour vous dans son volet d'aperçu. Dans un terminal, collez-le dans la barre d'adresse de votre navigateur et, si vous le perdez, demandez à l'IA de relancer `openticket url`.
-4. Sur la carte T-12, « 로그인 화면 기획 » (conception de l'écran de connexion), cliquez sur l'épingle de commentaire, choisissez « 기획자에게 묻기 » (demander au chef de produit) et envoyez `Merci de raccourcir le texte du bouton`.
-
-En moins d'une seconde, la conversation se réveille et se met à rédiger une réponse, qu'elle publie sous votre commentaire sur la carte. Quand vous voyez la réponse à cet endroit et « AI가 듣는 중 » (une IA écoute) en haut à droite du tableau, tout est connecté.
-
-En cas de blocage, ouvrez Claude Code ou un autre agent de code à la racine du dossier `openticket` cloné et collez :
-
-```
-Lis docs/readme/README_fr.md et skills/openticket/SKILL.md, lance la démo d'Open ticket, connecte-toi avec le skill et dis-moi où cliquer.
-```
 
 <br>
 
@@ -145,7 +147,7 @@ Si une modification doit aussi raccourcir d'autres tickets, l'IA vous consulte d
 
 # L'utiliser dans votre projet
 
-Lancez `init` à la racine de votre projet :
+Dans « Démarrage rapide », l'IA lance `init` à votre place. Pour le lancer vous-même, allez à la racine de votre projet :
 
 ```bash
 cd my-project
@@ -159,11 +161,11 @@ Il installe quatre choses et n'écrase jamais ce qui existe déjà, vous pouvez 
 - Une entrée `openticket` dans `.claude/launch.json`, qui permet à l'application de bureau Claude d'ouvrir le tableau dans son volet d'aperçu. L'IA trouve aussi la commande `openticket` grâce à cette entrée, si bien que rien n'a besoin de figurer dans votre PATH.
 - Un hook dans `.claude/settings.json` qui ajoute trois courtes lignes à chaque message que vous envoyez : ce qu'est le tableau, la règle pour y consigner le travail et son état actuel, c'est-à-dire la carte que vous regardez, le travail en cours et le nombre d'éléments qui attendent après vous et après l'IA. C'est ainsi que le travail que vous demandez dans le chat finit dans un ticket, avec l'avancement noté en cours de route et les preuves jointes quand l'IA le remet pour vérification.
 
-`init` laisse tels quels les autres entrées et réglages de ces fichiers. Désactivez certaines parties avec `--no-skill`, `--no-preview` ou `--no-hook`, et ajoutez les tickets de démo avec `--sample`. Ouvrez ensuite Claude Code dans le projet et dites « Ouvre le tableau et commence à écouter ». Pour obtenir un skill plus récent par la suite, supprimez `.claude/skills/openticket/` et relancez `init`.
+`init` laisse tels quels les autres entrées et réglages de ces fichiers. Désactivez certaines parties avec `--no-skill`, `--no-preview` ou `--no-hook`, et ajoutez les tickets et rôles de démo fictifs avec `--sample`. Ouvrez ensuite Claude Code dans le projet et dites « Ouvre le tableau et commence à écouter ». Sur un tableau qui n'a pas encore de tickets, l'IA vous demande d'abord comment vous voulez organiser les rôles, puis vous guide à travers la carte 처음 해 보기. Pour obtenir un skill plus récent par la suite, supprimez `.claude/skills/openticket/` et relancez `init`.
 
 ## Un projet déjà en cours
 
-Dites à l'IA « Mets sur le tableau ce qu'on a fait jusqu'ici ». Elle lit vos docs et votre historique git avec `openticket survey` et vous montre un arbre de brouillons de tickets pour le travail terminé, le travail en cours et la suite. Une fois que vous avez dit oui, elle les ajoute tous d'un coup avec `openticket import`. Les fichiers de votre projet sont seulement lus, jamais modifiés. Si `init` trouve un dépôt git ou des fichiers Markdown à la racine de votre projet, il vous le propose à la fin.
+Dites à l'IA « Mets sur le tableau ce qu'on a fait jusqu'ici ». Elle lit vos docs et votre historique git avec `openticket survey` et vous montre un arbre de brouillons de tickets pour le travail terminé, le travail en cours et la suite. Une fois que vous avez dit oui, elle les ajoute tous d'un coup avec `openticket import`. Les fichiers de votre projet sont seulement lus, jamais modifiés. Si `init` trouve un dépôt git ou des fichiers Markdown à la racine de votre projet, il vous le propose à la fin, et sur un nouveau tableau l'IA le suggère comme l'une des étapes de la carte 처음 해 보기.
 
 ## Git
 
@@ -260,7 +262,7 @@ Dans le dossier `openticket/` de votre projet, sous forme de fichiers Markdown e
 
 <details><summary>Que dois-je voir après <code>init</code> ?</summary>
 
-Un tableau vide avec les mêmes quatre colonnes que la démo. Demandez à l'IA de les renommer ou d'en changer le nombre, et créez le premier ticket en disant à l'IA « crée un ticket » ou avec `openticket new task "<title>"`.
+Un tableau vide avec les mêmes quatre colonnes que la démo, où il n'y a que vous et un rôle d'IA. Quand vous dites ensuite « Ouvre le tableau et commence à écouter » dans Claude Code, l'IA vous demande comment vous voulez organiser les rôles et ajoute la carte 처음 해 보기. Demandez à l'IA de renommer les colonnes ou d'en changer le nombre.
 </details>
 
 <details><summary>Comment changer de port ?</summary>
@@ -290,7 +292,7 @@ Ce que vous faites est quand même enregistré et attend le rôle auquel il est 
 
 <details><summary>Plusieurs rôles d'IA peuvent-ils travailler en même temps ?</summary>
 
-Oui. Un nouveau tableau démarre avec vous et un rôle d'IA. Ajoutez-en avec `openticket people add` et, si un rôle ne doit pas avoir sa propre conversation, confiez ses messages à la conversation d'un autre rôle avec `openticket people host`. Chaque conversation écoute au nom d'un rôle et reçoit ce qui est adressé à ce rôle. Le tableau de démo est fourni avec quatre rôles : un chef de produit, un développeur web, un développeur serveur et un juriste.
+Oui. Un nouveau tableau démarre avec vous et un rôle d'IA, et c'est à vous d'ajouter et de nommer les autres, en le demandant à l'IA ou avec `openticket people add`. Un rôle est un nom sur le tableau : il ne reçoit du travail que lorsqu'une conversation écoute sous ce rôle, ou que la conversation d'un autre rôle prend en charge ses messages avec `openticket people host`. Open ticket n'ouvre jamais de conversation de lui-même. Chaque conversation écoute au nom d'un rôle et reçoit ce qui est adressé à ce rôle. Les quatre rôles du tableau de démo, un chef de produit, un développeur web, un développeur serveur et un juriste, sont inventés pour la démo.
 </details>
 
 <details><summary>Puis-je importer depuis Notion ou Jira ?</summary>

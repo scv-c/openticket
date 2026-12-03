@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob ef9a996d8a7168a37bf882ff9a16493dcfbca4b1 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -41,38 +41,40 @@ AI에게 역할을 나눠 맡기거나 개인용 AI 환경을 꾸려 쓰는 사�
 
 # 바로 해 보기
 
-예시 티켓과 댓글, AI 역할 넷이 미리 들어 있는 시연 보드로 해 보는 게 가장 빨라요. Node 24 이상과 Claude Code가 있어야 하고, 지원하는 환경은 macOS예요.
+Node 24 이상과 Claude Code가 있어야 하고, 지원하는 환경은 macOS예요. 먼저 코드를 아무 폴더에나 받아요.
 
 ```bash
 git clone https://github.com/scv-c/openticket
+```
+
+그다음 관리할 프로젝트에 보드를 만들어요. AI에게 시켜도 되고 직접 해도 돼요. 어느 쪽이든 끝나면 보드와 내가 정한 역할, 그리고 역할마다 그 글을 받는 대화가 생겨요. 아래에서 `<openticket>`은 받은 폴더이고, 명령의 `openticket`은 `node <openticket>/src/cli/main.js`를 줄인 거예요(그 폴더에서 `npm link`를 한 번 치면 그대로 쳐도 돼요).
+
+| | AI에게 시키기 | 직접 하기 |
+|---|---|---|
+| 보드 만들기 | 내 프로젝트에서 Claude Code를 열고(터미널에서 `claude`, 또는 Claude 데스크톱 앱에서 그 폴더를 열기) 이렇게 붙여 넣어요.<br>`<openticket>/skills/openticket/SKILL.md를 읽고 이 프로젝트에 Open ticket 보드를 만들어 줘` | 내 프로젝트에서 `openticket init`을 쳐요 |
+| 보드 열기 | AI가 보드 서버를 띄우고 보드를 열어요 | 내 프로젝트에서 `openticket serve`를 치고 찍힌 주소를 열어요 |
+| 역할 | AI가 이 대화 하나로 다 받을지 역할을 나눌지 묻고, 내가 말한 이름 그대로 써요. 미리 정해 둔 이름은 없어요 | 내가 지은 이름으로 역할을 더해요. 예: `openticket people add design 디자이너` |
+| 대화 | AI는 이 대화에서 듣고, 더한 역할의 글은 이 대화가 대신 받거나 역할마다 대화를 여는 것을 도와요 | 역할마다 내 프로젝트에서 Claude Code를 열고 `openticket 보드에서 디자이너(design)로 듣기 시작해`를 붙여 넣어요. 듣고 있는 역할이 대신 받게 하려면 `openticket people host design ai`예요. 어느 역할이 듣고 있는지는 작업자별 화면에 보여요 |
+| 처음 해 보기 | AI가 보드에 "Open ticket 처음 해 보기" 카드를 넣고 다섯 단계를 하나씩 이끌어요. 내 일을 카드에 올리는 것부터 방금 누른 카드를 "이거"로 가리켜 말하는 것까지예요 | 그 대화에 "보드 띄우고 듣기 시작해"라고 하면, 티켓이 아직 없는 보드에서는 AI가 같은 카드를 권해요 |
+
+AI가 보드를 열 때는 `?session=…`으로 끝나는 주소를 써요. 세션은 열려 있는 AI 대화 하나를 말하고, 이 주소로 보드를 열면 내 화면이 어느 대화의 것인지 보드가 알게 돼요. 그래서 어느 역할에게 갈지 정해지지 않은 일은 그 대화가 받아요. Claude 데스크톱 앱에서는 미리보기 창이 이 주소를 알아서 열고, 터미널이라면 브라우저 주소창에 붙여 넣으면 돼요. 주소를 놓쳤으면 AI에게 `openticket url`을 다시 쳐 달라고 해요.
+
+막히면 받은 `openticket` 폴더의 맨 위에서 Claude Code를 열고 이 줄을 붙여 넣어요.
+
+```
+docs/readme/README_ko.md와 skills/openticket/SKILL.md를 읽고, <경로>에 있는 내 프로젝트에 Open ticket을 설치하도록 도와준 뒤 내가 무엇을 누르면 되는지 알려 줘.
+```
+
+## 화면부터 보기
+
+AI를 잇기 전에 화면부터 둘러보고 싶으면 시연 보드를 띄워요. 시연 보드의 티켓과 댓글, AI 역할 넷(기획자, 웹 개발자, 서버 개발자, 법무)은 보여 드리려고 지어낸 예시예요. 내 프로젝트의 보드는 나와 AI 하나로 시작하고, 역할은 내가 이름을 지어 더해요.
+
+```bash
 cd openticket
 npm run demo
 ```
 
 `npm run demo`는 `demo/openticket`에 보드를 만들고 이 터미널에서 보드 서버를 띄워요. 서버가 도는 동안 이 터미널은 켜 두고(끌 때는 Ctrl+C), 브라우저로 <http://127.0.0.1:4519>를 열어요. 할 일, 진행 중, 확인 필요, 끝남 칸 넷에 카드 여섯 장이 보이면 된 거예요. 맨 위의 "내 차례" 칩에는 4건이 떠 있을 텐데, 시연 보드에 내가 정할 것 하나, 내가 답할 물음 둘, 내 승인을 기다리는 끝난 일(T-15) 하나가 미리 들어 있어서 그래요.
-
-## AI와 잇기
-
-이제 보드를 들을 Claude Code 대화를 이어요.
-
-1. 터미널을 하나 더 열고 받은 폴더 안의 `demo` 폴더로 가요. `git clone`을 친 폴더에서라면 `cd openticket/demo`예요. 거기서 `claude`로 Claude Code를 열어요. Claude 데스크톱 앱이라면 `demo` 폴더를 열면 돼요.
-2. 이 한 줄을 붙여 넣어요.
-
-   ```
-   보드 띄우고 기획자로 듣기 시작해
-   ```
-
-   시연이 이 폴더에 Open ticket 스킬을 미리 깔아 두어서 AI는 명령을 이미 알아요. 서버가 떠 있는 것을 보면 새로 띄우지 않고 그 서버에 붙은 뒤 듣기 시작해요. 듣는 동안 AI는 보드에 무슨 일이 생기면 바로 끝나는 명령을 뒤에서 돌려 두기 때문에, 그사이에도 그 대화에 다른 것을 물어볼 수 있어요.
-3. AI가 `?session=…`으로 끝나는 주소를 알려 줘요. 세션은 열려 있는 AI 대화 하나를 말하고, 이 주소로 보드를 열면 내 화면이 어느 대화의 것인지 보드가 알게 돼요. 그러면 담당이 없는 카드를 고친 일처럼 어느 역할에게 갈지 정해지지 않은 일은 이 대화가 받아요. Claude 데스크톱 앱에서는 미리보기 창이 이 주소를 알아서 열고, 터미널이라면 브라우저 주소창에 붙여 넣으면 돼요. 주소를 놓쳤으면 AI에게 `openticket url`을 다시 쳐 달라고 해요.
-4. T-12 카드 "로그인 화면 기획"의 댓글 핀을 눌러 "기획자에게 묻기"를 고르고 `버튼 글만 줄여 주세요`를 보내요.
-
-1초 안에 대화가 깨어나 답을 쓰기 시작하고, 다 쓴 답은 그 카드의 내 댓글 아래에 달려요. 거기에 답이 보이고 보드 오른쪽 위에 "AI가 듣는 중"이 떠 있으면 모두 이어진 거예요.
-
-막히면 받은 `openticket` 폴더의 맨 위에서 Claude Code나 다른 코딩 에이전트를 열고 이 줄을 붙여 넣어요.
-
-```
-docs/readme/README_ko.md와 skills/openticket/SKILL.md를 읽고 Open ticket 시연을 띄운 뒤, 스킬로 너를 이어 놓고 내가 무엇을 누르면 되는지 알려 줘.
-```
 
 <br>
 
@@ -145,7 +147,7 @@ AI는 일을 마치면 근거, 곧 무엇을 확인했고 무엇을 확인하지
 
 # 내 프로젝트에 쓰기
 
-내 프로젝트의 맨 위에서 `init`을 돌려요.
+바로 해 보기에서는 AI가 `init`을 대신 돌려요. 직접 돌리려면 내 프로젝트의 맨 위에서 이렇게 해요.
 
 ```bash
 cd 내-프로젝트
@@ -159,11 +161,11 @@ node <openticket 저장소>/src/cli/main.js init
 - `.claude/launch.json`의 `openticket` 항목: Claude 데스크톱 앱이 미리보기 창에 보드를 여는 설정이에요. AI도 이 항목에서 `openticket` 명령이 있는 곳을 찾으니, PATH에 따로 올려 둘 필요가 없어요.
 - `.claude/settings.json`의 훅: 내가 보내는 말마다 짧은 세 줄을 붙여요. 보드가 무엇인지, 보드에 일을 적는 규칙, 그리고 지금 상태(내가 보고 있는 카드, 하는 중인 일, 나와 AI를 각각 기다리는 일의 수)예요. 그래서 대화로 시킨 일도 티켓에 적히고 하는 동안 진행이 남고, 끝나면 AI가 근거를 붙여 확인 필요로 올려요.
 
-두 설정 파일의 다른 항목은 `init`이 건드리지 않아요. 원하지 않는 것은 `--no-skill`, `--no-preview`, `--no-hook`으로 끄고 시연용 티켓은 `--sample`로 넣어요. 그다음 그 프로젝트에서 Claude Code를 열고 "보드 띄우고 듣기 시작해"라고 말하면 돼요. 나중에 스킬을 새 버전으로 바꾸려면 `.claude/skills/openticket/`을 지우고 `init`을 다시 돌려요.
+두 설정 파일의 다른 항목은 `init`이 건드리지 않아요. 원하지 않는 것은 `--no-skill`, `--no-preview`, `--no-hook`으로 끄고, 지어낸 시연용 티켓과 역할은 `--sample`로 넣어요. 그다음 그 프로젝트에서 Claude Code를 열고 "보드 띄우고 듣기 시작해"라고 말하면 돼요. 티켓이 아직 없는 보드라면 AI가 먼저 역할을 어떻게 둘지 묻고, 처음 해 보기 카드로 이끌어요. 나중에 스킬을 새 버전으로 바꾸려면 `.claude/skills/openticket/`을 지우고 `init`을 다시 돌려요.
 
 ## 이미 진행 중인 프로젝트라면
 
-AI에게 "지금까지 한 일을 보드로 옮겨 줘"라고 해요. AI가 `openticket survey`로 문서와 git 이력을 읽고, 끝난 일과 하는 중인 일, 앞으로 할 일을 초안 티켓 트리로 보여 줘요. 좋다고 하면 `openticket import`로 한 번에 넣어요. 프로젝트 파일은 읽기만 하고 바꾸지 않아요. `init`도 프로젝트 맨 위에서 git 저장소나 마크다운 파일을 찾으면 끝날 때 이 방법을 알려 줘요.
+AI에게 "지금까지 한 일을 보드로 옮겨 줘"라고 해요. AI가 `openticket survey`로 문서와 git 이력을 읽고, 끝난 일과 하는 중인 일, 앞으로 할 일을 초안 티켓 트리로 보여 줘요. 좋다고 하면 `openticket import`로 한 번에 넣어요. 프로젝트 파일은 읽기만 하고 바꾸지 않아요. `init`도 프로젝트 맨 위에서 git 저장소나 마크다운 파일을 찾으면 끝날 때 이 방법을 알려 주고, 새 보드에서는 AI가 처음 해 보기의 한 단계로 이것을 권해요.
 
 ## git
 
@@ -260,7 +262,7 @@ Node 24 이상, 코드를 받을 git, AI 쪽을 맡을 Claude Code가 있으면 
 
 <details><summary><code>init</code> 뒤에 무엇이 보이면 된 건가요?</summary>
 
-시연과 같은 칸 넷이 있는 빈 보드예요. 칸의 이름과 개수는 AI에게 말해 바꾸고, 첫 티켓은 AI에게 "티켓 만들어"라고 하거나 `openticket new task "<제목>"`으로 만들어요.
+시연과 같은 칸 넷이 있는 빈 보드이고, 보드에는 나와 AI 역할 하나뿐이에요. 그다음 Claude Code에서 "보드 띄우고 듣기 시작해"라고 하면 AI가 역할을 어떻게 둘지 묻고 처음 해 보기 카드를 넣어요. 칸의 이름과 개수는 AI에게 말해 바꿔요.
 </details>
 
 <details><summary>포트를 바꾸려면요?</summary>
@@ -290,7 +292,7 @@ Node 24 이상, 코드를 받을 git, AI 쪽을 맡을 Claude Code가 있으면 
 
 <details><summary>AI 역할 여럿이 함께 일할 수 있나요?</summary>
 
-네. 새 보드는 나와 AI 역할 하나로 시작해요. 역할은 `openticket people add`로 추가하고, 따로 대화를 두지 않을 역할의 글은 `openticket people host`로 다른 역할의 대화에 맡겨요. 대화 하나가 역할 하나로 듣고, 그 역할에게 온 것을 받아요. 시연 보드에는 기획자, 웹 개발자, 서버 개발자, 법무 네 역할이 있어요.
+네. 새 보드는 나와 AI 역할 하나로 시작하고, 다른 역할은 내가 이름을 지어 더해요. AI에게 말하거나 `openticket people add`로 해요. 역할은 보드의 이름표라서, 그 역할로 듣는 대화가 있거나 다른 역할의 대화가 `openticket people host`로 대신 받아야 일을 받아요. Open ticket이 대화를 스스로 열지는 않아요. 대화 하나가 역할 하나로 듣고, 그 역할에게 온 것을 받아요. 시연 보드의 네 역할(기획자, 웹 개발자, 서버 개발자, 법무)은 시연용으로 지어낸 거예요.
 </details>
 
 <details><summary>노션이나 Jira에서 가져올 수 있나요?</summary>
