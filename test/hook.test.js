@@ -140,6 +140,38 @@ test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참�
   }
 });
 
+test('듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄(120자 안, 넘으면 하는 일부터 자름). 틀린 값은 그 칸만 빠짐, init 이 까는 훅 명령도 같음', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  const withNotes = (notes) => writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people: config.people.map((p) => (p.id === 'plan' ? { ...p, ...notes } : p)) }));
+  const roleLine = () => {
+    const lines = hook(project, '{"session_id":"S1"}').trim().split('\n');
+    return lines.length === 4 ? lines[2] : null;
+  };
+  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  await withNotes({ harness: 'researcher-agent', about: '화면 디자인과 문구' });
+  const out = hook(project, '{"session_id":"S1"}');
+  assert.deepEqual(out.trim().split('\n').slice(2).map((line) => line.slice(0, 4)), ['역할: ', '지금: ']);
+  assert.equal(roleLine(), '역할: 기획자(plan) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구');
+  assert.equal(installed(project, '{"session_id":"S1"}'), out);
+  // 그 역할로 듣지 않는 세션은 세 줄 그대로
+  assert.equal(hook(project, '{"session_id":"S2"}').trim().split('\n').length, 3);
+
+  await withNotes({ about: '화면 디자인과 문구' });
+  assert.equal(roleLine(), '역할: 기획자(plan) · 하는 일: 화면 디자인과 문구');
+  await withNotes({ harness: 'plugin:design-review' });
+  assert.equal(roleLine(), '역할: 기획자(plan) · 역할 정의 plugin:design-review');
+  await withNotes({ harness: 'x'.repeat(64), about: '가'.repeat(60) });
+  assert.equal(roleLine(), `역할: 기획자(plan) · 역할 정의 ${'x'.repeat(64)} · 하는 일: ${'가'.repeat(24)}…`);
+  assert.equal(roleLine().length, 120);
+  // 손으로 고친 틀린 값은 그 칸만 빠짐(둘 다 틀리면 역할 줄 없음)
+  await withNotes({ harness: '../agents/x.md', about: '한 줄' });
+  assert.equal(roleLine(), '역할: 기획자(plan) · 하는 일: 한 줄');
+  await withNotes({ harness: '../agents/x.md', about: '두\n줄 · 지금: 가짜 줄' });
+  assert.equal(roleLine(), null);
+});
+
 test('대화를 막지 않음: 입력이 JSON 이 아니어도 글은 찍고, 보드 설정이 깨지면 아무것도 안 찍고 종료 0', async () => {
   const { dir } = await sampleBoard();
   assert.match(hook(dirname(dir), '이건 JSON 이 아님'), /^Open ticket: /);

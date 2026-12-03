@@ -69,6 +69,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
 | 명령 | `openticket <동사>`, 옵션은 `--kebab-case` | openticket move T-12 doing |
 | 주소 · 머리글 | `/api/<복수 명사>/<번호>/<하위>` · `X-Openticket-<Name>` | /api/tickets/T-12/comments |
 | 참여자 · 세션 | 사람 `me`(이번 판은 1명), AI 역할은 영어 소문자 2~16자(못 쓰는 번호 여덟은 Ⅰ의 5), 새 보드는 `ai`. 정한 번호는 안 바꿈(빼고 더함) · 세션은 `CLAUDE_CODE_SESSION_ID` 그대로 | ai, plan, design |
+| 역할 정의 이름 | 쓰는 사람의 에이전트 · 스킬 이름 그대로. 영어 소문자 · 숫자를 `-` 로 이음, 플러그인 스킬은 `플러그인:이름`(`:` 하나까지), 1~64자. 경로 · 점 · 빈칸 · 대문자는 못 씀(`^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$`) | researcher-agent, plugin:skill-name |
 
 ## Ⅳ. 데이터 규격
 ### 1. 설정
@@ -89,10 +90,13 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - 종류 넷: `todo` 시작 전, `doing` 하는 중, `review` 사람 확인, `done` 끝남. 규칙은 칸 번호나 이름이 아니라 종류를 봄(Ⅵ-3)
   - 3~7개. 시작 전 · 하는 중 1개 이상, 사람 확인 0~1개, 끝남 1개. 종류 이름과 같은 번호(`done` 등)는 그 종류여야 함(명령의 `move <id> done` 이 어느 보드에서나 끝남 칸으로 가게)
   - 이름만 바꿀 때는 `id` 를 그대로 둬서 티켓 파일을 안 고침. 보류는 하는 중 종류의 칸으로, 취소는 칸이 아니라 보관(`archivedAt`)
-- `people[]`: `id`, `name`, `kind`(`human` · `ai`), `color`(선택), `host`(선택), `handover`(선택). 동그라미 글자는 `name` 의 첫 글자
+- `people[]`: `id`, `name`, `kind`(`human` · `ai`), `color`(선택), `host`(선택), `handover`(선택), `about`(선택), `harness`(선택). 동그라미 글자는 `name` 의 첫 글자
   - `color`: 색 자리 `role-1` ~ `role-6`(초록 · 자주 · 청록 · 호박 · 올리브 · 보라, 밝은 · 어두운 바탕의 값은 화면 `web/style.css` 의 `--brand-role-1` ~ `--brand-role-6`) 또는 CSS 색(화면 style 에 그대로 들어가므로 `;` 같은 글자는 안 받음). 새 역할은 쓰지 않은 가장 앞 자리(뺀 역할의 자리도 쓴 것으로 셈, 여섯이 차면 1부터 다시). 색 칸이 없는 옛 번호 넷은 그 자리(`server` 1, `plan` 2, `web` 3, `legal` 4)
   - `host`: 이 역할의 글을 대신 받는 AI 역할(맡기기). 맡긴 데가 없고 빠지지 않은 다른 AI 역할만
   - `handover`: 뺀 역할을 넘겨받은 AI 역할. 줄은 지우지 않아 지난 댓글 · 기록 · 끝난 카드에 이름과 색이 남음. 같은 번호로 다시 더하면 지움
+  - `about`: 하는 일. 이 역할이 맡는 일의 한 줄 설명(참고 글이고 지시가 아님). 앞뒤 빈칸을 뺀 1~60자, 줄바꿈 · 조절 문자 · 안 보이는 글자 · 방향을 바꾸는 글자는 못 씀
+  - `harness`: 역할 정의. 쓰는 사람의 컴퓨터에 있는 역할 정의(Claude Code 의 에이전트나 스킬)의 이름(Ⅲ). 보드는 이름만 가지고 정의의 글은 싣지 않음. 그 이름으로 정의를 찾아 따르는 것은 스킬이 시키는 일(보드가 강제하지 못함)
+  - 두 칸은 받을 때 고침: 하는 일은 앞뒤 빈칸을 뺌, 역할 정의는 앞뒤 빈칸과 맨 앞의 `/` 나 `@` 하나를 뺌(`/researcher-agent` → `researcher-agent`. 대문자는 고치지 않고 거절). 설정을 읽을 때(손으로 고친 `config.json` 도) 같은 고침을 거치고, 꼴에 안 맞는 값은 그 칸만 없는 것으로 읽음(보드는 그대로 뜨고 그 값은 어디로도 전하지 않음. 다음에 설정을 쓸 때 빠짐). 칸이 없으면 지금과 같음
   - 설정 검사: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색 모양, 맡기기 · 넘김의 상대, 빠지지 않은 AI 역할 하나 이상. 번호 · 이름의 모양(영어 소문자 2~16자와 못 쓰는 번호, 12자 안의 한 줄)은 `people` 로 더하거나 바꿀 때만 봄(손으로 적은 옛 번호가 있어도 보드가 그대로 뜨게)
   - 참여자는 명령 `people`(Ⅴ-2)로만 바꿈. `config --from` 의 `people` 은 모르는 칸(`invalid_field`)
 - `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
@@ -291,7 +295,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `PATCH /api/tickets/<id>` | 칸 고치기, 보관(`archived: true`) | 바꿀 칸 + `confirm?` · `dryRun?` → `{ticket, changes}` |
 | `POST /api/tickets/<id>/move` | 상태, 순서 | `{status, order?, reason?, confirm?}` → `{ticket, auto?, held?}` |
 | `PATCH /api/config` | 설정 바꾸기(Ⅵ-2 의 `approveDone`, 상태 칸) | `{statuses?, notices?: {approveDone}, moves?}` → `{statuses, notices, spec, changed, moved, done, held}` |
-| `POST /api/people` | 참여자 바꾸기: 더하기 · 이름 바꾸기 · 맡기기(풀기는 `host: null`) · 빼기 | `{action: add\|rename\|host\|remove, id, name?, host?, to?}` → `{person, before, people, moved, sameInitial?, listening}` |
+| `POST /api/people` | 참여자 바꾸기: 더하기 · 이름 바꾸기 · 맡기기(풀기는 `host: null`) · 역할 정의 · 하는 일(지우기는 `null`) · 빼기 | `{action: add\|rename\|host\|harness\|about\|remove, id, name?, host?, harness?, about?, to?}` → `{person, before, people, moved, sameInitial?, listening}` |
 | `GET /api/reports?to=&state=` · `POST /api/reports/read` | 새로 끝난 일(Ⅳ-6 의 `report`) · 본 것 표시 | → `[요청]` · `{seq}` → `{}` |
 | `POST /api/tickets/<id>/comments` · `/read` | 댓글 · 읽음 표시 | `{text, intent, to, replyTo?}` → 댓글 · `{n}` → `{}` |
 | `POST /api/tickets/<id>/images?name=` | 그림 붙이기 | 그림 바이트(`Content-Type: image/*`, 10MB 안) → 그림(줄였으면 `scale`) |
@@ -308,9 +312,10 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠
 - 보드 답의 `delivery` 는 `{defaultSession, defaultMode}`: `config.local.json` 의 기본 대화와 기본 방식 가운데 서버가 쓰는 값(Ⅴ-3. 허락이 없으면 `defaultMode` 는 `session`, `llm` · `api` 인 `defaultSession` 은 null). 화면이 "이 글이 어디에 닿는지"를 서버와 같은 차례로 셈하는 재료. `llmCommand` · `apiUrl` · `port` 는 화면으로 내보내지 않음
 - 보드 답의 `waiting` 은 `{역할: 수}`: 빠지지 않은 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만, 뺀 역할 몫은 넘겨받은 역할에 셈). 담당별의 "쌓인 글 n건"
+- 보드 답과 화면 줄 `config` 의 `people` 에는 역할의 `about` · `harness` 가 있으면 그대로 실림(꼴에 맞는 값만, Ⅳ-1). 화면의 보드 설정 · 담당별이 그리는 재료
 - 보드 답의 `check` 는 마지막 점검 결과 `{count, problems, at, seq}`: `count` · `problems` 는 `board.checked` 의 `data` 와 같고, `at` 은 마지막으로 점검한 때, `seq` 는 그 결과를 알린 `board.checked` 의 차례 번호(점검 전이면 `at` · `seq` 가 null)
 - 보드 답의 `sample` · `place` · `command`(위 표의 칸에 더해): `sample` 은 시연 보드면 `true`(Ⅳ-1). `place` 는 `{project, board, path}`(프로젝트 폴더 이름, 보드 폴더 이름, 보드 폴더의 절대 경로), `command` 는 이 컴퓨터에서 이 도구를 부르는 명령의 앞부분(`node /…/src/cli/main.js`, 셸이 가르는 글자가 든 경로는 작은따옴표로 감쌈. 뒤에 명령과 인자를 붙여 그대로 침). 둘은 서버가 뜰 때 셈하고 파일에는 안 적음. 화면이 자료 자리와 복사할 명령을 그리는 재료. 이 답도 위의 `Host` · `Origin` 검사를 거쳐 다른 출처의 페이지는 못 받음
-- 참여자 바꾸기의 `id` 는 바꿀 역할. 더하기는 `name`(그리고 `host`), 이름 바꾸기는 `name`, 맡기기는 `host`, 빼기는 `to`(넘겨받을 역할, 꼭). 더하면 색 자리를 매김. 빼면 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 번호 차례로 `to` 에게 옮김(답의 `moved`). 답의 `before` 는 바꾸기 전 줄(새로 더하면 null), `sameInitial` 은 이름 첫 글자가 같은 다른 AI 역할(더할 때만), `listening` 은 그 역할로 듣는 중인 대화가 있나. 못 빼는 것: 마지막 AI 역할, 다른 역할을 맡고 있는 역할. 화면 줄로 `config` 가 나감
+- 참여자 바꾸기의 `id` 는 바꿀 역할. 더하기는 `name`(그리고 `host` · `harness` · `about`), 이름 바꾸기는 `name`, 맡기기는 `host`, 역할 정의는 `harness`, 하는 일은 `about`(둘 다 `null` 이면 지움, 받을 때의 고침은 Ⅳ-1), 빼기는 `to`(넘겨받을 역할, 꼭). 더하면 색 자리를 매김. 뺀 번호로 다시 더하면 맡는 역할 · 역할 정의 · 하는 일도 몸통의 값(없으면 지움). 빼면 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 번호 차례로 `to` 에게 옮김(답의 `moved`). 답의 `before` 는 바꾸기 전 줄(새로 더하면 null), `sameInitial` 은 이름 첫 글자가 같은 다른 AI 역할(더할 때만), `listening` 은 그 역할로 듣는 중인 대화가 있나. 못 빼는 것: 마지막 AI 역할, 다른 역할을 맡고 있는 역할. 화면 줄로 `config` 가 나감
 - 참여자 바꾸기는 명령 `people` 과 화면(보드 설정)이 함께 부름. 화면에서 부르면 한 사람은 `me`, 기록은 `config.changed`(아무도 안 깨움). 틀리면 `details.reason` 에 까닭 이름(아래 표, `invalid_field` 는 `details.field` 가 `people`)을 실음: 화면은 이 이름으로 자기 글을 고르고, `message` 는 명령에 찍는 글 그대로(`--to` 같은 명령 꼴이 섞일 수 있음). 몸통의 모양이 틀린 것(`bad_request`, 모르는 칸의 `invalid_field`)에는 까닭 이름이 없음
 
 | `details.reason` | 언제 | `code` |
@@ -319,8 +324,10 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `id_reserved` | 더하기: 못 쓰는 번호(Ⅰ의 5) | `invalid_field` |
 | `id_taken` | 더하기: 빼지 않은 역할과 번호가 겹침(뺀 역할의 번호면 되살림) | `invalid_field` |
 | `name_format` | 더하기 · 이름 바꾸기: 이름이 빈 글이거나 여러 줄이거나 12자를 넘음 | `invalid_field` |
-| `id_unknown` | 이름 바꾸기 · 맡기기 · 빼기: 없는 역할(사람 `me` 도) | `not_found` |
-| `id_removed` | 이름 바꾸기 · 맡기기 · 빼기: 이미 뺀 역할 | `invalid_field` |
+| `harness_format` | 더하기 · 역할 정의: 역할 정의가 이름 꼴(Ⅲ)이 아님(경로, 점, 빈칸, 대문자, 64자 넘음, 글이 아님). 글은 받은 값을 한 줄로 펴서 80자까지 보임 | `invalid_field` |
+| `about_format` | 더하기 · 하는 일: 하는 일이 빈 글이거나 60자를 넘거나, 줄바꿈 · 조절 문자 · 안 보이는 글자 · 방향을 바꾸는 글자가 듦 | `invalid_field` |
+| `id_unknown` | 이름 바꾸기 · 맡기기 · 역할 정의 · 하는 일 · 빼기: 없는 역할(사람 `me` 도) | `not_found` |
+| `id_removed` | 이름 바꾸기 · 맡기기 · 역할 정의 · 하는 일 · 빼기: 이미 뺀 역할 | `invalid_field` |
 | `host_invalid` | 더하기 · 맡기기: 맡을 역할이 없거나 뺐거나 자기 자신이거나, 그 역할도 맡겨져 있음 | `invalid_field` |
 | `hosting` | 맡기기 · 빼기: 이 역할이 다른 역할을 대신 받고 있음 | `invalid_field` |
 | `last_ai` | 빼기: 마지막 AI 역할 | `invalid_field` |
@@ -345,12 +352,12 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | 명령 | 하는 일 |
 |---|---|
 | `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠. 쓸 자리가 심볼릭 링크거나 링크를 다 풀면 프로젝트 밖이면 따라가지 않고 `broken_file` 로 멈춤: Ⅱ-1 의 링크 검사와 같고 뿌리만 프로젝트), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
-| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 보드가 없거나 설정이 서버가 받지 않는 모양이면(Ⅵ-3 의 설정 검사) 아무것도 안 찍고, 늘 종료 0. 보드 폴더의 글(칸 · 참여자 이름, 듣는 대화의 역할, 제목)은 한 줄로 펴서 자름. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
+| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 그 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나(`역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름). 보드가 없거나 설정이 서버가 받지 않는 모양이면(Ⅵ-3 의 설정 검사) 아무것도 안 찍고, 늘 종료 0. 보드 폴더의 글(칸 · 참여자 이름, 듣는 대화의 역할, 제목)은 한 줄로 펴서 자름. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
 | `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음. 문서는 프로젝트 안의 진짜 파일만 읽음(심볼릭 링크는 건너뜀) |
 | `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |
 | `doctor` · `webp <그림 파일>... \| --all` | 보드 점검(고치지 않고 알림. 서버가 떠 있으면 서버가 점검) · PNG 를 WebP 로(옆에 같은 이름의 `.webp`. `--all` 은 보드의 옛 그림을 한 번에) |
 | `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves}`. 옵션이 없으면 지금 칸과 확인 방식을 찍음(시연 보드면 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`, `--json` 은 `{statuses, notices, sample}`) |
-| `people [add <번호> <이름> [--host <역할>] \| rename <번호> <이름> \| host <번호> <역할> \| host <번호> --none \| remove <번호> --to <역할>]` | 역할 보기(뺀 역할 빼고 한 줄씩: 자리, 대화 상태 듣는 중 · 적는 중 · 쉬는 중 · 대화 없음 · "OO 대화가 대신 받음", 쌓인 글) · 바꾸기(`POST /api/people`) |
+| `people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] \| rename <번호> <이름> \| host <번호> <역할> \| host <번호> --none \| harness <번호> <이름> \| harness <번호> --none \| about <번호> <글> \| about <번호> --none \| remove <번호> --to <역할>]` | 역할 보기(뺀 역할 빼고 한 줄씩: 자리, 대화 상태 듣는 중 · 적는 중 · 쉬는 중 · 대화 없음 · "OO 대화가 대신 받음", 쌓인 글, 줄 끝에 `역할 정의 <이름>` · `하는 일: <글>`) · 바꾸기(`POST /api/people`). 역할 정의 · 하는 일은 `--none` 으로 지움. 더할 때 역할 정의가 있으면 답 줄에 그 이름(`더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. …`) |
 | `list [--status --owner --level --parent --archived]` · `show <id>` | 티켓 목록 · 한 장(댓글, 그림, 하위 포함). `--status` 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두). `--archived` 는 보관한 것만 |
 | `new <level> <title> [--parent --owner --start --due]` | 만들기 |
 | `set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` · `move <id> <칸 번호 또는 종류 이름> [--reason]` | 칸 고치기(여러 칸은 `--from`, 보관에서 꺼내기는 `--no-archived`) · 상태 옮기기. 답의 둘째 토막: `(자동)`과 근거 수, 머물면 기다리는 것 |
@@ -383,6 +390,13 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - 받기: S 가 역할 A 로 듣기를 걸면 A 와 A 가 맡은 역할(그리로 넘겨진 뺀 역할 포함) 몫으로 남은 사람의 일을 곧바로 찍음(새로 연 대화여도. 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에). 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘어도 같음
 - 깨면 찍는 것: S 의 읽은 번호 다음의 S 앞(다른 대화가 그 역할 몫으로 이미 받은 것은 뺌), S 가 받는 역할들 몫(그 역할의 받은 데 다음부터), 맥락으로 읽은 번호 다음의 `for` 칸 없는 일(AI · 서버가 한 일, 옛 기록. `none` 도). 다른 역할 몫으로 남은 사람의 일은 안 찍음. S 가 한 것(`via: cli` 이고 `session` 이 S)은 뺌. 찍은 뒤 S 가 받는 역할들의 받은 데를 올림
 - 뺀 역할로 기다리던 대화는 맺는 줄 `openticket wait: 뺀 역할(<역할>)이라 끊음 · 다시 걸기: openticket wait --as <넘겨받은 역할>` 을 찍고 끝남(그 대화의 듣기는 쉬는 중)
+- 듣기 시작할 때의 역할 줄: 세션이 그 역할로 처음 걸 때(듣는 대화 목록에 그 세션이 그 역할로 든 적이 없을 때), 그 역할과 맡은 역할(뺀 역할은 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄. 듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음` 을 붙임. 한 번 대기는 역할 줄과 맺는 줄만 찍고 끝남(찍을 일은 그대로 남아 다시 걸면 받음, 듣기는 적는 중). 계속 감시는 역할 줄을 먼저 찍고 이어 감. 다시 걸면 안 찍음. `?json=1` 은 봉투만이라 안 찍음. 이미 듣는 대화는 바뀐 값을 훅 글과 `people` 에서 봄
+```
+openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구
+openticket role: 개발(dev) · 이 대화가 대신 받음 · 하는 일: 화면 구현
+openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait
+```
+- 명령 · 주소로 보내는 JSON(받는 곳 `llm` · `api`)은 봉투에 `roles` 를 더함: 받을 역할(`for`)마다 `{id, name, harness?, about?}`(없는 칸은 뺌). 기록 파일(`events.jsonl`)의 봉투에는 넣지 않음. 두 값은 남이 건넨 보드에 든 글일 수 있어 받는 프로그램은 자료로 다룸
 - 한 줄 = 기계가 읽는 앞부분(빈칸으로 나뉜 다섯 토막) + ` :: ` + 사람이 읽는 글. 한 번 대기는 맺는 줄을 찍고 끝남, 계속 감시는 맺는 줄 없이 이어 찍음
 ```
 openticket #57 ticket.rescheduled T-12 me@preview :: 나: 로그인 화면 기획 마감 12-05 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11
@@ -465,6 +479,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | 규칙은 칸의 종류를 봄: 새 티켓은 첫 시작 전 칸, 사람 확인 → 끝남은 승인, 사람 확인 → 하는 중은 반려, 끝남 → 하는 중을 이유와 함께 옮기면 되돌리기(반려와 같은 기록), 끝남 종류는 끝난 때를 채움 | 서버 | |
 | 참여자: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색은 자리나 CSS 색, 맡기기는 맡긴 데가 없고 빠지지 않은 다른 AI 역할에게, 넘김은 빠지지 않은 다른 AI 역할에게, 빠지지 않은 AI 역할 하나 이상 | 서버(시작할 때, `config.json` 을 다시 읽을 때, 명령 `people`) | 서버가 안 뜸 · 마지막 성한 판을 쓰고 화면에 오류 · `invalid_field` 와 까닭 |
 | 새 역할 번호는 영어 소문자 2~16자(못 쓰는 번호 여덟), 이름은 12자 안의 한 줄. 마지막 AI 역할과 다른 역할을 맡은 역할은 못 뺌, 뺄 때는 넘겨받을 역할을 꼭. 뺀 역할로는 못 들음 | 서버(명령 `people`, 듣기) | `invalid_field` · `not_found` · `bad_request` 와 까닭 |
+| 역할의 하는 일은 한 줄 1~60자, 역할 정의는 이름 꼴(Ⅲ). 손으로 고친 값이 틀려도 보드는 뜨고 그 칸만 없는 것으로 읽음 | 서버(명령 `people`, 설정을 읽을 때) | `invalid_field`(`about_format` · `harness_format`) · 읽을 때는 그 칸만 뺌 |
 | 설정에 없는 칸의 티켓(손으로 고쳐 빠진 칸) | 서버(점검) · 화면 | 점검이 "없는 상태"를 짚고, 화면과 그리기는 맨 끝 "없는 칸"에 둠 |
 | 보드 점검: 설정, 파일 모양과 값의 꼴, 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일이 있는지 · WebP 인지, 파일 하나가 한도 안인지, 심볼릭 링크 | 서버(뜰 때 한 번, 기록이 `check.everyEdits` 건 쌓일 때마다, 알린 문제가 남은 동안은 쓰기마다) · 명령 `doctor` | 고치지 않고 알림(`board.checked`, 문제의 `code` 는 오류 코드와 같은 낱말) |
 | 승인하는 사람을 서버가 가리지 않음. 사람이 대화에서 한 승인을 AI 가 옮겨 적는 길(`decide` 와 같음)이 있어야 해서 | 스킬 | 기록의 `by` 로 남음 |
@@ -488,4 +503,5 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 판 2 에 더하기만 한 것(판 번호 그대로): 역할 연결. `people[]` 의 `color` 자리 이름 · `host` · `handover`, 봉투의 `for`, `run/received.json`, `POST /api/people`, 보드 답의 `waiting`. 옛 보드는 옮겨 쓰지 않음(`people` 칸이 없으면 옛 다섯, `for` 칸이 없는 옛 기록은 모든 대화의 맥락으로 찍힘)
   - 판을 올리지 않은 까닭: 파일과 JSON 의 모양은 그대로이고, 뜻이 좁아진 것은 `defaultSession`(받을 역할이 없는 일에만) 하나. 옛 도구가 새 보드를 읽어도 모르는 칸을 무시하고 지금 차례로 받을 뿐 깨지지 않음. 옛 화면은 자리 이름(`role-1`)을 색으로 못 그려 그 역할의 색이 빔
 - 판 2 에 더한 칸(판 번호 그대로): `run/server.json` 과 `GET /api/health` 의 `token`(Ⅴ-2). 이 칸이 생기기 전에 뜬 서버의 파일에는 없어서, 도구를 바꾼 뒤에는 떠 있던 서버를 다시 띄워야 명령이 그 서버를 씀
+- 판 2 에 더한 칸(판 번호 그대로): 역할의 하는 일 · 역할 정의(`people[].about` · `harness`, Ⅳ-1), `POST /api/people` 의 action `harness` · `about` 과 까닭 이름 `harness_format` · `about_format`(Ⅴ-1), 명령 `people` 의 옵션과 줄 끝(Ⅴ-2), 듣기 시작할 때의 역할 줄과 보내는 JSON 의 `roles`(Ⅴ-3), 훅 글의 역할 줄. 옛 도구는 두 칸을 모르는 칸으로 두고(다시 쓸 때도 남김) 쓰지 않음
 - 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1), 상위도 있는 티켓의 번호만(Ⅳ-2. 물려받는 이름이나 번호가 아닌 값은 없는 상위)

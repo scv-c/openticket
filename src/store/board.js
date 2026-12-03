@@ -3,6 +3,7 @@ import { existsSync, watch } from 'node:fs';
 import { dirname, join, relative as relativePath, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
+import { cleanPeople } from '../core/people.js';
 import { DEFAULT_STATUSES } from '../core/statuses.js';
 import { formatComment, formatTicket, parseComments, parseTicket } from './ticket-file.js';
 
@@ -128,13 +129,14 @@ export const readRun = (dir, name, fallback) => readJson(dir, join(dir, 'run', `
 export const writeRun = (dir, name, data) => writeAtomic(dir, join(dir, 'run', `${name}.json`), json(data));
 export const removeRun = async (dir, name) => rm(await insideBoard(dir, join(dir, 'run', `${name}.json`)), { force: true });
 
-// 보드 설정: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎)
+// 보드 설정: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎). 역할의 하는 일 · 역할 정의는 꼴에 맞는 값만(틀리면 그 칸만 빼고 읽음)
 export async function readConfig(dir) {
   const file = await readJson(dir, join(dir, 'config.json'), {});
-  return {
+  const config = {
     ...DEFAULT_CONFIG, ...file,
     ...Object.fromEntries(['notices', 'wake', 'check', 'content'].map((group) => [group, { ...DEFAULT_CONFIG[group], ...file[group] }])),
   };
+  return { ...config, people: cleanPeople(config.people) };
 }
 
 /**

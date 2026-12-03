@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { changePeople, checkPeople, nextSlot, rolesHeardBy } from '../src/core/people.js';
+import { aboutOf, changePeople, checkPeople, cleanPeople, harnessOf, nextSlot, rolesHeardBy } from '../src/core/people.js';
 import { checkConfig } from '../src/core/tickets.js';
 import { eventLine } from '../src/core/events.js';
 import { startServer } from '../src/server/server.js';
@@ -127,7 +127,7 @@ test('people add · rename · host: 자리를 매기고 기록은 config.changed
     ['invalid_field', '참여자 design의 이름은 12자 안의 한 줄 글'],
     ['not_found', '없는 역할: nobody'],
     ['invalid_field', '역할 ai을(를) 맡는 역할 design은(는) 맡긴 데가 없는 다른 AI 역할이어야 함'],
-    ['bad_request', 'action은 add, rename, host, remove 가운데 하나'],
+    ['bad_request', 'action은 add, rename, host, remove, harness, about 가운데 하나'],
   ]);
 });
 
@@ -215,4 +215,152 @@ test('바꾸기 전의 참여자가 이미 틀린 설정(손으로 고침, 서�
   const broken = { ...fresh, config: { ...fresh.config, people: [ME, AI, { ...AI, id: 'plan' }, { ...AI, id: 'plan', name: '또' }] } };
   assert.throws(() => changePeople(broken, { action: 'rename', id: 'ai', name: '에이아이' }, ctx('ai')),
     (e) => e.code === 'invalid_field' && e.details.reason === 'people_invalid' && e.message === '참여자 번호가 겹침: plan');
+});
+
+// 역할의 하는 일(about) · 역할 정의(harness)(규격 Ⅳ-1): 둘 다 선택 칸. 역할 정의는 쓰는 사람의 에이전트 · 스킬 이름만(정의의 글은 안 실음)
+test('역할 정의는 이름 꼴만: 앞뒤 빈칸과 맨 앞의 / 나 @ 하나를 빼고 받음. 경로 · 점 · 빈칸 · 대문자 · 64자 넘는 이름은 null', () => {
+  const taken = ['researcher-agent', '/researcher-agent', '@researcher-agent', '  team-planner  ', 'figcraft', 'plugin:skill-name', 'a', '2d', 'x'.repeat(64)];
+  assert.deepEqual(taken.map(harnessOf), ['researcher-agent', 'researcher-agent', 'researcher-agent', 'team-planner', 'figcraft', 'plugin:skill-name', 'a', '2d', 'x'.repeat(64)]);
+  const refused = ['Researcher', '.claude/agents/x.md', 'agents/x', '../x', '~/x', 'x.md', 'a b', 'a--b', '-a', 'a-', 'a:b:c', ':a', 'a:',
+    '//x', '/@x', 'x'.repeat(65), '', '  ', '/', 'é', 'a_b', 'a\nb', 5, {}, ['a'], null];
+  assert.deepEqual(refused.map(harnessOf), refused.map(() => null));
+});
+
+test('하는 일은 앞뒤 빈칸을 뺀 한 줄 1~60자: 줄바꿈 · 조절 · 안 보이는 · 방향을 바꾸는 글자가 들면 null', () => {
+  assert.deepEqual(['화면 시안을 그림', '  화면 디자인과 문구  ', '가'.repeat(60), '👍'.repeat(60), '끝에 줄바꿈\n'].map(aboutOf),
+    ['화면 시안을 그림', '화면 디자인과 문구', '가'.repeat(60), '👍'.repeat(60), '끝에 줄바꿈']);
+  const refused = ['', '   ', '가'.repeat(61), 'a\nb', 'a\rb', 'a\tb', 'a\u0000b', 'a\u200Bb', 'a\u200Db', 'a\u202Eb', 'a\u2066b', 'a\u2028b',
+    'a\u3164b', 'a\u00ADb', 'a\uFEFFb', 'a\uD800b', 5, {}, null];
+  assert.deepEqual(refused.map(aboutOf), refused.map(() => null));
+});
+
+test('설정을 읽을 때 하는 일 · 역할 정의가 꼴에 안 맞으면 그 칸만 빼고 나머지는 그대로(보드는 그대로 뜸)', async () => {
+  const design = { id: 'design', name: '디자인', kind: 'ai', color: 'role-2' };
+  const people = [ME, { ...AI, harness: '/team-lead', about: '  전체를 봄 ' }, { ...design, harness: '../x.md', about: '두\n줄' },
+    { id: 'qa', name: '검수', kind: 'ai', harness: 'Upper', about: '가'.repeat(61) }, { id: 'docs', name: '문서', kind: 'ai', harness: ['a'], about: { text: 'x' } }];
+  assert.deepEqual(cleanPeople(people), [ME, { ...AI, harness: 'team-lead', about: '전체를 봄' }, design, { id: 'qa', name: '검수', kind: 'ai' }, { id: 'docs', name: '문서', kind: 'ai' }]);
+  assert.equal(cleanPeople(people)[0], ME);
+  assert.equal(cleanPeople('people'), 'people');
+
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people }));
+  const read = await readConfig(dir);
+  assert.deepEqual(read.people, cleanPeople(people));
+  assert.equal(checkConfig(read), null);
+});
+
+test('people add 의 두 칸, action harness · about 로 바꾸고 null 이면 지움. 기록은 config.changed(아무도 안 깨움), 되살리면 몸통의 값으로', () => {
+  const added = changePeople(fresh, { action: 'add', id: 'design', name: '디자인', harness: '/researcher-agent', about: ' 화면 시안을 그림 ' }, ctx('ai'));
+  assert.deepEqual(added.answer.person, { id: 'design', name: '디자인', kind: 'ai', color: 'role-2', harness: 'researcher-agent', about: '화면 시안을 그림' });
+  let board = apply(fresh, added);
+  const line = (result, seq) => eventLine({ seq, ...result.events[0] }, apply(board, result));
+
+  const harness = changePeople(board, { action: 'harness', id: 'design', harness: '@team-designer' }, ctx('ai'));
+  assert.equal(harness.answer.person.harness, 'team-designer');
+  assert.deepEqual(harness.events.map((e) => [e.type, e.to, e.wake, 'for' in e]), [['config.changed', null, 'none', false]]);
+  assert.match(line(harness, 9), /설정 바꿈: 참여자 역할 정의 디자인\(design\) → team-designer$/);
+  const noHarness = changePeople(board, { action: 'harness', id: 'design', harness: null }, ctx('ai'));
+  assert.deepEqual([Object.hasOwn(noHarness.answer.person, 'harness'), noHarness.answer.person.about], [false, '화면 시안을 그림']);
+  assert.match(line(noHarness, 10), /참여자 역할 정의 지움 디자인\(design\)$/);
+  const about = changePeople(board, { action: 'about', id: 'design', about: '화면 디자인과 문구' }, ctx('ai'));
+  assert.equal(about.answer.person.about, '화면 디자인과 문구');
+  assert.match(line(about, 11), /참여자 하는 일 바꿈 디자인\(design\)$/);
+  const noAbout = changePeople(board, { action: 'about', id: 'design' }, ctx('ai'));
+  assert.deepEqual([Object.hasOwn(noAbout.answer.person, 'about'), noAbout.answer.person.harness], [false, 'researcher-agent']);
+  assert.match(line(noAbout, 12), /참여자 하는 일 지움 디자인\(design\)$/);
+
+  // 뺀 번호로 다시 더하면 두 칸도 몸통의 것(없으면 지움)
+  board = apply(board, changePeople(board, { action: 'remove', id: 'design', to: 'ai' }, ctx('ai')));
+  assert.deepEqual(changePeople(board, { action: 'add', id: 'design', name: '디자인' }, ctx('ai')).answer.person, { id: 'design', name: '디자인', kind: 'ai', color: 'role-2' });
+  assert.equal(changePeople(board, { action: 'add', id: 'design', name: '디자인', about: '다시' }, ctx('ai')).answer.person.about, '다시');
+});
+
+test('하는 일 · 역할 정의가 틀리면 아무것도 안 바뀌고 까닭: harness_format(받은 값을 한 줄로 보임) · about_format', () => {
+  const board = apply(fresh, changePeople(fresh, { action: 'add', id: 'design', name: '디자인' }, ctx('ai')));
+  const harnessProblem = (value) => `역할 정의는 이름만 적어 주세요(영어 소문자 · 숫자 · '-', 64자 안. 경로와 점은 못 써요): ${value}`;
+  const reason = (fn) => {
+    try {
+      fn();
+    } catch (e) {
+      return [e.code, e.details.reason, e.message];
+    }
+    return assert.fail('오류가 나야 함');
+  };
+  assert.deepEqual([
+    reason(() => changePeople(fresh, { action: 'add', id: 'design', name: '디자인', harness: '.claude/agents/x.md' }, ctx('ai'))),
+    reason(() => changePeople(fresh, { action: 'add', id: 'design', name: '디자인', about: '두\n줄' }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'harness', id: 'design', harness: 'Researcher' }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'harness', id: 'design', harness: '~/agents\n/x' }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'harness', id: 'design', harness: 5 }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'about', id: 'design', about: '가'.repeat(61) }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'about', id: 'design', about: 'a\u202Eb' }, ctx('ai'))),
+    reason(() => changePeople(board, { action: 'harness', id: 'nobody', harness: 'x' }, ctx('ai'))),
+  ], [
+    ['invalid_field', 'harness_format', harnessProblem('.claude/agents/x.md')],
+    ['invalid_field', 'about_format', '하는 일은 60자 안의 한 줄 글'],
+    ['invalid_field', 'harness_format', harnessProblem('Researcher')],
+    ['invalid_field', 'harness_format', harnessProblem('~/agents /x')],
+    ['invalid_field', 'harness_format', harnessProblem('5')],
+    ['invalid_field', 'about_format', '하는 일은 60자 안의 한 줄 글'],
+    ['invalid_field', 'about_format', '하는 일은 60자 안의 한 줄 글'],
+    ['not_found', 'id_unknown', '없는 역할: nobody'],
+  ]);
+  // 받은 값은 80자까지, 못 넣는 글자는 빼고 보임
+  assert.equal(reason(() => changePeople(board, { action: 'harness', id: 'design', harness: `a\u202E${'b'.repeat(100)}` }, ctx('ai')))[2], harnessProblem(`a${'b'.repeat(78)}…`));
+  // 이름 바꾸기에 실린 두 칸은 보지 않음(그 일의 칸이 아님)
+  assert.equal(changePeople(board, { action: 'rename', id: 'design', name: '디자이너', harness: 'Upper' }, ctx('ai')).answer.person.name, '디자이너');
+});
+
+test('POST /api/people 의 두 칸: 보드 답 · 화면 줄(config)의 people 에 실리고, 틀리면 details.reason 이 harness_format · about_format', async () => {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  const server = await startServer({ dir, port: 0 });
+  const base = `http://127.0.0.1:${server.port}`;
+  const stop = new AbortController();
+  const stream = await fetch(`${base}/api/stream`, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]) });
+  try {
+    const call = (method, path, body) => fetch(base + path, {
+      method, headers: { 'content-type': 'application/json', 'x-openticket-via': 'browser' }, body: body && JSON.stringify(body),
+    }).then((r) => r.json());
+    const added = await call('POST', '/api/people', { action: 'add', id: 'design', name: '디자인', harness: '/researcher-agent', about: '화면 시안을 그림' });
+    const design = { id: 'design', name: '디자인', kind: 'ai', color: 'role-2', harness: 'researcher-agent', about: '화면 시안을 그림' };
+    assert.deepEqual(added.data.person, design);
+    assert.deepEqual((await call('GET', '/api/board')).data.people.at(-1), design);
+    // 서버가 쓴 설정을 다시 읽어도 손으로 고친 것(file.changed)으로 치지 않음(설정을 읽을 때 칸 차례가 그대로)
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.deepEqual((await call('GET', '/api/events')).data.map((e) => e.type), ['config.changed']);
+    // 화면 줄의 config 에도 같은 줄
+    const reader = stream.body.getReader();
+    let text = '';
+    while (!text.includes('"kind":"config"')) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    const config = text.split('\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6))).find((m) => m.kind === 'config');
+    assert.deepEqual(config.config.people.at(-1), design);
+
+    const why = async (body) => {
+      const { error } = await call('POST', '/api/people', body);
+      return [error.code, error.details.reason, error.details.field];
+    };
+    for (const harness of ['.claude/agents/x.md', 'Upper', 'a b', '~/x', 'x'.repeat(65), 'a:b:c']) {
+      assert.deepEqual(await why({ action: 'harness', id: 'design', harness }), ['invalid_field', 'harness_format', 'people'], harness);
+    }
+    for (const about of ['가'.repeat(61), 'a\u202Eb', '두\n줄', '   ']) {
+      assert.deepEqual(await why({ action: 'about', id: 'design', about }), ['invalid_field', 'about_format', 'people'], about);
+    }
+    assert.deepEqual(await why({ action: 'add', id: 'dev', name: '개발', harness: 'x.md' }), ['invalid_field', 'harness_format', 'people']);
+    assert.deepEqual(await why({ action: 'harness', id: 'nobody', harness: 'x' }), ['not_found', 'id_unknown', undefined]);
+    assert.deepEqual(await why({ action: 'fly', id: 'design' }), ['bad_request', undefined, undefined]);
+    // 지움(null)
+    assert.equal(Object.hasOwn((await call('POST', '/api/people', { action: 'harness', id: 'design', harness: null })).data.person, 'harness'), false);
+    assert.equal(Object.hasOwn((await call('POST', '/api/people', { action: 'about', id: 'design', about: null })).data.person, 'about'), false);
+    assert.deepEqual(JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')).people.at(-1), { id: 'design', name: '디자인', kind: 'ai', color: 'role-2' });
+  } finally {
+    stop.abort();
+    await server.close();
+  }
 });

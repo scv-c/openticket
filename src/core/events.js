@@ -182,7 +182,15 @@ export function startSeq(events, session, cursor, since) {
   return first ? first.seq - 1 : (events.at(-1)?.seq ?? 0);
 }
 
-// 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂
+// 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 참여자 바뀜의 역할 정의 · 하는 일 토막
+const TEXT = {
+  harnessSet: (who, name) => `역할 정의 ${who} → ${name}`,
+  harnessCleared: (who) => `역할 정의 지움 ${who}`,
+  aboutSet: (who) => `하는 일 바꿈 ${who}`,
+  aboutCleared: (who) => `하는 일 지움 ${who}`,
+};
+
+// 참여자 바뀜([전, 후])을 한 토막씩: 더함 · 다시 더함 · 뺌(넘겨받는 역할) · 이름 · 맡김 · 맡김 풂 · 역할 정의 · 하는 일
 function peopleChanges([before, after]) {
   const nameOf = (id) => after.find((p) => p.id === id)?.name ?? id;
   return after.flatMap((p) => {
@@ -194,6 +202,8 @@ function peopleChanges([before, after]) {
       old.handover && !p.handover && `다시 더함 ${who}`,
       old.name !== p.name && `이름 ${old.name} → ${who}`,
       (old.host ?? null) !== (p.host ?? null) && (p.host ? `맡김 ${who} → ${nameOf(p.host)}` : `맡김 풂 ${who}`),
+      (old.harness ?? null) !== (p.harness ?? null) && (p.harness ? TEXT.harnessSet(who, p.harness) : TEXT.harnessCleared(who)),
+      (old.about ?? null) !== (p.about ?? null) && (p.about ? TEXT.aboutSet(who) : TEXT.aboutCleared(who)),
     ].filter(Boolean);
   });
 }

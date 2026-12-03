@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { makeEvent } from '../core/events.js';
+import { personOf } from '../core/people.js';
 
 /**
  * 보내기 허락: 띄우는 명령의 --allow-delivery, 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1(서버 없이 치는 명령 · 미리보기 설정에서).
@@ -38,7 +39,7 @@ export function deliveryGate(local, allowed) {
  * 받는 곳이 llm · api 인 봉투를 보냄(규격 Ⅳ-1 의 defaultMode, Ⅴ-3 의 3번). 얇게: 한 번 보내고 다시 보내지 않음.
  * llm: llmCommand 를 셸로 실행하고 봉투 JSON 한 줄을 표준 입력으로(봉투의 글은 명령 줄에 섞이지 않음). api: apiUrl 로 봉투 JSON 을 POST.
  * @param {{llmCommand: string|null, apiUrl: string|null}} local config.local.json
- * @param {object} event seq 가 붙은 봉투
+ * @param {object} event seq 가 붙은 봉투(deliverAll 이 받을 역할의 roles 를 더한 것)
  * @returns {Promise<string|null>} 실패의 까닭 한 줄. 보냈거나 llm · api 앞이 아니면 null
  */
 export function deliver(local, event) {
@@ -79,16 +80,23 @@ export function deliveryFailed(state, event, message, at) {
   return makeEvent(state, ctx, { type: 'delivery.failed', ticket: event.ticket, data: { seq: event.seq, to: event.to, message } });
 }
 
+// 받을 역할(for)마다 {id, name, harness?, about?}: 받는 프로그램이 역할 정의를 부를 재료. 없는 칸은 뺌
+const rolesOf = (config, event) => (event.for ?? []).map((id) => {
+  const person = personOf(config, id);
+  return { id, name: person?.name ?? id, ...(person?.harness && { harness: person.harness }), ...(person?.about && { about: person.about }) };
+});
+
 /**
  * 기록에 붙인 봉투들 가운데 llm · api 앞인 것을 보내고, 실패한 것은 표준 오류에 한 줄 찍고 delivery.failed 봉투들로 돌려줌.
- * @param {object} state 보드 한 판(local 을 읽음)
+ * 보내는 JSON 에만 받을 역할의 roles 를 더함(기록 파일의 봉투는 그대로).
+ * @param {object} state 보드 한 판(local · config 를 읽음)
  * @param {object[]} stamped commit 이 돌려준 봉투
  * @param {() => string} at 지금 시각을 주는 함수(보내기가 끝난 때의 시각을 실으려고 값이 아니라 함수)
  * @returns {Promise<object[]>} seq 없는 delivery.failed 봉투들. 부르는 쪽이 commit 으로 기록에 붙임
  */
 export async function deliverAll(state, stamped, at) {
   const sent = stamped.filter((e) => e.to === 'llm' || e.to === 'api');
-  const messages = await Promise.all(sent.map((event) => deliver(state.local, event)));
+  const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state.config, event) })));
   return sent.flatMap((event, i) => {
     if (!messages[i]) return [];
     console.error(`openticket: 받는 곳(${event.to})에 #${event.seq} 을 보내지 못함: ${messages[i]}`);
