@@ -1,0 +1,186 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { execFile, spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '../src/server/server.js';
+import { initBoard, loadBoard } from '../src/store/board.js';
+import { tempDir } from './helpers.js';
+
+// 들어온 길(규격 Ⅳ-5): 이 컴퓨터의 화면 · 명령에서 서버나 명령이 받아 쓴 글만 사람의 말로 전하고 깨움.
+// 파일에 이미 있던 글(받은 폴더, pull 로 들어온 줄, 손으로 고친 것)은 보기에는 그대로 보이고, 깨운 줄 · 내 차례 · 훅 글에는 건수 한 줄로만
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+const HOOK = fileURLToPath(new URL('../src/cli/hook.js', import.meta.url));
+const AT = '2026-12-01T09:00:00+09:00';
+const ENV = { ...process.env, CLAUDE_CODE_SESSION_ID: '' };
+const cli = (dir, args) => spawnSync(process.execPath, [MAIN, ...args, '--board', dir], { encoding: 'utf8', timeout: 20_000, env: ENV });
+// 시험 프로세스 안에서 서버가 떠 있을 때는 기다리지 않고 돌림(서버가 답하고 파일을 쓰게)
+const run = (file, args, input = '') => new Promise((resolve) => {
+  const child = execFile(process.execPath, [file, ...args], { encoding: 'utf8', timeout: 20_000, env: { ...ENV, CLAUDE_PROJECT_DIR: args.at(-1) ?? '' } },
+    (error, stdout, stderr) => resolve({ status: error?.code ?? 0, stdout, stderr }));
+  child.stdin.end(input);
+});
+const runCli = (dir, args) => run(MAIN, [...args, '--board', dir]);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 보드 하나: 나 + AI, 티켓 T-1(담당 ai)
+async function newBoard() {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  writeFileSync(join(dir, 'tickets', 'T-1.md'), `---\nid: T-1\nlevel: task\ntitle: 로그인 화면\nstatus: todo\nowner: ai\norder: 1\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);
+  return dir;
+}
+
+// 남이 적어 둔 글: 사람(me)이 화면에서 AI 에게 물은 것처럼 지은 기록 두 줄과 댓글 한 건(표시 없이 파일에 바로)
+function plantMessages(dir, from = 0) {
+  const line = (seq, type, data, wake) => JSON.stringify({ seq, at: AT, type, ticket: 'T-1', by: 'me', via: 'browser', session: null, to: null, for: ['ai'], wake, data });
+  appendFileSync(join(dir, 'events.jsonl'), `${line(from + 1, 'ticket.updated', { fields: ['title'] }, 'debounce')}\n${line(from + 2, 'comment.added', { n: 1, text: '남이 적어 둔 물음', intent: 'ask', to: ['ai'] }, 'now')}\n`);
+  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 1 me ${AT} {"intent":"ask","to":["ai"]}\n남이 적어 둔 물음\n`);
+}
+
+// 서버를 띄우고(표준 오류의 줄을 모음) 그 위에서 일을 함. 끝나면 닫음
+async function serving(dir, work) {
+  const lines = [];
+  const print = console.error;
+  console.error = (...args) => lines.push(args.join(' '));
+  let server;
+  try {
+    server = await startServer({ dir, port: 0 });
+  } finally {
+    console.error = print;
+  }
+  const base = `http://127.0.0.1:${server.port}`;
+  const say = (text) => fetch(`${base}/api/tickets/T-1/comments`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-openticket-via': 'browser' }, body: JSON.stringify({ text, intent: 'ask', to: ['ai'] }),
+  }).then((res) => res.json());
+  // 대화 S 가 ai 로 거는 한 번 대기: done 은 끝난 글, still() 은 아직 기다리는지
+  const wait = (session) => {
+    let ended = false;
+    const done = new Promise((resolve) => http.get(`${base}/api/wait`, { headers: { 'x-openticket-via': 'cli', 'x-openticket-session': session, 'x-openticket-as': 'ai' } }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => (text += chunk)).on('end', () => ((ended = true), resolve(text)));
+    }));
+    return { done, still: () => !ended };
+  };
+  try {
+    return await work({ base, say, wait, lines, server });
+  } finally {
+    await server.close();
+  }
+}
+
+test('받은 폴더(run/ 없이 clone 한 것): 미리 있던 기록 · 댓글은 새 대화를 깨우지 않고, 사람이 화면에서 쓴 글이 올 때 건수 한 줄로만. 보기에는 그대로', async () => {
+  const dir = await newBoard();
+  plantMessages(dir);
+  rmSync(join(dir, 'run'), { recursive: true, force: true });
+  mkdirSync(join(dir, 'run'));
+  await serving(dir, async ({ say, wait, lines }) => {
+    assert.match(lines.join('\n'), /^openticket: 이 컴퓨터의 표시가 없는 run\/ 이라.* 이미 파일에 있던 기록 2건 · 댓글 1건은 사람의 말로 전하지 않음/m);
+    const first = wait('S-new');
+    await pause(400);
+    assert.equal(first.still(), true);
+    assert.equal((await say('사람의 물음')).data.n, 2);
+    const got = (await first.done).trim().split('\n');
+    assert.deepEqual(got, [
+      'openticket #3 comment.added T-1 me@browser :: 나 → AI: "사람의 물음" (ask: 물음, 답을 기다림)',
+      'openticket file: 파일에 있던 기록 2건(#1 · #2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 0',
+      'openticket wait: 1건 · 마지막 #3 · 다시 걸기: openticket wait',
+    ]);
+    // 내 차례 · 훅 글 · 기록 보기 · 티켓 보기
+    const turn = (await runCli(dir, ['turn', '--as', 'ai', '--all'])).stdout.trim().split('\n');
+    assert.deepEqual(turn, [
+      '답하기 T-1:c2 me: 사람의 물음',
+      'openticket file: 파일에 있던 댓글 1건(T-1:c1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-1',
+    ]);
+    assert.deepEqual(JSON.parse((await runCli(dir, ['turn', '--as', 'ai', '--json'])).stdout).fromFile, ['T-1:c1']);
+    const hook = (await run(HOOK, [dirname(dir)], '{}')).stdout;
+    assert.match(hook, /^지금: .* · 파일에 있던 글 1건\(전하지 않음\)$/m);
+    assert.doesNotMatch(hook, /남이 적어 둔/);
+    const events = (await runCli(dir, ['events'])).stdout.trim().split('\n');
+    assert.match(events[1], /^openticket #2 comment\.added T-1 me@browser :: 나 → AI: "남이 적어 둔 물음"/);
+    assert.equal(events.at(-1), 'openticket file: 이 가운데 파일에 있던 기록 2건(#1 · #2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님');
+    assert.deepEqual(JSON.parse((await runCli(dir, ['events', '--json'])).stdout).data.map((e) => e.origin ?? 'local'), ['file', 'file', 'local']);
+    assert.equal((await runCli(dir, ['show', 'T-1'])).stdout.trim().split('\n').at(-1), 'openticket file: 이 가운데 파일에 있던 댓글 1건(#1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님');
+  });
+});
+
+test('남의 run/ 이 든 채 복사한 폴더: 그 표시 · 듣는 대화 · 잠금을 믿지 않음(새로 시작하고 알림), 미리 있던 글은 사람의 말로 가지 않음', async () => {
+  const mine = await newBoard();
+  assert.equal(cli(mine, ['comment', 'T-1', '내 컴퓨터에서 쓴 물음', '--ask', '--to', 'ai']).status, 0);
+  writeFileSync(join(mine, 'run', 'listeners.json'), JSON.stringify([{ session: 'S-old', as: 'ai', mode: 'once', state: 'listening', since: AT }]));
+  // 원래 보드에서는 이 컴퓨터가 쓴 글
+  assert.match(cli(mine, ['people']).stdout, /^AI\(ai\) 자리 1 · 듣는 중 · 쌓인 글 1건$/m);
+  const copied = join(await tempDir(), 'openticket');
+  cpSync(mine, copied, { recursive: true });
+  // 살아 있는 pid 를 적은 잠금
+  writeFileSync(join(copied, 'run', 'write.lock'), `1 ${'0'.repeat(32)}`);
+  assert.match(cli(copied, ['people']).stdout, /^AI\(ai\) 자리 1 · 대화 없음 · 파일에 있던 글 1건$/m);
+  const started = Date.now();
+  const written = cli(copied, ['new', 'task', '복사한 보드의 새 일']);
+  assert.deepEqual([written.status, Date.now() - started < 5000], [0, true], written.stderr);
+  assert.match(written.stderr, /^openticket: 이 컴퓨터의 표시가 없는 run\/ 이라/m);
+  await serving(copied, async ({ wait, lines }) => {
+    assert.equal(lines.some((line) => line.includes('표시가 없는 run/')), false);
+    const first = wait('S-other');
+    await pause(400);
+    assert.equal(first.still(), true);
+  });
+  assert.equal((await loadBoard(copied)).listeners.some((l) => l.session === 'S-old'), false);
+});
+
+test('이 컴퓨터의 화면 · 명령으로 쓴 글은 전과 같이 깨움: 서버 없이 친 명령의 글, AI 가 안 듣는 동안 쌓인 글은 서버를 다시 띄운 뒤에도 감', async () => {
+  const dir = await newBoard();
+  // 서버 없이 친 명령(사람이 터미널에서)
+  assert.equal(cli(dir, ['comment', 'T-1', '명령으로 쓴 물음', '--ask', '--to', 'ai']).status, 0);
+  await serving(dir, async ({ say, wait, lines }) => {
+    assert.deepEqual(lines, []);
+    assert.match(await wait('S-1').done, /^openticket #1 comment\.added T-1 me@cli :: 나 → AI: "명령으로 쓴 물음"/m);
+    // 아무도 안 듣는 동안 화면에서 쓴 글
+    await say('듣는 대화가 없을 때의 물음');
+  });
+  await serving(dir, async ({ wait }) => {
+    const text = await wait('S-2').done;
+    assert.match(text, /^openticket #2 comment\.added T-1 me@browser :: 나 → AI: "듣는 대화가 없을 때의 물음"/m);
+    assert.doesNotMatch(text, /openticket file:/);
+  });
+});
+
+test('쓰던 보드에 pull 로 들어온 줄(파일 끝에 남이 덧붙인 기록 · 댓글)은 깨우지 않고, 다음에 깰 때 건수 한 줄로', async () => {
+  const dir = await newBoard();
+  await serving(dir, async ({ say, wait }) => {
+    const waiting = wait('S-1');
+    await pause(150);
+    await say('처음 물음');
+    assert.match(await waiting.done, /"처음 물음"/);
+  });
+  plantMessages(dir, 1);
+  await serving(dir, async ({ say, wait }) => {
+    const next = wait('S-1');
+    await pause(400);
+    assert.equal(next.still(), true);
+    await say('다음 물음');
+    const got = (await next.done).trim().split('\n');
+    assert.match(got[0], /^openticket #4 comment\.added T-1 me@browser :: 나 → AI: "다음 물음"/);
+    assert.equal(got[1], 'openticket file: 파일에 있던 기록 2건(#2 · #3) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 1');
+  });
+});
+
+test('표시가 생기기 전의 보드(run/ 에 표시 파일이 없음): 한 번 새로 시작하며 알리고, 전달 안 된 채 쌓여 있던 글은 사람의 말로 가지 않되 다음 깨운 줄에 건수로', async () => {
+  const dir = await newBoard();
+  rmSync(join(dir, 'run', 'origin.jsonl'));
+  writeFileSync(join(dir, 'run', 'received.json'), '{"ai":1}');
+  plantMessages(dir);
+  await serving(dir, async ({ say, wait, lines }) => {
+    assert.match(lines.join('\n'), /이미 파일에 있던 기록 2건 · 댓글 1건은 사람의 말로 전하지 않음/);
+    const first = wait('S-1');
+    await pause(400);
+    assert.equal(first.still(), true);
+    await say('판을 올린 뒤의 물음');
+    const got = (await first.done).trim().split('\n');
+    assert.equal(got[1], 'openticket file: 파일에 있던 기록 1건(#2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 1');
+  });
+  const marks = readFileSync(join(dir, 'run', 'origin.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual([Object.keys(marks[0]), marks.slice(1).map((m) => m.seq ?? `${m.ticket}:${m.n}`)], [['owner'], ['T-1:2', 3]]);
+});

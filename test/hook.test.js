@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
 import { startServer } from '../src/server/server.js';
 import { writeRun } from '../src/store/board.js';
-import { sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, sampleBoard, tempDir } from './helpers.js';
 
 // hook prompt: Claude Code 가 사람이 말할 때마다 부르는 명령. 보드가 없으면 조용히, 있으면 규칙과 지금 상태 서너 줄(400자 안), 늘 종료 0
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -136,7 +136,7 @@ test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참�
   const people = config.people.map((p) => (p.id === 'legal' ? { ...p, name: '법무\n둘째' } : p));
   await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith('A\r둘째'), people }));
   const owed = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, for: ['legal'], wake: 'now', data: { n: 9, text: 'x', intent: 'ask', to: ['legal'] } };
-  await writeFile(join(dir, 'events.jsonl'), `${JSON.stringify(owed)}\n`);
+  await appendLocalEvents(dir, [owed]);
   await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan\n둘째', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   for (const out of [hook(project, '{"session_id":"S1"}'), installed(project, '{"session_id":"S1"}')]) {
     assert.equal(out.trim().split('\n').length, 3, out);

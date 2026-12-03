@@ -10,7 +10,7 @@ import { encodeWebp } from '../src/core/webp.js';
 import { listenFrom } from '../src/server/http.js';
 import { shellWord, startServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG, DEFAULT_LOCAL, initBoard, loadBoard } from '../src/store/board.js';
-import { pngOf, sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, pngOf, sampleBoard, tempDir } from './helpers.js';
 import { readWebp } from './webp-reader.js';
 
 // 한 바퀴: 사람이 옮기거나 댓글을 달면 → 기록 → 듣는 세션의 기다리기가 줄을 찍고 끝남 → AI 가 고치면 SSE 로 나감
@@ -336,7 +336,7 @@ test('글 하나는 보드의 한도(content.maxBytes)까지: 넘는 글이 든 
 test('기록에 종류가 물려받는 이름(__proto__)인 줄이 있어도 기다리기는 그 줄(종류 토막은 -)을 찍고 맺는 줄로 끝남', async () => {
   const { dir: board } = await sampleBoard();
   const event = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: '__proto__', ticket: 'T-12', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', data: {} };
-  await writeFile(join(board, 'events.jsonl'), `${JSON.stringify(event)}\n`);
+  await appendLocalEvents(board, [event]);
   const own = await startServer({ dir: board, port: 0 });
   try {
     const lines = await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text();
@@ -354,9 +354,9 @@ test('기록의 모양이 틀린 줄이 섞여도: 봉투의 꼴이 틀린 줄(�
   ];
   for (const [type, ticket, data] of shapes) {
     const { dir: board } = await sampleBoard();
-    const line = (seq, fields) => JSON.stringify({ seq, at: '2026-12-03T11:00:00+09:00', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', ...fields });
+    const line = (seq, fields) => ({ seq, at: '2026-12-03T11:00:00+09:00', by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now', ...fields });
     const question = { type: 'comment.added', ticket: 'T-12', data: { n: 9, text: '진짜 물음', intent: 'ask', to: ['plan'] } };
-    await writeFile(join(board, 'events.jsonl'), `${line(1, { type, ticket, data })}\n${line(2, question)}\n`);
+    await appendLocalEvents(board, [line(1, { type, ticket, data }), line(2, question)]);
     const own = await startServer({ dir: board, port: 0 });
     try {
       const lines = (await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text()).trim().split('\n');
@@ -379,11 +379,11 @@ test('읽음 표시: 참여자 번호가 물려받는 이름이어도 그 참여
   const config = JSON.parse(await readFile(join(board, 'config.json'), 'utf8'));
   config.people.push({ id: '__proto__', name: '도우미', kind: 'ai', host: 'plan' });
   await writeFile(join(board, 'config.json'), JSON.stringify(config));
-  const note = (seq, ticket, n) => JSON.stringify({
+  const note = (seq, ticket, n) => ({
     seq, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket, by: 'me', via: 'browser', session: null, to: null, for: ['plan'], wake: 'now',
     data: { n, text: '참고', intent: 'note', to: ['__proto__', 'plan'] },
   });
-  await writeFile(join(board, 'events.jsonl'), `${note(1, 'archivedAt', 7)}\n${note(2, 'T-12', 3)}\n`);
+  await appendLocalEvents(board, [note(1, 'archivedAt', 7), note(2, 'T-12', 3)]);
   const own = await startServer({ dir: board, port: 0 });
   try {
     const url = `http://127.0.0.1:${own.port}`;

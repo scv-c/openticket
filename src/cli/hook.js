@@ -1,14 +1,14 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { talkOf, waitingOf } from '../core/events.js';
+import { fileEventsOf, talkOf, waitingOf } from '../core/events.js';
 import { aboutText, harnessText, hostOf, personOf, rolesHeardBy } from '../core/people.js';
-import { listRequests, myTurn, unseenReports } from '../core/requests.js';
+import { fromFileRequest, listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
 import { idText, lineText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { langOf, setLang } from '../i18n.js';
+import { langOf, setLang, t } from '../i18n.js';
 import { findBoard, loadBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
@@ -72,8 +72,11 @@ export async function promptText(flags = {}) {
   const pointed = state.pointer.me?.ticket;
   const seen = typeof pointed === 'string' && Object.hasOwn(state.tickets, pointed) ? state.tickets[pointed] : null;
   const doing = Object.values(state.tickets).filter((t) => kindOf(config, t.status) === 'doing' && !t.archivedAt && t.owner && (!role || t.owner === role));
-  // 기다리는 차례의 수는 기록 없이도 같음(기록은 처리된 요청의 때와 사람에만 씀). 기록이 길어져도 빠르게
-  const requests = listRequests({ ...state, events: [] });
+  // 기다리는 차례의 수는 기록 없이도 같음(기록은 처리된 요청의 때와 사람에만 씀). 기록이 길어져도 빠르게.
+  // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고, 파일에 있던 기록과 함께 건수만 한 토막
+  const all = listRequests({ ...state, events: [] });
+  const requests = all.filter((r) => !fromFileRequest(state, r));
+  const fromFile = fileEventsOf(state).length + all.filter((r) => r.state === 'waiting' && fromFileRequest(state, r)).length;
   const reports = unseenReports(state, 'me');
   const piled = piledText(state);
   const now = [
@@ -82,6 +85,7 @@ export async function promptText(flags = {}) {
     `사람 차례 ${myTurn(requests, 'me').length}건${role ? ` · ${role} 차례 ${myTurn(requests, [role, ...rolesHeardBy(config, role)]).length}건` : ''}`,
     reports.length && `새로 끝난 일 ${reports.length}건(${clip(reports.map((r) => r.ticket).join(', '), 30)})`,
     piled && `쌓인 글 ${clip(piled, 60)}`,
+    fromFile && t('hook.fromFile', { n: fromFile }),
   ];
   const raise = toward(columnName(config, firstOf(config, 'review') ? 'review' : 'done'));
   const person = role ? personOf(config, role) : null;

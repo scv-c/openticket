@@ -8,7 +8,7 @@ import { toFull } from '../core/cards.js';
 import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { acquireLock, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
+import { acquireLock, claimRun, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5)
@@ -35,7 +35,8 @@ export function readInput(file) {
 export async function connect(flags) {
   const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
   if (!dir) fail('not_found', '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요');
-  const server = await readRun(dir, 'server', null);
+  // 못 읽는 서버 표(모양이 틀림, 링크, 보통 파일이 아님)는 떠 있는 서버가 없는 것으로
+  const server = await readRun(dir, 'server', null).catch(() => null);
   // 포트는 1~65535 의 정수일 때만 믿음(보드 폴더의 파일이라 주소에 다른 글이 끼지 않게). 아니면 떠 있는 서버가 없는 것으로.
   // 그 포트에서 듣는 서버가 뜰 때 만든 표(GET /api/health)가 파일의 표와 같을 때만 이 보드의 서버로(다른 보드의 서버를 가리키는 파일이면 직접 읽고 씀)
   const port = Number.isInteger(server?.port) && server.port > 0 && server.port < 65536 ? server.port : null;
@@ -104,6 +105,9 @@ export async function write(flags, method, path, body, plan, answer) {
   await acquireLock(conn.dir);
   try {
     const state = await loadBoard(conn.dir);
+    // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(서버가 뜰 때와 같음)
+    const claimed = await claimRun(state);
+    if (claimed) console.error(claimed);
     const as = actorOf(state, { via: 'cli', session: session(), as: flags.as });
     if (!as) fail('bad_request', '세션 번호는 있는데 참여자를 모름: --as 를 붙여 주세요');
     // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음

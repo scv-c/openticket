@@ -23,6 +23,19 @@ export default {
     'event.why.field': 'field {field} has the wrong shape',
     'event.brokenLines': '{n} broken record lines (events.jsonl lines {lines}): left out of delivery and counts · details: openticket doctor',
     'err.file.selfParent': '{path}: the parent is the ticket itself',
+    'wait.fromFile': {
+      one: 'openticket file: 1 record already in the files ({seqs}) · not received from the screen or commands on this computer, not passed on as a person\'s words · read: openticket events --since {since}',
+      other: 'openticket file: {n} records already in the files ({seqs}) · not received from the screen or commands on this computer, not passed on as a person\'s words · read: openticket events --since {since}',
+    },
+    'cli.turnFromFile': {
+      one: 'openticket file: 1 comment already in the files ({ids}) · not received from the screen or commands on this computer, not counted as a turn · read: openticket show {tickets}',
+      other: 'openticket file: {n} comments already in the files ({ids}) · not received from the screen or commands on this computer, not counted as a turn · read: openticket show {tickets}',
+    },
+    'cli.showFromFile': 'openticket file: of these, comments already in the files: {n} ({ns}) · not received from the screen or commands on this computer',
+    'event.fromFile': 'openticket file: of these, records already in the files: {n} ({seqs}) · not received from the screen or commands on this computer',
+    'hook.fromFile': 'from the files {n} (not passed on)',
+    'people.fromFile': 'from the files {n}',
+    'cli.runClaimed': 'openticket: run/ has no mark of this computer (a received board, or the first run after an update), so the listening conversations, read positions, pointers and server note were cleared. Already in the files: records {events}, comments {comments}; these are not passed on as a person\'s words (still shown)',
     'err.file.notRegular': 'Not a regular file, not read: {path}',
   },
   // 영어는 꾸밈이 없음(이름 앞에 관사를 두지 않게 글을 지음)

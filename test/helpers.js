@@ -1,10 +1,19 @@
-import { rmSync } from 'node:fs';
+import { appendFileSync, rmSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { initBoard, loadBoard } from '../src/store/board.js';
+import { eventMark } from '../src/core/origin.js';
+import { initBoard, loadBoard, originKey } from '../src/store/board.js';
 import { writeSample } from '../src/cli/sample.js';
+
+// 시험용: 손으로 지은 기록 줄을 이 컴퓨터의 서버 · 명령이 쓴 것처럼 덧붙임(run/origin.jsonl 에 표시도 남김).
+// 파일에 있던 글(받은 폴더, pull)로 다룰 줄은 표시 없이 events.jsonl 에 바로 씀
+export async function appendLocalEvents(dir, events) {
+  const key = await originKey(dir);
+  appendFileSync(join(dir, 'events.jsonl'), events.map((event) => `${JSON.stringify(event)}\n`).join(''));
+  appendFileSync(join(dir, 'run', 'origin.jsonl'), events.map((event) => `${JSON.stringify({ seq: event.seq, mark: eventMark(key, event) })}\n`).join(''));
+}
 
 // 시험용 PNG: rows = 줄마다 표본 바이트(거르기 없음). 색 종류 · 깊이 · 비월 · 팔레트 · 투명 · 색 프로필을 골라 만듦
 export function makePng({ width, height, rows, depth = 8, type = 6, interlace = 0, palette = null, trns = null, icc = null }) {

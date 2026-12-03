@@ -35,6 +35,14 @@ export default {
     'event.why.field': '{field} 칸의 꼴이 틀림',
     'event.brokenLines': '깨진 기록 줄 {n}개(events.jsonl {lines}째 줄): 전달과 셈에서 뺌 · 자세히: openticket doctor',
     'err.file.selfParent': '{path}: 상위가 자기 자신',
+    // 들어온 길: 파일에 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않은 기록 · 댓글)을 알리는 줄. 'openticket file:' 은 AI 가 알아보는 열쇠라 옮기지 않음
+    'wait.fromFile': 'openticket file: 파일에 있던 기록 {n}건({seqs}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since {since}',
+    'cli.turnFromFile': 'openticket file: 파일에 있던 댓글 {n}건({ids}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show {tickets}',
+    'cli.showFromFile': 'openticket file: 이 가운데 파일에 있던 댓글 {n}건({ns}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님',
+    'event.fromFile': 'openticket file: 이 가운데 파일에 있던 기록 {n}건({seqs}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님',
+    'hook.fromFile': '파일에 있던 글 {n}건(전하지 않음)',
+    'people.fromFile': '파일에 있던 글 {n}건',
+    'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
     // 오류
     'err.file.notRegular': '보통 파일이 아니라 읽지 않음: {path}',
   },

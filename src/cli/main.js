@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { basename, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { langOf, setLang } from '../i18n.js';
+import { langOf, setLang, t } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
-import { eventLine, talkOf, waitingOf } from '../core/events.js';
+import { eventLine, fromFileOf, talkOf, waitingOf } from '../core/events.js';
+import { isLocalEvent } from '../core/origin.js';
 import { aboutText, changePeople, harnessText, personOf, rolesHeardBy, slotOf } from '../core/people.js';
 import { KINDS, KIND_LABELS, findStatus, firstOf, kindOf, statusName, toward } from '../core/statuses.js';
 import { moveAnswer, toCards, toFull } from '../core/cards.js';
@@ -12,7 +13,7 @@ import { changeConfig } from '../core/config.js';
 import { changesText } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { addImage, sizeText, toWebp } from '../core/images.js';
-import { listRequests } from '../core/requests.js';
+import { fromFileRequest, listRequests } from '../core/requests.js';
 import { isStamp, isTicketId } from '../core/forms.js';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
@@ -173,10 +174,12 @@ const talksOf = (state, at) => Object.fromEntries(state.config.people.filter((p)
 function peopleText(state, at) {
   const who = (id) => `${lineText(personOf(state.config, id)?.name ?? '')}(${idText(id)})`;
   const waiting = waitingOf(state);
+  const fromFile = fromFileOf(state);
   return state.config.people.filter((p) => !p.handover).map((p) => {
     if (p.kind === 'human') return `${who(p.id)} 사람`;
     const { by, talk } = talkFor(state, p, at);
-    return [`${who(p.id)} ${slotText(p)}`, by === p.id ? TALK_NAMES[talk] : `${who(by)} 대화가 대신 받음`, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`, harnessText(p), aboutText(p)]
+    return [`${who(p.id)} ${slotText(p)}`, by === p.id ? TALK_NAMES[talk] : `${who(by)} 대화가 대신 받음`, waiting[p.id] && `쌓인 글 ${waiting[p.id]}건`,
+      fromFile[p.id] && t('people.fromFile', { n: fromFile[p.id] }), harnessText(p), aboutText(p)]
       .filter(Boolean).join(' · ');
   }).join('\n');
 }
@@ -244,7 +247,7 @@ const COMMANDS = {
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
       const at = localStamp(new Date());
-      return { data: { people: state.config.people, waiting: waitingOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
+      return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
     }
     // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
     const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', PEOPLE_USAGE));
@@ -287,7 +290,10 @@ const COMMANDS = {
     const ticket = conn.base
       ? await call(conn, flags, 'GET', `/api/tickets/${id}`)
       : await readDirect(conn, flags, (state, viewer) => toFull(state, state.tickets[id] ?? fail('not_found', `없는 티켓: ${id}`), viewer));
-    return { data: ticket, text: ticketText(ticket, await readConfig(conn.dir)) };
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것, origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음
+    const fromFile = ticket.comments.filter((c) => c.origin === 'file');
+    const notice = fromFile.length && t('cli.showFromFile', { n: fromFile.length, ns: fromFile.slice(0, 5).map((c) => `#${c.n}`).join(' · ') + (fromFile.length > 5 ? ' …' : '') });
+    return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice].filter(Boolean).join('\n') };
   },
 
   async new([level, title], flags) {
@@ -377,11 +383,23 @@ const COMMANDS = {
   // 맡은 대화는 맡긴 역할 앞의 것도 보임: 줄에 "→ 그 역할"을 붙임(답할 때 --as 그 역할로 써야 그 역할의 차례가 풀림)
   async turn(args, flags) {
     const conn = await connect(flags);
-    const { viewer, heard, requests } = await readDirect(conn, flags, (state, who) => ({ viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: listRequests(state) }));
-    const shown = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
+    const { viewer, heard, requests, fromFile } = await readDirect(conn, flags, (state, who) => {
+      const all = listRequests(state);
+      return { viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)) };
+    });
+    const mine = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고 끝에 한 줄(--json 은 맨 위 칸 fromFile 에 그 번호들)
+    const shown = mine.filter((r) => !fromFile.has(r.id));
+    const skipped = mine.filter((r) => fromFile.has(r.id));
     const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).map(idText).join(', ')}`);
     const line = (r) => `${KIND_NAMES[r.kind]} ${r.id} ${idText(r.by)}${hosted(r)}: ${oneLine(r.ask)}`;
-    return { data: shown, text: shown.map(line).join('\n') || '지금은 내 차례가 없어요' };
+    const notice = skipped.length && t('cli.turnFromFile', {
+      n: skipped.length, ids: skipped.slice(0, 5).map((r) => r.id).join(' · ') + (skipped.length > 5 ? ' …' : ''), tickets: [...new Set(skipped.map((r) => r.ticket))].slice(0, 3).join(' · '),
+    });
+    return {
+      data: shown, ...(skipped.length && { more: { fromFile: skipped.map((r) => r.id) } }),
+      text: [shown.map(line).join('\n') || '지금은 내 차례가 없어요', notice].filter(Boolean).join('\n'),
+    };
   },
 
   // 대화창에 그릴 재료(규격 Ⅴ-4). 사람에게 보이는 그림이라 기본은 me 의 눈(안 읽음 표시), --as 로 바꿈
@@ -438,9 +456,12 @@ const COMMANDS = {
       names = { config: { people: board.people, statuses: board.statuses }, tickets: Object.fromEntries(board.tickets.map((c) => [c.id, c])) };
     } else {
       names = await loadBoard(conn.dir);
-      events = names.events.filter((e) => e.seq > since && (!flags.ticket || e.ticket === flags.ticket));
+      events = names.events.filter((e) => e.seq > since && (!flags.ticket || e.ticket === flags.ticket)).map((e) => (isLocalEvent(names, e) ? e : { ...e, origin: 'file' }));
     }
-    return { data: events, text: events.map((e) => eventLine(e, names)).join('\n') || '(기록 없음)' };
+    // 파일에 있던 기록(서버 답에서는 origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음
+    const fromFile = events.filter((e) => e.origin === 'file');
+    const notice = fromFile.length && t('event.fromFile', { n: fromFile.length, seqs: fromFile.slice(0, 5).map((e) => `#${e.seq}`).join(' · ') + (fromFile.length > 5 ? ' …' : '') });
+    return { data: events, text: [...events.map((e) => eventLine(e, names)), notice].filter(Boolean).join('\n') || '(기록 없음)' };
   },
 
   wait: (args, flags) => listen(flags, 'wait'),
@@ -458,7 +479,7 @@ async function main(argv) {
   const result = await run(args, flags);
   if (!result) return;
   // 찍는 글은 마지막으로 한 번 더 거름: 글은 printText, --json 은 jsonText(text.js)
-  if (flags.json) console.log(jsonText(JSON.stringify({ ok: true, spec: SPEC, data: result.data })));
+  if (flags.json) console.log(jsonText(JSON.stringify({ ok: true, spec: SPEC, data: result.data, ...result.more })));
   else console.log(printText(result.text));
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventLine, eventsFor, makeEvent, startSeq, waitingOf } from '../src/core/events.js';
+import { eventLine, eventsFor, fromFileOf, makeEvent, startSeq, waitingOf } from '../src/core/events.js';
 import { askDecision, pickDecision } from '../src/core/decisions.js';
 import { addComment, moveTicket, updateTicket } from '../src/core/tickets.js';
 import { ctx, sampleBoard } from './helpers.js';
@@ -99,9 +99,11 @@ test('깰 때 찍는 것: 이 대화 앞, 이 대화가 받는 역할 몫(그 �
   assert.deepEqual(eventsFor(events, 'S-plan', 0, { roles: ['plan'], received: { plan: 6 } }).map((e) => e.seq), [1, 2]);
   // 쌓인 글: 역할마다 아직 아무 대화도 안 받은 사람의 글(깨우는 것만). 법무를 기획자에게 넘긴 보드는 기획자 몫으로 셈
   const board = { ...state, events, received: { web: 3 } };
-  assert.deepEqual(waitingOf(board), { plan: 2, web: 1, server: 0, legal: 1 });
+  assert.deepEqual(waitingOf(board, () => true), { plan: 2, web: 1, server: 0, legal: 1 });
   const handed = { ...board, config: { ...state.config, people: state.config.people.map((p) => (p.id === 'legal' ? { ...p, handover: 'plan' } : p)) } };
-  assert.deepEqual(waitingOf(handed), { plan: 3, web: 1, server: 0 });
+  assert.deepEqual(waitingOf(handed, () => true), { plan: 3, web: 1, server: 0 });
+  // 기본은 이 컴퓨터의 화면 · 명령에서 받은 기록만 셈: 표시 없이 지은 기록은 파일에 있던 글(fromFileOf)
+  assert.deepEqual([waitingOf(board), fromFileOf(board)], [{ plan: 0, web: 0, server: 0, legal: 0 }, { plan: 2, web: 1, server: 0, legal: 1 }]);
 });
 
 test('깨움 등급: 사람의 댓글은 now, 옮김은 debounce, 순서는 none. AI 가 한 일은 늘 to null · wake none', () => {

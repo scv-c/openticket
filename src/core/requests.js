@@ -1,3 +1,4 @@
+import { isLocalComment } from './origin.js';
 import { activeRole } from './people.js';
 import { approveMode, kindOf } from './statuses.js';
 import { oneLine } from './text.js';
@@ -74,6 +75,18 @@ export function listRequests(state) {
   return requests
     .map(({ id, kind, ticket, by, to, ask, state: s, at, answer, doneAt }) => ({ id, kind, ticket, by, to, ask, state: s, at, answer, doneAt }))
     .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
+}
+
+/**
+ * 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 댓글)에서 온 요청인가: 답하기 · 참고만. 내 차례(명령 turn · 훅 글)에서는 빼고 한 줄로 알림
+ * @param {object} state 보드 한 판
+ * @param {object} request listRequests 의 요청 한 건
+ * @returns {boolean}
+ */
+export function fromFileRequest(state, request) {
+  if (request.kind !== 'answer' && request.kind !== 'fyi') return false;
+  const n = Number(request.id.slice(request.id.lastIndexOf(':c') + 2));
+  return !isLocalComment(state, request.ticket, (state.comments[request.ticket] ?? []).find((c) => c.n === n));
 }
 
 /**

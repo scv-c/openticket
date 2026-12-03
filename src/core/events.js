@@ -1,6 +1,7 @@
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
 import { isTicketId } from './forms.js';
+import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
 import { idText, lineText, oneLine } from './text.js';
 import { firstOf, statusName } from './statuses.js';
@@ -139,24 +140,27 @@ const owedTo = (event, roles, received) => event.to !== 'llm' && event.to !== 'a
  * @param {object} [heard={}] 없으면 S 앞과 맥락만
  * @param {string[]} [heard.roles=[]] S 가 받는 역할들(듣는 역할 · 맡은 역할 · 넘겨진 뺀 역할, rolesHeardBy)
  * @param {Object<string, number>} [heard.received={}] 역할마다 받은 데까지의 차례 번호(run/received.json)
+ * @param {(event: object) => boolean} [heard.local] 고를 기록(서버는 이 컴퓨터의 화면 · 명령에서 받은 기록만 찍고, 파일에 있던 기록은 따로 셈해 한 줄로 알림). 없으면 모두
  * @returns {object[]} 찍을 봉투(기록 차례)
  */
-export function eventsFor(events, session, afterSeq, { roles = [], received = {} } = {}) {
+export function eventsFor(events, session, afterSeq, { roles = [], received = {}, local = () => true } = {}) {
   const taken = (e) => {
     const mine = (e.for ?? []).filter((role) => roles.includes(role));
     return mine.length > 0 && mine.every((role) => (received[role] ?? 0) >= e.seq);
   };
   return events.filter((e) => !(e.via === 'cli' && e.session === session) && (
     (e.seq > afterSeq && ((e.to === session && !taken(e)) || (e.to === null && !('for' in e)))) || owedTo(e, roles, received)
-  ));
+  ) && local(e));
 }
 
 /**
  * 쌓인 글(보드 답의 waiting): 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만) 수.
- * 뺀 역할 몫은 넘겨받은 역할에 셈.
+ * 뺀 역할 몫은 넘겨받은 역할에 셈. 이 컴퓨터의 화면 · 명령에서 받은 기록만 셈(파일에 있던 글은 fromFileOf)
+ * @param {object} state 보드 한 판
+ * @param {(event: object) => boolean} [counted] 셀 기록. 기본은 이 컴퓨터에서 받은 것(core/origin.js 의 isLocalEvent)
  * @returns {Object<string, number>} 역할 번호 → 건수. 빠지지 않은 AI 역할은 0 이어도 다 실음
  */
-export function waitingOf(state) {
+export function waitingOf(state, counted = (event) => isLocalEvent(state, event)) {
   const { config } = state;
   const received = state.received ?? {};
   const active = config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => p.id);
@@ -164,10 +168,18 @@ export function waitingOf(state) {
   for (const event of state.events) {
     if (event.wake === 'none') continue;
     const owners = new Set((event.for ?? []).filter((role) => owedTo(event, [role], received)).map((role) => activeRole(config, role)));
+    if (owners.size && !counted(event)) continue;
     for (const owner of owners) if (owner in counts) counts[owner] += 1;
   }
   return counts;
 }
+
+// 파일에 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않아 사람의 말로 전하지 않은 기록) 가운데 역할 몫으로 남은 것: 역할마다 수(보드 답 · people 의 fromFile)
+export const fromFileOf = (state) => waitingOf(state, (event) => !isLocalEvent(state, event));
+
+// 그 기록들의 차례 번호(역할이 여럿인 기록도 한 번): 훅 글의 건수
+export const fileEventsOf = (state) => state.events
+  .filter((e) => e.wake !== 'none' && (e.for ?? []).some((role) => owedTo(e, [role], state.received ?? {})) && !isLocalEvent(state, e)).map((e) => e.seq);
 
 /**
  * 기다리기를 걸 때의 읽은 번호(이 번호 다음부터 찍음): --since, 지난번 읽은 번호, 처음이면 자기 앞으로 온 가장 이른 것의 앞, 없으면 지금.

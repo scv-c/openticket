@@ -1,9 +1,12 @@
-import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync, watch } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative as relativePath, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
 import { isStamp, isTicketId } from '../core/forms.js';
+import { commentMark, eventMark, lockMark, ownerMark } from '../core/origin.js';
 import { cleanPeople } from '../core/people.js';
 import { DEFAULT_STATUSES, firstOf } from '../core/statuses.js';
 import { CONFIG_CHECKS, NOTICE_VALUES } from '../core/tickets.js';
@@ -95,19 +98,92 @@ export function findBoard(from) {
   }
 }
 
-// 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음
+// 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음.
+// run/ 에는 이 컴퓨터의 표시 파일(들어온 길, 첫 줄만)을 둠
 export async function initBoard(dir) {
   if (existsSync(join(dir, 'config.json'))) return false;
   await mkdir(dir, { recursive: true });
   const files = { 'config.json': json(NEW_BOARD), 'config.local.json': json(DEFAULT_LOCAL), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
   for (const path of [...['tickets', 'images', 'run'], ...Object.keys(files)].map((name) => join(dir, name))) await insideBoard(dir, path);
   for (const sub of ['tickets', 'images', 'run']) await mkdir(join(dir, sub), { recursive: true });
+  files[`run/${ORIGIN}`] = `${JSON.stringify({ owner: ownerMark(await originKey(dir)) })}\n`;
   for (const [name, text] of Object.entries(files)) {
     await writeFile(join(dir, name), text, { flag: 'wx' }).catch((error) => {
       if (error.code !== 'EEXIST') throw error;
     });
   }
   return true;
+}
+
+// 들어온 길의 표시(규격 Ⅳ-5, core/origin.js): run/origin.jsonl. 첫 줄은 {"owner": 표시}(이 run/ 을 이 컴퓨터가 만들었다는 표시),
+// 그 뒤는 이 컴퓨터의 서버 · 명령이 쓴 기록마다 {"seq", "mark"}, 댓글마다 {"ticket", "n", "mark"}. 덧붙이기만 함
+const ORIGIN = 'origin.jsonl';
+
+/**
+ * 표시의 열쇠: 이 컴퓨터의 사용자 번호 · 홈 폴더와, 보드 폴더가 이 디스크에 만들어질 때 받은 inode 번호를 sha256 으로 묶음.
+ * 비밀값은 아니지만 보드 폴더에서 오지 않음: 폴더를 복사 · 압축 · clone 으로 옮기면 inode 가 달라져 표시가 맞지 않음(같은 디스크 안에서 이름을 바꾸거나 옮기면 그대로)
+ * @param {string} dir 보드 폴더
+ * @returns {Promise<Buffer>}
+ */
+export async function originKey(dir) {
+  const { ino } = await stat(await realpath(dir), { bigint: true });
+  let user;
+  try {
+    user = userInfo();
+  } catch {
+    user = { uid: -1, homedir: homedir() };
+  }
+  return createHash('sha256').update(JSON.stringify(['openticket-origin-1', user.uid, user.homedir, String(ino)])).digest();
+}
+
+/**
+ * 들어온 길의 표시 읽기. 첫 줄의 표시가 이 컴퓨터의 열쇠와 맞을 때만 owned(이 컴퓨터의 run/). 못 읽는 줄은 건너뜀
+ * @param {string} dir 보드 폴더
+ * @returns {Promise<{key: Buffer, owned: boolean, events: Map<number, string>, comments: Map<string, string>, memo: WeakMap}>}
+ *   events 는 차례 번호 → 표시, comments 는 'T-12:3' → 표시. 같은 번호가 또 적히면 나중 것
+ */
+export async function readOrigin(dir) {
+  const key = await originKey(dir);
+  const origin = { key, owned: false, events: new Map(), comments: new Map(), memo: new WeakMap() };
+  const path = await insideBoard(dir, join(dir, 'run', ORIGIN)).catch(() => null);
+  if (!path || !(await lstat(path).catch(() => null))?.isFile()) return origin;
+  const parse = (line) => {
+    try {
+      return JSON.parse(line);
+    } catch {
+      return null;
+    }
+  };
+  const [head, ...lines] = (await readFile(path, 'utf8').catch(() => '')).split('\n');
+  if (parse(head)?.owner !== ownerMark(key)) return origin;
+  origin.owned = true;
+  for (const line of lines) {
+    const mark = parse(line);
+    if (typeof mark?.mark !== 'string') continue;
+    if (Number.isInteger(mark.seq)) origin.events.set(mark.seq, mark.mark);
+    else if (isTicketId(mark.ticket) && Number.isInteger(mark.n)) origin.comments.set(`${mark.ticket}:${mark.n}`, mark.mark);
+  }
+  return origin;
+}
+
+/**
+ * 이 컴퓨터의 표시가 없는 run/(받은 폴더에 들어 있던 것, 표시가 생기기 전의 보드)을 이 컴퓨터의 것으로 새로 시작함:
+ * 듣는 대화 · 읽은 데(cursors) · 가리키기 · 서버 표를 지우고 표시 파일을 첫 줄만으로 새로 씀. 받은 데 · 읽음 · 본 것은 꼴만 본 그대로 둠
+ * (파일에 있던 글을 알리는 셈에만 쓰이고, 새로 쓰는 글은 늘 그 뒤라 전달을 막지 못함). 그때까지 파일에 있던 기록 · 댓글은 표시가 없어 사람의 말로 전하지 않음.
+ * 서버 · 명령이 쓰기 잠금을 쥔 뒤에 부름
+ * @param {object} state 보드 한 판(loadBoard)
+ * @returns {Promise<string|null>} 새로 시작했으면 알릴 한 줄, 이미 이 컴퓨터의 run/ 이면 null
+ */
+export async function claimRun(state) {
+  state.origin ??= await readOrigin(state.dir);
+  if (state.origin.owned) return null;
+  for (const name of ['listeners', 'cursors', 'pointer', 'server']) await removeRun(state.dir, name).catch(() => {});
+  await mkdir(join(state.dir, 'run'), { recursive: true });
+  await writeAtomic(state.dir, join(state.dir, 'run', ORIGIN), `${JSON.stringify({ owner: ownerMark(state.origin.key) })}\n`);
+  Object.assign(state, { listeners: [], cursors: table(), pointer: table() });
+  state.origin = { ...state.origin, owned: true, events: new Map(), comments: new Map(), memo: new WeakMap() };
+  const comments = Object.values(state.comments ?? {}).reduce((sum, list) => sum + list.length, 0);
+  return t('cli.runClaimed', { events: state.events?.length ?? 0, comments });
 }
 
 // 임시 파일에 쓴 뒤 이름 바꾸기: 끊겨도 반쪽 파일이 안 남음. 임시 파일은 새로 만듦(같은 이름의 링크가 놓여 있어도 따라가지 않게 지우고 wx 로)
@@ -242,11 +318,14 @@ export async function loadBoard(dir) {
   for (const [name, fallback] of [['pointer', {}], ['listeners', []], ['cursors', {}], ['read', {}], ['seen', {}], ['received', {}]]) {
     run[name] = await readRun(dir, name, fallback).catch(() => fallback);
   }
+  // 들어온 길: 이 컴퓨터의 run/ 이 아니면(표시가 없거나 맞지 않음) 듣는 대화 · 읽은 데 · 가리키기를 믿지 않고 빈 것으로(새로 시작은 쓰는 쪽이 claimRun 으로)
+  const origin = await readOrigin(dir);
   const state = {
     dir, config, configProblems: problems,
     local: isPort(local.port) ? local : { ...local, port: DEFAULT_LOCAL.port },
-    tickets: {}, comments: {}, broken: {}, known: new Map(), events, brokenEvents: broken,
+    tickets: {}, comments: {}, broken: {}, known: new Map(), events, brokenEvents: broken, origin,
     ...runTables(run, events.at(-1)?.seq ?? 0),
+    ...(!origin.owned && { listeners: [], cursors: table(), pointer: table() }),
   };
   await mkdir(join(dir, 'run'), { recursive: true });
   for (const name of await readdir(join(dir, 'tickets'))) await reloadFile(state, name);
@@ -331,6 +410,13 @@ export async function commit(state, { config = null, tickets = [], comments = []
     ...(events.length ? [at('events.jsonl')] : []),
     ...removes.map(({ ticket, file }) => at('images', ticket, file)),
   ].map((path) => insideBoard(state.dir, path)));
+  // 댓글은 쓰기 전에 파일에서 다시 읽을 모양으로 만들어 둠(표시를 그 모양으로 맺고 메모리에도 그 모양으로 둠. 못 읽는 모양이면 아무것도 안 씀)
+  const written = comments.map(({ ticket, comment }) => {
+    const text = formatComment(comment);
+    return { ticket, text, stored: parseComments(text, `tickets/${ticket}.comments.md`)[0] };
+  });
+  let seq = state.events.at(-1)?.seq ?? 0;
+  const stamped = events.map((event) => ({ seq: ++seq, ...event }));
   if (config) {
     await writeAtomic(state.dir, join(state.dir, 'config.json'), json(config));
     state.config = config;
@@ -346,15 +432,26 @@ export async function commit(state, { config = null, tickets = [], comments = []
     state.known.set(path, text);
     state.tickets[ticket.id] = ticket;
   }
-  for (const { ticket, comment } of comments) {
+  // 들어온 길: 이 컴퓨터가 쓰는 댓글 · 기록마다 표시를 먼저 덧붙임(끊겨도 표시 없는 글이 이 컴퓨터의 것으로 읽히지 않고, 남는 것은 해가 없는 표시뿐).
+  // 이 컴퓨터의 run/ 이 아니면 먼저 새로 시작함(claimRun)
+  if (written.length || stamped.length) {
+    if (!state.origin?.owned) await claimRun(state);
+    const { key, memo } = state.origin;
+    const marks = [
+      ...written.map(({ ticket, stored }) => ({ ticket, n: stored.n, mark: commentMark(key, ticket, stored) })),
+      ...stamped.map((event) => ({ seq: event.seq, mark: eventMark(key, event) })),
+    ];
+    await appendFile(await insideBoard(state.dir, join(state.dir, 'run', ORIGIN)), marks.map((mark) => `${JSON.stringify(mark)}\n`).join(''));
+    for (const { ticket, n, mark } of marks.slice(0, written.length)) state.origin.comments.set(`${ticket}:${n}`, mark);
+    for (const { seq: number, mark } of marks.slice(written.length)) state.origin.events.set(number, mark);
+    for (const object of [...written.map((w) => w.stored), ...stamped]) memo.set(object, true);
+  }
+  for (const { ticket, text, stored } of written) {
     const path = join(state.dir, 'tickets', `${ticket}.comments.md`);
-    const text = formatComment(comment);
     await appendFile(path, text);
     state.known.set(path, (state.known.get(path) ?? '') + text);
-    (state.comments[ticket] ??= []).push(comment);
+    (state.comments[ticket] ??= []).push(stored);
   }
-  let seq = state.events.at(-1)?.seq ?? 0;
-  const stamped = events.map((event) => ({ seq: ++seq, ...event }));
   if (stamped.length) await appendFile(join(state.dir, 'events.jsonl'), stamped.map((e) => JSON.stringify(e) + '\n').join(''));
   state.events.push(...stamped);
   for (const { ticket, file } of removes) await rm(join(state.dir, 'images', ticket, file), { force: true });
@@ -421,10 +518,12 @@ export const isAlive = (pid) => {
  */
 export async function acquireLock(dir, waitMs = 10_000) {
   const path = await insideBoard(dir, join(dir, 'run', 'write.lock'));
+  // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄
+  const key = await originKey(dir);
   const deadline = Date.now() + waitMs;
   for (;;) {
     try {
-      await writeFile(path, String(process.pid), { flag: 'wx' });
+      await writeFile(path, `${process.pid} ${lockMark(key, process.pid)}`, { flag: 'wx' });
       return;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
@@ -433,8 +532,9 @@ export async function acquireLock(dir, waitMs = 10_000) {
         await rm(path, { force: true });
         continue;
       }
-      const holder = Number(await readFile(path, 'utf8').catch(() => 0));
-      if (!isAlive(holder)) {
+      const [pid, mark] = (await readFile(path, 'utf8').catch(() => '')).trim().split(' ');
+      const holder = Number(pid);
+      if (mark !== lockMark(key, holder) || !isAlive(holder)) {
         await rm(path, { force: true });
       } else if (Date.now() > deadline) {
         throw new OtError('locked', `다른 곳(pid ${holder})이 보드에 쓰는 중`, { pid: holder });

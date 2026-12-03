@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
+import { isLocalEvent } from '../core/origin.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
 import { planDates } from '../core/dates.js';
@@ -19,7 +20,7 @@ import { idText, lineText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
+  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -30,6 +31,12 @@ const VIAS = ['preview', 'browser', 'cli'];
 const now = () => localStamp(new Date());
 // 보드 점검 기록(board.checked)에 담는 문제 수. 나머지는 openticket doctor 로
 const SHOWN_PROBLEMS = 20;
+
+// 파일에 있던 기록의 한 줄(깨운 줄 끝): 'openticket file:' 로 시작하고 건수 · 차례 번호(다섯까지) · 읽는 길만, 보드의 글은 싣지 않음
+const fileLine = (events) => t('wait.fromFile', {
+  n: events.length, since: events[0].seq - 1,
+  seqs: `${events.slice(0, 5).map((e) => `#${e.seq}`).join(' · ')}${events.length > 5 ? ' …' : ''}`,
+});
 
 // 이 파일이 새로 내는 글(언어 묶음으로 옮길 자리): 듣기 시작할 때의 역할 줄과, 역할 줄만 찍고 끝나는 한 번 대기의 맺는 줄
 const TEXT = {
@@ -77,6 +84,15 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const brokenLines = state.brokenEvents.map((b) => b.line);
   if (brokenLines.length) console.error(t('event.brokenLines', { n: brokenLines.length, lines: `${brokenLines.slice(0, 5).join(' · ')}${brokenLines.length > 5 ? ' …' : ''}` }));
   await acquireLock(dir);
+  // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(그때까지 파일에 있던 글은 사람의 말로 전하지 않음)
+  const claimed = await claimRun(state).catch(async (error) => {
+    await releaseLock(dir);
+    throw error;
+  });
+  if (claimed) console.error(claimed);
+  // 이 컴퓨터의 화면 · 명령에서 받은 기록만 사람의 글로 전하고 깨움. 파일에 있던 기록은 깨운 줄 끝에 건수 한 줄로만
+  const isLocal = (event) => isLocalEvent(state, event);
+  const isFromFile = (event) => !isLocalEvent(state, event);
 
   const streams = new Set();
   const waiters = new Map();
@@ -132,7 +148,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 기다리는 대화 앞에 이미 와 있는 것(이 대화 앞, 이 대화가 받는 역할 몫)이 있으면 깨움:
   // 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 마지막 손짓에서 손이 멈춘 만큼 뒤에
   function wakeOwed(waiter) {
-    const pending = eventsFor(state.events, waiter.session, waiter.cursor, heard(waiter)).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+    const pending = eventsFor(state.events, waiter.session, waiter.cursor, { ...heard(waiter), local: isLocal }).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
     if (pending.some((e) => e.wake === 'now')) return flush(waiter);
     if (!pending.length) return;
     clearTimeout(waiter.timer);
@@ -166,9 +182,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function flush(waiter) {
     clearTimeout(waiter.timer);
     const { roles, received } = heard(waiter);
-    const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received });
+    const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isLocal });
     if (!items.length) return;
     const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
+    // 같은 자리의 파일에 있던 기록: 글은 싣지 않고 건수 · 차례 번호 · 읽는 길만(받은 데는 함께 올라가 다시 알리지 않음). --json 은 봉투만이라 싣지 않음
+    const skipped = waiter.json ? [] : eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isFromFile });
+    if (skipped.length) lines.push(fileLine(skipped));
     waiter.cursor = lastSeq();
     state.cursors[waiter.session] = { seq: waiter.cursor, at: now() };
     saveRun('cursors', state.cursors);
@@ -434,7 +453,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (route === 'GET /api/events') {
       const since = Number(url.searchParams.get('since') ?? 0);
       const ticket = url.searchParams.get('ticket');
-      return ok(res, state.events.filter((e) => e.seq > since && (!ticket || e.ticket === ticket)));
+      // 파일에 있던 기록(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에는 origin: 'file'
+      return ok(res, state.events.filter((e) => e.seq > since && (!ticket || e.ticket === ticket)).map((e) => (isLocal(e) ? e : { ...e, origin: 'file' })));
     }
     if (route === 'GET /api/stream') return stream(req, res);
     if (route === 'GET /api/wait') return listen(req, res, ctx, 'once', url.searchParams);
