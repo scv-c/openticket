@@ -516,10 +516,11 @@ const editorActionsHtml = () => `<div class="form-actions"><button class="act is
   + `<button class="act" type="button" data-cfg="close-editor">${escapeHtml(t('settings.cancel'))}</button></div><p class="form-error" role="alert" hidden></p>`;
 /* 판을 연 사이 다른 곳이 바꿨을 때의 한 줄과 [다시 불러오기] */
 const changedHtml = key => `<p class="cfg-changed" hidden>${escapeHtml(t(key))} <button class="link-btn" type="button" data-cfg="reload-editor">${escapeHtml(t('settings.editor.reload'))}</button></p>`;
-/* 이름 칸 아래 한 줄: 12자를 넘음 · 겹침(빈 칸은 글 없이 [저장]만 막음) */
+/* 이름 칸 아래 한 줄: 12자를 넘음 · 겹침 · 못 넣는 글자(빈 칸은 글 없이 [저장]만 막음) */
 function showNameIssue(input, issue, sameKey) {
   const line = document.getElementById(input.getAttribute('aria-describedby'));
-  line.textContent = issue === 'long' ? t('settings.problem.tooLong', { max: NAME_MAX, n: nameLength(input.value) }) : issue === 'same' ? t(sameKey) : '';
+  line.textContent = issue === 'long' ? t('settings.problem.tooLong', { max: NAME_MAX, n: nameLength(input.value) })
+    : issue === 'same' ? t(sameKey) : issue === 'unsafe' ? t('settings.problem.aboutUnsafe') : '';
   line.classList.toggle('is-error', Boolean(line.textContent));
   input.setAttribute('aria-invalid', String(Boolean(line.textContent)));
 }

@@ -56,6 +56,20 @@ test('칸 이름(화면만 봄): 앞뒤 빈칸을 뺀 1~12자, 남는 칸끼리 
   assert.deepEqual([...columnIssues(rows).entries()].filter(([, issue]) => issue).map(([key]) => key).sort(), ['+1', 'doing']);
 });
 
+test('칸 · 단계 이름의 안 보이는 글자: 거르고 남는 글이 없으면 빈 이름(글 없이 막음), 섞여 있으면 막음(안 보이는 · 방향 · 조절 글자)', () => {
+  // 안 보이는 글자만: 폭 없는 빈칸, 낱말 잇기, 한글 채움 글자
+  for (const name of ['\u200B', '\u2060 \u200B', ' \u3164 ', '\uFEFF']) assert.equal(nameIssue(name, []), 'empty', JSON.stringify(name));
+  // 섞임: 폭 없는 빈칸, 오른쪽에서 왼쪽으로 바꾸기, 방향 표시, 조절 글자(종 · 탭 아닌 것), 낱말 잇기, 줄 나눔(Zl)
+  for (const name of ['검\u200B수', '\u202E수검', '검수\u200F', '검수\u0007', '검\u2060수', '검\u2028수', '\u{1F469}\u{200D}\u{1F4BB} 검수']) {
+    assert.equal(nameIssue(name, []), 'unsafe', JSON.stringify(name));
+  }
+  // 그림 글자에 붙는 모양 고르개(U+FE0F)는 받음(서버의 하는 일 칸과 같음)
+  assert.equal(nameIssue('검수 \u2705\uFE0F', []), null);
+  assert.deepEqual(levelIssues(['\u200B', 'epic', '목\u200D표', 'task']), ['empty', null, 'unsafe', null]);
+  assert.equal(columnsReady(setColumn(draftOf(BASE), 'todo', { name: '할\u200B일' }), BASE), false);
+  assert.equal(columnsReady(setColumn(draftOf(BASE), 'todo', { name: '\u200B' }), BASE), false);
+});
+
 test('확인 창을 거쳐 쓰기: 고른 뒤 한 번 더 미리 물어, 그사이 일어날 일이 달라졌으면 새 답으로 다시 묻고 본 적 없는 일은 쓰지 않음', async () => {
   // 미리 묻기의 답을 차례로 돌려주는 가짜 서버와 확인 창
   const run = async ({ previews, answers = [], stale = [] }) => {
