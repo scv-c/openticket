@@ -1,6 +1,7 @@
 import { LANGS, langOf, t } from '../i18n.js';
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
+import { UNSAFE } from './forms.js';
 import { isName } from './people.js';
 import { pendingAsks } from './requests.js';
 import { APPROVE_MODES, DEFAULT_NAMES as STATUS_NAMES, DEFAULT_STATUSES, approveMode, checkStatuses, firstOf, kindOf, statusOf } from './statuses.js';
@@ -69,14 +70,18 @@ export function changeConfig(state, input, ctx) {
   }
   const before = state.config;
   const wasLang = langOf(before);
-  if (input.lang !== undefined && !Object.hasOwn(LANGS, input.lang)) refuse('lang', 'lang_unknown', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }));
+  // 언어는 목록의 값 그대로인 글만(['ko'] 같은 배열은 글로 바뀌어 목록과 맞아 보이므로 꼴부터 봄)
+  if (input.lang !== undefined && !(typeof input.lang === 'string' && Object.hasOwn(LANGS, input.lang))) {
+    refuse('lang', 'lang_unknown', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }));
+  }
 
-  // 단계: 번호 · 차례 · 수는 그대로, 이름은 한 줄 1~12자로 겹치지 않게(역할 이름과 같은 셈)
+  // 단계: 번호 · 차례 · 수는 그대로, 이름은 한 줄 1~12자로 겹치지 않게(역할 이름과 같은 셈). 안 보이는 글자 · 조절 글자 · 방향 글자 ·
+  // 줄 나눔 글자(forms.js 의 UNSAFE)가 든 이름은 안 받음(그런 글자만으로 된 이름은 빈 이름이라)
   let levels = before.levels;
   if (input.levels !== undefined) {
     const list = Array.isArray(input.levels) ? input.levels : [];
     const same = list.length === before.levels.length && list.every((level, i) => isObject(level) && Object.keys(level).every((key) => key === 'id' || key === 'name')
-      && level.id === before.levels[i].id && isName(level.name));
+      && level.id === before.levels[i].id && isName(level.name) && !UNSAFE.test(level.name));
     const names = same ? list.map((level) => level.name.trim()) : [];
     if (!same || new Set(names).size !== names.length) refuse('levels', 'levels_invalid', t('err.config.levels'));
     levels = before.levels.map((level, i) => ({ ...level, name: names[i] }));
@@ -84,7 +89,9 @@ export function changeConfig(state, input, ctx) {
   // 칸 한 장의 칸 차례를 id, name, kind 로 맞추고 이름의 앞뒤 빈칸을 뺌(같은 칸을 다시 보내면 바뀐 것 없음)
   const tidy = ({ id, name, kind, ...rest }) => ({ id, name: typeof name === 'string' ? name.trim() : name, kind, ...rest });
   const statuses = input.statuses === undefined ? before.statuses : Array.isArray(input.statuses) ? input.statuses.map((s) => (isObject(s) ? tidy(s) : s)) : input.statuses;
-  const statusProblem = input.statuses !== undefined && checkStatuses(statuses);
+  // 칸 이름도 쓰는 길에서는 단계 이름과 같이 UNSAFE 글자를 안 받음(읽을 때의 칸 검사는 그대로: 손으로 고친 보드가 그대로 뜨게)
+  const oddName = Array.isArray(statuses) && statuses.find((s) => typeof s?.name === 'string' && UNSAFE.test(s.name));
+  const statusProblem = input.statuses !== undefined && (checkStatuses(statuses) ?? (oddName ? t('config.check.statusName', { id: lineText(oddName.id, 20) }) : null));
   if (statusProblem) refuse('statuses', 'statuses_invalid', statusProblem);
   for (const [kind, value] of Object.entries(input.notices ?? {})) {
     if (!WRITE_NOTICES[kind].includes(value)) refuse(`notices.${kind}`, 'notice_value', t('config.check.notice', { kind, values: WRITE_NOTICES[kind].join(', ') }));
@@ -126,7 +133,8 @@ export function changeConfig(state, input, ctx) {
   for (const ticket of Object.values(state.tickets)) {
     if (statusOf(config, ticket.status)) continue;
     const was = statusOf(before, ticket.status);
-    const to = moves[ticket.status] ?? (was ? firstOf(config, was.kind) : null);
+    // moves 는 제 칸만 읽음(티켓 파일의 칸 이름이 constructor · __proto__ 여도 물려받은 값을 옮길 칸으로 읽지 않게)
+    const to = (Object.hasOwn(moves, ticket.status) ? moves[ticket.status] : null) ?? (was ? firstOf(config, was.kind) : null);
     if (!to) {
       if (was) missing.add(ticket.status);
       continue;

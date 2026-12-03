@@ -81,7 +81,7 @@ test('틀린 값은 invalid_field 와 자리(details.field) · 까닭 이름(det
   }
   assert.deepEqual(refusal({ wake: { debounce: 1 } }), ['invalid_field', 'wake.debounce', 'unknown_field']);
   assert.deepEqual(refusal({ notices: { approveDon: 'ask' } }), ['invalid_field', 'notices.approveDon', 'unknown_field']);
-  for (const lang of ['fr', 'ko-KR', 'EN', 1, null]) assert.deepEqual(refusal({ lang }), ['invalid_field', 'lang', 'lang_unknown'], String(lang));
+  for (const lang of ['fr', 'ko-KR', 'EN', 1, null, ['ko'], ['en']]) assert.deepEqual(refusal({ lang }), ['invalid_field', 'lang', 'lang_unknown'], JSON.stringify(lang));
   for (const names of [[], levels(['목표']).slice(0, 3), levels(['0123456789abc']), levels(['목표', '목표']), levels(['두\n줄']), levels(['  '])]) {
     assert.deepEqual(refusal({ levels: names }), ['invalid_field', 'levels', 'levels_invalid'], JSON.stringify(names));
   }
@@ -114,6 +114,28 @@ test('틀린 값은 invalid_field 와 자리(details.field) · 까닭 이름(det
   assert.deepEqual(refusal({ statuses: [], notices: { rejectReason: 'x' } }), ['invalid_field', 'statuses', 'statuses_invalid']);
   assert.deepEqual(refusal({ notices: { rejectReason: 'x' }, wake: { debounceMs: -1 } }), ['invalid_field', 'notices.rejectReason', 'notice_value']);
   assert.deepEqual(refusal({ wake: { debounceMs: -1 }, statuses: FIVE, moves: { check: 'later' } }), ['invalid_field', 'wake.debounceMs', 'out_of_range']);
+});
+
+test('설정에 없는 칸의 티켓(번호가 constructor · toString · __proto__ 같은 것)은 moves 에 제 칸으로 있을 때만 옮김. 다른 설정 바꿈은 그 티켓을 안 건드림', () => {
+  const odd = { 'T-11': 'constructor', 'T-12': 'toString', 'T-13': '__proto__' };
+  const tickets = { ...state.tickets, ...Object.fromEntries(Object.entries(odd).map(([id, status]) => [id, { ...state.tickets[id], status }])) };
+  const board = { ...state, tickets };
+  for (const body of [{ wake: { debounceMs: 0 } }, { statuses: state.config.statuses.map((s) => (s.id === 'todo' ? { ...s, name: '대기' } : s)) }]) {
+    const result = changeConfig(board, body, ctx('me'));
+    assert.deepEqual([result.answer.moved, result.tickets], [[], []], JSON.stringify(body));
+  }
+  const asked = changeConfig(board, { wake: { debounceMs: 0 }, moves: JSON.parse('{"constructor": "doing", "__proto__": "todo"}') }, ctx('me'));
+  assert.deepEqual(asked.answer.moved.toSorted((a, b) => a.id.localeCompare(b.id)), [{ id: 'T-11', from: 'constructor', to: 'doing' }, { id: 'T-13', from: '__proto__', to: 'todo' }]);
+});
+
+test('칸 · 단계 이름(쓰는 길)은 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자를 안 받음. 그런 글자만으로 된 이름은 빈 이름', () => {
+  for (const name of ['\u200B', '\u200B\u200B', '목\u200B표', '\u202E목표', '목표\u0007', '목\u2028표', '목\u2029표', '\u3164']) {
+    assert.deepEqual(refusal({ levels: levels([name]) }), ['invalid_field', 'levels', 'levels_invalid'], JSON.stringify(name));
+    const statuses = state.config.statuses.map((s) => (s.id === 'todo' ? { ...s, name } : s));
+    assert.deepEqual(refusal({ statuses }), ['invalid_field', 'statuses', 'statuses_invalid'], JSON.stringify(name));
+  }
+  // 그림 글자에 붙는 U+FE0F 는 받음
+  assert.equal(changeConfig(state, { levels: levels(['목표\u2B50\uFE0F']) }, ctx('me')).config.levels[0].name, '목표\u2B50\uFE0F');
 });
 
 test('언어를 바꾸면 처음 그대로인 이름(칸 넷 · 마일스톤 · 나 · 옛 역할 넷)만 새 언어의 이름으로, 되돌리면 되돌아옴. 같은 언어면 바뀐 것 없음', () => {
@@ -168,6 +190,9 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
       const refused = await api('PATCH', '/api/config', { [key]: 'x' });
       assert.deepEqual([refused.status, refused.error.code, refused.error.details.reason], [400, 'invalid_field', 'unknown_field'], key);
     }
+    // 언어는 글 그대로만(목록의 값이 든 배열도 거절)
+    const listed = await api('PATCH', '/api/config', { lang: ['en'] });
+    assert.deepEqual([listed.status, listed.error.details.reason, (await api('GET', '/api/config')).data.lang], [400, 'lang_unknown', 'ko']);
   } finally {
     await server.close();
   }
@@ -274,6 +299,10 @@ test('명령 config 의 새 옵션: 묻기 넷 · 숫자 셋 · --lang, 바꾼 �
   const refused = await run(project, 'config', '--debounce-ms', 'x');
   assert.deepEqual([refused.code, refused.stderr.trim()], [1, 'openticket: wake.debounceMs는 0~60000의 정수 (invalid_field)']);
   assert.match((await run(project, 'config', '--lang', 'fr')).stderr, /^openticket: lang은 ko, en 가운데 하나 \(invalid_field\)/);
+  const listed = join(project, 'listed-lang.json');
+  await writeFile(listed, JSON.stringify({ lang: ['en'] }));
+  assert.match((await run(project, 'config', '--from', listed)).stderr, /^openticket: lang은 ko, en 가운데 하나 \(invalid_field\)/);
+  assert.equal(JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')).lang, undefined);
 
   // 언어를 바꾸면 쓴 뒤 새 언어로 찍음
   const en = await run(project, 'config', '--lang', 'en');
