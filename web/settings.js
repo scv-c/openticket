@@ -18,7 +18,7 @@ import {
   ASKS, askOn, askBody, NUMBERS, numberBody, numberChoices, settingsOf, mergeAnswer, nameOf, LEVEL_SEP, modeText, kindText,
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, isNew, columnsBody, columnIssues, removeState, addKinds, canAdd, columnsReady,
   levelIssues, levelsBody, columnsConfirm, columnsDone, approveConfirm, approveDoneText, approveHelp, heldNote, sizeConfirm, langDone, configRefusal,
-  localRows, blockedText,
+  localRows, blockedText, confirmWrite,
 } from './config.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
 import { bootLang, setBoardLang, t, currentLang, LANGS } from './i18n.js';
@@ -801,6 +801,17 @@ async function write(body) {
   return answer;
 }
 const preview = body => api.changeConfig({ ...body, dryRun: true });
+/* 판의 쓰기 직전: 서버의 설정을 다시 읽어 판을 연 때의 칸 · 단계와 다른지(확인 창이 떠 있는 사이 AI · 다른 탭이 바꾼 것을 되돌리지 않게).
+   다르면 새 설정을 얹어 판 위에 '그사이 바뀜' 줄이 뜸 */
+async function changedOnServer(kind) {
+  state.config = await api.getConfig();
+  return changedMeanwhile(kind);
+}
+/* 판의 쓰기가 멈춘 뒤 초점: 그사이 바뀌었으면 [다시 불러오기], 확인 창을 그만뒀으면 [저장] */
+function focusEditor(kind) {
+  const form = panelForm(kind);
+  form?.querySelector(changedMeanwhile(kind) ? '[data-cfg="reload-editor"]' : '[type="submit"]')?.focus();
+}
 
 /* 확인 창(모달, 빼기 확인 창과 같은 모양): 제목, 줄들, 끝에 보조 글자 한 줄. 첫 초점은 고르기 단추.
    Esc · 바깥 누르기 · 닫기 단추 · [그만두기]는 그만두기. 고르면 true */
@@ -855,7 +866,8 @@ function changeLang(select) {
   });
 }
 
-/* 끝난 일의 확인: 사람이 승인 → 자동이면 미리 물어 끝날 일이 있을 때 확인 창(그만두면 원래 동그라미로) */
+/* 끝난 일의 확인: 사람이 승인 → 자동이면 미리 물어 끝날 일이 있을 때 확인 창(그만두면 원래 동그라미로).
+   고른 뒤 다시 물어 그사이 끝날 일이 달라졌으면 새 확인 창 */
 function changeApprove(radio) {
   const mode = radio.value;
   const was = approveMode();
@@ -863,11 +875,13 @@ function changeApprove(radio) {
   const { statuses } = settings();
   pick('columns', '[data-set="approve"]:checked', async () => {
     const body = { notices: { approveDone: mode } };
-    if (was === 'ask') {
-      const lines = approveConfirm(await preview(body), mode, statuses);
-      if (lines && !(await askYes({ title: t('settings.confirm.approveTitle'), lines, yes: t('settings.confirm.yes') }))) return null;
-    }
-    return approveDoneText(await write(body), mode, statuses);
+    const answer = was !== 'ask' ? await write(body) : await confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const lines = approveConfirm(reply, mode, statuses); return lines && { title: t('settings.confirm.approveTitle'), lines, yes: t('settings.confirm.yes') }; },
+      ask: askYes,
+      write: () => write(body),
+    });
+    return answer && approveDoneText(answer, mode, statuses);
   });
 }
 
@@ -881,7 +895,8 @@ function changeAsk(box) {
   });
 }
 
-/* 숫자 셋: 한도를 줄이면 미리 물어 넘는 파일이 있을 때 확인 창(자동 점검이 켜져 있으면 바로 점검한다는 한 줄) */
+/* 숫자 셋: 한도를 줄이면 미리 물어 넘는 파일이 있을 때 확인 창(자동 점검이 켜져 있으면 바로 점검한다는 한 줄).
+   고른 뒤 다시 물어 그사이 넘는 파일 수가 달라졌으면 새 확인 창 */
 function changeNumber(select) {
   const field = select.dataset.number;
   if (!Object.hasOwn(NUMBERS, field)) return;
@@ -891,17 +906,19 @@ function changeNumber(select) {
   if (!Number.isFinite(value) || value === before || fixed()) { render(); return; }
   pick('wake', `[data-number="${field}"]`, async () => {
     const body = numberBody(field, value);
-    if (field === 'maxBytes' && value < before) {
-      const ask = sizeConfirm(await preview(body), value, (now.check?.everyEdits ?? 0) > 0);
-      if (ask && !(await askYes({ title: ask.title, lines: ask.lines, yes: t('settings.confirm.shrink') }))) return null;
-    }
-    await write(body);
-    return t('settings.changed');
+    const answer = !(field === 'maxBytes' && value < before) ? await write(body) : await confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const ask = sizeConfirm(reply, value, (now.check?.everyEdits ?? 0) > 0); return ask && { ...ask, yes: t('settings.confirm.shrink') }; },
+      ask: askYes,
+      write: () => write(body),
+    });
+    return answer && t('settings.changed');
   });
 }
 
-/* 칸 판의 [저장]: 미리 물어 옮겨 갈 카드가 있으면 확인 창, 없으면 바로 씀. 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
-   거절은 판 아래 한 줄(판은 닫지 않고 적던 것은 그대로), 확인 창을 그만두면 [저장]으로 초점 */
+/* 칸 판의 [저장]: 미리 물어 옮겨 갈 카드가 있으면 확인 창, 없으면 바로 씀. 확인 창이 떠 있는 사이 옮겨 갈 카드가 달라졌으면 새 확인 창,
+   쓰기 직전에 칸 자체가 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄). 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
+   거절은 판 아래 한 줄(판은 닫지 않고 적던 것은 그대로) */
 async function saveColumns(form) {
   const draft = state.draft;
   const base = state.draftBase;
@@ -910,28 +927,31 @@ async function saveColumns(form) {
   say('');
   showRefusal(form, '');
   try {
-    const answer = await busyWith(async () => {
-      const ask = columnsConfirm(await preview(body), draft, base);
-      if (ask && !(await askYes({ title: t('settings.confirm.columnsTitle'), lines: ask.lines, note: ask.note, yes: t('settings.confirm.yes') }))) return null;
-      return write(body);
-    });
+    const answer = await busyWith(() => confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const ask = columnsConfirm(reply, draft, base); return ask && { title: t('settings.confirm.columnsTitle'), ...ask, yes: t('settings.confirm.yes') }; },
+      ask: askYes,
+      stale: () => changedOnServer('columns'),
+      write: () => write(body),
+    }));
     if (answer) closeEditor(columnsDone(answer));
-    else { render(); panelForm('columns')?.querySelector('[type="submit"]')?.focus(); }
+    else { render(); focusEditor('columns'); }
   } catch (error) {
     render();
     showRefusal(panelForm('columns') ?? form, configRefusal(error));
   }
 }
 
-/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 바로 씀 */
+/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 씀. 쓰기 직전에 단계가 그사이 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄) */
 async function saveLevels(form) {
   const names = state.draft;
   if (changedMeanwhile('levels') || levelIssues(names).some(Boolean) || locked()) return;
   say('');
   showRefusal(form, '');
   try {
-    await busyWith(() => write(levelsBody(state.draftBase, names)));
-    closeEditor(t('settings.levels.done'));
+    const answer = await busyWith(async () => ((await changedOnServer('levels')) ? null : write(levelsBody(state.draftBase, names))));
+    if (answer) closeEditor(t('settings.levels.done'));
+    else { render(); focusEditor('levels'); }
   } catch (error) {
     render();
     showRefusal(panelForm('levels') ?? form, configRefusal(error));

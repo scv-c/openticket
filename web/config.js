@@ -279,6 +279,24 @@ export const levelsBody = (levels, names) => ({ levels: levels.map((level, i) =>
 
 /* ── 확인 창과 끝난 한 줄 ─────────────────────────────── */
 
+/**
+ * 확인 창을 거쳐 쓰기: 미리 물은 답으로 확인 창(contentOf 가 null 이면 창 없이 씀). 고른 뒤 쓰기 직전에 한 번 더 미리 물어,
+ * 확인 창이 떠 있는 사이 다른 곳(AI 의 명령 · 다른 탭)이 바꿔 일어날 일이 달라졌으면 새 답으로 다시 물음(본 적 없는 일을 쓰지 않게).
+ * stale 은 쓰기 바로 앞의 마지막 확인(판을 연 때의 칸 · 단계가 그사이 바뀌었으면 true: 쓰지 않음).
+ * @param {{preview: () => Promise<object>, contentOf: (answer: object) => object|null, ask: (content: object) => Promise<boolean>,
+ *   write: () => Promise<object>, stale?: () => Promise<boolean>}} p
+ * @returns {Promise<object|null>} 쓴 답. 그만뒀거나 그사이 바뀌었으면 null
+ */
+export async function confirmWrite({ preview, contentOf, ask, write, stale = async () => false }) {
+  let shown = null;
+  for (;;) {
+    const content = contentOf(await preview());
+    if (!content || (shown && JSON.stringify(content) === JSON.stringify(shown))) return (await stale()) ? null : write();
+    if (!(await ask(content))) return null;
+    shown = content;
+  }
+}
+
 const MODE_TEXT = { ask: 'word.approve.ask', notify: 'word.approve.notify', off: 'word.approve.off' };
 /** 끝난 일의 확인 방식의 이름(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). 모르는 값은 그대로 */
 export const modeText = mode => { const key = ownEntry(MODE_TEXT, mode); return key ? t(key) : String(mode); };

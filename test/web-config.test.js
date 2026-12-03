@@ -7,7 +7,7 @@ import {
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, newColumnIds, columnsBody, columnsRule,
   nameIssue, columnIssues, removeState, addKinds, canAdd, columnsReady, levelIssues, levelsBody,
   columnsConfirm, approveConfirm, sizeConfirm, columnsDone, approveDoneText, langDone, renamedCount, configRefusal,
-  localRows, blockedText, approveHelp, heldNote,
+  localRows, blockedText, approveHelp, heldNote, confirmWrite,
 } from '../web/config.js';
 import { setLang } from '../web/i18n.js';
 
@@ -54,6 +54,34 @@ test('칸 이름(화면만 봄): 앞뒤 빈칸을 뺀 1~12자, 남는 칸끼리 
   assert.deepEqual([...columnIssues(rows).values()].filter(Boolean), []);
   rows = setColumn(rows, 'doing', { name: '보류' });
   assert.deepEqual([...columnIssues(rows).entries()].filter(([, issue]) => issue).map(([key]) => key).sort(), ['+1', 'doing']);
+});
+
+test('확인 창을 거쳐 쓰기: 고른 뒤 한 번 더 미리 물어, 그사이 일어날 일이 달라졌으면 새 답으로 다시 묻고 본 적 없는 일은 쓰지 않음', async () => {
+  // 미리 묻기의 답을 차례로 돌려주는 가짜 서버와 확인 창
+  const run = async ({ previews, answers = [], stale = [] }) => {
+    const log = [];
+    const result = await confirmWrite({
+      preview: async () => { log.push('preview'); return previews.shift(); },
+      contentOf: answer => (answer ? { lines: [answer] } : null),
+      ask: async content => { log.push(`ask ${content.lines[0]}`); return answers.shift(); },
+      stale: async () => { log.push('stale?'); return stale.shift() ?? false; },
+      write: async () => { log.push('write'); return { ok: true }; },
+    });
+    return { result, log };
+  };
+  // 일어날 일이 없으면 창 없이 씀
+  assert.deepEqual(await run({ previews: [null] }), { result: { ok: true }, log: ['preview', 'stale?', 'write'] });
+  // 고른 뒤 다시 물은 답이 같으면 씀
+  assert.deepEqual((await run({ previews: ['A', 'A'], answers: [true] })).log, ['preview', 'ask A', 'preview', 'stale?', 'write']);
+  // 그사이 달라졌으면 새 답으로 다시 물음
+  assert.deepEqual((await run({ previews: ['A', 'B', 'B'], answers: [true, true] })).log, ['preview', 'ask A', 'preview', 'ask B', 'preview', 'stale?', 'write']);
+  // 다시 물은 답에 일어날 일이 없어졌으면 그대로 씀
+  assert.deepEqual((await run({ previews: ['A', null], answers: [true] })).log, ['preview', 'ask A', 'preview', 'stale?', 'write']);
+  // 그만두면 안 씀
+  assert.deepEqual(await run({ previews: ['A'], answers: [false] }), { result: null, log: ['preview', 'ask A'] });
+  assert.deepEqual(await run({ previews: ['A', 'B'], answers: [true, false] }), { result: null, log: ['preview', 'ask A', 'preview', 'ask B'] });
+  // 쓰기 직전에 설정이 그사이 바뀌었으면(stale) 안 씀
+  assert.deepEqual(await run({ previews: ['A', 'A'], answers: [true], stale: [true] }), { result: null, log: ['preview', 'ask A', 'preview', 'stale?'] });
 });
 
 test('칸 고치기 판: 더하면 끝남 칸 바로 앞(기본 하는 중), 새 칸은 빼면 사라지고 있던 칸은 뺄 칸, 되살리기 · 차례', () => {
