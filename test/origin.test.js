@@ -311,6 +311,26 @@ test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저
   assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '바뀐 것 없음: 디자인(design)\n');
 });
 
+test('위로 올라가며 찾은 보드 폴더가 프로젝트 밖을 가리키는 링크면 읽지도 쓰지도 않고 멈춤(까닭과 다음 할 일 한 줄), 훅은 아무것도 안 찍음', async () => {
+  const mine = await newBoard();
+  const got = await tempDir();
+  symlinkSync(mine, join(got, 'openticket'));
+  const inGot = (...args) => spawnSync(process.execPath, [MAIN, ...args], { cwd: got, encoding: 'utf8', timeout: 20_000, env: ENV });
+  const listed = inGot('list');
+  assert.equal(listed.status, 1);
+  assert.match(listed.stderr, /^openticket: 보드 폴더\(.*openticket\)가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음\. 그 보드를 쓰려면 --board 로 그 자리를 직접 주세요 \(broken_file\)$/m);
+  assert.equal(inGot('comment', 'T-1', '받은 프로젝트에서 쓴 글', '--ask', '--to', 'ai').status, 1);
+  assert.equal(readFileSync(join(mine, 'events.jsonl'), 'utf8'), '');
+  assert.equal((await run(HOOK, [got], '{}')).stdout, '');
+  // 프로젝트 안을 가리키는 링크, --board 로 직접 준 보드는 그대로
+  const inside = await tempDir();
+  mkdirSync(join(inside, 'boards'));
+  cpSync(mine, join(inside, 'boards', 'main'), { recursive: true });
+  symlinkSync(join(inside, 'boards', 'main'), join(inside, 'openticket'));
+  assert.equal(spawnSync(process.execPath, [MAIN, 'list'], { cwd: inside, encoding: 'utf8', env: ENV }).status, 0);
+  assert.equal(inGot('list', '--board', mine).status, 0);
+});
+
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {
   const dir = await newBoard();
   writeFileSync(join(dir, 'tickets', 'T-2.md'), `---\nid: T-2\nlevel: task\ntitle: 가입 화면\nstatus: todo\nowner: ai\norder: 2\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { existsSync, watch } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative as relativePath, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -87,13 +87,20 @@ async function readJson(dir, path, fallback) {
 }
 
 /**
- * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음.
+ * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음. 찾은 보드 폴더가 링크면 그 끝이 그 프로젝트 폴더 안이어야 함
+ * (남이 건넨 프로젝트의 링크로 이 컴퓨터의 다른 보드를 읽거나 쓰지 않게. init 이 새로 만들 때의 검사와 같은 잣대). --board 로 준 보드는 보지 않음
  * @param {string} from 찾기 시작할 폴더(절대 경로)
- * @returns {string|null} 보드 폴더의 경로, 끝까지 없으면 null
+ * @returns {string|null} 보드 폴더의 경로, 끝까지 없으면 null. 프로젝트 밖으로 풀리는 링크면 broken_file 을 던짐
  */
 export function findBoard(from) {
   for (let dir = from; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'openticket', 'config.json'))) return join(dir, 'openticket');
+    const board = join(dir, 'openticket');
+    if (existsSync(join(board, 'config.json'))) {
+      if (lstatSync(board).isSymbolicLink() && !realpathSync(board).startsWith(realpathSync(dir) + sep)) {
+        throw new OtError('broken_file', t('err.board.outside', { path: board }), { path: 'openticket' });
+      }
+      return board;
+    }
     if (dirname(dir) === dir) return null;
   }
 }

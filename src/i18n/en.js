@@ -24,6 +24,7 @@ export default {
     'event.brokenLines': '{n} broken record lines (events.jsonl lines {lines}): left out of delivery and counts · details: openticket doctor',
     'err.file.selfParent': '{path}: the parent is the ticket itself',
     'err.file.commentOrder': 'comment number {n} is not greater than the number before it ({before})',
+    'err.board.outside': 'The board folder {path} is a link that points outside this project, so it is neither read nor written. To use that board, pass its place with --board',
     'wait.fromFile': {
       one: 'openticket file: 1 record already in the files ({seqs}) · not received from the screen or commands on this computer, not passed on as a person\'s words · read: openticket events --since {since}',
       other: 'openticket file: {n} records already in the files ({seqs}) · not received from the screen or commands on this computer, not passed on as a person\'s words · read: openticket events --since {since}',
