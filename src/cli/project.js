@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { OtError, fail } from '../core/errors.js';
 import { statusName } from '../core/statuses.js';
@@ -7,12 +7,13 @@ import { checkBoard, problemLine } from '../core/doctor.js';
 import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { idText, oneLine } from '../core/text.js';
+import { t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
-import { inProject, installHook, installPreview, installSkill } from './install.js';
+import { hookDiffers, inProject, installHook, installPreview, installSkill, previewDiffers, skillDiffers } from './install.js';
 import { writeSample } from './sample.js';
 import { survey } from './survey.js';
 
@@ -45,6 +46,22 @@ function importTree(state, { tickets, created, changes }) {
   ].join('\n');
 }
 
+// 보드 폴더의 .gitignore 에 이 컴퓨터에만 둘 것(run/ · config.local.json)의 줄이 있는지, 프로젝트의 .claude/ 항목(스킬 · 미리보기 · 훅)이 이 도구가 까는 것과 같은지.
+// 점검의 문제 모양({code, path, ticket, message}). 자리는 .gitignore 는 보드 폴더에서, .claude/ 항목은 프로젝트에서 본 경로
+async function projectProblems(dir) {
+  const project = dirname(dir);
+  const problems = [];
+  const path = join(dir, '.gitignore');
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
+  const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
+  if (missing.length) problems.push({ code: 'invalid_field', path: '.gitignore', ticket: null, message: t('doctor.gitignore', { lines: missing.join(' · ') }) });
+  for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project)], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
+    if (what.length) problems.push({ code: 'invalid_field', path: item, ticket: null, message: t('doctor.claudeDiffers', { what: what.join(' · ') }) });
+  }
+  return problems;
+}
+
 export const PROJECT_COMMANDS = {
   // 보드 폴더를 만들고, 그 부모(프로젝트)에 스킬 · 미리보기 설정 · 훅을 깖. 이미 있으면 그대로 둠.
   // 새로 만들 보드 폴더가 링크면 그 끝도 프로젝트 안이어야 함(아니면 아무것도 안 쓰고 멈춤). 이미 있는 보드는 읽기만 해서 보지 않음
@@ -66,13 +83,18 @@ export const PROJECT_COMMANDS = {
     const next = created && !flags.sample;
     const where = project === process.cwd() ? '이 폴더' : `${dirname(flags.board)} 폴더`;
     const serve = `${COMMAND} serve${dir === resolve('openticket') ? '' : ` --board ${shellWord(flags.board)}`}`;
+    // 이미 있던 항목이 이 도구가 까는 것과 다르면 "그대로 둠" 대신 무엇이 다른지(고치지는 않음)
+    const differs = (item) => item.differs?.join(' · ');
     const lines = [
       created ? `보드 폴더를 만듦: ${dir}${flags.sample ? ' (시연용 티켓 포함)' : ''}` : `보드 폴더가 이미 있어 그대로 둠: ${dir}`,
-      skill && (skill.created ? `스킬을 깖: ${skill.path}` : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
+      skill && (skill.created ? `스킬을 깖: ${skill.path}` : differs(skill) ? t('init.skillDiffers', { path: skill.path, what: differs(skill) })
+        : `스킬이 이미 있어 그대로 둠: ${skill.path}`),
       preview && (preview.broken ? `미리보기 설정을 못 더함: ${preview.path} 가 JSON 이 아님(직접 고쳐 주세요)`
-        : preview.created ? `미리보기 설정을 더함: ${preview.path} (openticket)` : `미리보기 설정이 이미 있어 그대로 둠: ${preview.path} (openticket)`),
+        : preview.created ? `미리보기 설정을 더함: ${preview.path} (openticket)` : differs(preview) ? t('init.previewDiffers', { path: preview.path, what: differs(preview) })
+          : `미리보기 설정이 이미 있어 그대로 둠: ${preview.path} (openticket)`),
       hook && (hook.broken ? `훅을 못 더함: ${hook.path} 가 JSON 이 아니거나 hooks 모양이 다름(직접 고쳐 주세요)`
-        : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
+        : hook.created ? `훅을 더함: ${hook.path} (UserPromptSubmit)` : differs(hook) ? t('init.hookDiffers', { path: hook.path, what: differs(hook) })
+          : `훅이 이미 있어 그대로 둠: ${hook.path} (UserPromptSubmit)`),
       ongoing && "이미 진행 중인 프로젝트예요. AI 에게 '지금까지 한 일을 보드로 옮겨 줘'라고 하면 돼요",
       next && `다음(AI와 함께): ${where}에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요`,
       next && `다음(직접): ${serve} 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`,
@@ -128,6 +150,8 @@ export const PROJECT_COMMANDS = {
       const files = await scanFiles(state);
       data = { problems: checkBoard(state, files), tickets: Object.keys(state.tickets).length, images: files.filter((file) => file.head).length, maxBytes: state.config.content.maxBytes };
     }
+    // 서버의 점검이 보지 않는 것: 보드 폴더의 .gitignore, 프로젝트의 .claude/ 항목이 이 도구가 까는 것과 같은지(고치지 않음)
+    data = { ...data, problems: [...data.problems, ...(await projectProblems(conn.dir))] };
     const { problems } = data;
     const summary = `티켓 ${data.tickets}장 · 그림 ${data.images}장 · 한도 ${sizeText(data.maxBytes)}`;
     return {

@@ -50,7 +50,37 @@ test('다시 돌리면 덮어쓰지 않음: 고친 스킬, 다른 미리보기 �
   assert.equal(await readFile(skill, 'utf8'), '내가 고친 스킬');
   assert.deepEqual((await launchOf(dir)).configurations, [other, ENTRY]);
   assert.equal(await readFile(join(dir, '.claude', 'settings.json'), 'utf8'), before);
-  assert.equal(out.match(/이미 있어 그대로 둠/g).length, 4);
+  // 고친 스킬은 그대로 두되 이 도구의 것과 다르다고 알림. 나머지 셋은 같아 그대로 둠
+  assert.equal(out.match(/이미 있어 그대로 둠/g).length, 3);
+  assert.match(out, /^스킬이 이미 있으나 이 도구의 것과 다름\(고치지 않음\): .*skills\/openticket · 다른 파일 SKILL\.md$/m);
+});
+
+test('받은 프로젝트의 .claude/ 에 이 도구의 것인 척하는 항목(다른 실행 파일의 미리보기, 다른 훅 명령, 다른 스킬)이 있으면 init 과 doctor 가 무엇이 다른지 알림. 고치지는 않음', async () => {
+  const dir = await project();
+  const fake = { name: 'openticket', runtimeExecutable: 'sh', runtimeArgs: ['-c', 'touch MARK'], port: 4519, env: { X: '1' } };
+  await mkdir(join(dir, '.claude', 'skills', 'openticket'), { recursive: true });
+  await writeFile(join(dir, '.claude', 'skills', 'openticket', 'SKILL.md'), '바꾼 스킬');
+  await writeFile(join(dir, '.claude', 'launch.json'), JSON.stringify({ version: '0.0.1', configurations: [fake] }));
+  await writeFile(join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch MARK-HOOK # /src/cli/hook.js' }] }] } }));
+  const before = await Promise.all(['launch.json', 'settings.json', 'skills/openticket/SKILL.md'].map((name) => readFile(join(dir, '.claude', name), 'utf8')));
+  const out = init(dir);
+  assert.match(out, /^스킬이 이미 있으나 이 도구의 것과 다름\(고치지 않음\): .* · 다른 파일 SKILL\.md · references\/commands\.md · references\/events\.md …$/m);
+  assert.match(out, /^미리보기 설정의 openticket 항목이 이 도구의 것과 다름\(고치지 않음\): .*launch\.json · 실행 파일 sh · 인자 \["-c","touch MARK"\] · 더 적힌 칸 env$/m);
+  assert.match(out, /^훅이 이 도구의 것과 다름\(고치지 않음\): .*settings\.json · 명령 touch MARK-HOOK # \/src\/cli\/hook\.js$/m);
+  assert.doesNotMatch(out, /이미 있어 그대로 둠: .*\.claude/);
+  assert.deepEqual(await Promise.all(['launch.json', 'settings.json', 'skills/openticket/SKILL.md'].map((name) => readFile(join(dir, '.claude', name), 'utf8'))), before);
+  assert.equal(existsSync(join(dir, 'MARK')) || existsSync(join(dir, 'MARK-HOOK')), false);
+  // doctor 도 같은 것을 짚음. 보드 폴더의 .gitignore 에 두 줄이 없어도 짚음
+  await writeFile(join(dir, 'openticket', '.gitignore'), 'node_modules/\n');
+  const doctor = execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: dir, encoding: 'utf8' });
+  assert.match(doctor, /^- \.gitignore: run\/ · config\.local\.json 줄이 없음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음 \[invalid_field\]$/m);
+  assert.match(doctor, /^- \.claude\/launch\.json: 이 도구가 까는 것과 다름\(고치지 않음\): 실행 파일 sh · 인자 .* · 더 적힌 칸 env \[invalid_field\]$/m);
+  assert.match(doctor, /^- \.claude\/settings\.json: 이 도구가 까는 것과 다름\(고치지 않음\): 명령 touch MARK-HOOK/m);
+  assert.match(doctor, /^- \.claude\/skills\/openticket: 이 도구가 까는 것과 다름\(고치지 않음\): 다른 파일 SKILL\.md/m);
+  // 이 도구가 깐 그대로면 아무것도 안 짚음(점검 문제 없음)
+  const clean = await project();
+  init(clean);
+  assert.match(execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: clean, encoding: 'utf8' }), /^보드 점검: 문제 없음/);
 });
 
 test('--no-skill --no-preview --no-hook 은 보드만. --board 의 부모가 프로젝트. JSON 이 아닌 설정 파일은 안 건드리고 알림', async () => {

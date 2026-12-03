@@ -46,6 +46,18 @@ export default {
     'hook.fromFile': '파일에 있던 글 {n}건(전하지 않음)',
     'people.fromFile': '파일에 있던 글 {n}건',
     'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
+    // init 과 점검: 프로젝트의 .claude/ 에 이미 있는 항목이 이 도구가 까는 것과 다름(고치지 않음), 보드 폴더의 .gitignore
+    'init.skillDiffers': '스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): {path} · {what}',
+    'init.previewDiffers': '미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): {path} · {what}',
+    'init.hookDiffers': '훅이 이 도구의 것과 다름(고치지 않음): {path} · {what}',
+    'init.differs.files': '다른 파일 {names}',
+    'init.differs.link': '폴더가 아님(링크 등)',
+    'init.differs.executable': '실행 파일 {value}',
+    'init.differs.args': '인자 {value}',
+    'init.differs.keys': '더 적힌 칸 {keys}',
+    'init.differs.command': '명령 {value}',
+    'doctor.claudeDiffers': '이 도구가 까는 것과 다름(고치지 않음): {what}',
+    'doctor.gitignore': '{lines} 줄이 없음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음',
     // 그리기: 일정의 기간이 길어 잘라 그림
     'draw.ganttClipped': '기간이 길어 {from} ~ {to}({days}일)만 그림 · 전체 {allFrom} ~ {allTo}({all}일)',
     // 옮길 재료(survey): 받은 프로젝트의 git 설정에 적힌 명령을 돌리지 않음
