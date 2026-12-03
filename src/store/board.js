@@ -121,20 +121,23 @@ const ORIGIN = 'origin.jsonl';
 const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'received', 'seen', 'read'].map((name) => `${name}.json`)];
 
 /**
- * 표시의 열쇠: 이 컴퓨터의 사용자 번호 · 홈 폴더와, 보드 폴더가 이 디스크에 만들어질 때 받은 inode 번호를 sha256 으로 묶음.
- * 비밀값은 아니지만 보드 폴더에서 오지 않음: 폴더를 복사 · 압축 · clone 으로 옮기면 inode 가 달라져 표시가 맞지 않음(같은 디스크 안에서 이름을 바꾸거나 옮기면 그대로)
+ * 표시의 열쇠: 이 컴퓨터의 사용자와, 홈 폴더 · 보드 폴더가 이 컴퓨터의 디스크에서 받은 값(inode 번호, 만든 때의 나노초)을 sha256 으로 묶음.
+ * 보드 폴더에서 오지 않고 맞히기 어려움. 프로젝트 밖(홈 폴더)은 읽기만 하고 아무것도 안 씀, 열쇠는 파일로 두지 않고 쓸 때마다 셈.
+ * 폴더를 복사 · 압축 · clone 으로 옮기면 보드 폴더의 값이 달라져 표시가 맞지 않음(같은 디스크 안에서 이름을 바꾸거나 옮기면 그대로).
+ * 만든 때를 주지 않는 파일 시스템(바꾼 때를 대신 주는 곳)에서는 그 값을 0 으로(폴더 안이 바뀔 때마다 열쇠가 달라지지 않게)
  * @param {string} dir 보드 폴더
  * @returns {Promise<Buffer>}
  */
 export async function originKey(dir) {
-  const { ino } = await stat(await realpath(dir), { bigint: true });
   let user;
   try {
     user = userInfo();
   } catch {
     user = { uid: -1, homedir: homedir() };
   }
-  return createHash('sha256').update(JSON.stringify(['openticket-origin-1', user.uid, user.homedir, String(ino)])).digest();
+  const place = (s) => (s ? [String(s.ino), String(s.birthtimeNs === s.ctimeNs ? 0n : s.birthtimeNs)] : ['-', '-']);
+  const [home, board] = await Promise.all([stat(user.homedir, { bigint: true }).catch(() => null), stat(await realpath(dir), { bigint: true })]);
+  return createHash('sha256').update(JSON.stringify(['openticket-origin-2', user.uid, user.homedir, ...place(home), ...place(board)])).digest();
 }
 
 /**

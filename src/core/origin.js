@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 // 들어온 길(규격 Ⅳ-5 의 run/origin.jsonl): 이 컴퓨터의 화면 · 명령에서 서버나 명령이 받아 쓴 기록 · 댓글에만 표시가 있음.
-// 표시 = 열쇠(store/origin.js 의 originKey, 이 컴퓨터에서만 셀 수 있는 값)로 맺은 HMAC-SHA256 의 앞 32자(16진).
+// 표시 = 열쇠(store/board.js 의 originKey, 이 컴퓨터에서만 셀 수 있는 값)로 맺은 HMAC-SHA256 의 앞 32자(16진).
 // 표시가 없거나 맞지 않는 기록 · 댓글은 파일에 있던 글(받은 폴더, pull, 손으로 고침): 보기에는 그대로 보이고 사람의 말로 전하지 않음
 export const markOf = (key, kind, text) => createHmac('sha256', key).update(`${kind}\n${text}`).digest('hex').slice(0, 32);
 // 기록 한 줄은 쓴 그대로의 JSON 글, 댓글은 파일에서 다시 읽은 모양(store/ticket-file.js 의 parseComments)의 JSON 글로 맺음

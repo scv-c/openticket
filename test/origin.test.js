@@ -2,11 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile, spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, cpSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ownerMark } from '../src/core/origin.js';
 import { startServer } from '../src/server/server.js';
-import { initBoard, loadBoard } from '../src/store/board.js';
+import { initBoard, loadBoard, originKey } from '../src/store/board.js';
 import { tempDir } from './helpers.js';
 
 // 들어온 길(규격 Ⅳ-5): 이 컴퓨터의 화면 · 명령에서 서버나 명령이 받아 쓴 글만 사람의 말로 전하고 깨움.
@@ -128,6 +131,21 @@ test('남의 run/ 이 든 채 복사한 폴더: 그 표시 · 듣는 대화 · �
     assert.equal(first.still(), true);
   });
   assert.equal((await loadBoard(copied)).listeners.some((l) => l.session === 'S-old'), false);
+});
+
+test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞 판의 열쇠로 맺은 것)은 표시가 없는 run/ 처럼 한 번 새로 시작함. 같은 폴더의 열쇠는 폴더 안이 바뀌어도 그대로', async () => {
+  const dir = await newBoard();
+  const user = userInfo();
+  const earlier = createHash('sha256').update(JSON.stringify(['openticket-origin-1', user.uid, user.homedir, String(statSync(dir, { bigint: true }).ino)])).digest();
+  writeFileSync(join(dir, 'run', 'origin.jsonl'), `${JSON.stringify({ owner: ownerMark(earlier) })}\n`);
+  assert.equal((await loadBoard(dir)).origin.owned, false);
+  const written = cli(dir, ['new', 'task', '판을 올린 뒤의 일']);
+  assert.match(written.stderr, /^openticket: 이 컴퓨터의 표시가 없는 run\/ 이라/m);
+  const key = await originKey(dir);
+  mkdirSync(join(dir, 'more'));
+  writeFileSync(join(dir, 'more', 'x.txt'), 'x');
+  assert.deepEqual(await originKey(dir), key);
+  assert.equal((await loadBoard(dir)).origin.owned, true);
 });
 
 test('이 컴퓨터의 화면 · 명령으로 쓴 글은 전과 같이 깨움: 서버 없이 친 명령의 글, AI 가 안 듣는 동안 쌓인 글은 서버를 다시 띄운 뒤에도 감', async () => {
