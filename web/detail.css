@@ -12,11 +12,12 @@ html:has(.viewer[open]), html:has(.confirm[open]) { overflow: hidden; }
   .page { max-width: 1200px; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 18px; padding: 24px 24px 12px; }
   .footer { max-width: 1200px; padding: 0 24px 12px; }
   .main-col, .side-col { gap: 18px; }
-  /* 오른쪽 단은 따라 내려옴: 왼쪽이 길어도 끝까지 내리면 오른쪽이 텅 비지 않게 */
+  /* 오른쪽 단은 따라 내려옴: 왼쪽이 길어도 끝까지 내리면 오른쪽이 텅 비지 않게.
+     막대 자리는 늘 잡아 둠: 댓글이 늘어 단이 넘치기 시작해도 상자들이 좁아지며 줄이 다시 갈리지 않게 */
   .side-col {
     position: sticky; top: calc(var(--topbar-h) + 18px);
     max-height: calc(100dvh - var(--topbar-h) - 36px);
-    overflow-y: auto; overscroll-behavior: contain;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
     padding-bottom: 2px;
   }
 }

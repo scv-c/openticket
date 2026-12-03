@@ -23,7 +23,16 @@
 <!-- 맨 위 막대: topbar.js 가 채움(네 화면 같음) -->
 <header class="topbar" id="topbar"></header>
 
-<nav class="groups" id="groups" data-t-aria="board.groups"></nav>
+<!-- 상위 일로 거르는 줄(app.js 가 채움). 넘치면 더 있는 쪽 끝이 옅어지고, 마우스가 있으면 그 끝의 넘김 단추로 밂(키보드 · 화면 읽기는 칩으로 바로 가서 단추는 건너뜀) -->
+<div class="groups-bar" id="groups-bar">
+  <nav class="groups" id="groups" data-t-aria="board.groups"></nav>
+  <button class="groups-step is-back" type="button" tabindex="-1" aria-hidden="true" data-step="-1">
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M6.5 2 3.5 5 6.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="groups-step is-next" type="button" tabindex="-1" aria-hidden="true" data-step="1">
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5 3.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+</div>
 
 <!-- 빈 보드 글: 놓을 카드가 없을 때만(app.js 가 채움) -->
 <section class="start" id="start" hidden><div class="start-box"></div></section>
