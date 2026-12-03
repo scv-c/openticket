@@ -46,6 +46,12 @@ export default {
     'hook.ruleDone': '규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 끝남 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음',
     'hook.fromFile': '파일에 있던 글 {n}건(전하지 않음)',
     'people.fromFile': '파일에 있던 글 {n}건',
+    // 역할 줄 · 훅 글의 역할 정의 · 하는 일: 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아니면 이 한 줄. 같은 값을 다시 저장하면 그 뒤로 실림
+    'people.notesFromFile': 'openticket file: {roles} 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
+    'people.keptAbout': '다시 저장함: {who}의 하는 일(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요',
+    'people.keptHarness': '다시 저장함: {who}의 역할 정의(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요',
+    'event.keptAbout': '하는 일 다시 저장 {who}',
+    'event.keptHarness': '역할 정의 다시 저장 {who}',
     'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
     // init 과 점검: 프로젝트의 .claude/ 에 이미 있는 항목이 이 도구가 까는 것과 다름(고치지 않음), 보드 폴더의 .gitignore
     'init.skillDiffers': '스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): {path} · {what}',

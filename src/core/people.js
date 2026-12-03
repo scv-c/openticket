@@ -1,5 +1,6 @@
 import { fail } from './errors.js';
 import { UNSAFE } from './forms.js';
+import { isLocalEvent } from './origin.js';
 import { kindOf } from './statuses.js';
 import { lineText } from './text.js';
 
@@ -79,6 +80,48 @@ export function cleanPeople(people) {
 // 역할 줄 꼬리의 두 토막(명령 people · 듣기 시작할 때의 줄 · 훅 글이 함께 씀): "역할 정의 researcher-agent", "하는 일: 화면 디자인과 문구". 칸이 없으면 null
 export const harnessText = (person) => (person?.harness ? TEXT.harness(person.harness) : null);
 export const aboutText = (person) => (person?.about ? TEXT.about(person.about) : null);
+
+// 이 컴퓨터의 화면 · 명령에서 저장한 역할 정의 · 하는 일: 들어온 길의 표시가 있는 config.changed 마다, 그 기록이 정한 칸의 값('<역할>\n<칸>' → 값).
+// 정한 칸 = 새로 더하거나 다시 더한 역할의 두 칸, 전과 값이 달라진 칸, 같은 값을 다시 저장한 칸(kept). 나중 기록이 앞을 덮음.
+// 기록 목록마다 한 번 셈해 둠(서버는 같은 목록에 덧붙이므로 길이가 같을 때만 다시 씀)
+const SAVED = new WeakMap();
+const NOTE_FIELDS = ['harness', 'about'];
+function savedNotes(state) {
+  const events = state.events ?? [];
+  const memo = SAVED.get(events);
+  if (memo?.length === events.length) return memo.saved;
+  const saved = new Map();
+  for (const event of events) {
+    const [before, after] = event.type === 'config.changed' && Array.isArray(event.data?.people) ? event.data.people : [];
+    if (!Array.isArray(before) || !Array.isArray(after) || !isLocalEvent(state, event)) continue;
+    for (const p of after.filter((person) => person && typeof person.id === 'string')) {
+      const old = before.find((b) => b?.id === p.id);
+      for (const field of NOTE_FIELDS) {
+        const kept = event.data.kept?.id === p.id && event.data.kept.field === field;
+        if (!old || (old.handover && !p.handover) || (old[field] ?? null) !== (p[field] ?? null) || kept) saved.set(`${p.id}\n${field}`, p[field] ?? null);
+      }
+    }
+  }
+  SAVED.set(events, { length: events.length, saved });
+  return saved;
+}
+const isSaved = (state, person, field) => person?.[field] != null && savedNotes(state).get(`${person.id}\n${field}`) === person[field];
+
+/**
+ * 역할 줄(듣기 시작할 때 · 훅 글) · 보내는 JSON 에 실을 역할 정의 · 하는 일: 이 컴퓨터의 화면 · 명령에서 저장한 값(savedNotes)과 지금 값이 같은 칸만.
+ * 다른 길로 들어온 값(받은 보드의 설정, pull, 손으로 고침)은 싣지 않음(사람이 같은 값을 다시 저장하면 그 뒤로 실림)
+ * @param {object} state 보드 한 판(기록 · 들어온 길)
+ * @param {object} person 참여자 한 줄
+ * @returns {{harness: string|null, about: string|null, notes: string[], withheld: boolean}} 실을 값, 역할 줄 꼬리의 토막들, 싣지 않은 값이 있나
+ */
+export function roleNotes(state, person) {
+  const [harness, about] = NOTE_FIELDS.map((field) => (isSaved(state, person, field) ? person[field] : null));
+  return {
+    harness, about,
+    notes: [harnessText({ harness }), aboutText({ about })].filter(Boolean),
+    withheld: NOTE_FIELDS.some((field) => person?.[field] != null && !isSaved(state, person, field)),
+  };
+}
 
 /**
  * 참여자 검사(설정 검사의 한 부분). 번호 · 이름의 모양 규칙(영어 소문자 2~16자, 12자 안의 한 줄)은
@@ -166,7 +209,8 @@ export function nextSlot(people) {
  * 둘 다 사람 몫이 아니라 아무도 안 깨움(to null, wake none, 받을 역할 칸 없음).
  * 규칙에 걸리면 details.reason 에 까닭 이름(규격 Ⅴ-1 의 표): 화면은 이 이름으로 자기 글을 고르고, 글(message)은 명령에 찍는 글 그대로.
  * 하는 일 · 역할 정의는 받을 때의 고침(aboutOf · harnessOf)을 거쳐 둠. 뺀 번호로 다시 더하면 맡는 역할과 두 칸도 몸통의 값(없으면 지움).
- * 같은 값으로 다시 바꾸면(바뀐 것 없음) 설정도 기록도 안 씀(명령 config 와 같음): config 가 없고 events 는 빈 목록, 답의 before 와 person 이 같음
+ * 같은 값으로 다시 바꾸면(바뀐 것 없음) 설정도 기록도 안 씀(명령 config 와 같음): config 가 없고 events 는 빈 목록, 답의 before 와 person 이 같음.
+ * 다만 역할 정의 · 하는 일을 이 컴퓨터에서 저장한 적 없는 같은 값으로 다시 저장하면 기록 config.changed 하나(data.kept {id, field})와 답의 kept(그 칸 이름)
  * @param {object} state 보드 한 판
  * @param {object} input 몸통
  * @param {'add'|'rename'|'host'|'remove'|'harness'|'about'} input.action
@@ -178,8 +222,8 @@ export function nextSlot(people) {
  * @param {string|null} [input.about=null] add · about 의 하는 일. about 에서 null 이면 지움
  * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리
  * @returns {{config?: object, tickets: object[], events: object[], answer: object}} answer 는
- *   {person, before, people, moved, sameInitial?, listening}. before 는 바꾸기 전 줄(새로 더하면 null),
- *   listening 은 이 역할로 듣는 중인 대화가 있나
+ *   {person, before, people, moved, sameInitial?, kept?, listening}. before 는 바꾸기 전 줄(새로 더하면 null),
+ *   kept 는 같은 값을 다시 저장해 기록만 남긴 칸('harness' · 'about'), listening 은 이 역할로 듣는 중인 대화가 있나
  */
 export function changePeople(state, input, ctx) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('bad_request', '몸통은 JSON 객체여야 함');
@@ -240,15 +284,19 @@ export function changePeople(state, input, ctx) {
   const person = after.find((p) => p.id === id);
   const initial = (text) => Array.from(text)[0];
   const sameInitial = after.filter((p) => p.kind === 'ai' && !p.handover && p.id !== id && initial(p.name) === initial(person.name)).map((p) => p.id);
-  // 같은 값으로 다시 바꾼 것(빼기 · 더하기는 늘 바뀜)은 설정 쓰기도 기록도 없이 답만
+  // 같은 값으로 다시 바꾼 것(빼기 · 더하기는 늘 바뀜)은 설정 쓰기도 기록도 없이 답만. 다만 역할 정의 · 하는 일을 같은 값으로 다시 저장했는데
+  // 그 값이 이 컴퓨터에서 저장한 값이 아니면(받은 보드 · 손으로 고친 설정) 설정은 그대로 두고 기록만 남김(kept): 그 뒤로 역할 줄에 실림
   const unchanged = JSON.stringify(after) === JSON.stringify(before);
+  const kept = NOTE_FIELDS.includes(action) && unchanged && person[action] != null && !isSaved(state, person, action) ? action : null;
   return {
     ...(!unchanged && { config }),
     tickets,
-    events: unchanged ? [] : [envelope('config.changed', null, { people: [before, after] }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
+    events: unchanged && !kept ? []
+      : [envelope('config.changed', null, { people: [before, after], ...(kept && { kept: { id, field: kept } }) }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
     answer: {
       person, before: old ?? null, people: after, moved: tickets.map((t) => t.id),
       ...(action === 'add' && sameInitial.length && { sameInitial }),
+      ...(kept && { kept }),
       listening: state.listeners.some((l) => l.as === id && l.state === 'listening'),
     },
   };

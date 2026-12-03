@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
 import { startServer } from '../src/server/server.js';
 import { writeRun } from '../src/store/board.js';
-import { appendLocalEvents, sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir } from './helpers.js';
 
 // hook prompt: Claude Code 가 사람이 말할 때마다 부르는 명령. 보드가 없으면 조용히, 있으면 규칙과 지금 상태 서너 줄(400자 안), 늘 종료 0
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -165,7 +165,12 @@ test('듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞�
   const { dir } = await sampleBoard();
   const project = dirname(dir);
   const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
-  const withNotes = (notes) => writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people: config.people.map((p) => (p.id === 'plan' ? { ...p, ...notes } : p)) }));
+  // 설정에 바로 적고, 같은 값을 이 컴퓨터의 명령으로 저장한 기록을 덧붙임(이 컴퓨터에서 저장한 값만 역할 줄에 실림)
+  const withNotes = async (notes) => {
+    const people = config.people.map((p) => (p.id === 'plan' ? { ...p, ...notes } : p));
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people }));
+    await appendSavedNotes(dir, people);
+  };
   const roleLine = () => {
     const lines = hook(project, '{"session_id":"S1"}').trim().split('\n');
     return lines.length === 4 ? lines[2] : null;
@@ -195,6 +200,7 @@ test('듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞�
   // 이름 · 번호도 줄 하나로: 이름은 펴서 12자까지(못 넣는 글자는 뺌), 번호는 번호 꼴이 아니면 -
   const odd = { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무\r둘째', kind: 'ai', about: '법무 검토' };
   await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people: [...config.people, odd] }));
+  await appendSavedNotes(dir, [...config.people, odd]);
   await writeRun(dir, 'listeners', [{ session: 'S1', as: odd.id, mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   assert.equal(roleLine(), '역할: 법무 둘째(-) · 하는 일: 법무 검토');
 });

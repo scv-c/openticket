@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileEventsOf, talkOf, waitingOf } from '../core/events.js';
-import { aboutText, harnessText, hostOf, personOf, rolesHeardBy } from '../core/people.js';
+import { hostOf, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
 import { fromFileRequest, listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName } from '../core/statuses.js';
 import { checkConfig } from '../core/tickets.js';
@@ -88,12 +88,14 @@ export async function promptText(flags = {}) {
     piled && `쌓인 글 ${clip(piled, 60)}`,
     fromFile && t('hook.fromFile', { n: fromFile }),
   ];
+  // 역할 줄의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes). 싣지 않은 값이 있으면 그 아래 openticket file: 한 줄
   const person = role ? personOf(config, role) : null;
-  const notes = person?.kind === 'ai' && !person.handover ? [harnessText(person), aboutText(person)].filter(Boolean) : [];
+  const { notes, withheld } = person?.kind === 'ai' && !person.handover ? roleNotes(state, person) : { notes: [], withheld: false };
   return printText([
     `Open ticket: 이 프로젝트는 ${lineText(basename(dir))}/ 보드에 일을 남김. 쓰는 법은 openticket 스킬`,
     firstOf(config, 'review') ? t('hook.ruleReview') : t('hook.ruleDone'),
     notes.length && clip(TEXT.role(`${nameText(person.name, 12)}(${idText(role)})`, notes.join(' · ')), ROLE_LINE),
+    withheld && t('people.notesFromFile', { roles: idText(role) }),
     `지금: ${now.filter(Boolean).join(' · ')}`,
   ].filter(Boolean).join('\n'));
 }

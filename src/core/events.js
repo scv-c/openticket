@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { DATE_NAMES, changesText, monthDay } from './dates.js';
 import { isTicketId } from './forms.js';
@@ -226,6 +227,14 @@ function peopleChanges([before, after]) {
   });
 }
 
+// 같은 값을 다시 저장한 역할 정의 · 하는 일(config.changed 의 data.kept): "하는 일 다시 저장 디자인(design)"
+const NOTE_KEYS = { about: 'event.keptAbout', harness: 'event.keptHarness' };
+function keptText(d) {
+  if (!d.kept || !Object.hasOwn(NOTE_KEYS, d.kept.field)) return [];
+  const person = (Array.isArray(d.people[1]) ? d.people[1] : []).find((p) => p?.id === d.kept.id);
+  return [t(NOTE_KEYS[d.kept.field], { who: `${nameText(person?.name ?? idText(d.kept.id), 12)}(${idText(d.kept.id)})` })];
+}
+
 // 기록 한 줄의 앞 다섯 토막(규격 Ⅴ-3). 기록 파일의 값을 그대로 찍지 않음(손으로 적은 기록이 머리를 지어내지 못하게):
 // 차례 번호는 1 이상의 정수, 종류는 아는 이름, 티켓은 번호 꼴, 누가는 번호 꼴, 어디서는 정해진 다섯 낱말일 때만 그 값이고 아니면 '-'
 const TYPES = [...Object.keys(WAKE), 'config.changed', 'delivery.failed', 'board.checked'];
@@ -295,7 +304,7 @@ function fullLine(event, state) {
     'config.changed': () => `설정 바꿈: ${[
       d.approveDone && `확인 방식 ${d.approveDone.join(' → ')}`,
       d.statuses && `상태 칸 ${d.statuses.map((list) => list.map((s) => nameText(s.name, 12)).join(' · ')).join(' → ')}`,
-      d.people && `참여자 ${peopleChanges(d.people).join(', ')}`,
+      d.people && `참여자 ${[...peopleChanges(d.people), ...keptText(d)].join(', ')}`,
     ].filter(Boolean).join(', ')}`,
   };
   // 보드 점검: 문제 수와 앞의 두 건(한 건은 자리와 글을 합쳐 80자까지). 0건은 앞서 알린 문제가 다 풀렸다는 알림

@@ -191,6 +191,8 @@ function peopleChangedText(action, a) {
   const who = (id) => `${nameOf(id)}(${idText(id)})`;
   const { person } = a;
   const self = who(person.id);
+  // 같은 값을 다시 저장해 기록만 남긴 역할 정의 · 하는 일(kept): 그 뒤로 역할 줄 · 훅 글에 실림
+  if (a.kept) return t(a.kept === 'harness' ? 'people.keptHarness' : 'people.keptAbout', { who: self });
   if (JSON.stringify(a.before) === JSON.stringify(person)) return TEXT.unchanged(self);
   if (action === 'add') {
     const talk = a.listening ? '이 역할로 듣는 대화가 받아요' : person.host ? `${who(person.host)} 대화가 대신 받아요` : '이 역할로 듣는 대화가 아직 없어요';

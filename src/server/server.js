@@ -14,7 +14,7 @@ import { checkBoard } from '../core/doctor.js';
 import { isCount, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
-import { aboutText, changePeople, harnessText, personOf, rolesHeardBy } from '../core/people.js';
+import { changePeople, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
 import { fromFileRequest, listReports, listRequests } from '../core/requests.js';
 import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
@@ -225,10 +225,18 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 듣기 시작할 때의 역할 줄(규격 Ⅴ-3): 듣는 역할을 먼저, 맡은 역할은 "이 대화가 대신 받음"을 붙여 줄마다. 역할 정의나 하는 일이 있는 역할만(뺀 역할은 뺌).
-  // 이름은 훅 글처럼 한 줄로 펴서 12자까지, 번호는 번호 꼴이 아니면 -(손으로 고친 설정의 이름 · 번호가 줄의 다른 토막이 되지 않게)
-  const roleLines = (as) => [as, ...rolesHeardBy(state.config, as).filter((id) => id !== as)].map((id) => personOf(state.config, id))
-    .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about))
-    .map((p) => TEXT.role([`${nameText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, harnessText(p), aboutText(p)].filter(Boolean).join(' · ')));
+  // 이름은 훅 글처럼 한 줄로 펴서 12자까지, 번호는 번호 꼴이 아니면 -(손으로 고친 설정의 이름 · 번호가 줄의 다른 토막이 되지 않게).
+  // 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes). 싣지 않은 값이 있으면 끝에 openticket file: 한 줄
+  const roleLines = (as) => {
+    const people = [as, ...rolesHeardBy(state.config, as).filter((id) => id !== as)].map((id) => personOf(state.config, id))
+      .filter((p) => p?.kind === 'ai' && !p.handover && (p.harness || p.about));
+    const notes = people.map((p) => ({ p, ...roleNotes(state, p) }));
+    const held = notes.filter((n) => n.withheld).map((n) => idText(n.p.id));
+    return [
+      ...notes.filter((n) => n.notes.length).map(({ p, notes: tail }) => TEXT.role([`${nameText(p.name, 12)}(${idText(p.id)})`, p.id !== as && TEXT.hosted, ...tail].filter(Boolean).join(' · '))),
+      ...(held.length ? [t('people.notesFromFile', { roles: held.join(' · ') })] : []),
+    ];
+  };
 
   // 기다리기(once) · 계속 감시(watch). 세션마다 하나, 새로 걸면 앞의 것은 닫음. 뺀 역할로는 못 들음(역할 번호는 번호 꼴이 아니면 -).
   // 걸 때 그 역할 · 맡은 역할 몫으로 남은 사람의 글이 있으면 곧바로 깨움(바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 손이 멈춘 만큼 뒤에).

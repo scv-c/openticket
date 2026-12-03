@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
 import { startServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG, initBoard, writeRun } from '../src/store/board.js';
-import { appendLocalEvents, sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir } from './helpers.js';
 
 // 역할 연결(규격 Ⅳ-4 의 받을 역할, Ⅴ-3 의 받기): 새 보드는 나 + AI. 역할을 더하면 그 역할 앞의 사람 글은 그 역할 몫으로 남았다가
 // 그 역할로 듣기를 거는 대화(새 대화여도)가 곧바로 받고, 다음 글부터는 그 대화만 받음. 다른 역할의 대화는 안 받음
@@ -310,6 +310,8 @@ test('역할 줄의 이름은 한 줄로 펴서 12자까지(못 넣는 글자는
     { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무', kind: 'ai', about: '법무 검토', host: 'web' },
   ];
   await writeFile(join(own, 'config.json'), JSON.stringify(config));
+  // 역할 정의 · 하는 일은 이 컴퓨터에서 저장한 값이어야 실림: 같은 값을 저장한 기록을 덧붙임(이름 · 번호는 손으로 고친 그대로)
+  await appendSavedNotes(own, config.people);
   const ownServer = await startServer({ dir: own, port: 0 });
   try {
     const first = (role) => new Promise((resolve) => http.get(`http://127.0.0.1:${ownServer.port}/api/wait`, { headers: as(role, `S-odd-${role}`) }, (res) => {

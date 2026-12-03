@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { makeEvent } from '../core/events.js';
-import { personOf } from '../core/people.js';
+import { personOf, roleNotes } from '../core/people.js';
 
 /**
  * 보내기 허락: 띄우는 명령의 --allow-delivery, 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1(서버 없이 치는 명령 · 미리보기 설정에서).
@@ -80,10 +80,12 @@ export function deliveryFailed(state, event, message, at) {
   return makeEvent(state, ctx, { type: 'delivery.failed', ticket: event.ticket, data: { seq: event.seq, to: event.to, message } });
 }
 
-// 받을 역할(for)마다 {id, name, harness?, about?}: 받는 프로그램이 역할 정의를 부를 재료. 없는 칸은 뺌
-const rolesOf = (config, event) => (event.for ?? []).map((id) => {
-  const person = personOf(config, id);
-  return { id, name: person?.name ?? id, ...(person?.harness && { harness: person.harness }), ...(person?.about && { about: person.about }) };
+// 받을 역할(for)마다 {id, name, harness?, about?}: 받는 프로그램이 역할 정의를 부를 재료. 없는 칸은 뺌.
+// 역할 정의 · 하는 일은 역할 줄과 같이 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes)
+const rolesOf = (state, event) => (event.for ?? []).map((id) => {
+  const person = personOf(state.config, id);
+  const { harness, about } = roleNotes(state, person);
+  return { id, name: person?.name ?? id, ...(harness && { harness }), ...(about && { about }) };
 });
 
 /**
@@ -96,7 +98,7 @@ const rolesOf = (config, event) => (event.for ?? []).map((id) => {
  */
 export async function deliverAll(state, stamped, at) {
   const sent = stamped.filter((e) => e.to === 'llm' || e.to === 'api');
-  const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state.config, event) })));
+  const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state, event) })));
   return sent.flatMap((event, i) => {
     if (!messages[i]) return [];
     console.error(`openticket: 받는 곳(${event.to})에 #${event.seq} 을 보내지 못함: ${messages[i]}`);

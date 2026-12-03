@@ -284,6 +284,33 @@ test('화면의 요청 목록(/api/requests)의 답하기 · 참고에도 파일
   });
 });
 
+test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값일 때만 역할 줄 · 훅 글에 실음(아니면 한 줄로 알림). 같은 값을 다시 저장하면 그 뒤로 실림', async () => {
+  const mine = await newBoard();
+  assert.equal(cli(mine, ['people', 'add', 'design', '디자인', '--harness', 'team-designer', '--about', '화면을 그림']).status, 0);
+  const dir = join(await tempDir(), 'openticket');
+  cpSync(mine, dir, { recursive: true });
+  const fileLine = 'openticket file: design 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people';
+  await serving(dir, async ({ base }) => {
+    const text = await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-d', 'x-openticket-as': 'design' } }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body));
+    }));
+    assert.deepEqual(text.trim().split('\n'), [fileLine, 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait']);
+  });
+  const hook = async () => (await run(HOOK, [dirname(dir)], '{"session_id":"S-d"}')).stdout.trim().split('\n');
+  assert.deepEqual((await hook()).slice(2, -1), [fileLine]);
+  // 사람이 이 컴퓨터의 명령으로 하는 일을 같은 값으로 다시 저장: 설정은 그대로, 기록에 한 줄, 그 뒤로 하는 일은 실림(역할 정의는 아직)
+  const before = readFileSync(join(dir, 'config.json'), 'utf8');
+  assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '다시 저장함: 디자인(design)의 하는 일(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요\n');
+  assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), before);
+  assert.match(cli(dir, ['events']).stdout, /config\.changed - me@cli :: 나: 설정 바꿈: 참여자 하는 일 다시 저장 디자인\(design\)$/m);
+  assert.deepEqual((await hook()).slice(2, -1), ['역할: 디자인(design) · 하는 일: 화면을 그림', fileLine]);
+  assert.equal(cli(dir, ['people', 'harness', 'design', 'team-designer']).status, 0);
+  assert.deepEqual((await hook()).slice(2, -1), ['역할: 디자인(design) · 역할 정의 team-designer · 하는 일: 화면을 그림']);
+  // 이미 이 컴퓨터에서 저장한 값을 또 저장하면 전과 같이 바뀐 것 없음(기록도 없음)
+  assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '바뀐 것 없음: 디자인(design)\n');
+});
+
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {
   const dir = await newBoard();
   writeFileSync(join(dir, 'tickets', 'T-2.md'), `---\nid: T-2\nlevel: task\ntitle: 가입 화면\nstatus: todo\nowner: ai\norder: 2\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);

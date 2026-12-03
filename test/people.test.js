@@ -280,7 +280,7 @@ test('people add 의 두 칸, action harness · about 로 바꾸고 null 이면 
   assert.equal(changePeople(board, { action: 'add', id: 'design', name: '디자인', about: '다시' }, ctx('ai')).answer.person.about, '다시');
 });
 
-test('같은 값으로 다시 바꾸면(이름 · 맡기기 · 역할 정의 · 하는 일) 설정도 기록도 없이 답만: 답의 before 와 person 이 같음', () => {
+test('같은 값으로 다시 바꾸면(이름 · 맡기기 · 역할 정의 · 하는 일) 설정도 기록도 없이 답만: 답의 before 와 person 이 같음. 역할 정의 · 하는 일이 이 컴퓨터에서 저장한 값이 아니면 기록 하나(kept)', () => {
   const design = { id: 'design', name: '디자인', kind: 'ai', color: 'role-2', host: 'ai', harness: 'researcher-agent', about: '화면 시안을 그림' };
   const board = { ...fresh, config: { ...fresh.config, people: [ME, AI, design, { id: 'docs', name: '문서', kind: 'ai', color: 'role-3' }] } };
   for (const body of [
@@ -290,7 +290,10 @@ test('같은 값으로 다시 바꾸면(이름 · 맡기기 · 역할 정의 · 
   ]) {
     const same = changePeople(board, body, ctx('ai'));
     const name = JSON.stringify(body);
-    assert.deepEqual([Object.hasOwn(same, 'config'), same.events, same.tickets], [false, [], []], name);
+    // 이 판에는 기록이 없어(파일에 있던 값) design 의 두 칸을 다시 저장하면 그 칸을 정한 기록 하나
+    const kept = body.id === 'design' && (body.action === 'harness' || body.action === 'about') ? body.action : undefined;
+    assert.deepEqual([Object.hasOwn(same, 'config'), same.events.map((e) => [e.type, e.data.kept]), same.tickets, same.answer.kept],
+      [false, kept ? [['config.changed', { id: 'design', field: kept }]] : [], [], kept], name);
     assert.deepEqual(same.answer.person, same.answer.before, name);
     assert.deepEqual(same.answer.people, board.config.people, name);
   }

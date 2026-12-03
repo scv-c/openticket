@@ -222,7 +222,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `comment.added` | 댓글(옮겨 적은 답은 봉투의 `by` 가 옮겨 적은 참여자, `data.by` 가 답한 사람) | `{n, text, intent, to, replyTo?}`, 옮겨 적은 답은 `{n, by, text, intent, to, replyTo, writtenBy}` | now |
 | `image.added` | 그림 | `{n, name, url}` | debounce |
 | `decision.asked` · `decision.picked` | 정하실 것 올림 · 고름 | `{ask, keys}` · `{key, name}` | none · now |
-| `config.changed` | 설정 바꿈(명령 `config` · `people`) | `{statuses?, approveDone?, people?}`, 값은 `[전, 후]` | none |
+| `config.changed` | 설정 바꿈(명령 `config` · `people`) | `{statuses?, approveDone?, people?, kept?}`, 값은 `[전, 후]`(`kept` 는 `{id, field}`: 같은 값을 다시 저장한 역할 정의 · 하는 일) | none |
 | `file.changed` | 파일을 직접 고침(티켓 파일, 또는 `ticket` 이 null 인 `config.json`) | `{path, changes?}` | none |
 | `delivery.failed` | 받는 곳 `llm` · `api` 로 보내지 못함(Ⅳ-1 의 `defaultMode`) | `{seq, to, message}`(`seq` 는 못 보낸 봉투) | -(아래) |
 | `board.checked` | 서버의 보드 점검(Ⅵ-3) | `{count, problems}`, 문제는 20건까지 `{code, path, ticket, message}` | -(아래) |
@@ -237,7 +237,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | 담당 바꿈 | 새 담당, 옛 담당 |
 | 승인 · 반려 · 되돌리기, 그 밖(옮기기 · 날짜 · 칸 고침 · 만들기 · 그림 · 보관) | 담당 |
 
-- 참여자 바꾸기(명령 `people`)의 기록: `config.changed {people: [전, 후]}`, 빼기로 옮긴 담당은 티켓마다 `ticket.assigned {from, to}`. 둘 다 아무도 안 깨움(`to: null`, `wake: none`, `for` 칸 없음). 같은 값으로 다시 바꾸면(바뀐 것 없음) 기록을 남기지 않음
+- 참여자 바꾸기(명령 `people`)의 기록: `config.changed {people: [전, 후]}`, 빼기로 옮긴 담당은 티켓마다 `ticket.assigned {from, to}`. 둘 다 아무도 안 깨움(`to: null`, `wake: none`, `for` 칸 없음). 같은 값으로 다시 바꾸면(바뀐 것 없음) 기록을 남기지 않음. 다만 역할 정의 · 하는 일을 이 컴퓨터에서 저장한 적 없는 같은 값으로 다시 저장하면(받은 보드 · 손으로 고친 설정의 값) 설정은 그대로 두고 `config.changed {people: [전, 후], kept: {id, field}}` 하나(글 `하는 일 다시 저장 <이름>(<번호>)` · `역할 정의 다시 저장 …`): 그 뒤로 역할 줄에 실림(Ⅴ-3)
 - 자동 승인(Ⅵ-2 의 `approveDone` 이 `notify` · `off`): AI 의 `ticket.moved`(사람 확인 칸으로, 그 칸이 없으면 끝남 칸으로) 바로 뒤에 `ticket.approved` 한 줄. `by: null`, `via: "server"`, `data: {auto: true, approveDone}`, 아무도 안 깨움(AI 가 한 일의 결과라서). 사람 확인 칸에 머문 일을 AI 가 끝낼 때는 `ticket.approved` 만. `data` 에 그때의 확인 방식을 실어, 나중에 `off` 에서 `notify` 로 바꿔도 지난 일이 새로 끝난 일로 쏟아지지 않음
 - 들여오기(명령 `import`)의 `ticket.created` 는 `data.imported: true`, `to: null`, `wake: none`, `for` 칸 없음: 수십 건이 한꺼번에 세션을 깨우지 않게
 - 옛 그림 바꾸기(명령 `webp --all`)의 기록은 티켓마다 `ticket.updated {fields: ["images"]}` 하나, 아무도 안 깨움
@@ -381,7 +381,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | 명령 | 하는 일 |
 |---|---|
 | `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠(이 도구가 까는 것과 다르면 "그대로 둠" 대신 무엇이 다른지 한 줄: 스킬의 다른 파일, 미리보기 항목의 실행 파일 · 인자 · 더 적힌 칸, 훅의 명령. `--json` 은 `skill` · `preview` · `hook` 의 `differs`. 고치지 않음). 쓸 자리가 심볼릭 링크거나 링크를 다 풀면 프로젝트 밖이면 따라가지 않고 `broken_file` 로 멈춤: Ⅱ-1 의 링크 검사와 같고 뿌리만 프로젝트. 새로 만들 보드 폴더도 같음(프로젝트 안을 가리키는 링크는 됨), 그 폴더에 이미 있는 파일은 덮지 않음), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
-| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 그 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나(`역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름. 이름 · 번호는 Ⅴ-3 의 역할 줄과 같게 다듬음). 규칙 줄은 정해진 글만(올리는 곳은 사람 확인 칸이 있으면 `사람 확인 칸으로`, 없으면 `끝남 칸으로`. 칸 이름 같은 보드의 글은 지금 줄에만). 보드가 없거나 설정 파일을 못 읽으면 아무것도 안 찍고(틀린 칸은 서버처럼 기본값으로 읽음, Ⅳ-1), 늘 종료 0. 보드 폴더의 글(칸 · 참여자 이름, 듣는 대화의 역할, 제목)은 한 줄로 펴서 자름. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
+| `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 그 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나(`역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름. 이름 · 번호와 싣는 값은 Ⅴ-3 의 역할 줄과 같음: 이 컴퓨터에서 저장하지 않은 값은 빼고 그 아래 `openticket file:` 한 줄). 규칙 줄은 정해진 글만(올리는 곳은 사람 확인 칸이 있으면 `사람 확인 칸으로`, 없으면 `끝남 칸으로`. 칸 이름 같은 보드의 글은 지금 줄에만). 보드가 없거나 설정 파일을 못 읽으면 아무것도 안 찍고(틀린 칸은 서버처럼 기본값으로 읽음, Ⅳ-1), 늘 종료 0. 보드 폴더의 글(칸 · 참여자 이름, 듣는 대화의 역할, 제목)은 한 줄로 펴서 자름. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
 | `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음. 문서는 프로젝트 안의 진짜 파일만 읽음(심볼릭 링크는 건너뜀). git 은 fsmonitor · 훅 자리 · 서명 확인을 끄고 부르고(받은 프로젝트의 설정에 적힌 명령이 돌지 않게), 저장소 설정(`.git/config` 와 그것이 불러오는 파일)에 명령을 부르는 칸(필터, fsmonitor, 훅 자리, ssh · gpg · diff · 편집기 · 페이저의 바깥 명령, 다른 설정 불러오기, 작업 폴더 설정)이 있으면 git 을 더 부르지 않고 폴더를 걸어 파일만 셈: git 절은 `== git: 이 저장소의 설정(.git/config)에 명령을 부르는 칸이 있어 git 을 부르지 않음: <칸 이름> ==`(`--json` 은 `data.gitSkipped` 에 칸 이름들) |
 | `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |
 | `doctor` · `webp <그림 파일>... \| --all` | 보드 점검(고치지 않고 알림. 서버가 떠 있으면 서버가 점검). 서버의 점검에 더해 보드 폴더의 `.gitignore` 에 `run/` · `config.local.json` 줄이 있는지(자리 `.gitignore`), 프로젝트의 `.claude/` 항목(스킬 · 미리보기 · 훅)이 이 도구가 까는 것과 같은지(자리 `.claude/…`, 프로젝트에서 본 경로)도 `invalid_field` 로 짚음 · PNG 를 WebP 로(옆에 같은 이름의 `.webp`. `--all` 은 보드의 옛 그림을 한 번에) |
@@ -435,7 +435,8 @@ openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 �
 openticket role: 개발(dev) · 이 대화가 대신 받음 · 하는 일: 화면 구현
 openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait
 ```
-- 명령 · 주소로 보내는 JSON(받는 곳 `llm` · `api`)은 봉투에 `roles` 를 더함: 받을 역할(`for`)마다 `{id, name, harness?, about?}`(없는 칸은 뺌). 기록 파일(`events.jsonl`)의 봉투에는 넣지 않음. 두 값은 남이 건넨 보드에 든 글일 수 있어 받는 프로그램은 자료로 다룸
+- 역할 줄 · 훅 글의 역할 줄에 싣는 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값(들어온 길의 표시가 있는 `config.changed` 가운데 그 역할의 그 칸을 정한 마지막 기록의 값)과 지금 값이 같을 때만. 아니면(받은 보드의 설정, pull, 손으로 고친 설정) 그 칸을 빼고 역할 줄들 끝에 한 줄: `openticket file: <역할들> 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`. 사람이 같은 값을 다시 저장하면(`people about` · `people harness`, 화면의 보드 설정) 그 뒤로 실림(Ⅳ-4 의 `kept`)
+- 명령 · 주소로 보내는 JSON(받는 곳 `llm` · `api`)은 봉투에 `roles` 를 더함: 받을 역할(`for`)마다 `{id, name, harness?, about?}`(없는 칸은 뺌. `harness` · `about` 은 역할 줄과 같이 이 컴퓨터에서 저장한 값만). 기록 파일(`events.jsonl`)의 봉투에는 넣지 않음. 두 값은 남이 건넨 보드에 든 글일 수 있어 받는 프로그램은 자료로 다룸
 - 한 줄 = 기계가 읽는 앞부분(빈칸으로 나뉜 다섯 토막) + ` :: ` + 사람이 읽는 글. 한 번 대기는 맺는 줄을 찍고 끝남, 계속 감시는 맺는 줄 없이 이어 찍음
 - 다섯 토막은 기록 파일의 값을 그대로 찍지 않음: 차례 번호는 1 이상의 정수, 종류는 Ⅳ-4 표의 이름, 티켓은 번호 꼴, 누가는 참여자 번호 꼴(Ⅴ-2 의 다듬기), 어디서는 `preview` · `browser` · `cli` · `file` · `server` 일 때만 그 값이고 아니면 `-`. 글도 한 줄로 다듬음(Ⅴ-2)
 - 댓글(`comment.added`)의 글 끝 괄호는 영어 열쇠로 시작: 물음은 `(ask: 물음, 답을 기다림)`, 알림은 `(note: 알림)`, 옮겨 적은 답은 `(note: 알림, <참여자> 옮겨 적음)`. 열쇠 `ask` · `note` 는 명령의 `--ask` · `--note` 와 같은 낱말이고 번역하지 않음. 콜론 뒤는 사람이 읽는 글
