@@ -7,8 +7,10 @@
    - 브라우저는 창 없는 Chrome: 판마다 새 프로필(처음 열면 뜨는 화면 안내가 같게), 시계 고정(2026-12-03 11:05 KST), 시간대 Asia/Seoul
    - 1280 · 480px 에서 네 화면 · 보드 설정 쪽 · 연결 창, 1280px 에서 화면 안내(장마다) · 내 차례 · 댓글 묶음을 뜸. 480px 은 그림도 남김
    - 결과: <out>/base.json · head.json, <out>/base/*.png · head/*.png(눈으로 나란히 견줌). 콘솔 오류 · 실패한 요청 · 바깥 요청은 판마다 셈
-   - 종료: 0 같음, 1 다름(다른 줄을 찍음), 2 못 돌림 */
+   - 종료: 0 같음, 1 다름(다른 줄을 찍음), 2 못 돌림, 끊기면(SIGINT · SIGTERM) 130 · 143.
+     못 돌리거나 끊기면 띄운 브라우저 · 서버를 끄고 임시 폴더와 스스로 만든 결과 폴더를 지움(SIGKILL 로 죽이면 남을 수 있음) */
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +25,11 @@ const CHROME = opts.chrome ?? process.env.CHROME ?? '/Applications/Google Chrome
 const NOW = Date.parse('2026-12-03T11:05:00+09:00');
 const ENV = { ...process.env, CLAUDE_CODE_SESSION_ID: '', OPENTICKET_ALLOW_DELIVERY: '' };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+/* 띄운 프로세스(브라우저 · 서버): 끝날 때까지 여기 두고, 못 돌리거나 끊길 때 뒷정리(cleanup)가 한꺼번에 끔 */
+const running = new Set();
+const track = proc => { running.add(proc); proc.on('exit', () => running.delete(proc)); return proc; };
+const ended = proc => proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null;
 
 /* 쪽에 먼저 넣는 것: 시계를 고정(Date 만. 기다리기 · 움직임의 시간은 그대로) */
 const FREEZE = `(() => { const Real = Date; const now = ${NOW};
@@ -66,20 +73,28 @@ function capture() {
 async function launchChrome(profile) {
   const args = ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update', '--hide-scrollbars', 'about:blank'];
-  const proc = spawn(CHROME, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = track(spawn(CHROME, args, { stdio: ['ignore', 'ignore', 'pipe'] }));
   const exited = new Promise(done => proc.on('exit', done));
-  const url = await new Promise((resolve, reject) => {
-    let seen = '';
-    const timer = setTimeout(() => reject(new Error(`Chrome 이 15초 안에 뜨지 않음: ${CHROME}`)), 15000);
-    proc.on('error', error => { clearTimeout(timer); reject(new Error(`Chrome 을 못 띄움(--chrome 이나 CHROME 으로 경로): ${error.message}`)); });
-    proc.stderr.on('data', chunk => {
-      seen += chunk;
-      const found = seen.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (found) { clearTimeout(timer); resolve(found[1]); }
+  // 주소를 못 받거나 줄에 못 붙으면 띄운 브라우저를 끄고 던짐
+  let ws;
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let seen = '';
+      const timer = setTimeout(() => reject(new Error(`Chrome 이 15초 안에 뜨지 않음: ${CHROME}`)), 15000);
+      proc.on('error', error => { clearTimeout(timer); reject(new Error(`Chrome 을 못 띄움(--chrome 이나 CHROME 으로 경로): ${error.message}`)); });
+      proc.on('exit', () => { clearTimeout(timer); reject(new Error(`Chrome 이 주소를 내기 전에 멈춤: ${seen.slice(-300)}`)); });
+      proc.stderr.on('data', chunk => {
+        seen += chunk;
+        const found = seen.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (found) { clearTimeout(timer); resolve(found[1]); }
+      });
     });
-  });
-  const ws = new WebSocket(url);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('Chrome 의 DevTools 줄에 못 붙음')); });
+    ws = new WebSocket(url);
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('Chrome 의 DevTools 줄에 못 붙음')); });
+  } catch (error) {
+    proc.kill();
+    throw error;
+  }
   const pending = new Map();
   const listeners = new Set();
   let id = 0;
@@ -90,11 +105,16 @@ async function launchChrome(profile) {
     pending.delete(message.id);
     if (message.error) call.reject(new Error(`${call.method}: ${message.error.message}`)); else call.resolve(message.result);
   };
+  // 줄이 끊기면(브라우저가 멈춤) 기다리던 부름을 모두 실패로: 도구가 멈춰 서지 않게
+  ws.onclose = () => {
+    for (const call of pending.values()) call.reject(new Error(`${call.method}: Chrome 의 DevTools 줄이 끊김`));
+    pending.clear();
+  };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     pending.set(++id, { resolve, reject, method });
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
-  return { send, listeners, close: () => { ws.close(); proc.kill(); return exited; } };
+  return { send, listeners, close: () => { ws.close(); proc.kill(); return Promise.race([exited, sleep(5000)]); } };
 }
 
 /* 탭 하나: 열기 · 기다리기 · 누르기 · 뜨기 · 그림. 콘솔 오류 · 실패한 요청 · 바깥 요청은 problems 에 모음 */
@@ -167,11 +187,11 @@ const cli = (root, args) => {
 
 async function serve(root, board) {
   const port = 42000 + Math.floor(Math.random() * 10000);
-  const proc = spawn(process.execPath, [join(root, 'src/cli/main.js'), 'serve', '--board', board, '--port', String(port)], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = track(spawn(process.execPath, [join(root, 'src/cli/main.js'), 'serve', '--board', board, '--port', String(port)], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }));
   const exited = new Promise(done => proc.on('exit', done));
   const origin = await new Promise((resolve, reject) => {
     let seen = '';
-    const timer = setTimeout(() => reject(new Error(`서버가 10초 안에 뜨지 않음: ${seen}`)), 10000);
+    const timer = setTimeout(() => { proc.kill(); reject(new Error(`서버가 10초 안에 뜨지 않음: ${seen}`)); }, 10000);
     const read = chunk => {
       seen += chunk;
       const found = seen.match(/http:\/\/127\.0\.0\.1:\d+/);
@@ -181,12 +201,12 @@ async function serve(root, board) {
     proc.stderr.on('data', read);
     proc.on('exit', code => { clearTimeout(timer); reject(new Error(`서버가 멈춤(${code}): ${seen}`)); });
   });
-  return { origin, stop: () => (proc.kill('SIGTERM'), exited) };
+  return { origin, stop: () => (proc.kill('SIGTERM'), Promise.race([exited, sleep(5000)])) };
 }
 
-/* 기준 판: git 가지의 package.json · src · web 만 풀어 둠 */
+/* 기준 판: git 가지의 package.json · src · web 만 풀어 둠(가지 이름이 - 로 시작해도 옵션으로 읽지 않게 --end-of-options) */
 function extract(ref, dir) {
-  const archive = spawnSync('git', ['-C', ROOT, 'archive', '--format=tar', ref, 'package.json', 'src', 'web'], { maxBuffer: 1 << 28 });
+  const archive = spawnSync('git', ['-C', ROOT, 'archive', '--format=tar', '--end-of-options', ref, 'package.json', 'src', 'web'], { maxBuffer: 1 << 28 });
   if (archive.status !== 0) throw new Error(`git archive ${ref} 실패: ${archive.stderr}`);
   const untar = spawnSync('tar', ['-x', '-C', dir], { input: archive.stdout });
   if (untar.status !== 0) throw new Error(`tar 실패: ${untar.stderr}`);
@@ -272,7 +292,30 @@ function diffLines(a, b) {
 /* ── 시작 ─────────────────────────────────────────────── */
 
 const work = await mkdtemp(join(tmpdir(), 'openticket-screen-work-'));
+// 결과 폴더: 이 도구가 만든 것만 못 돌린 때 지움(--out 으로 준 이미 있는 폴더는 그대로)
+const madeOut = !opts.out || !existsSync(opts.out);
 const dir = opts.out ?? await mkdtemp(join(tmpdir(), 'openticket-screen-text-'));
+
+/* 뒷정리(한 번만): 남은 브라우저 · 서버를 끄고(3초 안에 안 꺼지면 SIGKILL, 5초까지 기다림) 작업 폴더를 지움. 못 돌린 때는 만든 결과 폴더도 */
+let cleaning = null;
+const cleanup = failed => (cleaning ??= (async () => {
+  await Promise.all([...running].filter(proc => !ended(proc)).map(proc => {
+    const exit = new Promise(done => proc.once('exit', done));
+    proc.kill();
+    const force = setTimeout(() => proc.kill('SIGKILL'), 3000);
+    return Promise.race([exit, sleep(5000)]).finally(() => clearTimeout(force));
+  }));
+  await rm(work, { recursive: true, force: true, maxRetries: 3 });
+  if (failed && madeOut) await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+})());
+// 밖에서 끊겨도(Ctrl+C, 시간 초과로 죽이기) 같은 뒷정리 뒤 끝냄
+for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {
+  process.once(signal, () => {
+    console.error(`screen-text: ${signal} 로 끊김. 띄운 것을 끄고 임시 폴더를 지움`);
+    cleanup(true).finally(() => process.exit(128 + number));
+  });
+}
+
 let code = 2;
 try {
   const started = Date.now();
@@ -308,6 +351,6 @@ try {
 } catch (error) {
   console.error(`screen-text: ${error.message}`);
 } finally {
-  await rm(work, { recursive: true, force: true, maxRetries: 3 });
+  await cleanup(code === 2);
 }
 process.exit(code);
