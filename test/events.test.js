@@ -143,6 +143,17 @@ test('기록의 종류 · 고친 칸 이름이 물려받는 이름(__proto__ · 
   assert.equal(eventLine(updated, state), 'openticket #62 ticket.updated T-12 me@browser :: 나: 로그인 화면 기획 제목 · constructor · __proto__ 고침');
 });
 
+test('기록 한 줄의 모양이 틀려 글로 못 옮기면 다섯 토막 + 맨 글 한 줄(글자가 아닌 토막은 -)', () => {
+  const odd = (type, ticket, data) => eventLine({ seq: 63, type, ticket, by: 'me', via: 'browser', data }, state);
+  const PLAIN = '기록의 모양이 틀려 내용을 옮기지 못함';
+  assert.equal(odd('ticket.updated', 'T-12', { fields: 'x' }), `openticket #63 ticket.updated T-12 me@browser :: ${PLAIN}`);
+  assert.equal(odd('config.changed', null, { approveDone: 'x' }), `openticket #63 config.changed - me@browser :: ${PLAIN}`);
+  assert.equal(odd('ticket.created', 'T-12', { level: 'task', title: 't', changes: 'x' }), `openticket #63 ticket.created T-12 me@browser :: ${PLAIN}`);
+  assert.equal(odd('comment.added', 'T-12', { n: 8, text: 't', to: 'abc' }), `openticket #63 comment.added T-12 me@browser :: ${PLAIN}`);
+  assert.equal(odd({ toString: 1 }, 'T-12', {}), `openticket #63 - T-12 me@browser :: ${PLAIN}`);
+  assert.equal(odd('ticket.moved', { toString: 1 }, { from: 'todo', to: 'doing' }), `openticket #63 ticket.moved - me@browser :: ${PLAIN}`);
+});
+
 test('기다리는 줄의 모양(규격 Ⅴ-3): 다섯 토막 + " :: " + 사람이 읽는 글, 한 줄', () => {
   const event = { seq: 58, type: 'comment.added', ticket: 'T-12', by: 'me', via: 'preview', data: { n: 5, text: '버튼 글만\n줄여 주세요', intent: 'ask', to: ['plan'] } };
   assert.equal(eventLine(event, state), 'openticket #58 comment.added T-12 me@preview :: 나 → 기획자: "버튼 글만 줄여 주세요" (물음, 답을 기다림)');

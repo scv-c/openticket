@@ -149,24 +149,25 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   };
 
   // 세션 S 를 깨움: 읽은 번호 다음의 S 앞 · 맥락, S 가 받는 역할 몫을 찍고 읽은 번호와 그 역할들이 받은 데를 올림(한 역할의 글은 한 대화가 한 번만).
-  // AI 에게 온 알림(티켓 번호 · 댓글 번호의 꼴이 맞는 것)은 그 역할의 대화가 찍으면 읽은 것으로. 한 번 대기는 맺는 줄을 찍고 끝남
+  // AI 에게 온 알림(티켓 번호 · 댓글 번호의 꼴이 맞는 것)은 그 역할의 대화가 찍으면 읽은 것으로. 한 번 대기는 맺는 줄을 찍고 끝남.
+  // 줄을 다 만든 뒤에 표시를 올림(모양이 틀린 기록은 맨 줄 하나가 되어, 같은 묶음의 글이 안 찍힌 채 받은 것이 되지 않게)
   function flush(waiter) {
     clearTimeout(waiter.timer);
     const { roles, received } = heard(waiter);
     const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received });
     if (!items.length) return;
+    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
     waiter.cursor = lastSeq();
     state.cursors[waiter.session] = { seq: waiter.cursor, at: now() };
     saveRun('cursors', state.cursors);
     for (const role of roles) received[role] = Math.max(received[role] ?? 0, waiter.cursor);
     saveRun('received', received);
     const notes = items.filter((e) => e.type === 'comment.added' && e.data?.intent === 'note' && isTicketId(e.ticket) && isCount(e.data.n));
-    for (const e of notes) for (const role of roles.filter((r) => e.data.to?.includes(r))) {
+    for (const e of notes) for (const role of roles.filter((r) => Array.isArray(e.data.to) && e.data.to.includes(r))) {
       const mine = (state.read[role] ??= {});
       mine[e.ticket] = Math.max(mine[e.ticket] ?? 0, e.data.n);
     }
     if (notes.length) saveRun('read', state.read);
-    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
     if (waiter.mode === 'watch') return waiter.res.write(lines.join('\n') + '\n');
     if (!waiter.json) lines.push(`openticket wait: ${items.length}건 · 마지막 #${items.at(-1).seq} · 다시 걸기: openticket wait`);
     waiters.delete(waiter.session);
