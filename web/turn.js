@@ -4,7 +4,7 @@
    승인은 끝난 일의 확인 방식이 사람의 승인(ask)일 때만 옴(자동이면 서버가 끝내고 새로 끝난 일로 알림, report.js) */
 import * as api from './api.js';
 import { personOf, firstOfKind, towardParticle, routeText, countOf } from './model.js';
-import { escapeHtml, ICON, showError } from './ui.js';
+import { escapeHtml, ICON, showError, fromFileTag } from './ui.js';
 
 const VERB = { choose: '골라 주세요', approve: '승인하거나 되돌려 주세요', answer: '답해 주세요' };
 const KIND = { choose: '고르기', approve: '승인', answer: '답하기', fyi: '참고' };
@@ -113,7 +113,7 @@ export function turnList(box, { board, onChange }) {
       <div class="ask-head">
         <span class="avatar" style="--who:${escapeHtml(who.color)}">${escapeHtml(who.short)}</span>
         <a class="ask-title" href="${escapeHtml(api.detailUrl(request.ticket))}"><b class="ask-verb">${VERB[request.kind]}</b><span class="ask-from">${escapeHtml(who.name)} · ${escapeHtml(request.ticket)} ${escapeHtml(titleOf(request.ticket))}</span></a>
-        <span class="kind-tag">${KIND[request.kind]}</span>
+        ${fromFileTag(request)}<span class="kind-tag">${KIND[request.kind]}</span>
       </div>
       ${request.ask ? `<p class="ask-text">${said}</p>` : ''}`;
     if (request.kind === 'choose') {
@@ -146,7 +146,7 @@ export function turnList(box, { board, onChange }) {
       const who = person(note.by);
       return `<li><a class="fyi" href="${escapeHtml(api.detailUrl(note.ticket))}">
         <span class="avatar" style="--who:${escapeHtml(who.color)}">${escapeHtml(who.short)}</span>
-        <span class="fyi-text"><span class="ask-from">${escapeHtml(who.name)} · ${escapeHtml(note.ticket)} ${escapeHtml(titleOf(note.ticket))}</span><span>${escapeHtml(note.ask)}</span></span>
+        <span class="fyi-text"><span class="ask-from">${escapeHtml(who.name)} · ${escapeHtml(note.ticket)} ${escapeHtml(titleOf(note.ticket))}</span><span>${escapeHtml(note.ask)}</span></span>${fromFileTag(note)}
         <span class="kind-tag is-fyi">참고</span>
       </a></li>`;
     }).join('');

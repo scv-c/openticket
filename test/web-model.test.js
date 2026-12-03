@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, towardParticle, recentReports, personOf,
-  levelNameOf, ownEntry,
+  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName,
 } from '../web/model.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES, toward } from '../src/core/statuses.js';
+import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
 import { moveTicket } from '../src/core/tickets.js';
 import { boardOf } from '../src/core/cards.js';
 import { ctx, sampleBoard } from './helpers.js';
@@ -224,4 +225,22 @@ test('자리 색 토큰 여섯: 밝은 바탕, 어두운 바탕(설정 · 시스
     const found = [...css.matchAll(new RegExp(`--brand-role-${i + 1}: (#[0-9A-F]{6})`, 'g'))].map((m) => m[1]);
     assert.deepEqual(found, [light, DARK[i], DARK[i]], `자리 ${i + 1}`);
   });
+});
+
+// 안 보이는 글자 · 방향을 바꾸는 글자: 목록은 서버(src/core/forms.js 의 HIDDEN · UNSAFE)와 같은 글 하나. 이름 · 칸 · 단계 이름을 그릴 때 뺌
+test('안 보이는 글자 목록은 서버와 같은 하나: 참여자 · 칸 · 단계 이름을 그릴 때 빼고(그림 글자에 붙는 U+FE0F 는 둠), 64자는 뺀 뒤의 글로 셈', () => {
+  assert.equal(HIDDEN, SERVER_HIDDEN);
+  assert.equal(UNSAFE.source, SERVER_UNSAFE.source);
+  assert.equal(UNSAFE.flags, SERVER_UNSAFE.flags);
+  const bent = '\u202E법무\u200B 검토\u2066';
+  assert.equal(plainText(bent), '법무 검토');
+  assert.equal(plainText('❤\uFE0F 디자인'), '❤\uFE0F 디자인');
+  const who = personOf('legal', [{ id: 'legal', name: bent, kind: 'ai' }]);
+  assert.deepEqual([who.name, who.short], ['법무 검토', '법']);
+  assert.equal(personOf('\u202Eghost', []).name, 'ghost', '모르는 번호를 이름으로 쓸 때도');
+  const board = { statuses: [{ id: 'todo', name: '\u202E할 일', kind: 'todo' }, ...FIVE.slice(1)], levels: [{ id: 'task', name: 'task\u200F' }] };
+  assert.equal(statusName(board, 'todo'), '할 일');
+  assert.equal(levelNameOf(board, 'task'), 'task');
+  assert.equal(shownName(`${'\u200B'.repeat(10)}${'가'.repeat(64)}`), '가'.repeat(64));
+  assert.equal(shownName(`${'\u200B'.repeat(10)}${'가'.repeat(65)}`), `${'가'.repeat(63)}…`);
 });

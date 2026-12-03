@@ -22,6 +22,9 @@ export default {
 
     // 보드 파일의 값을 그릴 수 없을 때(손으로 고친 보드의 틀린 값): 그 줄 · 칸만 이 글로
     'value.unreadable': 'Unreadable',
+    // 파일에만 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않은 댓글 · 요청)에 붙는 딱지와 그 풀이
+    'value.fromFile': 'From file',
+    'value.fromFile.note': "Not received from this computer's screen or commands",
 
     // 보드
     'board.groups': 'Filter by parent',

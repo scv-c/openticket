@@ -1,6 +1,12 @@
 /* 화면 조각 도우미: 네 화면이 같이 쓰는 작은 것들(글 이스케이프, 한 조각 그리기, 아이콘, 오류 한 줄, 떠 있는 창 자리, 입력 칸, 복사 줄, 움직임 다시 틀기) */
+import { t } from './i18n.js';
 
 export const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+/* 파일에만 있던 글(서버가 댓글 · 요청에 싣는 origin: 'file', 이 컴퓨터의 화면 · 명령에서 받지 않은 글)의 딱지.
+   내 차례의 종류 딱지(kind-tag)와 같은 모양, 풀이는 title. 칸이 없으면 빈 글 */
+export const fromFileTag = item => (item?.origin === 'file'
+  ? `<span class="kind-tag" title="${escapeHtml(t('value.fromFile.note'))}">${escapeHtml(t('value.fromFile'))}</span>` : '');
 
 /**
  * 한 조각 그리기: 보드의 글은 자료라(남이 만든 보드 폴더의 손으로 고친 값도) 어떤 값이 와도 그 조각만 못 그리고 쪽의 다른 조각은 그려지게.

@@ -20,14 +20,29 @@ export const statusesOf = board => (board?.statuses?.length ? board.statuses : D
 export const statusOf = (board, id) => statusesOf(board).find(status => status.id === id) ?? null;
 export const kindOf = (board, id) => statusOf(board, id)?.kind ?? null;
 
+/* 홀로 안 보이는 글자(정규식 글자 묶음의 안쪽. 서버 src/core/forms.js 의 HIDDEN 과 같은 글, 화면은 이 하나를 씀): 서식 문자(폭 없는 · 방향을 바꾸는 ·
+   꼬리표 글자), 짝 없는 대리 · 사용자 정의 글자, 글자 잇기 U+034F, 한글 채움 글자, 크메르 모음 둘, 점자 빈칸, 모양 고르개(그림 글자에 붙는 U+FE0F 는 들지 않음).
+   이름 · 제목을 그릴 때 이 글자를 뺌(서버의 명령 출력 src/core/text.js 와 같음). 소스에는 글자 번호로만 적음 */
+export const HIDDEN = '\\p{Cf}\\p{Cs}\\p{Co}\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u2800\\u3164\\uFE00-\\uFE0E\\uFFA0\\u{E0100}-\\u{E01EF}';
+const HIDDEN_ALL = new RegExp(`[${HIDDEN}]`, 'gu');
 /**
- * 카드 · 줄마다 되풀이해 그리는 이름(참여자 · 칸 · 단계 이름, 카드 위의 상위 일 제목): 64자(코드 단위)까지
- * (손으로 고친 보드의 아주 긴 이름이 카드 수만큼 그리는 시간을 터뜨리지 않게).
+ * 그릴 이름 · 제목: 안 보이는 글자를 뺀 글.
+ * @param {string} text
+ * @returns {string}
+ */
+export const plainText = text => text.replace(HIDDEN_ALL, '');
+
+/**
+ * 카드 · 줄마다 되풀이해 그리는 이름(참여자 · 칸 · 단계 이름, 카드 위의 상위 일 제목): 안 보이는 글자를 빼고 64자(코드 단위)까지.
+ * 손으로 고친 보드의 아주 긴 이름이 카드 수만큼 그리는 시간을 터뜨리지 않게 앞의 256 코드 단위만 봄(그보다 길면 늘 …).
  * @param {string} name
  * @returns {string} 넘으면 앞부분 + …(64 코드 단위 안에서 자르고 대리 쌍은 가르지 않음)
  */
 const NAME_SHOWN = 64;
-export const shownName = name => (name.length <= NAME_SHOWN ? name : `${Array.from(name.slice(0, NAME_SHOWN)).slice(0, NAME_SHOWN - 1).join('')}…`);
+export const shownName = name => {
+  const head = plainText(name.slice(0, NAME_SHOWN * 4));
+  return head.length <= NAME_SHOWN && name.length <= NAME_SHOWN * 4 ? head : `${Array.from(head.slice(0, NAME_SHOWN)).slice(0, NAME_SHOWN - 1).join('')}…`;
+};
 
 /**
  * 칸 이름: 'check' → '검수'.
@@ -286,11 +301,9 @@ export const seatText = (seat, person, now = new Date()) => (seat.host
   ? `${person(seat.host).name} 대화가 대신 받음`
   : `${SEAT_TEXT[seat.now]}${seat.since ? ` · ${timeLabel(seat.since, now)}` : ''}`);
 
-/* 한 줄 글에 못 넣는 글자(서버 src/core/people.js 의 UNSAFE 와 같은 목록. 화면은 이 하나를 씀: 복사 줄, 보드 설정의 하는 일 칸 roles.js):
-   조절 문자(줄바꿈 포함), 안 보이는 글자 · 방향을 바꾸는 글자(서식 문자), 짝 없는 대리 · 사용자 정의 글자, 줄 · 문단 나눔, 한글 채움 글자,
-   그 밖에 홀로 안 보이는 글자(결합 글자 이음표 U+034F, 크메르 U+17B4 · U+17B5, 점자 빈칸 U+2800, 모양 고르개 U+FE00~U+FE0E · U+E0100~U+E01EF).
-   그림 글자에 붙는 모양 고르개 U+FE0F 는 받음. 소스에는 글자 번호로만 적음 */
-export const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{034F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{2800}\u{3164}\u{FE00}-\u{FE0E}\u{FFA0}\u{E0100}-\u{E01EF}]/u;
+/* 한 줄 글에 못 넣는 글자(서버 src/core/forms.js 의 UNSAFE 와 같은 글. 화면은 이 하나를 씀: 복사 줄, 보드 설정의 하는 일 칸 roles.js):
+   조절 문자(줄바꿈 포함), 줄 · 문단 나눔, 홀로 안 보이는 글자(맨 위의 HIDDEN) */
+export const UNSAFE = new RegExp(`[\\p{Cc}\\p{Zl}\\p{Zp}${HIDDEN}]`, 'u');
 
 /* 복사할 한 줄(사람이 AI 대화에 그대로 붙이는 글)에 싣는 설정의 값은 서버가 people add 로 받는 꼴만. 설정 파일을 손으로 고친 보드도 있어서.
    번호: 영어 소문자 2~16자. 이름: 한 줄 12자 안이고, 화면에 보이는 글과 복사되는 글이 같은 것(못 넣는 글자 UNSAFE 와 아직 정해지지 않은 글자,
