@@ -97,7 +97,7 @@ AI 가 일을 사람 확인이나 끝남 칸으로 올리면 서버가 이 값�
 | 코드 | 종료 | 뜻 | 할 일 |
 |---|---|---|---|
 | `bad_request` | 2 | 명령을 잘못 씀(옵션, 모양, `--ask`/`--note` 빠짐, 역할 모름, `없는 참여자`) | 메시지대로 고쳐 다시. 역할을 모르면 `--as <역할>`, 없는 역할이면 `openticket people` 로 봄 |
-| `invalid_field` | 1 | 칸 값이 틀림(`details.field`). `없는 상태: …`, 설정 검사에 걸린 칸 · 확인 방식 · 역할의 번호 · 이름 · 맡기기 · 역할 정의 · 하는 일 · 빼기(까닭 한 줄) | 값을 고쳐 다시(날짜는 `YYYY-MM-DD`, 상태는 `openticket config` 의 칸 `id` 나 종류 이름). 설정 · 역할이면 그 까닭으로 사람에게 되물음 |
+| `invalid_field` | 1 | 칸 값이 틀림(`details.field`). `없는 상태: …`, 설정 검사에 걸린 칸 · 확인 방식 · 역할의 번호 · 이름 · 맡기기 · 역할 정의 · 하는 일 · 빼기(까닭 한 줄) | 값을 고쳐 다시(날짜는 `YYYY-MM-DD`, 상태는 `openticket config` 의 칸 `id` 나 종류 이름). 설정 · 역할이면 그 까닭으로 사람에게 되물음. 점검(`doctor`)이 짚은 자리 `.gitignore` · `.claude/…` 는 고치지 않고 사람에게 알림(SKILL.md 15장) |
 | `invalid_dates` | 1 | 시작이 마감보다 늦음 | 날짜를 고치거나 사람에게 물음 |
 | `not_found` | 1 | 없는 티켓 · 그림 · 역할, 또는 보드 폴더를 못 찾음 | 번호를 `list` · `people` 로 확인. 보드가 없으면 `init` 또는 `--board` |
 | `needs_confirm` | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) | 사람에게 묻고, 받아들이면 `--confirm <종류>` 를 붙여 다시 |
