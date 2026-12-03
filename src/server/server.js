@@ -19,7 +19,7 @@ import {
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
-import { listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
+import { SAME_ORIGIN, listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
 
 // 화면 ↔ 서버(규격 Ⅴ-1). 127.0.0.1 에만 뜸. 화면 파일은 이 저장소의 web/
 const VIAS = ['preview', 'browser', 'cli'];
@@ -186,7 +186,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     const cursor = startSeq(state.events, ctx.session, state.cursors[ctx.session]?.seq, since);
     const waiter = { session: ctx.session, as: ctx.as, mode, res, cursor, json: query.get('json') === '1', timer: null };
-    res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
     waiters.set(ctx.session, waiter);
     res.on('close', () => {
@@ -202,7 +202,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
 
   // 화면 실시간 줄(SSE): hello 뒤 Last-Event-ID 다음 이벤트부터 다시 보냄
   function stream(req, res) {
-    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive', ...SAME_ORIGIN });
     res.write(`data: ${JSON.stringify({ kind: 'hello', spec: SPEC, lastSeq: lastSeq() })}\n\n`);
     const last = Number(req.headers['last-event-id']);
     if (req.headers['last-event-id'] && Number.isInteger(last)) {
@@ -388,19 +388,25 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     fail('not_found', `없는 주소: ${route}`);
   }
 
-  // 이 컴퓨터의 화면과 명령만 받음: 다른 사이트가 브라우저를 시켜 보내는 요청(Origin)과 DNS 다시 묶기(Host)를 막음
-  function checkOrigin(req) {
+  // 이 컴퓨터의 화면과 명령만 받음: 다른 사이트가 브라우저를 시켜 보내는 요청(Origin)과 DNS 다시 묶기(Host)를 막음.
+  // 브라우저가 붙이는 Sec-Fetch-Site 가 같은 출처(same-origin) · 사람이 연 것(none)이 아니면 다른 출처의 페이지가 시킨 요청(그림 · object · 틀로 부른 것도)이라
+  // 화면 파일을 여는 맨 위 이동만 받음. 막힌 요청은 무엇이 있든 같은 답. 이 머리글이 없는 요청(명령, 옛 브라우저)은 Host 와 Origin 만 봄
+  function checkOrigin(req, pathname) {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     const origin = req.headers.origin;
-    if (!hosts.includes(req.headers.host) || (origin && !hosts.some((host) => origin === `http://${host}`))) {
+    const site = req.headers['sec-fetch-site'];
+    const page = !pathname.startsWith('/api/') && !pathname.startsWith('/images/');
+    const opened = page && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+    if (!hosts.includes(req.headers.host) || (origin && !hosts.some((host) => origin === `http://${host}`))
+      || (site && site !== 'same-origin' && site !== 'none' && !opened)) {
       fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
     }
   }
 
   const server = http.createServer(async (req, res) => {
     try {
-      checkOrigin(req);
       const url = new URL(req.url, 'http://127.0.0.1');
+      checkOrigin(req, url.pathname);
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (url.pathname.startsWith('/images/')) return await serveImage(res, dir, url.pathname);
       return await servePage(req, res, url.pathname);

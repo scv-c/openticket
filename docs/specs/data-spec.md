@@ -277,6 +277,8 @@ summaryAt: 2026-12-03T10:40:00+09:00
 ### 1. 화면 ↔ 서버 (HTTP, `http://127.0.0.1:<port>`, 이 컴퓨터 안에서만)
 - 머리글: `X-Openticket-Via`(`preview`, `browser`, `cli`), `X-Openticket-Session`(세션 번호. `llm` · `api` 는 받는 곳의 이름이라 못 씀: `bad_request`), `X-Openticket-As`(참여자, 명령만). 화면은 자기 주소에 `?session=<번호>` 가 있으면 `preview`, 없으면 `browser` 로 보냄. 그 주소는 `openticket url` 이 세션 번호를 붙여 찍음(미리보기 설정의 주소에는 경로와 물음표를 못 붙여, 미리보기 창을 연 뒤 이 주소로 옮김)
 - 이 컴퓨터의 화면과 명령만 받음: `Host` 가 `127.0.0.1:<port>` · `localhost:<port>` 가 아니거나 `Origin` 이 그 둘이 아닌 요청은 `bad_request`(다른 사이트가 브라우저를 시켜 보내는 요청과 DNS 다시 묶기를 막음)
+  - 브라우저가 붙이는 `Sec-Fetch-Site` 가 `same-origin` · `none` 이 아닌 요청도 `bad_request`(다른 출처의 페이지가 그림 · object · 틀로 시킨 것. 있는 티켓 · 그림이든 없는 것이든 같은 답). 화면 파일을 여는 맨 위 이동(`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`)만 받음. 이 머리글이 없는 요청(명령)은 `Host` 와 `Origin` 만 봄
+  - 모든 답에 `Cross-Origin-Resource-Policy: same-origin`(이 머리글을 모르는 브라우저에서도 다른 출처의 페이지가 답을 불러 쓰지 못하게)
 - 답: 성공 `{"ok": true, "data": …}`, 실패 `{"ok": false, "error": {code, message, details}}`(Ⅴ-5). 배열 칸(`steps`, `checks`)은 통째로 바꾸고, 고친 뒤 티켓 전체를 돌려줌
 
 | 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |

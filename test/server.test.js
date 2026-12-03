@@ -254,6 +254,58 @@ test('듣는 자리는 늘 127.0.0.1: 포트는 0~65535 의 정수만 받음. co
   assert.deepEqual([await portOf({ port: 4803, host: '::1' }), await portOf('4803'), await portOf(-1), await portOf(4803), await portOf(0)], [4519, 4519, 4519, 4803, 0]);
 });
 
+// 머리글을 그대로 보내는 GET(브라우저가 붙이는 Sec-Fetch-* 를 흉내 냄)
+const getRaw = (url, headers = {}) => new Promise((resolve, reject) => {
+  http.get(url, { headers }, (res) => {
+    let body = '';
+    res.setEncoding('latin1');
+    res.on('data', (chunk) => (body += chunk));
+    res.on('end', () => resolve({ status: res.statusCode, body, headers: res.headers }));
+  }).on('error', reject);
+});
+
+test('다른 출처의 페이지가 시킨 요청(Sec-Fetch-Site 가 same-origin · none 이 아님)은 무엇이 있든 같은 bad_request. 화면 파일을 여는 맨 위 이동은 받음', async () => {
+  const { dir: board } = await sampleBoard();
+  const own = await startServer({ dir: board, port: 0 });
+  try {
+    const url = `http://127.0.0.1:${own.port}`;
+    const png = pngOf(8, 8, () => [10, 20, 30, 255]);
+    await fetch(`${url}/api/tickets/T-12/images?name=x`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png });
+    const targets = ['/api/tickets/T-12', '/api/tickets/T-99', '/images/T-12/1.webp', '/images/T-12/9.webp', '/api/board'];
+    const refused = [];
+    for (const site of ['cross-site', 'same-site']) {
+      for (const path of targets) refused.push(await getRaw(url + path, { 'sec-fetch-site': site, 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' }));
+      refused.push(await getRaw(`${url}/detail.html?id=T-12`, { 'sec-fetch-site': site, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' }));
+      refused.push(await getRaw(`${url}/api/board`, { 'sec-fetch-site': site, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }));
+    }
+    assert.deepEqual(new Set(refused.map((r) => `${r.status} ${r.body}`)).size, 1);
+    assert.equal(refused[0].status, 400);
+    for (const site of ['same-origin', 'none', undefined]) {
+      const headers = site ? { 'sec-fetch-site': site, 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' } : {};
+      const answers = [];
+      for (const path of targets.slice(0, 4)) answers.push((await getRaw(url + path, headers)).status);
+      assert.deepEqual(answers, [200, 404, 200, 404], String(site));
+    }
+    const opened = await getRaw(`${url}/detail.html?id=T-12`, { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' });
+    assert.match(opened.body, /^<!doctype html>/i);
+  } finally {
+    await own.close();
+  }
+});
+
+test('모든 답에 Cross-Origin-Resource-Policy: same-origin(JSON 답과 오류, 그림, 화면 파일과 없는 파일, 실시간 줄)', async () => {
+  const policy = async (path, headers) => (await getRaw(base + path, headers)).headers['cross-origin-resource-policy'];
+  const stream = await new Promise((resolve) => {
+    const req = http.get(`${base}/api/stream`, (res) => {
+      resolve(res.headers['cross-origin-resource-policy']);
+      req.destroy();
+    });
+  });
+  const answers = [stream];
+  for (const path of ['/api/board', '/api/tickets/T-99', '/images/T-12/1.webp', '/images/T-12/99.webp', '/', '/app.js', '/없는-화면.html', '/fonts/LICENSE.txt']) answers.push(await policy(path));
+  assert.deepEqual(answers, Array(9).fill('same-origin'));
+});
+
 test('글 하나는 보드의 한도(content.maxBytes)까지: 넘는 글이 든 쓰기는 too_large 이고 아무것도 안 씀', async () => {
   const { dir: board } = await sampleBoard();
   const config = JSON.parse(await readFile(join(board, 'config.json'), 'utf8'));

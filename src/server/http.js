@@ -17,12 +17,14 @@ const TYPES = {
 // 글꼴 묶음(web/fonts/ 안의 파일: 글꼴, 글꼴 CSS, 허가 글)은 한 주 동안 다시 묻지 않고, 그 뒤에는 ETag 로 물어 같으면 304(몸통 없음).
 // 그 밖의 화면 파일은 캐시 머리 없이 늘 새로 줌(고친 화면이 바로 보이게)
 const FONT_CACHE = 'public, max-age=604800';
+// 모든 답에: 다른 출처의 페이지가 이 답을 그림 · 스크립트 · object 로 불러 쓰지 못하게(브라우저가 막음, 있든 없든 같게)
+export const SAME_ORIGIN = { 'cross-origin-resource-policy': 'same-origin' };
 // 화면 파일의 정책(화면 파일의 모든 답에, 글꼴 답도): 스크립트는 같은 출처의 파일만(화면에 보드의 글이 잘못 끼어도 스크립트로 돌지 않게.
 // 인라인 손잡이도 막힘), 다른 출처의 페이지가 화면을 틀(frame) 안에 그리지 못하게. X-Frame-Options: DENY 는 frame-ancestors 를 모르는 브라우저용
-const PAGE_HEADERS = { 'content-security-policy': "script-src 'self'; frame-ancestors 'none'", 'x-frame-options': 'DENY' };
+const PAGE_HEADERS = { 'content-security-policy': "script-src 'self'; frame-ancestors 'none'", 'x-frame-options': 'DENY', ...SAME_ORIGIN };
 const MAX_BODY = 1_000_000;
 
-export const send = (res, status, payload) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(payload));
+export const send = (res, status, payload) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...SAME_ORIGIN }).end(JSON.stringify(payload));
 export const ok = (res, data) => send(res, 200, { ok: true, data });
 
 /**
@@ -86,7 +88,7 @@ export async function serveImage(res, dir, pathname) {
   const [, id, file] = pathname.match(/^\/images\/([MT]-\d+)\/(\d+\.(?:png|jpe?g|webp|gif))$/) ?? fail('not_found', '없는 그림');
   const path = await insideBoard(dir, join(dir, 'images', id, file)).catch(() => fail('not_found', '없는 그림'));
   const data = await readFile(path).catch(() => fail('not_found', '없는 그림'));
-  res.writeHead(200, { 'content-type': TYPES[extname(file)], 'x-content-type-options': 'nosniff' }).end(data);
+  res.writeHead(200, { 'content-type': TYPES[extname(file)], 'x-content-type-options': 'nosniff', ...SAME_ORIGIN }).end(data);
 }
 
 // 화면 파일(web/). web/ 이 비어 있어도 서버는 뜸. 글꼴 묶음인지는 주소의 글이 아니라 풀린 파일 자리(web/fonts/ 안)로 봄
