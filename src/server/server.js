@@ -388,25 +388,30 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     fail('not_found', `없는 주소: ${route}`);
   }
 
-  // 이 컴퓨터의 화면과 명령만 받음: 다른 사이트가 브라우저를 시켜 보내는 요청(Origin)과 DNS 다시 묶기(Host)를 막음.
-  // 브라우저가 붙이는 Sec-Fetch-Site 가 같은 출처(same-origin) · 사람이 연 것(none)이 아니면 다른 출처의 페이지가 시킨 요청(그림 · object · 틀로 부른 것도)이라
-  // 화면 파일을 여는 맨 위 이동만 받음. 막힌 요청은 무엇이 있든 같은 답. 이 머리글이 없는 요청(명령, 옛 브라우저)은 Host 와 Origin 만 봄
-  function checkOrigin(req, pathname) {
+  // 이 컴퓨터의 화면과 명령만 받음: 다른 사이트가 브라우저를 시켜 보내는 요청(Origin)과 DNS 다시 묶기(Host)를 막음
+  function checkOrigin(req) {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     const origin = req.headers.origin;
-    const site = req.headers['sec-fetch-site'];
-    const page = !pathname.startsWith('/api/') && !pathname.startsWith('/images/');
-    const opened = page && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
-    if (!hosts.includes(req.headers.host) || (origin && !hosts.some((host) => origin === `http://${host}`))
-      || (site && site !== 'same-origin' && site !== 'none' && !opened)) {
+    if (!hosts.includes(req.headers.host) || (origin && !hosts.some((host) => origin === `http://${host}`))) {
       fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
     }
   }
 
+  // 브라우저가 붙이는 Sec-Fetch-Site 가 같은 출처(same-origin) · 사람이 연 것(none)이 아니면 다른 출처의 페이지가 시킨 요청(그림 · object · 틀로 부른 것도)이라
+  // 화면 파일을 여는 맨 위 이동만 받음. 막힌 요청은 무엇이 있든 checkOrigin 과 같은 답. 이 머리글이 없는 요청(명령, 옛 브라우저)은 그대로
+  function checkFetchSite(req, pathname) {
+    const site = req.headers['sec-fetch-site'];
+    if (!site || site === 'same-origin' || site === 'none') return;
+    const page = !pathname.startsWith('/api/') && !pathname.startsWith('/images/');
+    if (page && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document') return;
+    fail('bad_request', '이 컴퓨터의 화면과 명령에서 온 요청만 받음');
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
+      checkOrigin(req);
       const url = new URL(req.url, 'http://127.0.0.1');
-      checkOrigin(req, url.pathname);
+      checkFetchSite(req, url.pathname);
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (url.pathname.startsWith('/images/')) return await serveImage(res, dir, url.pathname);
       return await servePage(req, res, url.pathname);
