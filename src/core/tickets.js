@@ -5,6 +5,7 @@ import { isDay, isTicketId, isWord } from './forms.js';
 import { checkPeople } from './people.js';
 import { addressedTo, pendingAsks } from './requests.js';
 import { APPROVE_MODES, approveMode, checkStatuses, findStatus, firstOf, kindOf } from './statuses.js';
+import { lineText } from './text.js';
 
 // 티켓 규칙(규격 Ⅳ-2, Ⅵ). 모두 (지금 보드, 요청, ctx{by, via, session, at}) → { 바뀔 티켓, 댓글, 이벤트 }.
 // 지금 보드(state)는 store/board.js 의 loadBoard 가 읽은 한 판이고, 여기서는 고치지 않음: 돌려준 것을 store 의 commit 이 씀.
@@ -74,12 +75,13 @@ export function checkConfig(config) {
  */
 export function checkParent(state, level, parentId) {
   if (parentId == null) return;
+  // 까닭에 되돌려 보이는 값은 한 줄로 펴서 20자까지(점검 줄에도 실림)
   const parent = isTicketId(parentId) && Object.hasOwn(state.tickets, parentId) ? state.tickets[parentId]
-    : fail('invalid_field', `없는 상위 티켓: ${parentId}`, { field: 'parent' });
+    : fail('invalid_field', `없는 상위 티켓: ${lineText(parentId, 20)}`, { field: 'parent' });
   if (parent.level === 'task') fail('leaf_level', 'task 아래에는 티켓을 달 수 없음', { parent: parentId });
   const ids = state.config.levels.map((l) => l.id);
   if (level !== 'task' && ids.indexOf(level) !== ids.indexOf(parent.level) + 1) {
-    fail('level_not_allowed', `${level}은(는) ${parent.level} 아래에 올 수 없음`, { level, parent: parentId });
+    fail('level_not_allowed', `${lineText(level, 20)}은(는) ${lineText(parent.level, 20)} 아래에 올 수 없음`, { level, parent: parentId });
   }
 }
 

@@ -3,7 +3,7 @@ import { DATE_NAMES, changesText, monthDay } from './dates.js';
 import { isTicketId } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
-import { idText, nameText, oneLine } from './text.js';
+import { idText, lineText, nameText, oneLine } from './text.js';
 import { firstOf, statusName } from './statuses.js';
 
 const FIELD_NAMES = {
@@ -298,10 +298,10 @@ function fullLine(event, state) {
       d.people && `참여자 ${peopleChanges(d.people).join(', ')}`,
     ].filter(Boolean).join(', ')}`,
   };
-  // 보드 점검: 문제 수와 앞의 두 건. 0건은 앞서 알린 문제가 다 풀렸다는 알림
+  // 보드 점검: 문제 수와 앞의 두 건(한 건은 자리와 글을 합쳐 80자까지). 0건은 앞서 알린 문제가 다 풀렸다는 알림
   const checked = () => {
     if (!d.count) return '보드 점검: 앞서 알린 문제가 모두 풀림';
-    const shown = (d.problems ?? []).slice(0, 2).map((p) => `${p.path} ${p.message}`);
+    const shown = (d.problems ?? []).slice(0, 2).map((p) => lineText(`${p?.path} ${p?.message}`, 80));
     const more = d.count > shown.length ? ` 외 ${d.count - shown.length}건` : '';
     return `보드 점검: 문제 ${d.count}건. ${shown.join(' · ')}${more} · 자세히: openticket doctor`;
   };

@@ -43,15 +43,17 @@ export function checkBoard(state, files) {
         add(error.code, path, ticket.id, error.message);
       }
     };
-    rule(() => levels.includes(ticket.level) || bad('level', `없는 단계: ${ticket.level}`));
-    rule(() => statusOf(state.config, ticket.status) || bad('status', `없는 상태: ${ticket.status}`));
-    rule(() => ticket.owner == null || isPerson(state, ticket.owner) || bad('owner', `없는 참여자: ${ticket.owner}`));
+    // 까닭에 되돌려 보이는 티켓 파일의 값은 한 줄로 펴서 20자까지(점검 줄 · 깨운 줄에 실림)
+    const shown = (value) => lineText(value ?? '?', 20);
+    rule(() => levels.includes(ticket.level) || bad('level', `없는 단계: ${shown(ticket.level)}`));
+    rule(() => statusOf(state.config, ticket.status) || bad('status', `없는 상태: ${shown(ticket.status)}`));
+    rule(() => ticket.owner == null || isPerson(state, ticket.owner) || bad('owner', `없는 참여자: ${shown(ticket.owner)}`));
     rule(() => (checkDate('start', ticket.start ?? null), checkDate('due', ticket.due ?? null)));
-    rule(() => !(ticket.start && ticket.due && ticket.start > ticket.due) || fail('invalid_dates', `시작(${ticket.start})이 마감(${ticket.due})보다 늦음`));
+    rule(() => !(ticket.start && ticket.due && ticket.start > ticket.due) || fail('invalid_dates', `시작(${shown(ticket.start)})이 마감(${shown(ticket.due)})보다 늦음`));
     rule(() => checkParent(state, ticket.level, ticket.parent ?? null));
     const parent = state.tickets[ticket.parent];
     if (parent && ((ticket.start && parent.start && ticket.start < parent.start) || (ticket.due && parent.due && ticket.due > parent.due))) {
-      add('invalid_dates', path, ticket.id, `상위 ${parent.id}의 기간(${parent.start ?? '?'} ~ ${parent.due ?? '?'}) 밖(${ticket.start ?? '?'} ~ ${ticket.due ?? '?'})`);
+      add('invalid_dates', path, ticket.id, `상위 ${parent.id}의 기간(${shown(parent.start)} ~ ${shown(parent.due)}) 밖(${shown(ticket.start)} ~ ${shown(ticket.due)})`);
     }
     // 상위 고리: 따라 올라가다 자기에게 돌아오면(고리 안의 티켓만 알림, 그 아래 티켓은 조용히)
     for (let p = parent, seen = new Set(); p && !seen.has(p.id); p = state.tickets[p.parent]) {
@@ -64,7 +66,7 @@ export function checkBoard(state, files) {
     for (const image of ticket.images ?? []) {
       const file = image.url.slice(1);
       referenced.set(file, ticket.id);
-      if (!paths.has(file)) add('not_found', file, ticket.id, `그림 ${image.n}의 파일이 없음`);
+      if (!paths.has(file)) add('not_found', file, ticket.id, `그림 ${shown(image.n)}의 파일이 없음`);
     }
   }
 

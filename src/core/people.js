@@ -90,21 +90,23 @@ export function checkPeople(people) {
   const list = Array.isArray(people) ? people : [];
   const humans = list.filter((p) => p?.kind === 'human');
   if (humans.length !== 1 || humans[0].id !== 'me') return '사람 참여자는 me 하나여야 함';
+  // 까닭에 되돌려 보이는 받은 값(번호 · 넘겨받는 역할 · 맡는 역할)은 한 줄로 펴서 20자까지(점검 줄 · 깨운 줄에 실림)
+  const shown = (value) => lineText(value, 20);
   for (const p of list) {
-    if (p?.kind !== 'human' && p?.kind !== 'ai') return `참여자 ${p?.id}의 kind는 human이나 ai`;
+    if (p?.kind !== 'human' && p?.kind !== 'ai') return `참여자 ${shown(p?.id)}의 kind는 human이나 ai`;
     if (typeof p.id !== 'string' || !p.id.trim()) return '참여자 번호가 빔';
-    if (typeof p.name !== 'string' || !p.name.trim()) return `참여자 ${p.id}의 이름이 빔`;
-    if (p.color != null && (typeof p.color !== 'string' || !isColor(p.color))) return `참여자 ${p.id}의 색은 role-1 ~ role-6 이나 CSS 색`;
+    if (typeof p.name !== 'string' || !p.name.trim()) return `참여자 ${shown(p.id)}의 이름이 빔`;
+    if (p.color != null && (typeof p.color !== 'string' || !isColor(p.color))) return `참여자 ${shown(p.id)}의 색은 role-1 ~ role-6 이나 CSS 색`;
   }
   const ids = list.map((p) => p.id);
   const twice = ids.find((id, i) => ids.indexOf(id) !== i);
-  if (twice) return `참여자 번호가 겹침: ${twice}`;
+  if (twice) return `참여자 번호가 겹침: ${shown(twice)}`;
   const active = list.filter((p) => p.kind === 'ai' && !p.handover);
   if (!active.length) return 'AI 역할이 하나는 남아야 함';
   for (const p of list.filter((person) => person.kind === 'ai')) {
-    if (p.handover != null && !active.some((a) => a.id === p.handover && a.id !== p.id)) return `역할 ${p.id}을(를) 넘겨받는 역할 ${p.handover}이(가) 없거나 이미 빠짐`;
+    if (p.handover != null && !active.some((a) => a.id === p.handover && a.id !== p.id)) return `역할 ${shown(p.id)}을(를) 넘겨받는 역할 ${shown(p.handover)}이(가) 없거나 이미 빠짐`;
     const host = p.host == null ? null : active.find((a) => a.id === p.host);
-    if (p.host != null && (!host || host.id === p.id || host.host || p.handover)) return `역할 ${p.id}을(를) 맡는 역할 ${p.host}은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`;
+    if (p.host != null && (!host || host.id === p.id || host.host || p.handover)) return `역할 ${shown(p.id)}을(를) 맡는 역할 ${shown(p.host)}은(는) 맡긴 데가 없는 다른 AI 역할이어야 함`;
   }
   return null;
 }
