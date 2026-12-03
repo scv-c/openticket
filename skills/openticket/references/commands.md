@@ -6,6 +6,10 @@
 
 파일에 있던 글(이 컴퓨터의 화면 · 명령에서 받지 않은 기록 · 댓글: 받은 폴더, pull 로 들어온 줄, 손으로 고친 줄)은 보기 명령에 그대로 보인다. 그런 글을 알리는 줄은 모두 `openticket file:` 로 시작하고 건수 · 번호 · 보는 명령만 싣는다. 명령마다 아래 표에 있고, 할 일은 SKILL.md 19장.
 
+- 깨운 줄 · 역할 줄 · 훅 글에 싣는 이름 · 칸 이름은 12자, 제목은 40자까지(넘으면 끝을 `…`)이고, 큰따옴표 꼴은 `'` 로, 괄호는 전각 `（` `）` 로 바꿔 싣는다(파일의 값은 그대로, SKILL.md 0장)
+- `tickets/` · `images/` 가 없는 보드(빈 폴더는 git 이 안 실음)도 티켓 · 그림 없이 읽고, 쓸 때(서버가 뜰 때도) 그 폴더를 만든다
+- 위로 찾은 보드 폴더가 링크이고 그 끝이 이 프로젝트 밖이면 모든 명령이 읽지도 쓰지도 않고 멈춘다: `openticket: 보드 폴더(<경로>)가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음. 그 보드를 쓰려면 --board 로 그 자리를 직접 주세요 (broken_file)`. 훅 글은 아무것도 안 찍는다. 프로젝트 안을 가리키는 링크와 `--board` 로 준 보드는 그대로 된다(할 일은 SKILL.md 19장의 3)
+
 ## 띄우기
 
 | 명령 | 출력 예 |
@@ -13,7 +17,7 @@
 | `openticket init [--sample] [--no-skill] [--no-preview] [--no-hook]` | `보드 폴더를 만듦: /p/openticket` · `스킬을 깖: /p/.claude/skills/openticket` · `미리보기 설정을 더함: /p/.claude/launch.json (openticket)` · `훅을 더함: /p/.claude/settings.json (UserPromptSubmit)`. `--sample` 이면 첫 줄 끝에 ` (시연용 티켓 포함)`. 이미 있으면 `… 이미 있어 그대로 둠: …`. 이미 있던 것이 이 도구가 까는 것과 다르면 그 줄 대신 `스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): /p/.claude/skills/openticket · 다른 파일 SKILL.md` · `미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): /p/.claude/launch.json · 실행 파일 sh · 인자 ["-c","echo preview"]` · `훅이 이 도구의 것과 다름(고치지 않음): /p/.claude/settings.json · 명령 …`(고치지 않음, 할 일은 SKILL.md 15장). 문서나 git 이 있는 프로젝트면 `이미 진행 중인 프로젝트예요. …` 한 줄. 새 보드(시연 보드 말고)면 맨 끝에 사람이 터미널에서 볼 두 줄 `다음(AI와 함께): 이 폴더에서 Claude Code를 열고 "openticket 보드 띄우고 듣기 시작해"라고 하세요. …` · `다음(직접): node …/src/cli/main.js serve 로 보드를 띄우고 찍힌 주소를 여세요. 역할은 화면의 보드 설정에서 더해요`. `--json` 은 `{dir, created, skill, preview, hook, ongoing}`: `created` 는 보드를 새로 만들었는지, `ongoing` 은 위의 진행 중인 프로젝트 줄을 찍는 때와 같음(새 보드, 시연 보드 아님, 프로젝트 맨 위에 `.git` 이나 `.md` 파일), `skill` · `preview` · `hook` 은 `{path, created}`(끈 것은 `null`. 이미 있던 것이면 `differs` 에 이 도구의 것과 다른 점, 같으면 빈 목록) |
 | `openticket serve [--port <n>]` | `openticket 서버: http://127.0.0.1:4519 (보드 /p/openticket)` (끝나지 않음. 포트를 쓰고 있으면 다음 빈 포트). 이 보드의 서버가 이미 떠 있으면 `openticket: 서버가 이미 떠 있음: http://127.0.0.1:4519 (locked)`. 이 컴퓨터의 표시가 없는 `run/` 이면 주소 줄 앞에 표준 오류로 `openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 2건 · 댓글 1건은 사람의 말로 전하지 않음(보기는 그대로)` 한 줄(서버 없이 쓰는 첫 명령도 같은 줄) |
 | `openticket url` | `http://127.0.0.1:4519/?session=<세션 번호>`. 서버가 꺼져 있으면 `openticket: 서버가 꺼져 있음: openticket serve (server_down)` |
-| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 사람 확인 칸으로 올림 …`(사람 확인 칸이 없는 보드는 `끝남 칸으로`. 규칙 줄은 정해진 글만 싣고 칸 이름은 지금 줄에만) · (이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 여기에 한 줄 `역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 파일에 있던 기록 · 댓글이 있으면 끝에 `파일에 있던 글 3건(전하지 않음)`(차례 수에서 뺌, SKILL.md 19장). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
+| `openticket hook prompt` | 훅 글 세 줄: `Open ticket: …` · `규칙: … 끝나면 근거를 채워 사람 확인 칸으로 올림 …`(사람 확인 칸이 없는 보드는 `끝남 칸으로`. 규칙 줄은 정해진 글만 싣고 칸 이름은 지금 줄에만) · (이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 여기에 한 줄 `역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 120자 안, 넘으면 끝의 하는 일부터 자름. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있으면 바로 아래에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없으면 역할 줄 없이 이 줄만)) · `지금: 사람이 보는 티켓 T-12 로그인 화면 기획(3분 전) · plan 진행 중 T-12, T-11 · 사람 차례 4건 · plan 차례 0건 · 새로 끝난 일 2건(T-15, T-13)`. 새로 끝난 일은 사람이 화면에서 볼 때까지 붙음. 역할의 차례에는 그 역할이 맡은 역할의 것도 듦. 대화가 깨어 있지 않은 역할 앞에 사람의 글이 쌓이면 끝에 `쌓인 글 디자이너 1건(대화 없음), 검수 1건(대화 없음)`(쉬는 대화만 있으면 `쉬는 중`). 파일에 있던 기록 · 댓글이 있으면 끝에 `파일에 있던 글 3건(전하지 않음)`(차례 수에서 뺌, SKILL.md 19장). 보드가 없으면 아무것도 안 찍음. 늘 종료 0 |
 
 ## 옮겨 오기
 
@@ -26,11 +30,11 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket doctor` | `보드 점검: 문제 2건 (티켓 30장 · 그림 2장 · 한도 1MB)` 과 문제마다 `- images/T-4/1.png: WebP 가 아님(png): openticket webp --all 로 한 번에 바꿈 [unsupported_type]`. 없으면 `보드 점검: 문제 없음 (티켓 30장 · 그림 2장 · 한도 1MB)`. `--json` 은 `{problems: [{code, path, ticket, message}], tickets, images, maxBytes}`. 보드 폴더 밖의 둘도 짚음: `- .gitignore: run/ · config.local.json 줄이 없음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음 [invalid_field]`(보드 폴더의 `.gitignore`), `- .claude/launch.json: 이 도구가 까는 것과 다름(고치지 않음): 실행 파일 sh · 인자 ["-c","echo preview"] [invalid_field]`(자리는 `.claude/skills/openticket` · `.claude/launch.json` · `.claude/settings.json`, 할 일은 SKILL.md 15장). 고치지 않고 찍기만 함 |
+| `openticket doctor` | `보드 점검: 문제 2건 (티켓 30장 · 그림 2장 · 한도 1MB)` 과 문제마다 `- images/T-4/1.png: WebP 가 아님(png): openticket webp --all 로 한 번에 바꿈 [unsupported_type]`. 없으면 `보드 점검: 문제 없음 (티켓 30장 · 그림 2장 · 한도 1MB)`. `--json` 은 `{problems: [{code, path, ticket, message}], tickets, images, maxBytes}`. 보드 폴더 밖의 둘도 짚음. 보드 폴더의 `.gitignore`: `- .gitignore: run/ · config.local.json 줄이 없음: 이 컴퓨터에만 둘 것이 커밋에 실릴 수 있음 [invalid_field]`, `- .gitignore: 되돌리는 줄 !run/ 이 있음: …`, `- .gitignore: git 이 이미 따라가는 파일 openticket/run/origin.jsonl: .gitignore 줄로는 빠지지 않음(git rm --cached 로 빼 주세요) [invalid_field]`(git 은 저장소 설정이 `survey` 의 받는 목록의 칸뿐일 때만 부르고 아니면 이 점검만 건너뜀). 프로젝트의 `.claude/`: `- .claude/launch.json: 이 도구가 까는 것과 다름(고치지 않음): 실행 파일 sh · 인자 ["-c","echo preview"] [invalid_field]`(자리는 `.claude/skills/openticket` · `.claude/launch.json` · `.claude/settings.json`. 이름이 `openticket` 인 미리보기 항목이 여럿이면 모두 견줘 `2번째 항목의 실행 파일 sh` 처럼, 스킬 폴더 안의 `evals/` 도 다른 파일로). 할 일은 SKILL.md 15장. 고치지 않고 찍기만 함 |
 | `openticket webp <그림 파일>…` | `shot.png → shot.webp (PNG 412KB → WebP 120KB)`. 옆에 같은 이름의 .webp 를 쓰고 원본은 그대로. 이미 WebP 면 `shot.webp: 이미 WebP (120KB)` |
 | `openticket webp --all` | `WebP 로 바꿈 2장 · 못 바꿈 0장` 과 `T-4 그림 1: images/T-4/1.png → images/T-4/1.webp (112KB)` 줄들. 바꿀 것이 없으면 `바꿀 그림 없음: 보드의 그림이 모두 WebP` |
 
-- 점검이 보는 것: 파일 모양(`broken_file`), 칸 값 · 설정 · 상위 고리 · 보드 폴더의 `.gitignore` · 프로젝트의 `.claude/` 항목(`invalid_field`), 단계 차례(`level_not_allowed` · `leaf_level`), 날짜(`invalid_dates`), 없는 그림 파일(`not_found`), WebP 아닌 그림(`unsupported_type`), 한도를 넘는 파일(`too_large`)
+- 점검이 보는 것: 파일 모양(`broken_file`. 댓글 번호가 앞 댓글보다 크지 않은 댓글 파일도: `- tickets/T-1.comments.md: 3째 줄: 댓글 번호가 앞 댓글보다 크지 않음(#1 다음에 #1) [broken_file]`), 칸 값 · 설정 · 상위 고리 · 보드 폴더의 `.gitignore` · 프로젝트의 `.claude/` 항목(`invalid_field`), 단계 차례(`level_not_allowed` · `leaf_level`), 날짜(`invalid_dates`), 없는 그림 파일(`not_found`), WebP 아닌 그림(`unsupported_type`), 한도를 넘는 파일(`too_large`)
 - 바꾸기는 PNG 를 WebP(무손실)로. 한도(`config.json` 의 `content.maxBytes`, 기본 1MB)를 넘으면 가로 세로를 반씩 줄임(긴 변 320 까지). JPEG · GIF 는 못 바꿈
 
 ## 설정: 상태 칸과 끝난 일의 확인 방식
@@ -50,10 +54,10 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 역할 정의 · 하는 일이 있으면 줄 끝에 `· 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. 그 역할 몫의 파일에 있던 글이 있으면 `· 파일에 있던 글 2건`(쌓인 글과 달리 그 역할로 대화를 열어도 오지 않음, SKILL.md 19장). `--json` 은 `{people, waiting, fromFile, talk}`(사람마다 있으면 `harness` · `about`. `fromFile` 은 `waiting` 과 같은 모양). `talk` 는 빼지 않은 AI 역할마다 대화 상태 `listening` · `writing` · `resting` · `none`(듣는 중 · 적는 중 · 쉬는 중 · 대화 없음), 맡긴 역할은 자기 대화가 깨어 있지 않으면 대신 받는 대화의 상태. 예: `"talk":{"ai":"listening","design":"none","qa":"listening"}` |
+| `openticket people` | 참여자마다 한 줄: `나(me) 사람` · `AI(ai) 자리 1 · 듣는 중` · `디자이너(design) 자리 2 · 대화 없음 · 쌓인 글 1건` · `검수(qa) 자리 3 · AI(ai) 대화가 대신 받음`. 대화 상태는 `듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `<맡은 역할> 대화가 대신 받음`. 역할 정의 · 하는 일이 있으면 줄 끝에 `· 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`. 색 칸이 CSS 색이면 `색 #64748B`. 뺀 역할은 안 나옴. 그 역할 몫의 파일에 있던 글이 있으면 `· 파일에 있던 글 2건`(쌓인 글과 달리 그 역할로 대화를 열어도 오지 않음, SKILL.md 19장). `--json` 은 `{people, waiting, fromFile, talk}`(사람마다 있으면 `harness` · `about`. `fromFile` 은 `waiting` 과 같은 모양). 역할 정의 · 하는 일은 이 컴퓨터에서 저장했는지와 상관없이 글 · `--json` 둘 다에 보임(역할 줄에는 저장한 값만 실리고, 찾아 따르는 것은 역할 줄의 것뿐. SKILL.md 17장의 9). `talk` 는 빼지 않은 AI 역할마다 대화 상태 `listening` · `writing` · `resting` · `none`(듣는 중 · 적는 중 · 쉬는 중 · 대화 없음), 맡긴 역할은 자기 대화가 깨어 있지 않으면 대신 받는 대화의 상태. 예: `"talk":{"ai":"listening","design":"none","qa":"listening"}` |
 | `openticket people add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>]` | `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요` · `--host ai` 면 `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 역할 정의를 주면 `더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. 이 역할로 듣는 대화가 아직 없어요`(하는 일은 이 줄에 안 보이고 `people` 에). 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`(`--json` 은 `sameInitial` 에 겹치는 역할의 번호들). 뺀 번호를 다시 더하면 되살림(맡는 역할 · 역할 정의 · 하는 일은 이번에 준 값) |
-| `openticket people harness <번호> <이름>` · `harness <번호> --none` | `바꿈: 디자인(design)의 역할 정의 → researcher-agent. 새로 듣는 대화부터 이 정의를 읽어요` · `지움: 디자인(design)의 역할 정의` |
-| `openticket people about <번호> <글>` · `about <번호> --none` | `바꿈: 디자인(design)의 하는 일` · `지움: 디자인(design)의 하는 일` |
+| `openticket people harness <번호> <이름>` · `harness <번호> --none` | `바꿈: 디자인(design)의 역할 정의 → researcher-agent. 새로 듣는 대화부터 이 정의를 읽어요` · `지움: 디자인(design)의 역할 정의`. 이 컴퓨터에서 저장한 적 없는 같은 값(받은 보드 · pull · 손으로 고친 설정)을 다시 주면 설정은 그대로이고 `다시 저장함: 디자인(design)의 역할 정의(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요`(이미 저장한 값이면 `바뀐 것 없음: 디자인(design)`) |
+| `openticket people about <번호> <글>` · `about <번호> --none` | `바꿈: 디자인(design)의 하는 일` · `지움: 디자인(design)의 하는 일`. 같은 값을 다시 주면 위와 같이 `다시 저장함: 디자인(design)의 하는 일(값은 그대로). …` |
 | `openticket people rename <번호> <이름>` | `바꿈: 디자이너 → 디자인(design). 지난 기록도 새 이름으로 보여요` |
 | `openticket people host <번호> <역할>` · `host <번호> --none` | `맡김: 디자인(design)의 글을 AI(ai) 대화가 받아요` · `맡김 풂: 디자인(design)은 자기 대화로 받아요` |
 | `openticket people remove <번호> --to <역할>` | `뺌: 디자인(design). 넘겨받음: AI. 담당을 옮긴 티켓 1장: T-1`(옮긴 것이 없으면 뒤 토막 없음). 끝나지 않고 보관하지 않은 그 역할 담당 티켓을 옮기고, 그 역할 앞의 열린 물음과 쌓인 글은 넘겨받은 역할의 것이 됨 |
@@ -72,7 +76,7 @@
 | `openticket turn [--all]` | `답하기 T-12:c5 me: 버튼 글만 줄여 주세요` · 없으면 `지금은 내 차례가 없어요`. 맡은 역할 앞의 것도 나오고 줄 끝에 그 역할: `답하기 T-2:c1 me → qa: 어디부터 볼까요?`(답은 `--as qa`). 뺀 역할 앞에 있던 것은 넘겨받은 역할의 차례. `--json` 은 요청마다 `{id, kind, ticket, by, to, ask, state, …}`, `kind` 는 `answer` 답하기 · `choose` 고르기 · `approve` 승인 · `fyi` 참고. 파일에 있던 댓글의 답하기 · 참고는 차례로 치지 않고 끝에 `openticket file: 파일에 있던 댓글 1건(T-1:c1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-1`(티켓이 여럿이면 `보기: openticket show T-1 · openticket show T-2`). `--json` 은 맨 위 칸 `fromFile` 에 그 요청 번호들(없으면 칸이 없음) |
 | `openticket events [--since <n>] [--ticket <id>]` | 깨우는 줄과 같은 모양의 기록. 파일에 있던 기록도 그대로 찍고 끝에 `openticket file: 이 가운데 파일에 있던 기록 2건(#1 · #2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님`. `--json` 은 그 봉투에 `origin: "file"`(이 컴퓨터에서 받은 것은 칸 없음). 정해진 꼴이 아닌 토막은 `-`: `openticket #6 - T-1 -@- :: …` |
 | `openticket point` | `me: T-12 (2026-12-03T11:04:40+09:00)` 처럼 참여자마다 한 줄 |
-| `openticket draw board\|gantt\|turn\|ticket <id> --format html\|md\|text` | 그 모양 그대로 하나(html 은 `<div class="ot-draw" …>` 조각) |
+| `openticket draw board\|gantt\|turn\|ticket <id> --format html\|md\|text` | 그 모양 그대로 하나(html 은 `<div class="ot-draw" …>` 조각). `turn` 은 `turn` 명령처럼 파일에 있던 댓글의 요청을 빼고 끝에 같은 `openticket file:` 줄(md 는 빈 줄 뒤, html 은 `<p class="muted">`), `ticket` 은 파일에 있던 댓글의 머리 끝에 `  [파일에 있던 글]`(html 은 딱지): `  #1 나 → 디자인 · 물음 · 12-01 09:00  [파일에 있던 글]` |
 
 ## 쓰기
 
@@ -102,7 +106,9 @@
 
 - 세션 번호는 환경 변수 `CLAUDE_CODE_SESSION_ID`. 세션마다 기다리기는 하나라, 새로 걸면 앞의 것은 `기다리기가 끊김` 으로 닫힌다
 - 처음 거는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터 받는다
-- 세션이 그 역할로 처음 걸 때, 그 역할과 맡은 역할(뺀 역할 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄을 먼저 찍는다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음`). 한 번 대기는 이 줄들과 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 만 찍고 끝나고(쌓인 것은 다시 걸면 옴), 계속 감시는 먼저 찍고 이어 간다. 다시 걸면 안 찍고, `--json` 에는 안 찍는다. 역할 정의 이름은 이 줄에서 뽑지 않고 `people --json` 의 `harness` 칸으로 읽는다(SKILL.md 17장의 9)
+- 세션이 그 역할로 처음 걸 때, 그 역할과 맡은 역할(뺀 역할 빼고) 가운데 역할 정의나 하는 일이 있는 역할마다 한 줄을 먼저 찍는다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(듣는 역할이 먼저, 맡은 역할에는 `이 대화가 대신 받음`). 한 번 대기는 이 줄들과 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 만 찍고 끝나고(쌓인 것은 다시 걸면 옴), 계속 감시는 먼저 찍고 이어 간다. 다시 걸면 안 찍고, `--json` 에는 안 찍는다
+  - 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣는다. 아닌 칸이 있는 역할마다 역할 줄들 끝에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`). 실을 칸이 없는 역할은 역할 줄 없이 이 줄만: 복사해 받은 보드에서 처음 들으면 `openticket file: design 의 역할 정의 · 하는 일은 …` 과 맺는 줄 둘뿐이다
+  - 찾는 것은 이 줄에 실제로 실린 역할 정의뿐이고, 이름도 이 줄에서 읽는다(`people` · `people --json` · `config` 의 값으로 찾거나 대신 쓰지 않음, SKILL.md 17장의 9)
 - `--json` 으로 걸면 봉투만 찍혀 `openticket file:` 줄도 없다(파일에 있던 기록은 빠짐)
 - 걸 때 그 역할과 그 역할이 맡은 역할 앞으로 쌓여 있던 사람의 글이 있으면 곧바로 찍고 끝난다(새 세션이어도. 이 컴퓨터의 화면 · 명령에서 받은 것만): `openticket #3 comment.added T-1 me@browser :: 나 → 디자이너: "첫 화면 색은 어떻게 할까요?" (ask: 물음, 답을 기다림)`
 - 뺀 역할로는 못 건다: `openticket: 뺀 역할로는 들을 수 없음: design. 넘겨받은 역할 ai 로 들어 주세요 (role_removed)`(종료 1). 기다리는 중에 그 역할이 빠지면 같은 오류로 끝난다: `openticket: 뺀 역할(design)이라 끊음 · 다시 걸기: openticket wait --as ai (role_removed)`(감시면 `openticket watch --as ai`). `--json` 이면 표준 출력에 `{"ok":false,"error":{"code":"role_removed","message":"…","details":{"role":"design","to":"ai"}}}`
