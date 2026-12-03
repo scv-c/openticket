@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.js';
@@ -132,6 +132,33 @@ test('복사해 받은 프로젝트의 git 설정에 명령을 부르는 칸(fsm
   assert.match(out, /^src\/ 파일 3 · js 3$/m);
   assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, ['core.fsmonitor', 'filter.x.clean']);
   assert.deepEqual(JSON.parse(cli(project, 'survey', '--json')).data.gitSkipped, []);
+});
+
+test('저장소 설정을 읽지 못하면(설정 읽기가 실패함) git 을 더 부르지 않고 한 줄로 알림. survey 와 doctor 둘 다', async () => {
+  const copy = await tempDir('openticket-survey-unread-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-unread-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '* filter=x\n');
+  execFileSync('git', ['config', '--local', 'filter.x.clean', `touch ${join(marks, 'clean')}; cat`], { cwd: copy, env: ENV });
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed once more');
+  // 설정 읽기(config)만 실패하는 git: 부른 것은 모두 적어 둠
+  const bin = await tempDir('openticket-survey-unread-bin-');
+  const calls = join(marks, 'calls');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${calls}'\nfor a in "$@"; do [ "$a" = config ] && exit 1; done\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const env = { ...ENV, PATH: `${bin}:${ENV.PATH}` };
+  const out = execFileSync(process.execPath, [MAIN, 'survey'], { cwd: copy, encoding: 'utf8', env });
+  assert.match(out, /^== git: 이 저장소의 설정\(\.git\/config\)을 읽지 못해 git 을 부르지 않음 ==$/m);
+  assert.equal(JSON.parse(execFileSync(process.execPath, [MAIN, 'survey', '--json'], { cwd: copy, encoding: 'utf8', env })).data.gitUnreadable, true);
+  execFileSync(process.execPath, [MAIN, 'init', '--no-skill', '--no-preview', '--no-hook'], { cwd: copy, encoding: 'utf8', env });
+  execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: copy, encoding: 'utf8', env });
+  assert.deepEqual(readdirSync(marks), ['calls']);
+  assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((line) => !/ config --local --includes --name-only --list$/.test(line)), []);
+  // 칸 이름 목록이 1MB 를 넘는 설정(진짜 git): 읽지 못한 것으로
+  const big = await tempDir('openticket-survey-big-');
+  cpSync(project, big, { recursive: true });
+  writeFileSync(join(big, '.git', 'config'), `${readFileSync(join(big, '.git', 'config'), 'utf8')}[a "${'x'.repeat(100)}"]\n${'k\n'.repeat(12_000)}`);
+  assert.equal(JSON.parse(cli(big, 'survey', '--json')).data.gitUnreadable, true);
 });
 
 test('저장소 설정의 칸이 모두 저장소를 만들고 받아 올 때 적히는 칸(받는 목록)일 때만 git 을 부름: 다른 작업 폴더 · 받아 오는 명령 같은 칸이 있으면 부르지 않음', async () => {

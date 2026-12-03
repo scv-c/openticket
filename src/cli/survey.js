@@ -23,12 +23,12 @@ const cap = (list, size) => (list.length > size ? [...list.slice(0, size), `… 
 
 // git 은 읽기 전용으로만(ls-files, log, branch, tag, status). 잠금 파일도 안 만들게 --no-optional-locks,
 // 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 받은 프로젝트의 설정에 적힌 명령이 돌지 않게 fsmonitor · 훅 자리 · 서명 확인을 끄고
-// 빠진 객체를 받아 오지 않게(GIT_NO_LAZY_FETCH). 30초 안에 안 끝나면 멈춤. 저장소가 아니거나 실패하면 null
+// 빠진 객체를 받아 오지 않게(GIT_NO_LAZY_FETCH). 30초 안에 안 끝나면 멈춤. 출력은 limit 바이트까지(넘으면 실패). 저장소가 아니거나 실패하면 null
 const QUIET = ['-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
-export function git(root, args) {
+export function git(root, args, limit = 256 << 20) {
   try {
     return execFileSync('git', ['--no-optional-locks', ...QUIET, ...args], {
-      cwd: root, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+      cwd: root, encoding: 'utf8', maxBuffer: limit, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
     });
   } catch {
     return null;
@@ -38,9 +38,12 @@ export function git(root, args) {
 // 저장소의 설정(.git/config 와 그것이 불러오는 파일)의 칸이 모두 받는 목록에 있을 때만 git 을 부름: 저장소를 만들고 받아 올 때 git 이 적는 칸,
 // 가지 · 원격 · 하위 모듈의 주소와 이름, 사용자 이름 · 메일(이 칸들로는 읽기 명령이 다른 명령을 돌리거나 다른 폴더를 보지 않음).
 // 그 밖의 칸(필터, fsmonitor, 훅 자리, 다른 작업 폴더, 받아 오는 명령, 불러오기, 확장 등)이 하나라도 있으면 그 칸 이름들을 돌려주고 git 을 더 부르지 않음.
-// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음)
+// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음). 이름 목록은 1MB 까지: 읽기가 실패하면(넘음, 저장소가 아님 등) null 이고 부르는 쪽도 git 을 더 부르지 않음
 const KNOWN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf)|remote\..+\.(url|pushurl|fetch)|branch\..+\.(remote|merge|rebase|pushremote|description|vscode-merge-base)|submodule\..+\.(url|active)|user\.(name|email)|pull\.(rebase|ff))$/i;
-export const unknownConfig = (root) => [...new Set((git(root, ['config', '--local', '--includes', '--name-only', '--list']) ?? '').split('\n').filter((name) => name && !KNOWN.test(name)))];
+export function unknownConfig(root) {
+  const names = git(root, ['config', '--local', '--includes', '--name-only', '--list'], 1 << 20);
+  return names === null ? null : [...new Set(names.split('\n').filter((name) => name && !KNOWN.test(name)))];
+}
 
 // 파일 목록(뿌리에서 본 경로). git 저장소면 git 이 아는 것(무시 목록을 따름), 아니면(또는 git 을 부르지 않을 때) 폴더를 걸음. 숨은 것 · 빌드 · 흔적 · 보드 폴더는 뺌
 function listFiles(root, board, useGit = true) {
@@ -228,6 +231,7 @@ function render(m) {
   }
 
   const g = m.git;
+  if (m.gitUnreadable) return [...out, '', t('survey.gitUnreadable')];
   if (m.gitSkipped.length) return [...out, '', t('survey.gitSkipped', { names: clip(m.gitSkipped.slice(0, 3).join(' · '), 120) })];
   if (!g) return [...out, '', '== git: 저장소가 아님 =='];
   out.push('', `== git · 커밋 ${g.commits}, 합치기 커밋 빼고 · ${g.first ?? '-'} ~ ${g.last ?? '-'}${g.since ? ` · ${g.since} 부터` : ''} · 지금 브랜치 ${g.branch ?? '-'} ==`);
@@ -286,12 +290,15 @@ function fit(m, max) {
  *   data.git 이 null(data.gitSkipped 는 그 칸 이름들, 없으면 빈 목록)
  */
 export function survey(root, { board = 'openticket', since, max = 400 } = {}) {
-  // 저장소 설정에 받는 목록 밖의 칸이 있으면 git 을 부르지 않고 폴더를 걸어 파일만 셈(git 이력은 그 까닭 한 줄)
-  const gitSkipped = unknownConfig(root);
-  const { repo, files, capped } = listFiles(root, board, !gitSkipped.length);
+  // 저장소 설정에 받는 목록 밖의 칸이 있거나 설정을 읽지 못하면 git 을 부르지 않고 폴더를 걸어 파일만 셈(git 이력은 그 까닭 한 줄).
+  // 읽지 못했는데 .git 이 없으면 저장소가 아닌 폴더
+  const unknown = unknownConfig(root);
+  const gitSkipped = unknown ?? [];
+  const gitUnreadable = unknown === null && existsSync(join(root, '.git'));
+  const { repo, files, capped } = listFiles(root, board, unknown !== null && !gitSkipped.length);
   const { touched, ...history } = repo ? readGit(root, since, board) : {};
   const model = {
-    root, name: basename(root), ...layout(files), capped, gitSkipped,
+    root, name: basename(root), ...layout(files), capped, gitSkipped, gitUnreadable,
     traces: TRACES.filter((name) => existsSync(join(root, name))),
     ...readDocs(root, files, touched),
     git: repo ? history : null,

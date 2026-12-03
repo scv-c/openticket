@@ -69,7 +69,8 @@ async function projectProblems(dir) {
   if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
   const negated = lines.filter((line) => line.startsWith('!') && ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target)));
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
-  const tracked = unknownConfig(project).length ? null : git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]);
+  const unknown = unknownConfig(project);
+  const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;
   const files = (tracked ?? '').split('\0').filter(Boolean);
   if (files.length) add('.gitignore', t('doctor.tracked', { paths: lineText(`${files.slice(0, 3).join(' · ')}${files.length > 3 ? ' …' : ''}`, 120) }));
   for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project)], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
