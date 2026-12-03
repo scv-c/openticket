@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,6 +102,23 @@ test('doctor: .gitignore 의 되돌리는 줄, git 이 이미 따라가는 run/ 
   await mkdir(join(dir, '.claude', 'skills', 'openticket', 'evals'), { recursive: true });
   await writeFile(join(dir, '.claude', 'skills', 'openticket', 'evals', 'x.json'), '{}');
   assert.match(doctor(), /^- \.claude\/skills\/openticket: 이 도구가 까는 것과 다름\(고치지 않음\): 다른 파일 evals\/x\.json \[invalid_field\]$/m);
+});
+
+test('doctor: .gitignore 의 되돌리는 줄 견주기는 별표 · 물음표가 길게 이어진 줄에서도 금방 끝남. 아주 긴 되돌리는 줄은 견주지 않고 짚음', async () => {
+  const dir = await project();
+  init(dir, '--no-skill', '--no-preview', '--no-hook');
+  const doctor = () => execFileSync(process.execPath, [MAIN, 'doctor', '--json'], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+  const negated = (lines) => {
+    writeFileSync(join(dir, 'openticket', '.gitignore'), `run/\nconfig.local.json\n${lines.join('\n')}\n`);
+    const started = performance.now();
+    const found = JSON.parse(doctor()).data.problems.filter((p) => p.path === '.gitignore').map((p) => p.message);
+    assert.ok(performance.now() - started < 3000, lines[0].slice(0, 20));
+    return found.length > 0;
+  };
+  for (const line of [`!${'**'.repeat(30)}Z`, `!${'*?'.repeat(60)}Z`, `!${'*a'.repeat(60)}Z`, `!${'**/'.repeat(50)}Z`, `!${'?'.repeat(150)}`]) assert.equal(negated([line]), false, line.slice(0, 20));
+  // 보드 폴더의 것을 되돌리는 줄은 그대로 짚음: 폴더 · 그 안의 파일 · 글롭, 200자를 넘는 되돌리는 줄
+  for (const line of ['!run/', '!/run/origin.jsonl', '!*.json', '!**/run', '!r?n/', `!${'x'.repeat(201)}`]) assert.equal(negated([line]), true, line.slice(0, 20));
+  assert.equal(negated(['!other/', '#!run/', '\\!run/']), false);
 });
 
 test('--no-skill --no-preview --no-hook 은 보드만. --board 의 부모가 프로젝트. JSON 이 아닌 설정 파일은 안 건드리고 알림', async () => {

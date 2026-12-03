@@ -46,13 +46,52 @@ function importTree(state, { tickets, created, changes }) {
   ].join('\n');
 }
 
-// .gitignore 의 한 줄(글롭)이 보드 폴더 안의 경로를 가리키는가: ** 는 아무 데나, * · ? 는 / 를 넘지 않음, / 로 시작하거나 가운데 / 가 있으면 맨 위에서만,
-// / 로 끝나면 폴더(그 아래)만
+// 글롭 하나가 경로 하나에 맞는가: 이어진 별표 둘 이상(**)은 아무 글자나, **/ 는 폴더 0개 이상, * 는 / 를 뺀 글자, ? 는 / 를 뺀 한 글자.
+// 되짚기 없이 경로의 자리마다 닿을 수 있는지를 표로 셈(글롭 길이 × 경로 길이): 받은 파일의 어떤 줄도 오래 걸리지 않게
+function globMatches(glob, path) {
+  const tokens = [];
+  for (let i = 0; i < glob.length; i++) {
+    if (glob[i] !== '*') {
+      tokens.push(glob[i]);
+      continue;
+    }
+    let end = i;
+    while (glob[end] === '*') end++;
+    const dirs = end - i > 1 && glob[end] === '/';
+    tokens.push(end - i > 1 ? (dirs ? '**/' : '**') : '*');
+    i = (dirs ? end : end - 1);
+  }
+  let reach = Array.from({ length: path.length + 1 }, (_, p) => p === 0);
+  for (const token of tokens) {
+    const next = new Array(path.length + 1).fill(false);
+    for (let p = 0; p <= path.length; p++) {
+      if (!reach[p]) continue;
+      if (token === '**') {
+        next.fill(true, p);
+        break;
+      }
+      if (token === '**/') {
+        next[p] = true;
+        for (let q = p + 1; q <= path.length; q++) if (path[q - 1] === '/') next[q] = true;
+      } else if (token === '*') {
+        for (let q = p; q <= path.length && (q === p || path[q - 1] !== '/'); q++) next[q] = true;
+      } else if (p < path.length && (token === '?' ? path[p] !== '/' : path[p] === token)) next[p + 1] = true;
+    }
+    reach = next;
+  }
+  return reach[path.length];
+}
+
+// .gitignore 의 한 줄이 보드 폴더 안의 경로(또는 그것을 담은 폴더)를 가리키는가: / 로 시작하거나 가운데 / 가 있으면 맨 위에서 본 경로에,
+// 아니면 이름 하나에 견줌. / 로 끝나면 폴더만
 function ignoreMatches(pattern, path) {
   const body = pattern.replace(/^\//, '').replace(/\/$/, '');
-  const glob = body.split('**').map((part) => [...part].map((ch) => (ch === '*' ? '[^/]*' : ch === '?' ? '[^/]' : ch.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')).join('.*');
   const anchored = pattern.startsWith('/') || body.includes('/');
-  return new RegExp(`^${anchored ? '' : '(.*/)?'}${glob}${pattern.endsWith('/') ? '/.*' : '(/.*)?'}$`).test(path);
+  const parts = path.replace(/\/$/, '').split('/');
+  return parts.some((name, i) => {
+    const isDir = i < parts.length - 1 || path.endsWith('/');
+    return (isDir || !pattern.endsWith('/')) && globMatches(body, anchored ? parts.slice(0, i + 1).join('/') : name);
+  });
 }
 
 // 보드 폴더의 .gitignore 에 이 컴퓨터에만 둘 것(run/ · config.local.json)의 줄이 있는지, 그것을 되돌리는 ! 줄이 없는지, git 이 이미 따라가는 그 파일이 없는지,
@@ -67,7 +106,8 @@ async function projectProblems(dir) {
   const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
   const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
   if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
-  const negated = lines.filter((line) => line.startsWith('!') && ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target)));
+  // 200자를 넘는 되돌리는 줄은 견주지 않고 짚음
+  const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target))));
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
   const unknown = unknownConfig(project);
   const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;
