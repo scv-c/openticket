@@ -323,7 +323,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 | 명령 | 하는 일 |
 |---|---|
-| `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
+| `init [--sample --no-skill --no-preview --no-hook]`, `serve [--port --allow-delivery]`, `url` | 보드 폴더 만들기(프로젝트의 `.claude/skills/openticket/` 에 스킬을 복사하고, `.claude/launch.json` 에 미리보기 항목 하나, `.claude/settings.json` 의 `UserPromptSubmit` 에 훅 항목 하나를 더함. 이미 있는 것은 그대로 둠. 쓸 자리가 심볼릭 링크거나 링크를 다 풀면 프로젝트 밖이면 따라가지 않고 `broken_file` 로 멈춤: Ⅱ-1 의 링크 검사와 같고 뿌리만 프로젝트), 서버 띄우기, 이 세션의 미리보기 주소 찍기(`?session=` 붙음) |
 | `hook prompt` | 훅 글: 보드가 있을 때만 세 줄(무엇인지, 규칙, 지금 상태). 보드가 없거나 설정이 서버가 받지 않는 모양이면(Ⅵ-3 의 설정 검사) 아무것도 안 찍고, 늘 종료 0. 보드 폴더의 글(칸 · 참여자 이름, 듣는 대화의 역할, 제목)은 한 줄로 펴서 자름. `init` 이 까는 훅은 같은 글을 찍는 `src/cli/hook.js` 를 바로 부름 |
 | `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음 |
 | `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |

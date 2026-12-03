@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
@@ -70,6 +70,45 @@ test('--no-skill --no-preview --no-hook 은 보드만. --board 의 부모가 프
   assert.equal(await readFile(join(demo, '.claude', 'settings.json'), 'utf8'), '{"hooks": {"UserPromptSubmit": {"oops": true}}}');
   assert.match(out, /미리보기 설정을 못 더함: .*JSON 이 아님/);
   assert.match(out, /훅을 못 더함: .*settings\.json 가 JSON 이 아니거나 hooks 모양이 다름/);
+});
+
+// 폴더 안 파일마다 [경로, 글](링크는 따라가지 않고 링크라고만)
+const snapshot = (dir) => readdirSync(dir, { recursive: true }).sort().map((path) => {
+  const full = join(dir, path);
+  const stat = lstatSync(full);
+  return [path, stat.isSymbolicLink() ? 'link' : stat.isFile() ? readFileSync(full, 'utf8') : 'dir'];
+});
+
+test('프로젝트의 .claude 아래 쓸 자리가 심볼릭 링크로 밖을 가리키면 따라가지 않고 멈춤: 밖의 파일은 그대로', async () => {
+  const links = {
+    settings: [['.claude/settings.json', '../../outside/settings.json']],
+    launch: [['.claude/launch.json', '../../outside/launch.json']],
+    skills: [['.claude/skills', '../../outside/skills']],
+    claude: [['.claude', '../outside']],
+    missing: [['.claude/settings.json', '../../outside/new-settings.json'], ['.claude/launch.json', '../../outside/new-launch.json']],
+  };
+  for (const [shape, list] of Object.entries(links)) {
+    const root = await project();
+    const dir = join(root, 'project');
+    const outside = join(root, 'outside');
+    await mkdir(join(outside, 'skills'), { recursive: true });
+    await writeFile(join(outside, 'settings.json'), '{"keep":true}');
+    await writeFile(join(outside, 'launch.json'), '{"version":"0.2.0","configurations":[]}');
+    await mkdir(shape === 'claude' ? dir : join(dir, '.claude'), { recursive: true });
+    for (const [path, target] of list) await symlink(target, join(dir, path));
+    const before = snapshot(outside);
+    assert.throws(() => init(dir), (error) => error.status === 1 && /심볼릭 링크라 따라가지 않음\(프로젝트 밖을 가리킬 수 있음\): \.claude\//.test(error.stderr), shape);
+    assert.deepEqual(snapshot(outside), before, shape);
+  }
+});
+
+test('.claude 가 프로젝트 안의 다른 폴더를 가리키는 링크면 그 폴더에 깖', async () => {
+  const dir = await project();
+  await mkdir(join(dir, 'config', 'claude'), { recursive: true });
+  await symlink('config/claude', join(dir, '.claude'));
+  init(dir);
+  assert.ok(existsSync(join(dir, 'config', 'claude', 'skills', 'openticket', 'SKILL.md')));
+  assert.deepEqual(await settingsOf(dir), { hooks: { UserPromptSubmit: [HOOK] } });
 });
 
 test('문서나 git 이 이미 있는 프로젝트면 끝에 옮기는 법 한 줄. 옮기지는 않음', async () => {
