@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · **日本語** · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · **日本語** · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -52,9 +52,9 @@ git clone https://github.com/scv-c/openticket
 | | AI に頼む | 自分でやる |
 |---|---|---|
 | ボードを作る | プロジェクトで Claude Code を開き（ターミナルなら `claude` を実行し、Claude デスクトップアプリならそのフォルダを開きます）、次を貼り付けます。<br>`<openticket>/skills/openticket/SKILL.md を読んで、このプロジェクトに Open ticket をセットアップして` | プロジェクトで `openticket init` を実行します |
-| 開く | AI がボードのサーバーを起動して、ボードを開きます | プロジェクトで `openticket serve` を実行し、表示されたアドレスを開きます |
-| 役割 | AI は、1つの AI との会話ですべてを受け持つか、作業を役割に分けるかを尋ね、あなたが付けた名前を使います。あらかじめ決まっている名前はありません | 役割は、好きな名前を付けて1つずつ追加します。たとえば `openticket people add design Designer` です |
-| 会話 | AI はこの会話で待ち受け、あなたが追加した役割については、そのメッセージをこの会話で受け取るか、役割ごとに会話を開くのを手伝います | 役割ごとにプロジェクトで Claude Code を開き、`openticket のボードで Designer (design) として待ち受けを始めて` を貼り付けます。待ち受け中の役割に `openticket people host design ai` でメッセージを受け取らせることもできます。どの役割が待ち受け中かは、「작업자별」（メンバー画面）で分かります |
+| 開く | AI がボードのサーバーを起動して、ボードを開きます | プロジェクトで `openticket serve` を実行し、表示されたアドレスを開きます。初めて開くと、短いツアーでどこに何があるかを案内します |
+| 役割 | AI は、1つの AI との会話ですべてを受け持つか、作業を役割に分けるかを尋ね、あなたが付けた名前を使います。あらかじめ決まっている名前はありません | 役割は、好きな名前を付けて1つずつ追加します。たとえば `openticket people add design Designer` です。「담당별」（メンバー画面）に、コピーするコマンドが表示されます |
+| 会話 | AI はこの会話で待ち受け、あなたが追加した役割については、そのメッセージをこの会話で受け取るか、役割ごとに会話を開くのを手伝います | 役割ごとにプロジェクトで Claude Code を開き、`openticket のボードで Designer (design) として待ち受けを始めて` を貼り付けます。待ち受け中の役割に `openticket people host design ai` でメッセージを受け取らせることもできます。どの役割が待ち受け中かは、「담당별」（メンバー画面）で分かります |
 | はじめの一歩 | AI がボードに「Open ticket 처음 해 보기」（Open ticket を初めて試す）というカードを置き、5つのステップを順に案内します。自分の作業をカードに載せるところから、クリックしたばかりのカードについて質問するところまでです | その会話で「ボードを開いて待ち受けを始めて」と言います。チケットがまだないボードなら、AI が同じカードを勧めます |
 
 AI がボードを開くときは、`?session=…` で終わるリンクを使います。セッションとは開いている AI との会話ひとつのことで、このリンクからボードを開くと、あなたの画面がどの会話のものかがボードに伝わります。そのため、あなたがそこで行う操作のうち、特定の役割宛てではないものは、この会話に届きます。Claude デスクトップアプリでは、プレビュー画面がリンクを開きます。ターミナルの場合はリンクをブラウザのアドレスバーに貼り付け、見失ったら AI に `openticket url` をもう一度実行するよう頼んでください。

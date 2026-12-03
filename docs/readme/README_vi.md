@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -52,9 +52,9 @@ Sau đó hãy thiết lập một bảng trong dự án bạn muốn quản lý,
 | | Nhờ AI | Hoặc tự làm |
 |---|---|---|
 | Tạo bảng | Mở Claude Code trong dự án của bạn (`claude` trong terminal, hoặc mở thư mục đó trong ứng dụng Claude trên máy tính) rồi dán:<br>`Đọc <openticket>/skills/openticket/SKILL.md và thiết lập Open ticket trong dự án này` | Trong dự án của bạn, chạy `openticket init` |
-| Mở bảng | AI khởi động máy chủ của bảng và mở bảng | Chạy `openticket serve` trong dự án của bạn rồi mở địa chỉ mà nó in ra |
-| Vai trò | AI hỏi bạn muốn một cuộc trò chuyện AI đảm nhận tất cả hay muốn chia việc thành các vai trò, rồi dùng đúng những tên bạn đặt. Không có tên nào được đặt sẵn | Thêm từng vai trò dưới tên do bạn chọn, ví dụ `openticket people add design Designer` |
-| Cuộc trò chuyện | AI lắng nghe trong cuộc trò chuyện này, còn với các vai trò bạn thêm, nó hoặc nhận tin nhắn của chúng ngay tại đây, hoặc giúp bạn mở một cuộc trò chuyện riêng cho từng vai trò | Với mỗi vai trò, mở Claude Code trong dự án của bạn rồi dán `Bắt đầu lắng nghe trên bảng openticket với vai trò Designer (design)`, hoặc để một vai trò đang lắng nghe nhận tin nhắn của nó bằng `openticket people host design ai`. Màn hình Thành viên (작업자별) cho biết vai trò nào đang lắng nghe |
+| Mở bảng | AI khởi động máy chủ của bảng và mở bảng | Chạy `openticket serve` trong dự án của bạn rồi mở địa chỉ mà nó in ra. Lần đầu mở, một chuyến tham quan ngắn sẽ cho bạn thấy mọi thứ nằm ở đâu |
+| Vai trò | AI hỏi bạn muốn một cuộc trò chuyện AI đảm nhận tất cả hay muốn chia việc thành các vai trò, rồi dùng đúng những tên bạn đặt. Không có tên nào được đặt sẵn | Thêm từng vai trò dưới tên do bạn chọn, ví dụ `openticket people add design Designer`. Màn hình Thành viên (담당별) hiển thị lệnh để sao chép |
+| Cuộc trò chuyện | AI lắng nghe trong cuộc trò chuyện này, còn với các vai trò bạn thêm, nó hoặc nhận tin nhắn của chúng ngay tại đây, hoặc giúp bạn mở một cuộc trò chuyện riêng cho từng vai trò | Với mỗi vai trò, mở Claude Code trong dự án của bạn rồi dán `Bắt đầu lắng nghe trên bảng openticket với vai trò Designer (design)`, hoặc để một vai trò đang lắng nghe nhận tin nhắn của nó bằng `openticket people host design ai`. Màn hình Thành viên (담당별) cho biết vai trò nào đang lắng nghe |
 | Các bước đầu tiên | AI đặt lên bảng một thẻ có tên "Open ticket 처음 해 보기" (dùng thử Open ticket lần đầu) và dẫn bạn đi qua năm bước của thẻ, từ việc đưa công việc của bạn lên các thẻ đến việc hỏi về một thẻ bạn vừa bấm vào | Nói "Mở bảng và bắt đầu lắng nghe" trong cuộc trò chuyện đó, và trên một bảng chưa có ticket nào, AI sẽ đề nghị đúng thẻ ấy |
 
 Khi AI mở bảng cho bạn, nó dùng một liên kết kết thúc bằng `?session=…`. Một phiên là một cuộc trò chuyện AI đang mở, và khi bạn mở bảng qua liên kết này, bảng sẽ biết màn hình của bạn thuộc về cuộc trò chuyện nào, nên mọi thao tác bạn làm ở đó mà không dành cho một vai trò cụ thể đều được gửi tới cuộc trò chuyện ấy. Ứng dụng Claude trên máy tính mở liên kết trong khung xem trước. Nếu dùng terminal, hãy dán liên kết vào thanh địa chỉ của trình duyệt, và nếu lỡ mất liên kết, hãy nhờ AI chạy lại `openticket url`.

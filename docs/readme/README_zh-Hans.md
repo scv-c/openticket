@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
+[English](../../README.md) · **简体中文** · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -52,9 +52,9 @@ git clone https://github.com/scv-c/openticket
 | | 请 AI 来做 | 或者自己动手 |
 |---|---|---|
 | 创建看板 | 在你的项目里打开 Claude Code（在终端里运行 `claude`，或者在 Claude 桌面应用里打开这个文件夹），然后粘贴：<br>`阅读 <openticket>/skills/openticket/SKILL.md，然后在这个项目里设置好 Open ticket` | 在你的项目里运行 `openticket init` |
-| 打开看板 | AI 启动看板的服务器，并打开看板 | 在你的项目里运行 `openticket serve`，再打开它打印出来的地址 |
-| 角色 | AI 会先问你，是让一个 AI 对话包办所有事，还是想把工作分成几个角色；角色的名字就用你给的。事先不会给任何角色命名 | 用你自己起的名字逐个添加角色，例如 `openticket people add design Designer` |
-| 对话 | AI 在这个对话里监听；你添加的角色，它要么在这里代收它们的消息，要么帮你为每个角色各开一个对话 | 为每个角色，在你的项目里打开 Claude Code，粘贴 `在 openticket 看板上，以 Designer (design) 的身份开始监听`；也可以让一个正在监听的角色用 `openticket people host design ai` 代收它的消息。在“작업자별”（人员页面）可以看到哪些角色正在监听 |
+| 打开看板 | AI 启动看板的服务器，并打开看板 | 在你的项目里运行 `openticket serve`，再打开它打印出来的地址。第一次打开时，一段简短的导览会告诉你哪里有什么 |
+| 角色 | AI 会先问你，是让一个 AI 对话包办所有事，还是想把工作分成几个角色；角色的名字就用你给的。事先不会给任何角色命名 | 用你自己起的名字逐个添加角色，例如 `openticket people add design Designer`。在“담당별”（人员页面）可以看到要复制的命令 |
+| 对话 | AI 在这个对话里监听；你添加的角色，它要么在这里代收它们的消息，要么帮你为每个角色各开一个对话 | 为每个角色，在你的项目里打开 Claude Code，粘贴 `在 openticket 看板上，以 Designer (design) 的身份开始监听`；也可以让一个正在监听的角色用 `openticket people host design ai` 代收它的消息。在“담당별”（人员页面）可以看到哪些角色正在监听 |
 | 最初几步 | AI 会在看板上放一张名为“Open ticket 처음 해 보기”（第一次试用 Open ticket）的卡片，带你走完它的五个步骤，从把你的工作放到卡片上，到针对刚点开的那张卡片向 AI 提问 | 在那个对话里说“打开看板，开始监听”；如果看板上还没有工单，AI 会推荐同一张卡片 |
 
 AI 替你打开看板时，用的是一个以 `?session=…` 结尾的链接。session 指的是一个打开着的 AI 对话；通过这个链接打开看板，看板就能知道你的屏幕属于哪个对话，所以你在那里做的事，凡是不针对某个特定角色的，都会发到这个对话。Claude 桌面应用会在预览窗格里打开这个链接。如果用的是终端，就把链接粘贴到浏览器的地址栏；链接要是找不到了，就让 AI 再运行一次 `openticket url`。

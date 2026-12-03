@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -52,9 +52,9 @@ git clone https://github.com/scv-c/openticket
 | | AI에게 시키기 | 직접 하기 |
 |---|---|---|
 | 보드 만들기 | 내 프로젝트에서 Claude Code를 열고(터미널에서 `claude`, 또는 Claude 데스크톱 앱에서 그 폴더를 열기) 이렇게 붙여 넣어요.<br>`<openticket>/skills/openticket/SKILL.md를 읽고 이 프로젝트에 Open ticket 보드를 만들어 줘` | 내 프로젝트에서 `openticket init`을 쳐요 |
-| 보드 열기 | AI가 보드 서버를 띄우고 보드를 열어요 | 내 프로젝트에서 `openticket serve`를 치고 찍힌 주소를 열어요 |
-| 역할 | AI가 이 대화 하나로 다 받을지 역할을 나눌지 묻고, 내가 말한 이름 그대로 써요. 미리 정해 둔 이름은 없어요 | 내가 지은 이름으로 역할을 더해요. 예: `openticket people add design 디자이너` |
-| 대화 | AI는 이 대화에서 듣고, 더한 역할의 글은 이 대화가 대신 받거나 역할마다 대화를 여는 것을 도와요 | 역할마다 내 프로젝트에서 Claude Code를 열고 `openticket 보드에서 디자이너(design)로 듣기 시작해`를 붙여 넣어요. 듣고 있는 역할이 대신 받게 하려면 `openticket people host design ai`예요. 어느 역할이 듣고 있는지는 작업자별 화면에 보여요 |
+| 보드 열기 | AI가 보드 서버를 띄우고 보드를 열어요 | 내 프로젝트에서 `openticket serve`를 치고 찍힌 주소를 열어요. 처음 열면 짧은 안내가 화면의 자리를 보여 줘요 |
+| 역할 | AI가 이 대화 하나로 다 받을지 역할을 나눌지 묻고, 내가 말한 이름 그대로 써요. 미리 정해 둔 이름은 없어요 | 내가 지은 이름으로 역할을 더해요(예: `openticket people add design 디자이너`). 담당별 화면에 복사할 명령이 있어요 |
+| 대화 | AI는 이 대화에서 듣고, 더한 역할의 글은 이 대화가 대신 받거나 역할마다 대화를 여는 것을 도와요 | 역할마다 내 프로젝트에서 Claude Code를 열고 `openticket 보드에서 디자이너(design)로 듣기 시작해`를 붙여 넣어요. 듣고 있는 역할이 대신 받게 하려면 `openticket people host design ai`예요. 어느 역할이 듣고 있는지는 담당별 화면에 보여요 |
 | 처음 해 보기 | AI가 보드에 "Open ticket 처음 해 보기" 카드를 넣고 다섯 단계를 하나씩 이끌어요. 내 일을 카드에 올리는 것부터 방금 누른 카드를 "이거"로 가리켜 말하는 것까지예요 | 그 대화에 "보드 띄우고 듣기 시작해"라고 하면, 티켓이 아직 없는 보드에서는 AI가 같은 카드를 권해요 |
 
 AI가 보드를 열 때는 `?session=…`으로 끝나는 주소를 써요. 세션은 열려 있는 AI 대화 하나를 말하고, 이 주소로 보드를 열면 내 화면이 어느 대화의 것인지 보드가 알게 돼요. 그래서 어느 역할에게 갈지 정해지지 않은 일은 그 대화가 받아요. Claude 데스크톱 앱에서는 미리보기 창이 이 주소를 알아서 열고, 터미널이라면 브라우저 주소창에 붙여 넣으면 돼요. 주소를 놓쳤으면 AI에게 `openticket url`을 다시 쳐 달라고 해요.
@@ -121,7 +121,7 @@ AI는 일을 마치면 근거, 곧 무엇을 확인했고 무엇을 확인하지
 | 보드 `/` | 칸마다 카드. "내 차례"에서 고르기 · 승인 · 답하기를 그 자리에서 해요 | <img src="../../docs/images/turn.png" width="320" alt="보드에서 내 차례를 연 모습"> |
 | 티켓 상세 `/detail.html?id=T-12` | 개요, 작업 순서, 확인한 것과 못 한 것, 정하실 것, 그림, 댓글 | <img src="../../docs/images/detail.png" width="320" alt="티켓 상세"> |
 | 일정 `/gantt.html` | 마일스톤부터 task까지의 기간 막대. 보기만 하는 화면이에요 | <img src="../../docs/images/gantt.png" width="320" alt="일정"> |
-| 작업자별 `/people.html` | 사람과 AI 역할마다 맡은 카드, 그 AI가 듣는 중인지 | <img src="../../docs/images/people.png" width="320" alt="작업자별"> |
+| 담당별 `/people.html` | 사람과 AI 역할마다 맡은 카드, 그 AI가 듣는 중인지 | <img src="../../docs/images/people.png" width="320" alt="담당별"> |
 
 <br>
 

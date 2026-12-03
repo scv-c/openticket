@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3daa76e44ea05c21c1d4a144b9d9e944c17a0848 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · **Español** · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 135defe93f094219baac23c450c417aa4a880c0e -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -52,9 +52,9 @@ Después configura un tablero en el proyecto que quieras gestionar, ya sea pidi�
 | | Pídeselo a la IA | O hazlo por tu cuenta |
 |---|---|---|
 | Crear el tablero | Abre Claude Code en tu proyecto (`claude` en una terminal, o abre la carpeta en la app de escritorio de Claude) y pega:<br>`Lee <openticket>/skills/openticket/SKILL.md y configura Open ticket en este proyecto` | En tu proyecto, ejecuta `openticket init` |
-| Abrirlo | La IA inicia el servidor del tablero y abre el tablero | Ejecuta `openticket serve` en tu proyecto y abre la dirección que imprime |
-| Roles | La IA pregunta si una sola conversación con la IA debe encargarse de todo o si prefieres repartir el trabajo en roles, y usa los nombres que le des. No hay ningún nombre predefinido | Agrega cada rol con el nombre que elijas, por ejemplo `openticket people add design Designer` |
-| Conversaciones | La IA escucha en esta conversación y, para los roles que agregues, o bien recibe aquí sus mensajes, o bien te ayuda a abrir una conversación para cada uno | Para cada rol, abre Claude Code en tu proyecto y pega `Empieza a escuchar en el tablero de openticket como Designer (design)`, o deja que un rol que ya escucha reciba sus mensajes con `openticket people host design ai`. La pantalla Personas (작업자별) muestra qué roles están escuchando |
+| Abrirlo | La IA inicia el servidor del tablero y abre el tablero | Ejecuta `openticket serve` en tu proyecto y abre la dirección que imprime. La primera vez, un breve recorrido muestra dónde está cada cosa |
+| Roles | La IA pregunta si una sola conversación con la IA debe encargarse de todo o si prefieres repartir el trabajo en roles, y usa los nombres que le des. No hay ningún nombre predefinido | Agrega cada rol con el nombre que elijas, por ejemplo `openticket people add design Designer`. La pantalla Personas (담당별) muestra el comando para copiar |
+| Conversaciones | La IA escucha en esta conversación y, para los roles que agregues, o bien recibe aquí sus mensajes, o bien te ayuda a abrir una conversación para cada uno | Para cada rol, abre Claude Code en tu proyecto y pega `Empieza a escuchar en el tablero de openticket como Designer (design)`, o deja que un rol que ya escucha reciba sus mensajes con `openticket people host design ai`. La pantalla Personas (담당별) muestra qué roles están escuchando |
 | Primeros pasos | La IA pone en el tablero una tarjeta llamada "Open ticket 처음 해 보기" (probar Open ticket por primera vez) y te guía por sus cinco pasos, desde poner tu trabajo en tarjetas hasta preguntar por una tarjeta en la que acabas de hacer clic | Di "Abre el tablero y empieza a escuchar" en esa conversación y, en un tablero que aún no tiene tickets, la IA te ofrece la misma tarjeta |
 
 Cuando la IA abre el tablero por ti, usa un enlace que termina en `?session=…`. Una sesión es una conversación abierta con la IA, y si abres el tablero con este enlace, este sabe a qué conversación pertenece tu pantalla, así que todo lo que hagas allí que no vaya dirigido a un rol concreto llega a esa conversación. La app de escritorio de Claude abre el enlace en su panel de vista previa. En una terminal, pégalo en la barra de direcciones del navegador y, si lo pierdes, pídele a la IA que vuelva a ejecutar `openticket url`.
