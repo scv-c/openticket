@@ -987,3 +987,39 @@ README.md · 2026-12-03 고침
   - [ ] 남은 일
 
 == git: 저장소가 아님 ==
+▶ init --sample --no-skill --no-preview --no-hook
+보드 폴더를 만듦: <tmp>/set/openticket (시연용 티켓 포함)
+▶ config --cascade-dates off --shrink-outside off --reject-reason off --evidence-for-review off
+설정 바꿈: 묻기 cascadeDates ask → off, 묻기 shrinkOutside ask → off, 묻기 rejectReason ask → off, 묻기 evidenceForReview ask → off
+▶ config --debounce-ms 10000 --every-edits 0 --max-bytes 524288
+설정 바꿈: 깨우기 지연 3000ms → 10000ms, 자동 점검 10 → 0, 한도 1MB → 512KB
+▶ config --from <tmp>/inputs/levels.json
+설정 바꿈: 단계 이름 마일스톤 → 목표
+▶ config --max-bytes 65536 --cascade-dates ask --dry-run
+바꿀 것(아직 안 바꿈): 묻기 cascadeDates off → ask, 한도 512KB → 64KB
+한도를 넘는 파일 1개(지우거나 줄이지 않음)
+▶ config --lang fr
+! openticket: lang은 ko, en 가운데 하나 (invalid_field)
+= 1
+▶ config --debounce-ms 2.5
+! openticket: wake.debounceMs는 0~60000의 정수 (invalid_field)
+= 1
+▶ config --reject-reason notify
+! openticket: notices.rejectReason은 ask, off 가운데 하나 (invalid_field)
+= 1
+▶ config --from <tmp>/inputs/no-levels.json
+! openticket: 단계는 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 12자 안의 한 줄로 겹치지 않게 (invalid_field)
+= 1
+▶ config --from <tmp>/inputs/local.json
+! openticket: 모르는 칸: llmCommand (invalid_field)
+= 1
+▶ config --from <tmp>/inputs/shape.json
+! openticket: wake는 객체여야 함 (invalid_field)
+= 1
+▶ init --lang fr
+! openticket: lang은 ko, en 가운데 하나 (invalid_field)
+= 1
+▶ events --since 0
+openticket #1 config.changed - me@cli :: 나: 설정 바꿈: 묻기 cascadeDates ask → off, 묻기 shrinkOutside ask → off, 묻기 rejectReason ask → off, 묻기 evidenceForReview ask → off
+openticket #2 config.changed - me@cli :: 나: 설정 바꿈: 깨우기 지연 3000ms → 10000ms, 자동 점검 10 → 0, 한도 1MB → 512KB
+openticket #3 config.changed - me@cli :: 나: 설정 바꿈: 단계 이름 마일스톤 → 목표
