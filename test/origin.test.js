@@ -390,6 +390,14 @@ test('깨진 댓글 파일: turn · show 가 끝에 한 줄로 알림(--json 은
   assert.equal('brokenFiles' in JSON.parse(cli(dir, ['turn', '--as', 'ai', '--json']).stdout), false);
 });
 
+test('깨진 파일 줄의 경로도 다른 줄처럼 한 줄로 펴서 60자까지(아주 긴 번호의 파일 이름)', async () => {
+  const dir = await newBoard();
+  writeFileSync(join(dir, 'tickets', `T-${'9'.repeat(250)}.md`), '깨진 티켓\n');
+  const line = cli(dir, ['turn', '--as', 'ai']).stdout.trim().split('\n').at(-1);
+  assert.match(line, /^openticket file: 깨진 파일 1개\(tickets\/T-9+…\) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor$/);
+  assert.equal(line.match(/\((tickets\/[^)]*)\)/)[1].length, 60);
+});
+
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {
   const dir = await newBoard();
   writeFileSync(join(dir, 'tickets', 'T-2.md'), `---\nid: T-2\nlevel: task\ntitle: 가입 화면\nstatus: todo\nowner: ai\norder: 2\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);
