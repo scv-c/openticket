@@ -299,6 +299,24 @@ export async function confirmWrite({ preview, contentOf, ask, write, stale = asy
   }
 }
 
+/**
+ * 설정 바꾸기 한 번(쓰기 · 미리 묻기). 칸 · 단계 판의 저장은 몸통에 판을 연 때 읽은 값(base: {statuses} · {levels})을 실음:
+ * 서버가 그사이 바뀐 것을 보면 409 conflict(columns_changed · levels_changed)로 거절. base 를 모르는 서버(모르는 칸으로 거절)면
+ * base 를 빼고 한 번 더 보냄(그때는 쓰기 직전의 다시 읽기만 그사이 바뀜을 막음)
+ * @param {(body: object) => Promise<object>} send PATCH /api/config
+ * @param {object} body 몸통
+ * @returns {Promise<object>} 답
+ */
+export async function sendBase(send, body) {
+  try {
+    return await send(body);
+  } catch (error) {
+    if (body.base === undefined || error?.details?.field !== 'base' || error.details.reason !== 'unknown_field') throw error;
+    const { base, ...rest } = body;
+    return send(rest);
+  }
+}
+
 const MODE_TEXT = { ask: 'word.approve.ask', notify: 'word.approve.notify', off: 'word.approve.off' };
 /** 끝난 일의 확인 방식의 이름(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). 모르는 값은 그대로 */
 export const modeText = mode => { const key = ownEntry(MODE_TEXT, mode); return key ? t(key) : String(mode); };
@@ -448,6 +466,9 @@ const REASON = {
   statuses_invalid: 'settings.reason.columnsChanged',
   moves_invalid: 'settings.reason.columnsChanged',
   levels_invalid: 'settings.reason.levelsChanged',
+  // 판을 연 때 읽은 값(base)과 서버의 지금 값이 다름(409 conflict)
+  columns_changed: 'settings.reason.columnsChanged',
+  levels_changed: 'settings.reason.levelsChanged',
 };
 
 /**

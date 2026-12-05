@@ -7,7 +7,7 @@ import {
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, newColumnIds, columnsBody, columnsRule,
   nameIssue, columnIssues, removeState, addKinds, canAdd, columnsReady, levelIssues, levelsBody,
   columnsConfirm, approveConfirm, sizeConfirm, columnsDone, approveDoneText, langDone, renamedCount, configRefusal,
-  localRows, blockedText, approveHelp, heldNote, confirmWrite,
+  localRows, blockedText, approveHelp, heldNote, confirmWrite, sendBase,
 } from '../web/config.js';
 import { setLang } from '../web/i18n.js';
 
@@ -96,6 +96,36 @@ test('확인 창을 거쳐 쓰기: 고른 뒤 한 번 더 미리 물어, 그사�
   assert.deepEqual(await run({ previews: ['A', 'B'], answers: [true, false] }), { result: null, log: ['preview', 'ask A', 'preview', 'ask B'] });
   // 쓰기 직전에 설정이 그사이 바뀌었으면(stale) 안 씀
   assert.deepEqual(await run({ previews: ['A', 'A'], answers: [true], stale: [true] }), { result: null, log: ['preview', 'ask A', 'preview', 'stale?'] });
+});
+
+test('판의 쓰기에 실은 base: 받는 서버는 그대로, 그사이 바뀜(409)은 거절 그대로, base 를 모르는 서버(모르는 칸)면 base 를 빼고 한 번 더', async () => {
+  // 받은 몸통을 적어 두고 차례로 답하는 가짜 서버(오류는 api.js 가 던지는 꼴)
+  const refuse = (code, details) => Object.assign(new Error('서버 글'), { code, details });
+  const server = replies => {
+    const bodies = [];
+    const send = async body => { bodies.push(body); const reply = replies.shift(); if (reply instanceof Error) throw reply; return reply; };
+    return { send, bodies };
+  };
+  const base = { statuses: BASE };
+  const body = { statuses: BASE.slice(1), base };
+  // base 를 아는 서버: 한 번에 씀
+  const knows = server([{ ok: 1 }]);
+  assert.deepEqual(await sendBase(knows.send, body), { ok: 1 });
+  assert.deepEqual(knows.bodies, [body]);
+  // 그사이 바뀜: 다시 보내지 않고 거절 그대로(화면은 그사이 바뀜 글)
+  const changed = server([refuse('conflict', { reason: 'columns_changed' })]);
+  await assert.rejects(sendBase(changed.send, body), error => error.details.reason === 'columns_changed');
+  assert.equal(changed.bodies.length, 1);
+  // 지금 서버: base 를 모르는 칸으로 거절 → base 만 뺀 몸통으로 한 번 더
+  const old = server([refuse('invalid_field', { field: 'base', reason: 'unknown_field' }), { ok: 2 }]);
+  assert.deepEqual(await sendBase(old.send, { ...body, dryRun: true }), { ok: 2 });
+  assert.deepEqual(old.bodies, [{ ...body, dryRun: true }, { statuses: BASE.slice(1), dryRun: true }]);
+  // base 가 없는 몸통 · 다른 칸의 모르는 칸 거절은 그대로 던짐
+  for (const [sent, error] of [[{ lang: 'en' }, refuse('invalid_field', { field: 'base', reason: 'unknown_field' })], [body, refuse('invalid_field', { field: 'wake', reason: 'unknown_field' })]]) {
+    const other = server([error]);
+    await assert.rejects(sendBase(other.send, sent));
+    assert.equal(other.bodies.length, 1);
+  }
 });
 
 test('칸 고치기 판: 더하면 끝남 칸 바로 앞(기본 하는 중), 새 칸은 빼면 사라지고 있던 칸은 뺄 칸, 되살리기 · 차례', () => {
@@ -306,6 +336,10 @@ test('거절의 글: 까닭 이름으로 고름, 끊기면 끊김 글, 까닭 �
   assert.equal(refused('moves_needed'), '빠지는 칸의 카드를 옮길 칸을 골라 주세요');
   for (const reason of ['statuses_invalid', 'moves_invalid']) assert.equal(refused(reason), '그사이 칸이 바뀌었어요. 다시 불러와 고쳐 주세요');
   assert.equal(refused('levels_invalid'), '그사이 티켓 단계가 바뀌었어요. 다시 불러와 고쳐 주세요');
+  // 판을 연 때 읽은 값(base)과 서버의 지금 값이 다름(409 conflict)
+  const conflict = reason => configRefusal({ code: 'conflict', message: '서버 글', details: { reason } });
+  assert.equal(conflict('columns_changed'), '그사이 칸이 바뀌었어요. 다시 불러와 고쳐 주세요');
+  assert.equal(conflict('levels_changed'), '그사이 티켓 단계가 바뀌었어요. 다시 불러와 고쳐 주세요');
   assert.equal(refused('constructor'), '서버 글', '표에 직접 든 이름만');
   // 지금 서버는 모르는 칸을 까닭 이름 없이 거절함: 그 글을 그대로
   assert.equal(configRefusal({ code: 'invalid_field', message: '모르는 칸: wake', details: { field: 'wake' } }), '모르는 칸: wake');

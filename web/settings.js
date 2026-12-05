@@ -18,7 +18,7 @@ import {
   ASKS, askOn, askBody, NUMBERS, numberBody, numberChoices, settingsOf, mergeAnswer, nameOf, LEVEL_SEP, modeText, kindText,
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, isNew, columnsBody, columnIssues, removeState, addKinds, canAdd, columnsReady,
   levelIssues, levelsBody, columnsConfirm, columnsDone, approveConfirm, approveDoneText, approveHelp, heldNote, sizeConfirm, langDone, configRefusal,
-  localRows, blockedText, confirmWrite,
+  localRows, blockedText, confirmWrite, sendBase,
 } from './config.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
 import { bootLang, setBoardLang, t, currentLang, LANGS } from './i18n.js';
@@ -64,6 +64,7 @@ const state = {
   editor: null,    // 펼친 설정 판 'columns' | 'levels'(역할의 판과 함께 쪽 전체에서 하나)
   draft: null,     // 판에 적는 중인 것: 칸 줄들(config.js 의 draftOf) · 단계 이름들
   draftBase: null, // 판을 연 때의 칸 · 단계(그사이 다른 곳이 바꿨는지 견줌)
+  draftRead: null, // 판을 연 때 읽은 값 그대로 {statuses} · {levels}: 판의 쓰기 · 미리 묻기에 base 로 실음
 };
 
 /* 보드 데이터 읽기 도우미 */
@@ -549,7 +550,8 @@ const EDITORS = {
           ${editorActionsHtml()}
         </form>`;
     },
-    /* 적는 동안: 이름 칸 아래 한 줄, 칸 수, 옮길 칸 고르기의 이름, 그사이 바뀜, [칸 더하기] · [저장] */
+    /* 적는 동안: 이름 칸 아래 한 줄, 칸 수, 옮길 칸 고르기의 이름, 그사이 바뀜, [칸 더하기] · [저장].
+       그사이 바뀜 줄이 뜨면 판 아래 거절 줄은 거둠(다시 불러와야 하므로 같은 말이 두 번 보이지 않게) */
     check() {
       const form = panelForm('columns');
       const draft = state.draft;
@@ -559,6 +561,7 @@ const EDITORS = {
       form.querySelector('.col-count').textContent = t('settings.editor.count', { n: draft.filter(row => !row.removed).length });
       const changed = changedMeanwhile('columns');
       form.querySelector('.cfg-changed').hidden = !changed;
+      if (changed) showRefusal(form, '');
       form.querySelector('[data-cfg="add-column"]').disabled = !canAdd(draft) || locked();
       form.querySelector('[type="submit"]').disabled = changed || !columnsReady(draft, state.draftBase) || locked();
     },
@@ -580,7 +583,7 @@ const EDITORS = {
           ${editorActionsHtml()}
         </form>`;
     },
-    /* 적는 동안: 이름 칸 아래 한 줄, 그사이 바뀜, [저장](바뀐 것이 있고 다 맞을 때만) */
+    /* 적는 동안: 이름 칸 아래 한 줄, 그사이 바뀜(뜨면 판 아래 거절 줄은 거둠), [저장](바뀐 것이 있고 다 맞을 때만) */
     check() {
       const form = panelForm('levels');
       const issues = levelIssues(state.draft);
@@ -588,6 +591,7 @@ const EDITORS = {
       const changed = changedMeanwhile('levels');
       const same = state.draft.every((name, i) => name.trim() === (typeof state.draftBase[i].name === 'string' ? state.draftBase[i].name.trim() : ''));
       form.querySelector('.cfg-changed').hidden = !changed;
+      if (changed) showRefusal(form, '');
       form.querySelector('[type="submit"]').disabled = changed || same || issues.some(Boolean) || locked();
     },
   },
@@ -795,13 +799,14 @@ async function busyWith(task) {
     scheduleReload();
   }
 }
-/* 쓰기: 되면 답의 설정 칸을 바로 얹음(실시간 줄로 다시 읽기 전에 고른 것이 되돌아 보이지 않게). 미리 묻기는 dryRun 을 붙여 api 를 바로 부름 */
+/* 쓰기: 되면 답의 설정 칸을 바로 얹음(실시간 줄로 다시 읽기 전에 고른 것이 되돌아 보이지 않게). 미리 묻기는 dryRun 을 붙여 바로 부름.
+   판의 몸통에 실은 base 는 그것을 모르는 서버면 빼고 다시 보냄(config.js 의 sendBase) */
 async function write(body) {
-  const answer = await api.changeConfig(body);
+  const answer = await sendBase(api.changeConfig, body);
   state.config = mergeAnswer(state.config, answer);
   return answer;
 }
-const preview = body => api.changeConfig({ ...body, dryRun: true });
+const preview = body => sendBase(api.changeConfig, { ...body, dryRun: true });
 /* 판의 쓰기 직전: 서버의 설정을 다시 읽어 판을 연 때의 칸 · 단계와 다른지(확인 창이 떠 있는 사이 AI · 다른 탭이 바꾼 것을 되돌리지 않게).
    다르면 새 설정을 얹어 판 위에 '그사이 바뀜' 줄이 뜸 */
 async function changedOnServer(kind) {
@@ -918,13 +923,14 @@ function changeNumber(select) {
 }
 
 /* 칸 판의 [저장]: 미리 물어 옮겨 갈 카드가 있으면 확인 창, 없으면 바로 씀. 확인 창이 떠 있는 사이 옮겨 갈 카드가 달라졌으면 새 확인 창,
-   쓰기 직전에 칸 자체가 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄). 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
+   쓰기 직전에 칸 자체가 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄). 미리 묻기 · 쓰기에는 판을 연 때 읽은 칸(base)을 실어
+   그 뒤에 바뀐 것은 서버도 거절(columns_changed: 그사이 바뀜 글). 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
    거절은 판 아래 한 줄(판은 닫지 않고 적던 것은 그대로) */
 async function saveColumns(form) {
   const draft = state.draft;
   const base = state.draftBase;
   if (changedMeanwhile('columns') || !columnsReady(draft, base) || locked()) return;
-  const body = columnsBody(draft);
+  const body = { ...columnsBody(draft), base: state.draftRead };
   say('');
   showRefusal(form, '');
   try {
@@ -943,14 +949,15 @@ async function saveColumns(form) {
   }
 }
 
-/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 씀. 쓰기 직전에 단계가 그사이 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄) */
+/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 씀. 쓰기 직전에 단계가 그사이 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄).
+   쓰기에는 판을 연 때 읽은 단계(base)를 실어 그 뒤에 바뀐 것은 서버도 거절(levels_changed: 그사이 바뀜 글) */
 async function saveLevels(form) {
   const names = state.draft;
   if (changedMeanwhile('levels') || levelIssues(names).some(Boolean) || locked()) return;
   say('');
   showRefusal(form, '');
   try {
-    const answer = await busyWith(async () => ((await changedOnServer('levels')) ? null : write(levelsBody(state.draftBase, names))));
+    const answer = await busyWith(async () => ((await changedOnServer('levels')) ? null : write({ ...levelsBody(state.draftBase, names), base: state.draftRead })));
     if (answer) closeEditor(t('settings.levels.done'));
     else { render(); focusEditor('levels'); }
   } catch (error) {
@@ -1011,6 +1018,7 @@ function openEditor(kind) {
   state.panel = null;
   state.editor = kind;
   state.draftBase = kind === 'columns' ? plainColumns(now.statuses) : plainLevels(now.levels);
+  state.draftRead = kind === 'columns' ? { statuses: now.statuses } : { levels: now.levels };
   state.draft = kind === 'columns' ? draftOf(state.draftBase) : state.draftBase.map(level => (typeof level.name === 'string' ? level.name : ''));
   el.panels[kind].replaceChildren();
   say('');
@@ -1023,6 +1031,7 @@ function closeEditor(done = '') {
   state.editor = null;
   state.draft = null;
   state.draftBase = null;
+  state.draftRead = null;
   render();
   if (done) say(done, 'columns');
   if (kind) el.chips[kind].focus();
