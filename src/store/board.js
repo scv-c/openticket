@@ -380,7 +380,11 @@ export async function loadBoard(dir) {
     ...runTables(run, events.at(-1)?.seq ?? 0),
     ...(!origin.owned && { listeners: [], cursors: table(), pointer: table() }),
   };
-  await mkdir(join(dir, 'run'), { recursive: true });
+  // run/ 이 없으면 만듦. 만들 수 없는 자리(끊긴 링크, 폴더가 아닌 것)면 보드를 읽지 않음(broken_file, 밖에는 아무것도 안 만듦)
+  await mkdir(join(dir, 'run'), { recursive: true }).catch(async (error) => {
+    const link = (await lstat(join(dir, 'run')).catch(() => null))?.isSymbolicLink();
+    throw new OtError('broken_file', link ? t('err.file.link', { path: 'run' }) : t('err.file.unreadable', { path: 'run', why: error.code ?? error.message }), { path: 'run' });
+  });
   // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 없이 읽음. 쓸 때 만듦(commit). 풀리지 않는 링크(끊긴 링크)면 보드를 읽지 않음
   const names = await readdir(join(dir, 'tickets')).catch(async (error) => {
     if (error.code !== 'ENOENT') throw error;

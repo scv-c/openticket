@@ -85,6 +85,21 @@ test('끊긴 링크: tickets 가 끊긴 링크면 보드를 읽지 않고(서버
   assert.deepEqual(readdirSync(join(gone, '..')), []);
 });
 
+test('run 이 끊긴 링크거나 폴더가 아니면 보드를 읽지 않음: 읽는 명령 · 서버가 깨진 파일로 멈춤(날것의 오류 없이). 밖에는 아무것도 안 생김', async () => {
+  const { dir } = await sampleBoard();
+  const gone = join(await tempDir(), 'gone');
+  rmSync(join(dir, 'run'), { recursive: true });
+  symlinkSync(gone, join(dir, 'run'));
+  await assert.rejects(loadBoard(dir), { code: 'broken_file', message: '심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): run' });
+  await assert.rejects(startServer({ dir, port: 0 }), { code: 'broken_file' });
+  const list = spawnSync(process.execPath, [MAIN, 'list', '--board', dir], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  assert.deepEqual([list.status, list.stderr], [1, 'openticket: 심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): run (broken_file)\n']);
+  assert.deepEqual(readdirSync(join(gone, '..')), []);
+  rmSync(join(dir, 'run'));
+  writeFileSync(join(dir, 'run'), '');
+  await assert.rejects(loadBoard(dir), { code: 'broken_file' });
+});
+
 test('티켓은 파일 이름 차례로 읽음(폴더를 읽는 차례는 기계마다 달라서): 티켓을 훑는 차례가 같음', async () => {
   const { dir } = await sampleBoard();
   for (const id of ['T-30', 'T-4', 'M-2']) writeFileSync(join(dir, 'tickets', `${id}.md`), `---\nid: ${id}\nlevel: task\ntitle: ${id}\nstatus: todo\norder: 1\n---\n`);
