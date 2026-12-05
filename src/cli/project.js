@@ -107,9 +107,10 @@ async function projectProblems(dir) {
   const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
   const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
   if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
-  // 200자를 넘거나 대괄호 · 역슬래시가 든 되돌리는 줄은 견주지 않고 짚음(견주는 셈이 글자 묶음 · 이스케이프를 모름)
+  // 200자를 넘거나 대괄호 · 역슬래시가 든 되돌리는 줄은 견주지 않고 짚음(견주는 셈이 글자 묶음 · 이스케이프를 모름).
+  // 소문자로 견줌(대소문자를 가리지 않는 git 설정에서는 대소문자만 다른 줄도 같은 것을 되돌림)
   const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || /[[\\]/.test(line)
-    || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target))));
+    || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1).toLowerCase(), target))));
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
   const unknown = unknownConfig(project);
   const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;

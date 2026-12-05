@@ -116,8 +116,11 @@ test('doctor: .gitignore 의 되돌리는 줄 견주기는 별표 · 물음표�
     return found.length > 0;
   };
   for (const line of [`!${'**'.repeat(30)}Z`, `!${'*?'.repeat(60)}Z`, `!${'*a'.repeat(60)}Z`, `!${'**/'.repeat(50)}Z`, `!${'?'.repeat(150)}`]) assert.equal(negated([line]), false, line.slice(0, 20));
-  // 보드 폴더의 것을 되돌리는 줄은 그대로 짚음: 폴더 · 그 안의 파일 · 글롭, 200자를 넘는 되돌리는 줄, 대괄호 · 역슬래시가 든 되돌리는 줄(견주지 않음)
-  for (const line of ['!run/', '!/run/origin.jsonl', '!*.json', '!**/run', '!r?n/', `!${'x'.repeat(201)}`, '!ru[n]/', '!\\run/', '!other[12]/']) assert.equal(negated([line]), true, line.slice(0, 20));
+  // 보드 폴더의 것을 되돌리는 줄은 그대로 짚음: 폴더 · 그 안의 파일 · 글롭, 200자를 넘는 되돌리는 줄, 대괄호 · 역슬래시가 든 되돌리는 줄(견주지 않음),
+  // 대소문자만 다른 줄(대소문자를 가리지 않는 git 설정에서는 같은 것을 되돌림)
+  for (const line of ['!run/', '!/run/origin.jsonl', '!*.json', '!**/run', '!r?n/', `!${'x'.repeat(201)}`, '!ru[n]/', '!\\run/', '!other[12]/', '!RUN/', '!Run/origin.jsonl', '!CONFIG.LOCAL.JSON']) {
+    assert.equal(negated([line]), true, line.slice(0, 20));
+  }
   assert.equal(negated(['!other/', '#!run/', '\\!run/']), false);
 });
 
