@@ -4,7 +4,7 @@ import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, 
 import { setLang } from '../web/i18n.js';
 import { boardOf } from '../src/core/cards.js';
 import { aboutOf } from '../src/core/people.js';
-import { ctx, sampleBoard } from './helpers.js';
+import { ctx, sampleBoard, QUOTE_MARKS } from './helpers.js';
 
 // 처음 쓰는 사람 이끌기(web/model.js): 맨 위 AI 연결 칩, 담당별의 대화 자리와 '연결하는 법', 보드의 처음 한 번 화면 안내,
 // 보드 답의 자리(place). 옛 서버는 place · sample 이 없음
@@ -178,12 +178,16 @@ test('보드 자리: 옛 서버(칸이 없음)는 없음. 꼴이 다른 값은 �
   assert.deepEqual(placeOf({ place: { board: 'openticket' } }), { project: '', folder: 'openticket', path: '' });
 });
 
-test('폴더 자리가 있는 글: 프로젝트 폴더 이름이 이름 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면(옛 서버 포함) 폴더가 빠진 글', () => {
+test('폴더 자리가 있는 글: 프로젝트 폴더 이름이 빈칸 없이 24자까지의 글자 · 숫자 · 점 · 밑줄 · 붙임표면 작은따옴표로 감싸 끼우고, 아니면(옛 서버 포함) 폴더가 빠진 글', () => {
   const at = project => ({ place: { project, board: 'openticket', path: `/Users/me/${project}/openticket` } });
   const start = ['board.start.ai.say', 'board.start.ai.sayFolder'];
   assert.equal(folderText(at('my-project'), start), "'my-project' 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.");
-  for (const board of [at('열두 자를 넘는 아주 긴 폴더 이름이에요'), at(' my-project'), at(''), { place: { board: 'openticket' } }, null]) {
-    assert.equal(folderText(board, start), 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.');
+  // 12자를 넘는 흔한 이름 · 한글 · 숫자 · 점 · 밑줄도 24자까지는 끼움
+  for (const name of ['my-awesome-project', '내_프로젝트.v2', 'a'.repeat(24)]) assert.ok(folderText(at(name), start).startsWith(`'${name}' 폴더에서`), name);
+  // 빈칸 · 25자 · 그 밖의 글자(따옴표 꼴 · 물결 · 괄호 · 안 보이는 한글 채움 글자 · 방향 글자 · 그림 글자)가 들면 폴더가 빠진 글
+  const others = ['열두 자를 넘는 아주 긴 폴더 이름이에요', 'my project', ' my-project', 'a'.repeat(25), "a' 말고 '~", '~', '$(id)', 'a;rm', '\u3164proj', 'proj\u202E', '\u{1F680}app'];
+  for (const board of [...others.map(at), ...QUOTE_MARKS.map(mark => at(`a${String.fromCodePoint(mark)}b`)), at(''), at(42), { place: { board: 'openticket' } }, null]) {
+    assert.equal(folderText(board, start), 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.', board?.place?.project);
   }
   // 같은 꼴의 글: 연결 창(듣는 AI 없음 · 서버와 끊김), 담당별의 연결하는 법, 보드 설정의 새 대화
   assert.deepEqual([
@@ -194,7 +198,9 @@ test('폴더 자리가 있는 글: 프로젝트 폴더 이름이 이름 꼴(한 
   setLang('en');
   try {
     assert.equal(folderText(at('my-project'), start), "Open Claude Code in the 'my-project' folder and say this line. The AI asks about roles first, then walks you through Getting started.");
-    assert.equal(folderText(at('a-folder-name-longer-than-twelve'), start), 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.');
+    assert.equal(folderText(at('my-awesome-project'), start), "Open Claude Code in the 'my-awesome-project' folder and say this line. The AI asks about roles first, then walks you through Getting started.");
+    assert.equal(folderText(at('a-folder-name-longer-than-twenty-four'), start), 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.');
+    assert.equal(folderText(at("x' or '~"), start), 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.');
   } finally {
     setLang('ko');
   }

@@ -12,7 +12,7 @@ import { fill } from '../src/i18n.js';
 import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
 import { moveTicket, createTicket, addComment } from '../src/core/tickets.js';
 import { boardOf } from '../src/core/cards.js';
-import { ctx, sampleBoard } from './helpers.js';
+import { ctx, sampleBoard, QUOTE_MARKS } from './helpers.js';
 
 // 화면의 상태 칸 도우미(web/model.js): 칸은 보드 답의 statuses(왼쪽부터, 칸마다 종류), 규칙은 칸 번호가 아니라 종류를 봄
 const FIVE = [
@@ -74,6 +74,25 @@ test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 이름 꼴(한
   try {
     assert.equal(addColumnText(board('To do'), keys), "add a card with + Add a card in the 'To do' column, then do it yourself or hand it to the AI. Roles are added in board settings.");
     assert.equal(addColumnText(board('A column name longer than twelve'), keys), 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.');
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('칸 이름에 따옴표 꼴 글자가 들면 끼우지 않음(글이 작은따옴표로 감싸 끼우므로), 따옴표가 아닌 문장 부호는 그대로', () => {
+  const board = name => ({ statuses: [{ id: 'todo', name, kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] });
+  const keys = ['board.start.self.text', 'board.start.self.textColumn'];
+  for (const mark of QUOTE_MARKS) {
+    const name = `할 일${String.fromCodePoint(mark)} 말고`;
+    assert.equal(addColumnLabel(board(name)), null, `U+${mark.toString(16)}`);
+    assert.equal(addColumnText(board(name), keys), "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.");
+  }
+  assert.equal(addColumnLabel(board("할 일' 말고 '삭제")), null);
+  // 따옴표가 아닌 문장 부호는 그대로 끼움
+  assert.deepEqual(['검토(1차)', 'Q&A', '할 일 · 급함'].map(name => addColumnLabel(board(name))), ['검토(1차)', 'Q&A', '할 일 · 급함']);
+  setLang('en');
+  try {
+    assert.equal(addColumnText(board("x' or 'Done"), keys), 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.');
   } finally {
     setLang('ko');
   }

@@ -71,7 +71,7 @@ function render() {
 
 /* 빈 보드 글: 놓을 카드가 없을 때만. 듣는 AI 가 있으면 대화창으로 이끄는 한 줄, 없으면 시작하는 길 둘
    (AI와 함께: 말할 한 줄과 복사 / 직접: 첫 시작 전 칸의 '+ 카드 만들기'로 만들어 내가 하거나 맡기기, 역할은 보드 설정으로. 칸 이름은 addColumnText).
-   폴더 이름은 보드 답의 자리(folderText: 이름 꼴일 때만, 옛 서버면 문장에서 빠짐) */
+   폴더 이름은 보드 답의 자리(folderText: 폴더 이름 꼴일 때만, 옛 서버면 문장에서 빠짐) */
 function renderStart() {
   start.hidden = cards().length > 0;
   if (start.hidden) return;

@@ -143,7 +143,7 @@ export default {
     'board.add.route.other': '다른 역할',
     'board.add.madeNotHanded': '{id} 카드는 만들었지만 맡기지 못했어요.',
     // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글).
-    // 직접의 글은 칸 이름을 끼울 수 있을 때(이름 꼴)만 그 이름이 든 글(textColumn), 아니면 칸 이름 없는 글
+    // 직접의 글은 칸 이름을 끼울 수 있을 때(이름 꼴이고 따옴표 꼴 글자가 없음)만 그 이름이 든 글(textColumn), 아니면 칸 이름 없는 글
     'board.start.listening': '아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.',
     'board.start.lead': '아직 카드가 없어요. 시작하는 길은 둘이에요.',
     'board.start.ai': 'AI와 함께:',

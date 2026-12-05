@@ -63,7 +63,7 @@ export function mountConnect(chip, { board, live }) {
     }).join('')}</ul>`;
   }
 
-  /* 상태의 글: 끊김 · 듣는 대화 없음(연결하는 한 줄) · 듣는 대화 있음 · 명령 · 주소. 폴더 이름은 보드 답의 자리(folderText: 이름 꼴일 때만, 옛 서버면 빠짐) */
+  /* 상태의 글: 끊김 · 듣는 대화 없음(연결하는 한 줄) · 듣는 대화 있음 · 명령 · 주소. 폴더 이름은 보드 답의 자리(folderText: 폴더 이름 꼴일 때만, 옛 서버면 빠짐) */
   function stateHtml(state, data) {
     if (state === 'offline') return `<p>${escapeHtml(folderText(data, ['connect.offline', 'connect.offline.folder']))}</p>`;
     if (state === 'none') {
