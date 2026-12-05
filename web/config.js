@@ -3,7 +3,7 @@
    주고받는 꼴은 PATCH /api/config 의 몸통(보낸 칸만 바꿈, dryRun 이면 쓰지 않고 답만)과 답, GET /api/config 의 답.
    보드에서 온 글(칸 · 단계 이름)은 shownName 으로 안 보이는 글자를 빼고, 부르는 쪽이 글로만 넣음. 화면 글은 언어 묶음(settings.*) */
 import { t, LANGS } from './i18n.js';
-import { ownEntry, shownName, statusesOf, timeLabel } from './model.js';
+import { ownEntry, personOf, shownName, statusesOf, timeLabel } from './model.js';
 import { nameLength, NAME_MAX, unseenIssue } from './roles.js';
 
 /* ── 값 읽기 ─────────────────────────────────────────── */
@@ -461,7 +461,8 @@ export const CHANGE_GROUPS = {
 
 /**
  * 기록의 설정 바꿈(config.changed)을 묶음마다 마지막 것으로 모음. 앞서 모은 것에 이어 모음(기록을 since 로 나눠 읽음).
- * @param {object} folded 앞서 모은 것(묶음 → {by, at, seq})
+ * 파일에 있던 기록(origin: 'file')은 그 표시를 옮겨 실음(changedByText 가 줄을 안 닮)
+ * @param {object} folded 앞서 모은 것(묶음 → {by, at, seq, origin?})
  * @param {object[]} events GET /api/events 의 답(차례 번호 차례)
  * @returns {object} 새로 모은 것
  */
@@ -471,7 +472,7 @@ export function foldChanges(folded, events) {
     const data = event?.type === 'config.changed' ? event.data : null;
     if (!data || typeof data !== 'object') continue;
     for (const [group, keys] of Object.entries(CHANGE_GROUPS)) {
-      if (keys.some(key => Object.hasOwn(data, key))) next[group] = { by: event.by ?? null, at: event.at, seq: event.seq };
+      if (keys.some(key => Object.hasOwn(data, key))) next[group] = { by: event.by ?? null, at: event.at, seq: event.seq, ...(event.origin === 'file' && { origin: 'file' }) };
     }
   }
   return next;
@@ -493,16 +494,17 @@ export function lastChanges(config, folded = {}) {
 }
 
 /**
- * 묶음 옆 한 줄: 사람이 아닌 참여자(AI 역할, 뺀 역할도)가 마지막으로 바꿨으면 "기획자가 바꿈 · 3분 전". 사람이 바꿨거나 누가 없으면 빈 글.
- * @param {{by?: string|null, at?: string}|undefined} change 그 묶음의 마지막 바꿈
- * @param {(id: string) => object} person 참여자(model.js 의 personOf)
+ * 묶음 옆 한 줄: 보드의 사람이 아닌 참여자(AI 역할, 뺀 역할도)가 마지막으로 바꿨으면 "기획자가 바꿈 · 3분 전". 사람이 바꿨거나 누가 없거나,
+ * 보드에 없는 참여자 번호거나, 파일에 있던 기록(origin: 'file', 이 컴퓨터의 화면 · 명령에서 받지 않은 것)이면 빈 글.
+ * @param {{by?: string|null, at?: string, origin?: string}|undefined} change 그 묶음의 마지막 바꿈
+ * @param {object[]} people 보드의 참여자(보드 답의 people)
  * @param {Date} [now=new Date()]
  * @returns {string}
  */
-export function changedByText(change, person, now = new Date()) {
+export function changedByText(change, people, now = new Date()) {
   const by = change?.by;
-  if (typeof by !== 'string' || !by || by === 'me') return '';
-  const who = person(by);
+  if (typeof by !== 'string' || !by || by === 'me' || change.origin === 'file' || !(Array.isArray(people) && people.some(p => p?.id === by))) return '';
+  const who = personOf(by, people);
   if (who.kind === 'human') return '';
   const time = timeLabel(change.at, now);
   return time ? t('settings.changedByTime', { name: who.name, time }) : t('settings.changedBy', { name: who.name });

@@ -10,7 +10,6 @@ import {
   localRows, blockedText, approveHelp, heldNote, confirmWrite, sendBase, CHANGE_GROUPS, foldChanges, lastChanges, changedByText,
 } from '../web/config.js';
 import { setLang } from '../web/i18n.js';
-import { personOf } from '../web/model.js';
 
 // 보드 설정 쪽의 새 구역(web/config.js): 칸 고치기의 규칙(서버 src/core/statuses.js 와 같은 표), 화면만 보는 이름 규칙, 새 칸 번호,
 // 고르는 상자의 선택지와 지금 값, 확인 창이 뜨는 조건과 글, 끝난 한 줄, 거절의 글, 주고받는 몸통의 꼴(규격의 PATCH /api/config)
@@ -370,17 +369,21 @@ test('누가 · 언제 바꿈: 묶음마다 마지막 설정 바꿈(lastChange �
   assert.deepEqual([fromServer.lang.by, fromServer.numbers.by, fromServer.statuses, fromServer.asks], ['web', 'plan', undefined, undefined]);
   assert.equal(lastChanges({ lang: 'ko' }, folded), folded);
   assert.equal(lastChanges(null, folded), folded);
-  // 한 줄: 사람이 아닌 참여자만(뺀 역할 · 설정에 없는 번호도 AI 로), 나 · 누가 없음은 빈 글. 때를 모르면 때 없이
+  // 한 줄: 보드의 사람이 아닌 참여자만(뺀 역할도), 나 · 누가 없음 · 보드에 없는 번호는 빈 글. 때를 모르면 때 없이
   const people = [{ id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: 'plan' }];
-  const person = id => personOf(id, people);
   const now = new Date('2026-12-03T11:05:00+09:00');
-  assert.equal(changedByText(folded.lang, person, now), '기획자가 바꿈 · 15분 전');
-  assert.equal(changedByText({ by: 'old', at: '2026-12-03T11:04:30+09:00' }, person, now), '옛 역할이 바꿈 · 방금');
-  assert.equal(changedByText({ by: 'server', at: 'x' }, person, now), 'server가 바꿈');
-  for (const change of [folded.statuses, folded.approveDone, { by: 'me', at: '2026-12-03T10:00:00+09:00' }, { by: '' }, undefined]) assert.equal(changedByText(change, person, now), '');
+  assert.equal(changedByText(folded.lang, people, now), '기획자가 바꿈 · 15분 전');
+  assert.equal(changedByText({ by: 'old', at: '2026-12-03T11:04:30+09:00' }, people, now), '옛 역할이 바꿈 · 방금');
+  for (const change of [folded.statuses, folded.approveDone, { by: 'me', at: '2026-12-03T10:00:00+09:00' }, { by: '' }, undefined, { by: 'server', at: 'x' }]) {
+    assert.equal(changedByText(change, people, now), '');
+  }
+  // 파일에 있던 기록(origin: 'file')은 줄이 없음: 설정 답의 lastChange 도, 기록에서 모은 것도(모을 때 origin 을 옮겨 실음)
+  assert.equal(changedByText({ by: 'plan', at: '2026-12-03T11:00:00+09:00', origin: 'file' }, people, now), '');
+  const fromFile = foldChanges({}, [{ ...changed(7, 'plan', { lang: ['en', 'ko'] }), origin: 'file' }]);
+  assert.deepEqual([fromFile.lang.origin, changedByText(fromFile.lang, people, now)], ['file', '']);
   setLang('en');
   try {
-    assert.equal(changedByText(folded.lang, person, now), 'Changed by 기획자 · 15 min ago');
+    assert.equal(changedByText(folded.lang, people, now), 'Changed by 기획자 · 15 min ago');
   } finally {
     setLang('ko');
   }

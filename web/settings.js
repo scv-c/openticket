@@ -486,11 +486,11 @@ function renderWake() {
   }
 }
 
-/* 설정 묶음 옆 한 줄(가장 조용하게: 12px 보조 글자): 사람이 아닌 참여자가 마지막으로 바꾼 묶음에만 "기획자가 바꿈 · 3분 전".
+/* 설정 묶음 옆 한 줄(가장 조용하게: 12px 보조 글자): 보드의 사람이 아닌 참여자가 마지막으로 바꾼 묶음에만 "기획자가 바꿈 · 3분 전"(파일에 있던 기록은 빼고).
    마지막 바꿈은 GET /api/config 의 lastChange, 없으면 기록에서 모은 것(config.js 의 lastChanges) */
 function renderChangedBy() {
   const changes = lastChanges(state.config, state.changes);
-  for (const line of el.by) line.textContent = changedByText(ownEntry(changes, line.dataset.by), person);
+  for (const line of el.by) line.textContent = changedByText(ownEntry(changes, line.dataset.by), state.data?.people);
 }
 
 /* 이 컴퓨터의 설정(보기만): 정해진 낱말과 있다 · 없다(첫 줄 아래에 파일과 다를 때의 한 줄), 바꾸는 법의 폴더 */
