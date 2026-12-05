@@ -5,6 +5,7 @@ import { checkConfirm, checkDate, planDates, requireConfirm } from './dates.js';
 import { isDay, isTicketId, isWord } from './forms.js';
 import { checkPeople } from './people.js';
 import { addressedTo, pendingAsks } from './requests.js';
+import { checkSprint, sprintProblem } from './sprints.js';
 import { APPROVE_MODES, approveMode, checkStatuses, findStatus, firstOf, kindOf } from './statuses.js';
 import { lineText } from './text.js';
 
@@ -13,8 +14,8 @@ import { lineText } from './text.js';
 // ctx 는 한 일의 자리: by 참여자(서버가 한 일은 null), via preview · browser · cli · file · server, session 대화 번호, at 시각(localStamp)
 // SPEC: 이 도구가 읽고 쓰는 판(규격 Ⅶ). 판 1 보드도 그대로 읽고 씀. 기본과 다른 칸을 저장한 보드가 판 2
 export const SPEC = 2;
-const EDITABLE = ['title', 'summary', 'owner', 'parent', 'start', 'due', 'overview', 'steps', 'checks', 'progress', 'blocked'];
-const CREATABLE = ['level', 'title', 'parent', 'owner', 'start', 'due'];
+const EDITABLE = ['title', 'summary', 'owner', 'parent', 'start', 'due', 'overview', 'steps', 'checks', 'progress', 'blocked', 'sprint'];
+const CREATABLE = ['level', 'title', 'parent', 'owner', 'start', 'due', 'sprint'];
 
 // 단계 설정 검사: 4~7개, 단계마다 한 낱말 번호와 글 이름, 첫째 milestone, 끝 task. 틀리면 까닭 한 줄
 export function checkLevels(levels) {
@@ -35,7 +36,8 @@ const between = (value, low, high) => Number.isInteger(value) && value >= low &&
 /**
  * 설정 칸마다의 검사(규격 Ⅳ-1), 칸 이름 → (기본값을 채운 설정) → 틀리면 까닭 한 줄, 맞으면 null. 차례가 곧 검사 차례(확인 방식은 상태 칸 뒤).
  * 파일을 읽을 때(store/board.js 의 readConfigFile)는 틀린 칸만 기본값으로 읽고, checkConfig 는 처음 걸린 까닭을 돌려줌.
- * 값의 크기: 손을 멈춘 뒤 깨우는 시간 0~60000ms, 자동 점검 0~1000000건마다(0 은 끔), 내용 하나의 한도 1B~64MB
+ * 값의 크기: 손을 멈춘 뒤 깨우는 시간 0~60000ms, 자동 점검 0~1000000건마다(0 은 끔), 내용 하나의 한도 1B~64MB.
+ * 스프린트는 칸이 없거나 null 이면 스프린트 없음(core/sprints.js 의 sprintProblem)
  */
 export const CONFIG_CHECKS = {
   spec: (config) => (between(config.spec, 1, 1000) ? null : t('config.check.spec')),
@@ -51,6 +53,7 @@ export const CONFIG_CHECKS = {
   check: (config) => (between(config.check?.everyEdits, 0, 1_000_000) ? null : t('config.check.everyEdits')),
   content: (config) => (between(config.content?.maxBytes, 1, 64 * 1024 * 1024) ? null : t('config.check.maxBytes')),
   wake: (config) => (between(config.wake?.debounceMs, 0, 60_000) ? null : t('config.check.debounce')),
+  sprints: (config) => (config.sprints == null ? null : sprintProblem(config.sprints)?.message ?? null),
 };
 
 /**
@@ -158,6 +161,7 @@ const FIELDS = {
     }
     return value.map((check) => ({ ...check, text: check.text.trim(), images: check.images ?? [] }));
   },
+  sprint: (state, ticket, value) => checkSprint(state, ticket.level, value),
 };
 
 /**
@@ -190,8 +194,9 @@ export function checkTextSize(body, maxBytes) {
 
 /**
  * 만들기. 번호는 nextId, 상태는 첫 시작 전 칸, 순서는 그 칸의 맨 아래. 하위로 만들면 상위의 날짜가 따라 늘 수 있음.
+ * 스프린트는 받은 것만(서버는 날짜로 고르지 않음: 화면은 고른 스프린트, 명령 new 는 오늘이 든 스프린트를 실어 보냄). 없으면 칸도 없음(파일에서 읽은 티켓과 같게)
  * @param {object} state 보드 한 판
- * @param {{level: string, title: string, parent?: string|null, owner?: string|null, start?: string|null, due?: string|null, confirm?: string[]}} input 몸통
+ * @param {{level: string, title: string, parent?: string|null, owner?: string|null, start?: string|null, due?: string|null, sprint?: string|null, confirm?: string[]}} input 몸통
  * @param {object} ctx 한 일의 자리
  * @returns {{ticket: object, tickets: object[], events: object[], changes: object[]}} tickets 는 쓸 것(새 티켓 + 날짜가 함께 바뀐 상위)
  */
@@ -202,12 +207,13 @@ export function createTicket(state, input, ctx) {
   if (!isLine(title)) bad('title', t('err.field.title'));
   if (owner !== null && !isPerson(state, owner)) bad('owner', t('err.person.missing', { id: owner }));
   checkParent(state, level, parent);
+  const sprint = checkSprint(state, level, input.sprint);
   const id = nextId(state, level);
   // 새 티켓은 첫 시작 전 칸으로
   const status = firstOf(state.config, 'todo');
   const ticket = {
     id, level, title: title.trim(), status, owner, parent, order: endOrder(state, status),
-    start: checkDate('start', start), due: checkDate('due', due), createdAt: ctx.at, createdBy: ctx.by, doneAt: null, archivedAt: null,
+    start: checkDate('start', start), due: checkDate('due', due), ...(sprint && { sprint }), createdAt: ctx.at, createdBy: ctx.by, doneAt: null, archivedAt: null,
     summary: null, summaryBy: null, summaryAt: null,
     overview: null, steps: [], progress: null, blocked: null, checks: [], decision: null, images: [],
   };
@@ -238,7 +244,9 @@ export function updateTicket(state, id, patch, ctx) {
   for (const field of EDITABLE) {
     if (!(field in patch)) continue;
     const value = FIELDS[field](state, ticket, patch[field], ctx.at);
-    if (JSON.stringify(value) !== JSON.stringify(ticket[field])) changed[field] = value;
+    // 스프린트는 칸이 없는 티켓(파일에 안 적힘)과 null 이 같음: 없는 것을 빼도 바뀐 것 없음
+    const was = field === 'sprint' ? ticket.sprint ?? null : ticket[field];
+    if (JSON.stringify(value) !== JSON.stringify(was)) changed[field] = value;
   }
   const wasArchived = ticket.archivedAt ?? null;
   const archivedAt = 'archived' in patch ? (patch.archived ? wasArchived ?? ctx.at : null) : wasArchived;

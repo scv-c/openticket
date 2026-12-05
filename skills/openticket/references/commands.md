@@ -2,7 +2,7 @@
 
 공통 옵션: `--as <참여자>`(쓰는 명령에 붙임), `--json`(한 줄 JSON), `--board <보드 폴더>`(기본: 지금 폴더에서 위로 `openticket/` 를 찾음). 쓰는 명령은 모두 `--confirm <알림 종류>` 를 받는다(여럿이면 되풀이). 종료 코드: 0 성공, 1 실패, 2 명령을 잘못 씀, 3 확인이 필요함.
 
-서버가 꺼져 있어도 읽기(`list`, `show`, `turn`, `draw`, `events`, `doctor`, `config`)와 쓰기는 파일로 바로 된다. `url`, `point`, `wait`, `watch` 는 서버가 있어야 된다.
+서버가 꺼져 있어도 읽기(`list`, `show`, `turn`, `draw`, `events`, `doctor`, `config`, `sprint`)와 쓰기는 파일로 바로 된다. `url`, `point`, `wait`, `watch` 는 서버가 있어야 된다.
 
 글은 보드의 언어(`config --lang`, `ko` · `en`)로 찍힌다. 아래 출력 예는 한국어 보드의 것이다. 영어 보드에서도 줄머리(`openticket #` · `openticket wait:` · `openticket role:` · `openticket file:` · `Open ticket:`), 깨운 줄의 앞 다섯 토막, 댓글 끝의 `(ask: …)` · `(note: …)`, 오류 끝 괄호의 코드, `--json` 의 칸은 같다(SKILL.md 0장).
 
@@ -52,12 +52,35 @@
 | 위 바꾸기에 `--dry-run` | 쓰지 않고 첫 줄만 `바꿀 것(아직 안 바꿈): 묻기 cascadeDates off → ask, 한도 512KB → 64KB` 인 같은 답. 한도를 줄이면 `한도를 넘는 파일 1개(지우거나 줄이지 않음)`. 서버가 꺼져 있어도 같은 셈 |
 
 - 바꾸는 옵션은 한 번에 여럿 붙여도 되고, 한 번에 다 쓰거나 아무것도 안 씀. 먼저 묻기 넷은 `ask` · `off` 만(파일에 적힌 `notify` 는 지금 도는 대로 읽음)
-- `--from` 의 JSON: `{lang, statuses, moves, levels, notices, wake, check, content}` 가운데 바꿀 칸만. `statuses` 는 칸 목록 통째로(`[{id, name, kind}]`, 왼쪽부터), `moves` 는 `{빼는 칸: 옮길 칸}`, `levels` 는 단계 목록 통째로(`[{id, name}]`. 번호 · 차례 · 수는 그대로, 이름만 1~12자 한 줄로 겹치지 않게), `notices` 는 `approveDone` 과 먼저 묻기 넷 가운데, `wake` 는 `{debounceMs}`, `check` 는 `{everyEdits}`, `content` 는 `{maxBytes}`. 같은 칸을 옵션으로도 주면 옵션이 이김
-- 바꾼 답의 `--json`: `{spec, lang, levels, statuses, notices, wake, check, content, changed, moved, done, held}`. `changed` 는 바뀐 칸마다 `[전, 후]`(`lang` · `statuses` · `approveDone` · `levels` · `people`(언어를 바꾸며 함께 바뀐 이름) · 먼저 묻기 넷 · `debounceMs` · `everyEdits` · `maxBytes`), `moved` 는 `[{id, from, to, archived?}]`, `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`. `--dry-run` 이면 `"dryRun":true`, 한도를 줄이면 `tooLarge`(넘을 파일 수)
+- `--from` 의 JSON: `{lang, statuses, moves, levels, notices, wake, check, content, sprints}` 가운데 바꿀 칸만. `statuses` 는 칸 목록 통째로(`[{id, name, kind}]`, 왼쪽부터), `moves` 는 `{빼는 칸: 옮길 칸}`, `levels` 는 단계 목록 통째로(`[{id, name}]`. 번호 · 차례 · 수는 그대로, 이름만 1~12자 한 줄로 겹치지 않게), `notices` 는 `approveDone` 과 먼저 묻기 넷 가운데, `wake` 는 `{debounceMs}`, `check` 는 `{everyEdits}`, `content` 는 `{maxBytes}`, `sprints` 는 스프린트 목록 통째로(`[{id, name, start, due}]`, 새 스프린트는 `id` 없이. 하나씩 바꾸기는 아래 `sprint`). 같은 칸을 옵션으로도 주면 옵션이 이김
+- 바꾼 답의 `--json`: `{spec, lang, levels, statuses, notices, wake, check, content, sprints, changed, moved, done, held, cleared}`. `changed` 는 바뀐 칸마다 `[전, 후]`(`lang` · `statuses` · `approveDone` · `levels` · `people`(언어를 바꾸며 함께 바뀐 이름) · 먼저 묻기 넷 · `debounceMs` · `everyEdits` · `maxBytes` · `sprints`), `moved` 는 `[{id, from, to, archived?}]`, `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`, `cleared` 는 빼는 스프린트에서 스프린트 없는 일로 돌린 카드 `[{id, from}]`(`from` 은 뺀 스프린트의 번호). `--dry-run` 이면 `"dryRun":true`, 한도를 줄이면 `tooLarge`(넘을 파일 수)
 - 바뀐 것이 없으면 `바뀐 것 없음` 과 지금 칸 · 확인 방식 두 줄
 - 틀리면 아무것도 안 바꾸고 `invalid_field` 와 까닭(`--json` 은 `details.field` · `details.reason`): `상태 칸은 3~7개여야 함(지금 2개)`, `칸 번호 review은(는) 종류 이름이라 종류도 review이어야 함`, `사람 확인(review) 칸이 없으면 notices.approveDone은 notify나 off여야 함`, `빠지는 칸의 티켓을 옮길 곳이 없음: review. moves로 {"review": "<칸 번호>"}`, `notices.approveDone은 ask, notify, off 가운데 하나`, `notices.rejectReason은 ask, off 가운데 하나`, `lang은 ko, en 가운데 하나`, `wake.debounceMs는 0~60000의 정수`, `단계는 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 12자 안의 한 줄로 겹치지 않게`, `wake는 객체여야 함`, `모르는 칸: llmCommand`(이 컴퓨터의 설정 `config.local.json` 의 칸은 이 명령 · 화면으로 못 바꿈)
 - 참여자는 이 명령으로 못 바꿈(`모르는 칸: people`). 아래 `people` 로
 - 바꾸면 기록 `config.changed` 하나(깨운 줄과 같은 토막, [events.md](events.md)). 아무도 안 깨우고, 듣는 대화 모두에 다음에 깰 때 맥락으로 감. 점검을 켜거나 켠 채 주기 · 한도를 바꾸면 바로 한 번 점검함
+
+## 스프린트: 보기 · 더하기 · 고치기 · 빼기
+
+스프린트는 설정에 든 기간 묶음(`sprints`)이다. 마일스톤 › … › task 의 나무(무엇)와 따로 '언제'를 묶고, task 만 든다. 언제 바꾸고 무엇을 먼저 묻는지는 [config.md](config.md) 의 '스프린트'.
+
+| 명령 | 출력 예 |
+|---|---|
+| `openticket sprint` | 시작 차례로 한 줄씩: `s1 1주차 2026-11-27 ~ 2026-12-03` · `s2 2주차 2026-12-04 ~ 2026-12-10 · 지금` · `s3 3주차 2026-12-11 ~ 2026-12-17`. 오늘(이 컴퓨터의 날짜)이 든 스프린트에 `· 지금`, 스프린트가 없으면 `(스프린트 없음)`. `--json` 은 `{sprints: [{id, name, start, due}], current}`(`current` 는 오늘이 든 스프린트의 번호, 없으면 `null`). `config` 와 `config --json` 에는 안 나옴 |
+| `openticket sprint add <이름> --start <날짜> --due <날짜>` | `설정 바꿈: 스프린트 더함 3주차(s3) 12-11 ~ 12-17`. 번호는 명령이 매김(`s` 와 수, 뺀 번호도 다시 쓰지 않음) |
+| `openticket sprint set <번호> [--name <이름>] [--start <날짜>] [--due <날짜>]` | `설정 바꿈: 스프린트 고침 3주차(s3) 12-11 ~ 12-18`(바뀐 뒤의 값). 같은 값이면 `바뀐 것 없음` |
+| `openticket sprint remove <번호>` | `설정 바꿈: 스프린트 뺌 3주차(s3)`. 든 카드가 있었으면 둘째 줄 `스프린트 없는 일로 돌린 티켓 3장: T-3, T-4, T-5`(그 카드들의 스프린트 칸을 지움) |
+| 위 바꾸기에 `--dry-run` | 쓰지 않고 첫 줄이 `바꿀 것(아직 안 바꿈): 스프린트 뺌 3주차(s3)` 인 같은 답. 빼기의 둘째 줄은 `스프린트 없는 일로 돌릴 티켓 3장: T-3, T-4, T-5`(뺀 뒤의 답은 `돌린`) |
+
+- 날짜는 `YYYY-MM-DD` 이고 끝 날도 든다. 이름은 12자 안의 한 줄이고, 빈칸이 든 이름은 따옴표로 묶는다(`--name 셋째 주` 처럼 안 묶으면 `셋째(s3)` 로 바뀜)
+- 바꾸는 명령의 `--json` 은 위 '설정'의 바꾼 답과 같다(`sprints`, `changed.sprints`, `cleared`)
+- 틀리면 아무것도 안 바꾸고 까닭 한 줄(종료 1, `--json` 은 `details.reason`):
+  - 기간이 겹침(`sprint_overlap`. 앞 스프린트의 끝 날에 다음이 시작해도 겹침): `openticket: 스프린트 기간이 겹침: 3주차(s3) 2026-12-11 ~ 2026-12-17 · 4주차 2026-12-17 ~ 2026-12-23 (invalid_field)`. 앞 스프린트를 늘리려면 뒤 스프린트를 먼저 미룬다(`sprint set s3 --start 2026-12-12` 뒤에 `sprint set s2 --due 2026-12-11`)
+  - 시작이 끝보다 늦음(`sprint_dates`): `openticket: 스프린트의 시작(2026-12-24)이 끝(2026-12-18)보다 늦음 (invalid_field)`
+  - 이름(`sprint_name`): `openticket: 스프린트 이름은 12자 안의 한 줄(안 보이는 글자 없이) (invalid_field)`
+  - 없는 번호: `openticket: 없는 스프린트: s9 (not_found)`
+- 카드는 `new` · `set` 의 `--sprint <번호|none>`, 거르기는 `list --sprint <번호|none>`(아래 '읽기' · '쓰기'). `import` 로 들여온 task 는 스프린트 없이 들어온다
+- 바꾸면 기록 `config.changed` 하나(`설정 바꿈: 스프린트 뺌 3주차(s3)`, 아무도 안 깨움). 빼기로 돌린 카드는 카드마다 `ticket.updated`(`… 스프린트 고침`)도 남는다([events.md](events.md) 의 '스프린트가 걸린 줄')
+- 파일을 손으로 고쳐 없는 스프린트를 가리키게 된 카드는 `show` 에 번호만(`· 스프린트 s7`) 보이고, 점검이 짚는다: `- tickets/T-7.md: 없는 스프린트: s7 [invalid_field]`
 
 ## 역할: 보기 · 더하기 · 이름 바꾸기 · 맡기기 · 역할 정의 · 하는 일 · 빼기
 
@@ -80,19 +103,19 @@
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket list [--status --owner --level --parent] [--archived]` | `T-12 [진행 중] 로그인 화면 기획 · plan · 2/5 · M-1 › T-1 › T-10 · 안 읽은 댓글 1`. `--status` 는 칸 번호나 종류 이름(그 종류의 칸 모두), `[ ]` 안은 칸 이름 |
-| `openticket show <id>` | 제목, 단계 · 상태 · 담당 · 상위 · 기간, 요약, 개요, 작업 순서, 진행, 막힌 점, 확인, 정하실 것, 그림, 하위, 댓글(`#4 plan → me (물음) <시각>`). 파일에 있던 댓글이 있으면 끝에 `openticket file: 이 가운데 파일에 있던 댓글 1건(#1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님`(`--json` 은 그 댓글에 `origin: "file"`) 티켓 · 댓글 파일이 깨졌으면 끝에 `openticket file: 깨진 파일 tickets/T-3.md · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor`(`--json` 은 `brokenFile`). |
-| `openticket turn [--all]` | `답하기 T-12:c5 me: 버튼 글만 줄여 주세요` · 없으면 `지금은 내 차례가 없어요`. 맡은 역할 앞의 것도 나오고 줄 끝에 그 역할: `답하기 T-2:c1 me → qa: 어디부터 볼까요?`(답은 `--as qa`). 뺀 역할 앞에 있던 것은 넘겨받은 역할의 차례. `--json` 은 요청마다 `{id, kind, ticket, by, to, ask, state, …}`, `kind` 는 `answer` 답하기 · `choose` 고르기 · `approve` 승인 · `fyi` 참고. 파일에 있던 댓글의 답하기 · 참고는 차례로 치지 않고 끝에 `openticket file: 파일에 있던 댓글 1건(T-1:c1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-1`(티켓이 여럿이면 `보기: openticket show T-1 · openticket show T-2`). `--json` 은 맨 위 칸 `fromFile` 에 그 요청 번호들(없으면 칸이 없음) 깨진 티켓 · 댓글 파일이 있으면 끝에 `openticket file: 깨진 파일 1개(tickets/T-2.md) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor`(`--json` 은 맨 위 칸 `brokenFiles`). |
+| `openticket list [--status --owner --level --parent --sprint] [--archived]` | `T-12 [진행 중] 로그인 화면 기획 · plan · 2/5 · M-1 › T-1 › T-10 · 안 읽은 댓글 1`. `--status` 는 칸 번호나 종류 이름(그 종류의 칸 모두), `[ ]` 안은 칸 이름. 스프린트에 든 티켓은 `· 스프린트 2주차(s2)` 토막이 붙음: `T-2 [할 일] 로그인 화면 기획 · plan · 0/0 · T-1 · 스프린트 2주차(s2)`. `--sprint` 는 스프린트 번호(없는 번호는 `openticket: 없는 스프린트: s9 (invalid_field)`), `none` 이면 스프린트 없는 일. `none` 에는 task 가 아닌 단계도 나오니 미룬 task 만 보려면 `--level task --sprint none` |
+| `openticket show <id>` | 제목, 단계 · 상태 · 담당 · 상위 · 기간(스프린트에 든 티켓은 이 줄에 `· 스프린트 2주차(s2)`: `task · 할 일 · 담당 plan · 상위 T-1 · 스프린트 2주차(s2)`), 요약, 개요, 작업 순서, 진행, 막힌 점, 확인, 정하실 것, 그림, 하위, 댓글(`#4 plan → me (물음) <시각>`). 파일에 있던 댓글이 있으면 끝에 `openticket file: 이 가운데 파일에 있던 댓글 1건(#1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님`(`--json` 은 그 댓글에 `origin: "file"`) 티켓 · 댓글 파일이 깨졌으면 끝에 `openticket file: 깨진 파일 tickets/T-3.md · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor`(`--json` 은 `brokenFile`). |
+| `openticket turn [--all]` | `답하기 T-12:c5 me: 버튼 글만 줄여 주세요` · 없으면 `지금은 내 차례가 없어요`. 맡은 역할 앞의 것도 나오고 줄 끝에 그 역할: `답하기 T-2:c1 me → qa: 어디부터 볼까요?`(답은 `--as qa`). 뺀 역할 앞에 있던 것은 넘겨받은 역할의 차례. `--json` 은 요청마다 `{id, kind, ticket, by, to, ask, state, …}`, `kind` 는 `answer` 답하기 · `choose` 고르기(`T-12:decision`) · `approve` 승인(`T-15:review`) · `fyi` 참고(읽기만). 파일에 있던 댓글의 답하기 · 참고는 차례로 치지 않고 끝에 `openticket file: 파일에 있던 댓글 1건(T-1:c1) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-1`(티켓이 여럿이면 `보기: openticket show T-1 · openticket show T-2`). `--json` 은 맨 위 칸 `fromFile` 에 그 요청 번호들(없으면 칸이 없음) 깨진 티켓 · 댓글 파일이 있으면 끝에 `openticket file: 깨진 파일 1개(tickets/T-2.md) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor`(`--json` 은 맨 위 칸 `brokenFiles`). |
 | `openticket events [--since <n>] [--ticket <id>]` | 깨우는 줄과 같은 모양의 기록. 파일에 있던 기록도 그대로 찍고 끝에 `openticket file: 이 가운데 파일에 있던 기록 2건(#1 · #2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님`. `--json` 은 그 봉투에 `origin: "file"`(이 컴퓨터에서 받은 것은 칸 없음). 정해진 꼴이 아닌 토막은 `-`: `openticket #6 - T-1 -@- :: …` |
-| `openticket point` | `me: T-12 (2026-12-03T11:04:40+09:00)` 처럼 참여자마다 한 줄 |
+| `openticket point` | `me: T-12 (2026-12-03T11:04:40+09:00)` · `server: T-15 (2026-12-03T10:58:00+09:00)` 처럼 참여자마다 한 줄(읽는 법은 SKILL.md 4장) |
 | `openticket draw board\|gantt\|turn\|ticket <id> --format html\|md\|text` | 그 모양 그대로 하나(html 은 `<div class="ot-draw" …>` 조각). `turn` 은 `turn` 명령처럼 파일에 있던 댓글의 요청을 빼고 끝에 같은 `openticket file:` 줄(md 는 빈 줄 뒤, html 은 `<p class="muted">`), `ticket` 은 파일에 있던 댓글의 머리 끝에 `  [파일에 있던 글]`(html 은 딱지): `  #1 나 → 디자인 · 물음 · 12-01 09:00  [파일에 있던 글]` |
 
 ## 쓰기
 
 | 명령 | 출력 예 |
 |---|---|
-| `openticket new <level> "<제목>" [--parent --owner --start --due]` | `T-16 만듦: <제목>` |
-| `openticket set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` | `T-12 고침: 로그인 화면 기획 · 함께 바뀜: T-10, T-1 마감 12-10 → 12-11` |
+| `openticket new <level> "<제목>" [--parent --owner --start --due --sprint]` | `T-16 만듦: <제목>`. task 는 `--sprint` 가 없으면 오늘이 든 스프린트로 들어가고 답 끝에 그 스프린트가 붙음: `T-2 만듦: 로그인 화면 기획 · 스프린트 2주차(s2)`(오늘이 든 스프린트가 없으면 스프린트 없이). 날짜로는 고르지 않음(`--due 2026-12-16` 을 줘도 오늘의 스프린트). 다른 스프린트는 `--sprint s3`, 스프린트 없는 일은 `--sprint none`. task 가 아닌 단계는 스프린트 없이 만들어지고, `--sprint` 를 주면 `openticket: 스프린트에는 task 만 넣음 (invalid_field)`. 없는 번호는 `openticket: 없는 스프린트: s9 (invalid_field)` |
+| `openticket set <id> [--title --summary --owner --parent --start --due --sprint <번호 또는 none> --archived \| --no-archived] [--from <JSON 파일 또는 ->]` | `T-12 고침: 로그인 화면 기획 · 함께 바뀜: T-10, T-1 마감 12-10 → 12-11`. 스프린트를 고치면(`--sprint`, `--from` 의 `sprint`) 답 끝에 든 곳이 붙음: `T-4 고침: 결제 화면 문구 · 스프린트 3주차(s3)`, 뺐으면 `T-1 고침: 로그인 화면 기획 · 스프린트 없음`. 거절은 `new` 와 같음 |
 | `openticket move <id> <칸 번호 또는 종류 이름> [--reason "<글>"]` | `T-13 → 진행 중`. 일을 올리면(`done`) 둘째 토막이 붙음: `T-13 → 끝남(자동). 확인한 것 1건 · 그림 1장` · `T-12 → 확인 필요. 기다리는 것: 고르기 T-12:decision, 답하기 T-12:c4` · `T-11 → 확인 필요. 사람의 승인을 기다림`(SKILL.md 9장). `--json` 은 `{ticket, auto?, held?}`: 자동으로 끝났으면 `"auto":true`, 머물렀으면 `"held":[{"id":"T-12:decision","kind":"choose"}, …]`, 사람의 승인을 기다리면 둘 다 없음. 칸 이름이나 그 보드에 없는 종류는 `openticket: 없는 상태: 검수 (invalid_field)` |
 | `openticket step <id> add "<글>"` · `done <n>` · `undo <n>` | `T-13 작업 순서 1/5` |
 | `openticket check <id> "<글>" [--image <n>]… [--unverified]` | `T-13 확인한 것 2 · 못 한 것 1` |
@@ -103,7 +126,7 @@
 | `openticket answer <id> <물음 번호> "<사람이 한 말>"` | `T-12 댓글 #6: #4 에 me 의 답을 옮겨 적음`. 물음 번호는 `4` · `#4` · `c4` · `T-12:c4` 모두 받음. 알림 댓글이나 없는 번호는 `openticket: 없는 물음: #4 (invalid_field)`, 사람에게 온 물음이 아니면 `사람에게 온 물음이 아님: #4` |
 | `openticket point <id>` | 가리키기 전체(위와 같은 모양) |
 
-- `set --from` 의 JSON 칸: `title`, `summary`, `owner`, `parent`, `start`, `due`, `overview`(`{what, why, scope}`), `steps`(`[{text, done}]`, 통째로 바꿈), `checks`(`[{text, verified, images}]`, 통째로 바꿈), `progress`, `blocked`(글 또는 null), `archived`, `dryRun`
+- `set --from` 의 JSON 칸: `title`, `summary`, `owner`, `parent`, `start`, `due`, `sprint`(번호, 스프린트에서 빼면 `null`), `overview`(`{what, why, scope}`), `steps`(`[{text, done}]`, 통째로 바꿈), `checks`(`[{text, verified, images}]`, 통째로 바꿈), `progress`, `blocked`(글 또는 null), `archived`, `dryRun`
 - `ask --from` 의 JSON: `{ask, note, options: [{key, name, what, risk, recommended}]}`. 선택지는 둘 이상, `key` 는 A~Z 한 글자
 
 ## 듣기

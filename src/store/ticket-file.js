@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 
 // 티켓 파일 문법(규격 Ⅳ-3): `---` 사이의 머리 칸 + `## <칸>` 절. 모르는 머리 칸은 티켓의 칸으로,
 // 모르는 절은 UNKNOWN 에 글 그대로 두었다가 다시 씀(JSON 에는 안 나감)
-const HEAD = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'start', 'due', 'createdAt', 'createdBy',
+const HEAD = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'start', 'due', 'sprint', 'createdAt', 'createdBy',
   'doneAt', 'archivedAt', 'summary', 'summaryBy', 'summaryAt'];
 // 값의 꼴(규격 Ⅳ-3): 머리 칸과 꼬리 칸마다 [맞는지, 틀렸을 때의 글(언어 묶음의 열쇠, 칸 이름이 {key})]. null 이거나 없는 칸은 보지 않음(빠진 칸은 점검이 짚음)
 const isText = (value) => typeof value === 'string';
@@ -17,7 +17,7 @@ const COUNT = [isCount, 'err.form.count'];
 const BOOLEAN = [(v) => typeof v === 'boolean', 'err.form.boolean'];
 const FORMS = {
   id: [isTicketId, 'err.form.ticketId'], level: WORD, title: [isLine, 'err.form.line'], status: WORD, owner: WORD,
-  parent: [isTicketId, 'err.form.ticketId'], order: [Number.isFinite, 'err.form.number'], start: DAY, due: DAY,
+  parent: [isTicketId, 'err.form.ticketId'], order: [Number.isFinite, 'err.form.number'], start: DAY, due: DAY, sprint: WORD,
   createdAt: STAMP, createdBy: WORD, doneAt: STAMP, archivedAt: STAMP, summary: TEXT, summaryBy: WORD, summaryAt: STAMP,
 };
 const STEP = { doneAt: DAY, waitsForDecision: BOOLEAN };

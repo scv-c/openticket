@@ -12,7 +12,7 @@
 ```
 내 프로젝트/
 └─ openticket/              보드 폴더 하나에 다 모임
-   ├─ config.json           보드 설정: 단계 이름, 상태 칸, 참여자, 중요한 알림을 물을지, 끝난 일의 확인 방식
+   ├─ config.json           보드 설정: 단계 이름, 상태 칸, 참여자, 중요한 알림을 물을지, 끝난 일의 확인 방식, 스프린트
    ├─ config.local.json     이 컴퓨터에서만 쓰는 설정: 기본으로 받을 AI 대화 (git 에 안 올림)
    ├─ events.jsonl          기록: 누가 언제 무엇을 했나, 한 줄에 한 건
    ├─ tickets/
@@ -88,7 +88,8 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   "notices": { "cascadeDates": "ask", "shrinkOutside": "ask", "rejectReason": "ask", "evidenceForReview": "ask", "approveDone": "notify" },
   "wake": { "debounceMs": 3000 },
   "check": { "everyEdits": 10 },
-  "content": { "maxBytes": 1048576 } }
+  "content": { "maxBytes": 1048576 },
+  "sprints": [{ "id": "s1", "name": "1주차", "start": "2026-11-27", "due": "2026-12-03" }, { "id": "s2", "name": "2주차", "start": "2026-12-04", "due": "2026-12-10" }] }
 ```
 - `levels[]`: 위에서 아래 차례. 첫째 `milestone`, 끝 `task`, 4~7개(마일스톤 1 + 기본 3 + 더하기 3). `name` 은 화면 글
   - 명령 `config --from` · 화면(보드 설정)은 이름만 바꿈: 번호 · 차례 · 수는 그대로, 이름은 앞뒤 빈칸을 뺀 1~12자 한 줄(역할 이름과 같은 셈), 단계끼리 겹치지 않음. 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자(역할의 `about` 에 못 쓰는 글자와 같은 목록)가 든 이름은 안 받음(그런 글자만으로 된 이름은 빈 이름)
@@ -105,13 +106,20 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - 두 칸은 받을 때 고침: 하는 일은 앞뒤 빈칸을 뺌, 역할 정의는 앞뒤 빈칸과 맨 앞의 `@agent-` 나, `/` 나 `@` 하나를 뺌(`/researcher-agent` · `@agent-researcher-agent` → `researcher-agent`. 대문자는 고치지 않고 거절). 설정을 읽을 때(손으로 고친 `config.json` 도) 같은 고침을 거치고, 꼴에 안 맞는 값은 그 칸만 없는 것으로 읽음(보드는 그대로 뜨고 그 값은 어디로도 전하지 않음. 다음에 설정을 쓸 때 빠짐). 칸이 없으면 지금과 같음
   - 설정 검사: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색 모양, 맡기기 · 넘김의 상대, 빠지지 않은 AI 역할 하나 이상. 번호 · 이름의 모양(영어 소문자 2~16자와 못 쓰는 번호, 12자 안의 한 줄)은 `people` 로 더하거나 바꿀 때만 봄(손으로 적은 옛 번호가 있어도 보드가 그대로 뜨게)
   - 참여자는 명령 `people`(Ⅴ-2)로만 바꿈. `config --from` 의 `people` 은 모르는 칸(`invalid_field`)
+- `sprints[]`(선택): 스프린트, 기간 묶음 하나씩. 마일스톤 › epic › feature › task 나무(무엇)와 따로 '언제'를 묶음. 칸이 없거나 `null` 이면 빈 목록(스프린트를 안 쓰는 보드, 이 칸이 생기기 전의 보드는 지금과 똑같이 돎)
+  - `id`: `s1`, `s2` 처럼 `s` + 1 이상의 수(아홉 자리까지). 서버가 매김: 새 번호 = 설정 · 티켓의 `sprint` · 기록(`config.changed` 의 `sprints`)에 나온 가장 큰 수 + 1, 쓴 번호는 다시 안 씀. 번호끼리 겹치지 않음
+  - `name`: 화면 글. 칸 · 단계 이름과 같은 셈(앞뒤 빈칸을 뺀 1~12자 한 줄, 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자는 못 씀). 이름끼리는 겹쳐도 됨(기간으로 가름)
+  - `start` · `due`: 시작 · 끝 날짜(티켓 날짜와 같은 꼴, Ⅳ-3). 끝 날도 듦. 시작이 끝보다 늦으면 안 되고, 기간끼리 겹치지 않음(앞 스프린트의 끝 날에 다음 스프린트가 시작해도 겹침). 서버가 시작 차례로 둠
+  - 티켓의 `sprint` 칸(Ⅳ-2)이 번호로 가리킴. task 만 듦. 스프린트는 task 의 날짜를 묶지 않음(마감은 마감대로, 날짜 없는 일도 듦). 서버는 날짜로 스프린트를 고르지 않음(새 task 의 스프린트는 화면 · 명령이 정해 보냄, Ⅴ-1 · 2)
+  - 줄 안의 모르는 칸(더 새 도구가 적은 칸)은 읽을 때 두고, 그 스프린트를 고쳐 쓸 때도 남김
+  - 바꾸는 길: 명령 `sprint`(Ⅴ-2)와 `PATCH /api/config` 의 `sprints`(목록 통째로, Ⅴ-1). 빼는 스프린트에 든 카드(보관한 것도)는 '스프린트 없는 일'로 돌림(그 카드의 `sprint` 칸을 지움). 깨진 티켓 파일은 고쳐 쓰지 않음(점검이 짚음). `config.json` 을 손으로 고친 것은 다시 읽기만 함(없는 스프린트를 가리키는 카드는 점검이 짚음)
 - `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
 - `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1). 쓰기 요청에 든 글 하나도 이 한도까지(넘으면 `too_large`, 서버 없이 쓰는 명령도 같음)
-- 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
-- 꼴이 틀린 칸도 기본값으로 읽음(칸 하나 때문에 서버가 안 뜨지 않게): 칸마다 검사(`spec` · `levels` · `statuses` · `people` · `notices` · `check` · `content` · `wake`, Ⅵ-3 의 설정 검사와 같음)해서 틀린 칸만 위의 기본값으로 읽고, 서버는 뜰 때 칸마다 한 줄(`config.json: wake 칸을 기본값으로 읽음: …`)을 찍고 점검이 `invalid_field` 로 짚음. 알림은 종류마다 틀린 값만 기본값으로, 사람 확인 칸이 없는데 `approveDone` 이 `ask` 면 `notify`. `notices` · `wake` · `check` · `content` 가 객체가 아니면 그 칸 전체가 기본값. 역할의 `color` 가 꼴이 틀리거나 64자를 넘으면 그 칸만 뺌(`about` · `harness` 와 같음)
+- 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값, `sprints` 는 빈 목록. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
+- 꼴이 틀린 칸도 기본값으로 읽음(칸 하나 때문에 서버가 안 뜨지 않게): 칸마다 검사(`spec` · `levels` · `statuses` · `people` · `notices` · `check` · `content` · `wake` · `sprints`, Ⅵ-3 의 설정 검사와 같음)해서 틀린 칸만 위의 기본값으로 읽고, 서버는 뜰 때 칸마다 한 줄(`config.json: wake 칸을 기본값으로 읽음: …`)을 찍고 점검이 `invalid_field` 로 짚음. 알림은 종류마다 틀린 값만 기본값으로, 사람 확인 칸이 없는데 `approveDone` 이 `ask` 면 `notify`. `notices` · `wake` · `check` · `content` 가 객체가 아니면 그 칸 전체가 기본값. 역할의 `color` 가 꼴이 틀리거나 64자를 넘으면 그 칸만 뺌(`about` · `harness` 와 같음). `sprints` 는 한 줄이라도 틀리면(번호 꼴 · 겹친 번호 · 이름 · 날짜 · 기간 겹침) 빈 목록으로 읽음(그 스프린트를 가리키던 카드는 점검이 짚음)
   - 틀린 칸이 있는 동안은 설정을 쓰지 않음(명령 `config` · `people`, 화면의 보드 설정): `invalid_field`(`details.field` 는 `config`), 글은 `config.json 의 <칸> 칸이 틀려 설정을 쓰지 않음(먼저 그 칸을 고쳐 주세요): <까닭>`. 사람이 고친 것을 기본값으로 덮지 않게. 파일을 직접 고쳐 맞게 되면(서버가 다시 읽음) 다시 씀
   - 값의 크기: `wake.debounceMs` 0~60000 의 정수(밀리초), `check.everyEdits` 0~1000000 의 정수, `content.maxBytes` 1 ~ 64MB 의 정수(바이트), `spec` 1 이상의 정수. `config.json` 이 JSON 이 아니거나 객체가 아니면 보드를 읽지 않음(`broken_file`)
-  - 쓰는 길(명령 `config`, `PATCH /api/config`, Ⅴ-1)은 더 좁게 받음: `wake.debounceMs` 0~60000, `check.everyEdits` 0~1000, `content.maxBytes` 65536~10485760 의 정수(JSON 의 정수만: 글 `"3000"` · 소수 · 음수는 거절), 먼저 묻기 넷(`cascadeDates` · `shrinkOutside` · `rejectReason` · `evidenceForReview`)은 `ask` · `off`, `approveDone` 은 셋. 손으로 고친 보드의 작은 값은 읽을 때의 범위라 그대로 뜸
+  - 쓰는 길(명령 `config`, `PATCH /api/config`, Ⅴ-1)은 더 좁게 받음: `wake.debounceMs` 0~60000, `check.everyEdits` 0~1000, `content.maxBytes` 65536~10485760 의 정수(JSON 의 정수만: 글 `"3000"` · 소수 · 음수는 거절), 먼저 묻기 넷(`cascadeDates` · `shrinkOutside` · `rejectReason` · `evidenceForReview`)은 `ask` · `off`, `approveDone` 은 셋. 손으로 고친 보드의 작은 값은 읽을 때의 범위라 그대로 뜸. `sprints` 의 줄은 `id` · `name` · `start` · `due` 만 받고, `id` 는 지금 있는 스프린트의 번호만(새 스프린트는 `id` 없이 보내면 서버가 매김)
 - `sample`: 시연 보드(`init --sample`)만 `true`(티켓 · 댓글 · 역할이 보여 주려고 지어낸 것이라는 표시). 보드 답에 싣고 명령 `config` 가 첫 줄로 알림. 칸이 없으면 `false`
 - `lang`(선택): 보드의 언어, 언어 번호(BCP 47 꼴: `ko`, `en`). 화면 · 명령 · 훅 · 깨운 줄 · 오류가 이 언어를 따름. 적힌 값은 고치지 않고 보일 언어는 읽을 때 셈: 칸이 없거나 `null` 이면 `ko`(이 칸이 생기기 전의 보드), 지원 언어와 같으면 그것, 아니면 맨 앞 언어 낱말(`-` 앞, 소문자)이 같은 것(`ko-KR` → `ko`), 그 밖(목록 밖의 값, 글이 아닌 값)은 `en`
   - 목록 밖의 값(남이 건넨 보드, 더 새 도구가 적은 `zh-Hans` 등)은 영어로 보이되 값은 그대로 둠(다른 설정을 바꿔 다시 쓸 때도). 보드 점검이 문제 하나로 알림: `invalid_field`, 자리 `config.json`, 받은 값을 한 줄로 다듬어 20자까지 넣은 글(그 보드의 언어라 영어: `Unknown language: zh-Hans. Shown in English`, 한국어 글은 `모르는 언어: zh-Hans. 영어로 보여요`). 설정 검사에는 넣지 않음(서버가 그대로 뜸)
@@ -133,6 +141,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
 | `owner` · `parent` | 참여자 · 번호, 둘 다 null 가능 | 담당, 상위 티켓 |
 | `order` | 수 | 칸 안 순서. 작을수록 위, 사이에 끼우면 앞뒤의 가운데 값 |
 | `start` · `due` | 날짜 · null | 시작, 마감. 마일스톤은 `due` 가 목표 날짜 |
+| `sprint` | 스프린트 번호 · null | 든 스프린트(`sprints[].id`, Ⅳ-1). task 만. null(칸 없음도)이면 '스프린트 없는 일' |
 | `createdAt` · `createdBy` | 시각 · 참여자 | 서버가 채움 |
 | `doneAt` · `archivedAt` | 시각 · null | 끝남 종류의 칸으로 가면 채우고 나오면 비움 · 보관한 때(상태는 그대로) |
 | `summary`, `summaryBy`, `summaryAt` | 글 한 줄, 참여자, 시각 | 요약. 카드에도 보임 |
@@ -153,7 +162,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
 - 맨 위 `---` 두 줄 사이가 머리: 한 줄에 `칸: 값`. 값이 JSON 으로 읽히면 JSON(수, null, 배열, 따옴표 글), 아니면 글 그대로. 쓰는 쪽은 JSON 으로 잘못 읽힐 글(`123` 같은 제목)을 따옴표로 감쌈. YAML 이 아니라 이 문법만 씀(Node 에 YAML 읽기가 없어 의존성 없이 읽고 쓰려고)
 - 머리 칸은 Ⅳ-2 표의 `id` ~ `summaryAt`(null 은 생략 가능). 몸은 `## <칸 이름>` 절: `overview`, `steps`, `progress`, `blocked`, `checks`, `decision`, `images`. 마일스톤 `M-1.md` 도 같은 모양(몸은 `overview` 만)
 - 목록 한 줄 = `- <사람이 읽는 글> <꼬리>`. 꼬리는 줄 끝의 JSON 객체 하나, 없어도 됨. `[x]` 는 steps 에서 끝남, checks 에서 확인함. 모르는 머리 칸과 절은 지우지 않고 다시 씀(Ⅶ)
-- 값의 꼴: 머리 칸과 꼬리 칸은 칸마다 정한 꼴만 받음. 번호(`id` · `parent`)는 `M-1` · `T-12` 꼴, 날짜(`start` · `due`, 작업 순서의 `doneAt`)는 `YYYY-MM-DD` 이고 달력에 있는 날, 해는 1970~2200(API 로 받을 때도 같음), 시각(`createdAt` 같은 `…At`, 기록의 `at`, 듣는 대화의 `since`)은 ISO 8601 에 시차이고 날짜로 읽히는 값, 참여자 · 상태 칸 · 단계 번호는 빈칸 · 꺾쇠 · 따옴표 · `&` · 조절 글자 · 안 보이는 글자 없는 한 낱말(64자까지), `order` 는 수, 댓글 번호 · 그림 번호(확인 항목의 `images` 도)는 1 이상의 정수, 그림 주소는 `/images/<번호>/<n>.webp`(옛 그림은 png · jpg · gif). null 이거나 빠진 칸은 보지 않음(빠진 칸은 점검이 짚음)
+- 값의 꼴: 머리 칸과 꼬리 칸은 칸마다 정한 꼴만 받음. 번호(`id` · `parent`)는 `M-1` · `T-12` 꼴, 날짜(`start` · `due`, 작업 순서의 `doneAt`)는 `YYYY-MM-DD` 이고 달력에 있는 날, 해는 1970~2200(API 로 받을 때도 같음), 시각(`createdAt` 같은 `…At`, 기록의 `at`, 듣는 대화의 `since`)은 ISO 8601 에 시차이고 날짜로 읽히는 값, 참여자 · 상태 칸 · 단계 · 스프린트 번호는 빈칸 · 꺾쇠 · 따옴표 · `&` · 조절 글자 · 안 보이는 글자 없는 한 낱말(64자까지), `order` 는 수, 댓글 번호 · 그림 번호(확인 항목의 `images` 도)는 1 이상의 정수, 그림 주소는 `/images/<번호>/<n>.webp`(옛 그림은 png · jpg · gif). null 이거나 빠진 칸은 보지 않음(빠진 칸은 점검이 짚음)
   - 상위가 자기 자신인 티켓 파일, 보통 파일이 아닌 티켓 · 댓글 · 그림 파일(폴더, 이름 붙은 파이프 같은 것. 읽다가 멈추지 않게)도 깨진 파일 · 없는 그림. 여러 장이 서로를 상위로 두는 고리는 파일마다로는 못 가려 점검이 짚고, 셈(하위 · 날짜)은 한 장을 한 번만 보고 멈춤
   - 꼴이 틀린 파일은 깨진 파일(`broken_file`, Ⅴ-5): 화면과 명령에 내보내지 않고(앞서 성하게 읽은 판이 있으면 그것) 점검이 짚음. 같은 값을 API 로 보내면 `invalid_field`. 읽다가 다른 오류가 난 파일도 그 파일만 깨진 파일이고 나머지 보드는 그대로 읽음
   - 머리 칸 이름으로 모든 객체가 물려받는 이름(`constructor` · `toString` · `__proto__` 등)은 못 씀: 그 줄이 깨진 줄
@@ -221,7 +230,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | type | 일 | data | 사람이 할 때 wake |
 |---|---|---|---|
 | `ticket.created` | 만들기 | `{level, title, parent, changes?}`(들여오기는 `imported: true` 를 더함) | debounce |
-| `ticket.updated` | 칸 고침(제목, 요약, 상위, 작업 순서 등) | `{fields, changes?}`(`fields` 는 바뀐 칸 이름 목록) | debounce |
+| `ticket.updated` | 칸 고침(제목, 요약, 상위, 작업 순서, 스프린트 등) | `{fields, changes?}`(`fields` 는 바뀐 칸 이름 목록. 스프린트는 `["sprint"]` 이고 값은 안 실음) | debounce |
 | `ticket.moved` · `ticket.assigned` | 상태 옮김 · 담당 바꿈 | `{from, to}`(칸 번호 · 참여자) | debounce |
 | `ticket.reordered` | 같은 칸 안 순서 | `{order}` | none |
 | `ticket.approved` · `ticket.rejected` | 사람 확인 → 끝남 · 하는 중. 반려는 끝남 → 하는 중을 이유와 함께 옮긴 되돌리기도 | `{}`(자동 승인은 `{auto, approveDone}`) · `{reason, from, to}`(나온 칸과 옮겨 간 칸의 번호. 칸이 실리기 전의 옛 기록은 `{reason}` 만) | now |
@@ -230,7 +239,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `comment.added` | 댓글(옮겨 적은 답은 봉투의 `by` 가 옮겨 적은 참여자, `data.by` 가 답한 사람) | `{n, text, intent, to, replyTo?}`, 옮겨 적은 답은 `{n, by, text, intent, to, replyTo, writtenBy}` | now |
 | `image.added` | 그림 | `{n, name, url}` | debounce |
 | `decision.asked` · `decision.picked` | 정하실 것 올림 · 고름 | `{ask, keys}` · `{key, name}` | none · now |
-| `config.changed` | 설정 바꿈(명령 `config` · `people`, 화면의 보드 설정) | `{lang?, statuses?, approveDone?, levels?, people?, cascadeDates?, shrinkOutside?, rejectReason?, evidenceForReview?, debounceMs?, everyEdits?, maxBytes?, kept?}`, 값은 `[전, 후]`(목록은 통째의 전과 후, `kept` 는 `{id, field}`: 같은 값을 다시 저장한 역할 정의 · 하는 일) | none |
+| `config.changed` | 설정 바꿈(명령 `config` · `people` · `sprint`, 화면의 보드 설정) | `{lang?, statuses?, approveDone?, levels?, people?, cascadeDates?, shrinkOutside?, rejectReason?, evidenceForReview?, debounceMs?, everyEdits?, maxBytes?, sprints?, kept?}`, 값은 `[전, 후]`(목록은 통째의 전과 후, `sprints` 는 줄마다 `id` · `name` · `start` · `due` 만 싣고 설정 줄 안의 모르는 칸은 안 실음, `kept` 는 `{id, field}`: 같은 값을 다시 저장한 역할 정의 · 하는 일) | none |
 | `file.changed` | 파일을 직접 고침(티켓 파일, 또는 `ticket` 이 null 인 `config.json`) | `{path, changes?}` | none |
 | `delivery.failed` | 받는 곳 `llm` · `api` 로 보내지 못함(Ⅳ-1 의 `defaultMode`) | `{seq, to, message}`(`seq` 는 못 보낸 봉투) | -(아래) |
 | `board.checked` | 서버의 보드 점검(Ⅵ-3) | `{count, problems}`, 문제는 20건까지 `{code, path, ticket, message}` | -(아래) |
@@ -245,7 +254,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | 담당 바꿈 | 새 담당, 옛 담당 |
 | 승인 · 반려 · 되돌리기, 그 밖(옮기기 · 날짜 · 칸 고침 · 만들기 · 그림 · 보관) | 담당 |
 
-- 설정 바꾸기(명령 `config`, 화면의 보드 설정)의 기록 `config.changed` 도 받는 곳 없이(`to: null`, `wake: none`, `for` 칸 없음): 보드 전체의 바뀜이라 듣는 대화 모두가 다음에 깰 때 맥락으로 받음. 옮긴 카드 · 끝낸 일은 지금처럼 티켓마다 `ticket.moved` · `ticket.approved`. 바뀐 것이 없으면 기록 없음
+- 설정 바꾸기(명령 `config`, 화면의 보드 설정)의 기록 `config.changed` 도 받는 곳 없이(`to: null`, `wake: none`, `for` 칸 없음): 보드 전체의 바뀜이라 듣는 대화 모두가 다음에 깰 때 맥락으로 받음. 옮긴 카드 · 끝낸 일은 지금처럼 티켓마다 `ticket.moved` · `ticket.approved`. 빼는 스프린트에서 '스프린트 없는 일'로 돌린 카드는 티켓마다 `ticket.updated {fields: ["sprint"]}`(사람이 했으면 다른 칸 고침처럼 담당을 손짓(debounce)으로). 바뀐 것이 없으면 기록 없음
 - 참여자 바꾸기(명령 `people`)의 기록: `config.changed {people: [전, 후]}`, 빼기로 옮긴 담당은 티켓마다 `ticket.assigned {from, to}`. 둘 다 아무도 안 깨움(`to: null`, `wake: none`, `for` 칸 없음). 같은 값으로 다시 바꾸면(바뀐 것 없음) 기록을 남기지 않음. 다만 역할 정의 · 하는 일을 이 컴퓨터에서 저장한 적 없는 같은 값으로 다시 저장하면(받은 보드 · 손으로 고친 설정의 값) 설정은 그대로 두고 `config.changed {people: [전, 후], kept: {id, field}}` 하나(글 `하는 일 다시 저장 <이름>(<번호>)` · `역할 정의 다시 저장 …`): 그 뒤로 역할 줄에 실림(Ⅴ-3)
 - 자동 승인(Ⅵ-2 의 `approveDone` 이 `notify` · `off`): AI 의 `ticket.moved`(사람 확인 칸으로, 그 칸이 없으면 끝남 칸으로) 바로 뒤에 `ticket.approved` 한 줄. `by: null`, `via: "server"`, `data: {auto: true, approveDone}`, 아무도 안 깨움(AI 가 한 일의 결과라서). 사람 확인 칸에 머문 일을 AI 가 끝낼 때는 `ticket.approved` 만. `data` 에 그때의 확인 방식을 실어, 나중에 `off` 에서 `notify` 로 바꿔도 지난 일이 새로 끝난 일로 쏟아지지 않음
 - 들여오기(명령 `import`)의 `ticket.created` 는 `data.imported: true`, `to: null`, `wake: none`, `for` 칸 없음: 수십 건이 한꺼번에 세션을 깨우지 않게
@@ -325,14 +334,14 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 | 방법 · 주소 | 하는 일 | 보내는 것 → 받는 것 |
 |---|---|---|
-| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, lang, tickets: [카드], pointer, listeners, waiting, fromFile, delivery, myTurnCount, reportCount, lastSeq, check}` |
+| `GET /api/health` · `/api/board` | 살아 있나 · 보드 한 판 | → `{spec, pid, token}`(`token` 은 `run/server.json` 의 것과 같음) · `{spec, levels, statuses, people, notices, lang, sprints, tickets: [카드], pointer, listeners, waiting, fromFile, delivery, myTurnCount, reportCount, lastSeq, check}` |
 | `GET /api/tickets/<id>` | 티켓 한 장 | → 티켓(Ⅳ-2). 그 티켓의 파일(티켓 · 댓글)이 깨졌으면 `brokenFile`(그 경로, 예: `tickets/T-1.comments.md`. 그 파일은 앞서 성하게 읽은 판만 실림), 성하면 칸이 없음 |
-| `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?}` → 티켓 |
+| `POST /api/tickets` | 만들기 | `{level, title, parent?, owner?, start?, due?, sprint?}` → 티켓 |
 | `POST /api/imports` | 들여오기(명령 `import`): 여러 장을 한 번에 | `[초안]` → `{created, changes}` |
 | `PATCH /api/tickets/<id>` | 칸 고치기, 보관(`archived: true`) | 바꿀 칸 + `confirm?` · `dryRun?` → `{ticket, changes}` |
 | `POST /api/tickets/<id>/move` | 상태, 순서 | `{status, order?, reason?, confirm?}` → `{ticket, auto?, held?}` |
-| `GET /api/config` | 설정 쪽이 읽는 설정(기본값을 채운 것. `config.local.json` 의 것은 없음) | → `{spec, lang, levels, statuses, notices, wake: {debounceMs}, check: {everyEdits}, content: {maxBytes}, lastChange}`(`lang` 은 보일 언어). `lastChange` 는 바꿈 열쇠(`config.changed`(Ⅳ-4)의 `data` · 설정 바꾸기 답의 `changed` 에 실리는 칸 이름 그대로: `lang` · `statuses` · `levels` · `approveDone` · `cascadeDates` · `shrinkOutside` · `rejectReason` · `evidenceForReview` · `debounceMs` · `everyEdits` · `maxBytes` · 참여자 바꾸기의 `people`)마다 그 칸을 바꾼 마지막 `config.changed` 의 `{by, at, seq}`(예: `{"approveDone": {"by": "plan", "at": "…", "seq": 41}}`. 화면은 묶음마다 그 묶음의 열쇠 가운데 차례 번호가 큰 것을 읽음)(`by` 는 바꾼 참여자: 화면은 `me`, AI 역할이 명령으로 바꾸면 그 역할). 그 기록이 이 컴퓨터의 화면 · 명령에서 받지 않은 것(파일에 있던 것, Ⅳ-5)이면 `origin: "file"`. 바꾼 기록이 없는 열쇠는 칸이 없음. `config.json` 을 손으로 고친 것(`file.changed`)은 셈하지 않음 |
-| `PATCH /api/config` | 설정 바꾸기(언어, 상태 칸, 단계 이름, Ⅵ-2 의 알림, 숫자 셋). 보낸 칸만 바꿈(묶음 안도) | `{lang?, statuses?, moves?, levels?, notices?, wake?, check?, content?, dryRun?, base?}` → `GET /api/config` 의 칸(`lastChange` 는 없음) + `{changed, moved, done, held, tooLarge?, dryRun?}`. `base` 는 판을 연 때의 `{statuses?, levels?}`(아래) |
+| `GET /api/config` | 설정 쪽이 읽는 설정(기본값을 채운 것. `config.local.json` 의 것은 없음) | → `{spec, lang, levels, statuses, notices, wake: {debounceMs}, check: {everyEdits}, content: {maxBytes}, sprints, lastChange}`(`lang` 은 보일 언어, `sprints` 는 스프린트가 없으면 빈 목록). `lastChange` 는 바꿈 열쇠(`config.changed`(Ⅳ-4)의 `data` · 설정 바꾸기 답의 `changed` 에 실리는 칸 이름 그대로: `lang` · `statuses` · `levels` · `approveDone` · `cascadeDates` · `shrinkOutside` · `rejectReason` · `evidenceForReview` · `debounceMs` · `everyEdits` · `maxBytes` · `sprints` · 참여자 바꾸기의 `people`)마다 그 칸을 바꾼 마지막 `config.changed` 의 `{by, at, seq}`(예: `{"approveDone": {"by": "plan", "at": "…", "seq": 41}}`. 화면은 묶음마다 그 묶음의 열쇠 가운데 차례 번호가 큰 것을 읽음)(`by` 는 바꾼 참여자: 화면은 `me`, AI 역할이 명령으로 바꾸면 그 역할). 그 기록이 이 컴퓨터의 화면 · 명령에서 받지 않은 것(파일에 있던 것, Ⅳ-5)이면 `origin: "file"`. 바꾼 기록이 없는 열쇠는 칸이 없음. `config.json` 을 손으로 고친 것(`file.changed`)은 셈하지 않음 |
+| `PATCH /api/config` | 설정 바꾸기(언어, 상태 칸, 단계 이름, 스프린트, Ⅵ-2 의 알림, 숫자 셋). 보낸 칸만 바꿈(묶음 안도) | `{lang?, statuses?, moves?, levels?, sprints?, notices?, wake?, check?, content?, dryRun?, base?}` → `GET /api/config` 의 칸(`lastChange` 는 없음) + `{changed, moved, done, held, cleared, tooLarge?, dryRun?}`. `base` 는 판을 연 때의 `{statuses?, levels?, sprints?}`(아래) |
 | `POST /api/people` | 참여자 바꾸기: 더하기 · 이름 바꾸기 · 맡기기(풀기는 `host: null`) · 역할 정의 · 하는 일(지우기는 `null`) · 빼기 | `{action: add\|rename\|host\|harness\|about\|remove, id, name?, host?, harness?, about?, to?}` → `{person, before, people, moved, sameInitial?, listening}` |
 | `GET /api/reports?to=&state=` · `POST /api/reports/read` | 새로 끝난 일(Ⅳ-6 의 `report`) · 본 것 표시 | → `[요청]` · `{seq}` → `{}` |
 | `POST /api/tickets/<id>/comments` · `/read` | 댓글 · 읽음 표시 | `{text, intent, to, replyTo?}` → 댓글 · `{n}` → `{}` |
@@ -349,6 +358,8 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - `confirm` 은 사람이 받아들인 알림 종류의 목록(`["shrinkOutside", "cascadeDates"]`), `dryRun: true` 는 쓰지 않고 `changes` 만 돌려받기(확인 검사는 그대로 해서 `needs_confirm` 도 옴). `needs_confirm` 의 `details.kinds` 에는 아직 확인이 필요한 종류만 담음. 댓글의 `intent` · `to` 가 빠지면 `note` · `[]`
 - 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠
 - 보드 답의 `lang` 은 보일 언어(Ⅳ-1 의 셈을 거친 지원 언어 하나. 적힌 값이 아님). 이 칸이 없는 답(옛 서버)은 `ko` 로 봄
+- 보드 답의 `sprints` 는 설정의 스프린트 목록(시작 차례, 없으면 빈 목록), 카드마다 `sprint`(번호나 null). 이 칸이 없는 답(옛 서버)은 빈 목록 · null 로 봄
+- 티켓 만들기 · 고치기의 `sprint` 는 있는 스프린트의 번호, 또는 null(고치기에서는 빼기). task 만: 다른 단계 · 없는 번호는 `invalid_field`(`details.field` 는 `sprint`). 만들기에서 빠지면 스프린트 없는 일(서버는 날짜로 고르지 않음: 화면은 고른 스프린트를 실어 보내고, 명령 `new` 는 오늘이 든 스프린트를 실음, Ⅴ-2). 바꾸면 `ticket.updated {fields: ["sprint"]}`
 - 보드 답의 `delivery` 는 `{defaultSession, defaultMode}`: `config.local.json` 의 기본 대화와 기본 방식 가운데 서버가 쓰는 값(Ⅴ-3. 허락이 없으면 `defaultMode` 는 `session`, `llm` · `api` 인 `defaultSession` 은 null). 화면이 "이 글이 어디에 닿는지"를 서버와 같은 차례로 셈하는 재료. `llmCommand` · `apiUrl` · `port` 는 화면으로 내보내지 않음
   - 서버의 답에는 네 칸을 더 실음(화면의 '이 컴퓨터의 설정'): `allowed`(보내기를 허락해 띄웠나), `fileMode`(파일에 적힌 기본 방식), `hasLlmCommand` · `hasApiUrl`(값이 있나). 모두 서버가 뜰 때 읽은 파일 기준이고 참 · 거짓과 정해진 낱말뿐(방식은 `session` · `llm` · `api`, 그 밖의 값은 `session`). 명령 · 주소의 글은 싣지 않음. 이 컴퓨터의 설정은 화면 · 주소로 바꾸지 않음(`PATCH /api/config` 는 그 칸들을 모르는 칸으로 거절)
 - 보드 답의 `waiting` 은 `{역할: 수}`: 빠지지 않은 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만, 뺀 역할 몫은 넘겨받은 역할에 셈). 담당별의 "쌓인 글 n건". 이 컴퓨터의 화면 · 명령에서 받은 글만 셈(Ⅳ-5 의 들어온 길)
@@ -378,15 +389,16 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `people_invalid` | 바꾸기 전의 참여자가 이미 틀림(손으로 고친 `config.json`. 지금은 읽을 때 기본값으로 읽고 고칠 때까지 설정을 안 써서(Ⅳ-1) `details.field` 가 `config` 인 `invalid_field` 로 먼저 막힘) | `invalid_field` |
 
 - 옮기기의 `status` 는 칸 번호나 종류 이름(그 종류의 첫 칸). 답의 `auto: true` 는 자동으로 끝남, `held: [{id, kind}]` 는 사람의 고르기 · 답하기가 남아 머묾(Ⅵ-2)
-- 설정 바꾸기의 `moves` 는 `{빠지는 칸: 옮길 칸}`. 없으면 같은 종류의 첫 칸으로, 둘 다 없으면 `invalid_field`. 답의 `changed` 는 바뀐 칸마다 `[전, 후]`(Ⅳ-4 의 `config.changed` 와 같은 칸), `moved` 는 `[{id, from, to, archived?}]`(`archived` 는 보관한 카드면 `true`), `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`. 바뀐 것이 없으면 `changed` 가 빈 답이고 아무것도 안 씀
+- 설정 바꾸기의 `moves` 는 `{빠지는 칸: 옮길 칸}`. 없으면 같은 종류의 첫 칸으로, 둘 다 없으면 `invalid_field`. 답의 `changed` 는 바뀐 칸마다 `[전, 후]`(Ⅳ-4 의 `config.changed` 와 같은 칸), `moved` 는 `[{id, from, to, archived?}]`(`archived` 는 보관한 카드면 `true`), `done` 은 확인 방식을 자동으로 바꾸며 끝낸 티켓 번호들, `held` 는 `[{id, waiting: [{id, kind}]}]`, `cleared` 는 빼는 스프린트에 들어 있어 '스프린트 없는 일'로 돌린 카드 `[{id, from, archived?}]`(`from` 은 뺀 스프린트의 번호, 번호 차례). 바뀐 것이 없으면 `changed` 가 빈 답이고 아무것도 안 씀
+  - `sprints` 는 목록 통째로(Ⅳ-1): 보낸 차례와 상관없이 시작 차례로 둠. 줄마다 `{id?, name, start, due}`, 새 스프린트는 `id` 없이(서버가 매김), 있던 스프린트는 그 `id` 로(이름 · 날짜를 바꿈. 줄 안의 모르는 칸은 남김). 보내지 않은 번호의 스프린트는 뺌. 줄의 차례만 다르면 바뀐 것 없음
   - 한 번에 다 쓰거나 아무것도 안 씀. `dryRun: true` 면 같은 검사 · 같은 셈을 하고 쓰지 않음(파일 · 기록 · 화면 줄 · 점검 모두): 답은 쓴 때와 같은 답(바뀐 뒤의 값)에 `dryRun: true`, 한도를 줄일 때만 `tooLarge`(새 한도를 넘는 파일 수. 점검의 파일 훑기와 같은 재료, 링크는 셈하지 않음)
   - 점검을 켜거나(0 → 1 이상) 켠 채 `check.everyEdits` · `content.maxBytes` 를 바꾸면 그 쓰기 뒤에 바로 한 번 점검(쓰기의 답은 기다리지 않음), 끄면 보드 답의 `check` 를 비움. `config.json` 을 손으로 고쳐 다시 읽을 때도 같음(그때의 점검은 깨우지 않음)
-  - 틀리면 `invalid_field` 에 `details.field`(칸의 자리: `lang`, `levels`, `notices.cascadeDates`, `wake.debounceMs` …)와 `details.reason`(까닭 이름). 몸통이 객체가 아니면 `bad_request`. 여럿이 틀리면 몸통 모양 → 모르는 칸 → `lang` → `levels` → `statuses` → `notices` → 숫자 셋 → `moves` 차례의 첫 까닭 하나
-  - 판을 연 때 읽은 칸 · 단계를 `base: {statuses?, levels?}` 로 보내면(화면의 칸 · 단계 판, `GET /api/config` 에서 읽은 배열 그대로) 쓰기 전에 지금 설정과 견줌: `base.statuses` 는 칸마다 번호 · 이름 · 종류와 차례, `base.levels` 는 번호 · 이름과 차례. 다르면 아무것도 안 쓰고 `409` `conflict`(`details.reason` 은 `columns_changed` · `levels_changed`, 글은 `판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)`). `dryRun` 도 같음. `base` 가 없으면 견주지 않음(전과 같음). 견주기는 몸통 모양 · 모르는 칸 다음, 다른 검사보다 먼저. 옛 서버는 `base` 를 모르는 칸(`unknown_field`)으로 거절
+  - 틀리면 `invalid_field` 에 `details.field`(칸의 자리: `lang`, `levels`, `notices.cascadeDates`, `wake.debounceMs` …)와 `details.reason`(까닭 이름). 몸통이 객체가 아니면 `bad_request`. 여럿이 틀리면 몸통 모양 → 모르는 칸 → `lang` → `levels` → `statuses` → `sprints` → `notices` → 숫자 셋 → `moves` 차례의 첫 까닭 하나. `sprints` 의 까닭에는 `details.index`(보낸 목록에서 몇째 줄, 0부터)를, 기간 겹침에는 `details.other`(겹친 상대 줄)도 실음
+  - 판을 연 때 읽은 칸 · 단계 · 스프린트를 `base: {statuses?, levels?, sprints?}` 로 보내면(화면의 칸 · 단계 · 스프린트 판, `GET /api/config` 에서 읽은 배열 그대로) 쓰기 전에 지금 설정과 견줌: `base.statuses` 는 칸마다 번호 · 이름 · 종류와 차례, `base.levels` 는 번호 · 이름과 차례, `base.sprints` 는 스프린트마다 번호 · 이름 · 시작 · 끝과 차례. 다르면 아무것도 안 쓰고 `409` `conflict`(`details.reason` 은 `columns_changed` · `levels_changed` · `sprints_changed`, 글은 `판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)`. 스프린트는 `… 다른 곳이 스프린트를 바꿔 …`). `dryRun` 도 같음. `base` 가 없으면 견주지 않음(전과 같음). 견주기는 몸통 모양 · 모르는 칸 다음, 다른 검사보다 먼저. 옛 서버는 `base` 를 모르는 칸(`unknown_field`)으로 거절
 
 | `details.reason` | 칸 | 언제 |
 |---|---|---|
-| `bad_shape` | 그 묶음(`notices` · `wake` · `check` · `content` · `moves` · `base`) · `dryRun` · `base.statuses` · `base.levels` | 객체 · 참 거짓 · 배열이 아님 |
+| `bad_shape` | 그 묶음(`notices` · `wake` · `check` · `content` · `moves` · `base`) · `dryRun` · `base.statuses` · `base.levels` · `base.sprints` | 객체 · 참 거짓 · 배열이 아님 |
 | `unknown_field` | 그 칸(묶음 안이면 `wake.x` 꼴) | 모르는 칸. `config.local.json` 의 칸(`llmCommand` · `apiUrl` · `defaultMode` · `defaultSession` · `port`)과 `people` · `spec` · `sample` 포함 |
 | `lang_unknown` | `lang` | `ko` · `en` 인 글이 아님(배열 등 글이 아닌 값 포함) |
 | `levels_invalid` | `levels` | 번호 · 차례 · 수가 다름, 이름이 1~12자 한 줄이 아님(안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자가 든 이름 포함), 이름이 겹침 |
@@ -396,12 +408,16 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `out_of_range` | `wake.debounceMs` · `check.everyEdits` · `content.maxBytes` | 정수가 아니거나 범위 밖. `details.min` · `max` |
 | `moves_invalid` | `moves` | 옮길 칸이 새 설정에 없음(빠지는 칸 자신 포함), 값이 글이 아님 |
 | `moves_needed` | `moves` | 빠지는 칸의 카드(보관한 것 포함)를 옮길 곳이 없음. `details.statuses` 는 그 칸들의 번호 |
+| `sprints_invalid` | `sprints` | 배열이 아님, 줄이 객체가 아니거나 `id` · `name` · `start` · `due` 밖의 칸이 있음, 없는 번호(지금 설정에 없는 `id`), 같은 번호가 두 번, 새로 매길 번호가 번호 꼴(아홉 자리)을 넘음(받은 보드에 아주 큰 번호가 있을 때. 다시 읽지 못할 설정을 쓰지 않게) |
+| `sprint_name` | `sprints` | 이름이 1~12자 한 줄이 아님(안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자가 든 이름 포함) |
+| `sprint_dates` | `sprints` | 시작 · 끝이 날짜(`YYYY-MM-DD`, 1970~2200년)가 아님, 시작이 끝보다 늦음 |
+| `sprint_overlap` | `sprints` | 다른 스프린트와 기간이 겹침(맞닿은 날도) |
 - 들여오기의 초안 = `{ref, level, title, parent, status?, owner?, start?, due?, summary?, steps?, overview?, doneAt?}`. `ref` 는 초안끼리 겹치지 않는 이름(번호 모양은 안 됨), `parent` 는 앞줄 초안의 `ref` 나 이미 있는 번호, `status` 는 칸 번호나 종류 이름(없으면 첫 시작 전 칸, 끝남 종류면 끝난 때를 `doneAt` · 마감 · 지금 차례로 채움). 규칙은 만들기 · 고치기와 같고, 한 장이라도 틀리면 아무것도 안 만듦(`details.errors` 에 줄마다 까닭). 답의 `created` 는 `[{ref, id}]`, `changes` 는 날짜가 함께 바뀐 기존 티켓
 - 그림 붙이기는 PNG 와 WebP 를 받아 WebP 로 둠. PNG 는 무손실 WebP 로 바꾸고, 보드의 한도(`content.maxBytes`)를 넘으면 가로 세로를 반씩 줄여(긴 변 320px 까지) 답에 `scale`(0.5, 0.25 …)을 실음. 그래도 넘으면 `too_large`, JPEG · GIF 와 그림이 아닌 것은 `unsupported_type`. 바꾸는 일은 서버의 다른 일이 멈추지 않게 따로 도는 스레드에서 함
 - 옛 그림 바꾸기는 같은 번호의 `.webp` 를 쓰고 그림 칸의 주소를 고친 뒤 옛 파일을 지움. 바꾸지 못한 것(깨진 티켓, 없는 파일, JPEG · GIF, 한도에 안 듦)은 `failed` 에 까닭과 함께 두고 나머지는 계속함
 - 지금 점검은 문제 전부를 돌려주고, 자동 점검이 켜져 있으면 알림(`board.checked`)도 갈음(고친 뒤 부르면 화면의 알림이 지워짐)
 - 본 것 표시의 `seq` 는 화면이 보인 새로 끝난 일 가운데 가장 큰 차례 번호. 줄어들지 않음. 번호가 올라가면 화면 줄에 `seen` 을 보냄(기록에는 안 남김)
-- SSE 는 모두 `data: <JSON>` 한 줄이고 `kind` 로 가름: `hello`(`{spec, lastSeq}`), `event`(`{"kind":"event","event":봉투}`), `pointer`(`{"kind":"pointer","pointer":가리키기}`), `listeners`(`{"kind":"listeners","listeners":[…]}`), `config`(`{"kind":"config","config":{levels, statuses, people, notices, lang}}`, 설정이 바뀌면), `seen`(`{"kind":"seen","seen":{"me":61}}`, 본 것 표시가 올라가면. 같은 사람의 다른 탭이 칩을 다시 셈), `error`(`{"kind":"error","error":{code, message, details}}`, 예: `broken_file`, 틀린 `config.json`). 이벤트에만 `id: <seq>` 를 붙임. 다시 붙을 때 보내는 `Last-Event-ID` 다음부터 서버가 다시 보냄. 화면은 머리글을 붙이려고 SSE 를 `fetch` 로 읽고 `Last-Event-ID` 를 직접 보냄
+- SSE 는 모두 `data: <JSON>` 한 줄이고 `kind` 로 가름: `hello`(`{spec, lastSeq}`), `event`(`{"kind":"event","event":봉투}`), `pointer`(`{"kind":"pointer","pointer":가리키기}`), `listeners`(`{"kind":"listeners","listeners":[…]}`), `config`(`{"kind":"config","config":{levels, statuses, people, notices, lang, sprints}}`, 설정이 바뀌면), `seen`(`{"kind":"seen","seen":{"me":61}}`, 본 것 표시가 올라가면. 같은 사람의 다른 탭이 칩을 다시 셈), `error`(`{"kind":"error","error":{code, message, details}}`, 예: `broken_file`, 틀린 `config.json`). 이벤트에만 `id: <seq>` 를 붙임. 다시 붙을 때 보내는 `Last-Event-ID` 다음부터 서버가 다시 보냄. 화면은 머리글을 붙이려고 SSE 를 `fetch` 로 읽고 `Last-Event-ID` 를 직접 보냄
 - `/api/wait` · `/api/watch` 는 세션 번호(`X-Openticket-Session`)가 꼭 있어야 하고(참여자를 모르면 `bad_request`: `--as` 가 없고 그 세션이 듣기를 건 적도 없을 때), Ⅴ-3 의 줄을 글로 보냄(맺는 줄도 서버가 찍음). `?json=1` 이면 봉투 한 줄씩(`application/x-ndjson`. 점검 `board.checked` 의 봉투는 `data` 를 `{count}` 만, 문제 목록은 기록 파일 · 보드 답 · `doctor` · `events --json` 에), `?since=<n>` 이면 그 번호 다음부터
   - 듣던 중에 끊는 일(듣던 역할이 빠짐, Ⅴ-3)은 두 모양 다 끝 줄 하나가 실패 답과 같은 `{"ok": false, "error": {code, message, details}}`(답의 상태는 이미 200). 명령은 칸이 `ok` · `error` 둘뿐인 줄만 이 오류로 보고, 찍지 않고 그 오류로 끝남(Ⅴ-5 의 모양과 종료 코드). 그 밖의 줄(기록의 봉투는 늘 `seq` 가 있음)은 어떤 칸으로 시작하든 그대로 찍음
 
@@ -417,11 +433,12 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `survey [--since --max]` | 이미 진행 중인 프로젝트를 옮길 재료: 폴더, 문서의 제목과 할 일, git 이력 요약을 읽기만 해서 찍음. 문서는 프로젝트 안의 진짜 파일만 읽음(심볼릭 링크는 건너뜀). git 은 fsmonitor · 훅 자리 · 서명 확인을 끄고 LFS 필터를 빈 명령으로 덮고 빠진 객체를 받아 오지 않게 부르고(받은 프로젝트의 설정에 적힌 명령이 돌지 않게), 저장소 설정(`.git/config` 와 그것이 불러오는 파일)의 칸이 모두 받는 목록(저장소를 만들고 받아 올 때 git 이 적는 `core` 의 칸, 원격의 주소 · 받아 올 가지, 가지의 원격 · 합칠 가지 같은 칸, 하위 모듈의 주소, 사용자 이름 · 메일, `pull` 의 방식, 흔한 도구가 적는 칸: gh 의 `remote.<이름>.gh-resolved`, husky 의 `core.hooksPath`, LFS 의 `filter.lfs.*`(clean · smudge · process · required) · `lfs.repositoryformatversion` · `lfs.<주소>.access` · `lfs.<주소>.locksverify`)에 있을 때만 부름(칸 이름은 git 이 찍은 꼴 그대로 견줌: 절 · 열쇠는 소문자로 찍히고 아랫이름은 대소문자를 가림). 그 밖의 칸이 하나라도 있으면 git 을 더 부르지 않고 폴더를 걸어 파일만 셈: git 절은 `== git: 이 저장소의 설정(.git/config)에 이 도구가 모르는 칸이 있어 git 을 부르지 않음: <칸 이름> ==`(`--json` 은 `data.gitSkipped` 에 칸 이름들). 설정을 읽지 못해도(칸 이름 목록이 1MB 를 넘음 등) 같이 부르지 않음: `== git: 이 저장소의 설정(.git/config)을 읽지 못해 git 을 부르지 않음 ==`(`--json` 은 `data.gitUnreadable: true`) |
 | `import --from <JSON 파일 또는 -> [--dry-run]` | 초안 여러 장을 한 번에 만들기(Ⅴ-1 의 들여오기). `--dry-run` 은 쓰지 않고 나무만 보여 줌 |
 | `doctor` · `webp <그림 파일>... \| --all` | 보드 점검(고치지 않고 알림. 서버가 떠 있으면 서버가 점검). 서버의 점검에 더해 보드 폴더의 `.gitignore` 에 `run/` · `config.local.json` 줄이 있는지, 그것을 되돌리는 `!` 줄이 없는지(줄의 글롭을 되짚기 없이 소문자로 견줌, 200자를 넘거나 대괄호 · 역슬래시가 든 `!` 줄은 견주지 않고 짚음), git 이 이미 따라가는 그 파일이 없는지(자리 `.gitignore`. git 은 `survey` 와 같이 저장소 설정을 읽었고 받는 목록의 칸뿐일 때만 부르고 아니면 그 점검만 건너뜀), 프로젝트의 `.claude/` 항목(스킬 · 미리보기 · 훅)이 이 도구가 까는 것과 같은지(자리 `.claude/…`, 프로젝트에서 본 경로. 이름이 `openticket` 인 미리보기 항목이 여럿이면 모두 견주고 `<n>번째 항목의` 를 붙임, 스킬 폴더 안의 `evals/` 도 다른 파일로 셈)도 `invalid_field` 로 짚음 · PNG 를 WebP 로(옆에 같은 이름의 `.webp`. `--all` 은 보드의 옛 그림을 한 번에) |
-| `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->] [--lang ko\|en] [--cascade-dates · --shrink-outside · --reject-reason · --evidence-for-review ask\|off] [--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>] [--dry-run]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves, levels}` 처럼 `PATCH /api/config` 의 몸통(Ⅴ-1), 옵션이 `--from` 의 같은 칸을 이김. 옵션이 없으면 지금 칸 · 확인 방식 · 언어 · 먼저 묻기 넷 · 깨우기 지연 · 자동 점검 · 파일 하나의 한도 · 단계(이름이 번호와 다를 때만 괄호에 번호)를 한 줄씩 찍음(시연 보드면 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`, `--json` 은 `{statuses, notices, sample, lang, wake, check, content, levels}`, `lang` 은 보일 언어). 바꾸면 첫 줄 `설정 바꿈: …` 에 깨운 줄과 같은 토막(Ⅴ-3), 언어를 바꾸면 쓴 뒤의 글은 새 언어로 찍고 함께 바꾼 처음 이름 한 줄. `--dry-run` 은 쓰지 않고 첫 줄만 `바꿀 것(아직 안 바꿈): …`, 한도를 줄이면 `한도를 넘는 파일 N개(지우거나 줄이지 않음)`. 서버가 꺼져 있어도 같은 셈 |
+| `config [--approve-done ask\|notify\|off] [--from <JSON 파일 또는 ->] [--lang ko\|en] [--cascade-dates · --shrink-outside · --reject-reason · --evidence-for-review ask\|off] [--debounce-ms <0~60000>] [--every-edits <0~1000>] [--max-bytes <65536~10485760>] [--dry-run]` | 설정 보기 · 바꾸기. `--from` 은 `{statuses, moves, levels}` 처럼 `PATCH /api/config` 의 몸통(Ⅴ-1), 옵션이 `--from` 의 같은 칸을 이김. 옵션이 없으면 지금 칸 · 확인 방식 · 언어 · 먼저 묻기 넷 · 깨우기 지연 · 자동 점검 · 파일 하나의 한도 · 단계(이름이 번호와 다를 때만 괄호에 번호)를 한 줄씩 찍음(시연 보드면 첫 줄에 `시연 보드: 티켓 · 댓글 · 역할은 보여 주려고 지어낸 것`, `--json` 은 `{statuses, notices, sample, lang, wake, check, content, levels}`, `lang` 은 보일 언어). 바꾸면 첫 줄 `설정 바꿈: …` 에 깨운 줄과 같은 토막(Ⅴ-3), 언어를 바꾸면 쓴 뒤의 글은 새 언어로 찍고 함께 바꾼 처음 이름 한 줄. `--dry-run` 은 쓰지 않고 첫 줄이 `바꿀 것(아직 안 바꿈): …`(스프린트를 빼면 돌릴 카드 줄도 `스프린트 없는 일로 돌릴 티켓 …`), 한도를 줄이면 `한도를 넘는 파일 N개(지우거나 줄이지 않음)`. 서버가 꺼져 있어도 같은 셈 |
 | `people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] \| rename <번호> <이름> \| host <번호> <역할> \| host <번호> --none \| harness <번호> <이름> \| harness <번호> --none \| about <번호> <글> \| about <번호> --none \| remove <번호> --to <역할>]` | 역할 보기(뺀 역할 빼고 한 줄씩: 자리, 대화 상태 듣는 중 · 적는 중 · 쉬는 중 · 대화 없음 · "OO 대화가 대신 받음", 쌓인 글, 줄 끝에 `역할 정의 <이름>` · `하는 일: <글>`, 그 값이 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니면(역할 줄에 안 실리는 칸, Ⅴ-3) 그 뒤에 빠진 칸만 `역할 정의 · 하는 일은 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)` · `역할 정의는 …` · `하는 일은 …`) · 바꾸기(`POST /api/people`). 역할 정의 · 하는 일은 `--none` 으로 지움. 더할 때 역할 정의가 있으면 답 줄에 그 이름(`더함: 디자인(design, 자리 2). 역할 정의 researcher-agent. …`). 같은 값이라 바뀐 것이 없으면 `바뀐 것 없음: 디자인(design)` |
-| `list [--status --owner --level --parent --archived]` · `show <id>` | 티켓 목록 · 한 장(댓글, 그림, 하위 포함). `--status` 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두). `--archived` 는 보관한 것만 |
-| `new <level> <title> [--parent --owner --start --due]` | 만들기 |
-| `set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` · `move <id> <칸 번호 또는 종류 이름> [--reason]` | 칸 고치기(여러 칸은 `--from`, 보관에서 꺼내기는 `--no-archived`) · 상태 옮기기. 답의 둘째 토막: `(자동)`과 근거 수, 머물면 기다리는 것 |
+| `list [--status --owner --level --parent --sprint --archived]` · `show <id>` | 티켓 목록 · 한 장(댓글, 그림, 하위 포함). `--status` 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두). `--sprint` 는 스프린트 번호(설정에 없는 번호는 `new` 와 같이 `invalid_field` `없는 스프린트: s9`), `none` 이면 스프린트 없는 일. `--archived` 는 보관한 것만. 스프린트에 든 티켓은 목록 줄 끝과 보기의 둘째 줄 끝에 `· 스프린트 2주차(s2)`(이름은 줄에 싣는 꼴로 12자, Ⅴ-3. 설정에 없는 번호면 번호만) |
+| `new <level> <title> [--parent --owner --start --due --sprint]` | 만들기. task 는 `--sprint` 가 없으면 오늘(이 컴퓨터의 날짜)이 든 스프린트로(없으면 스프린트 없는 일), `--sprint none` 이면 스프린트 없는 일. 스프린트에 들면 답 줄 끝에 `· 스프린트 2주차(s2)` |
+| `set <id> [--title --summary --owner --parent --start --due --sprint <번호 또는 none> --archived \| --no-archived] [--from <JSON 파일 또는 ->]` · `move <id> <칸 번호 또는 종류 이름> [--reason]` | 칸 고치기(여러 칸은 `--from`, 보관에서 꺼내기는 `--no-archived`, `--sprint none` 은 스프린트에서 뺌. 스프린트를 고치면 답 줄 끝에 든 스프린트 `· 스프린트 2주차(s2)`, 뺐으면 `· 스프린트 없음`) · 상태 옮기기. 답의 둘째 토막: `(자동)`과 근거 수, 머물면 기다리는 것 |
+| `sprint [add <이름> --start <날짜> --due <날짜> \| set <번호> [--name <이름>] [--start <날짜>] [--due <날짜>] \| remove <번호>] [--dry-run]` | 스프린트 보기(시작 차례로 한 줄씩 `s2 2주차 2026-12-04 ~ 2026-12-10`, 오늘이 든 것은 끝에 `· 지금`, 없으면 `(스프린트 없음)`. `--json` 은 `{sprints, current}`, `current` 는 오늘이 든 스프린트의 번호나 null) · 더하기 · 고치기 · 빼기(그 스프린트의 카드는 스프린트 없는 일로). 바꾸기는 `PATCH /api/config` 의 `sprints` 와 `base.sprints`(명령이 읽은 목록. 그사이 다른 곳이 바꿨으면 `conflict`), 서버가 꺼져 있어도 같은 셈. 답은 `config` 의 바꾼 줄과 같음(`설정 바꿈: 스프린트 더함 3주차(s3) 12-11 ~ 12-17`, 돌린 카드가 있으면 `스프린트 없는 일로 돌린 티켓 2장: T-3, T-5`, `--dry-run` 은 첫 줄이 `바꿀 것(아직 안 바꿈): …`, 돌릴 카드 줄이 `스프린트 없는 일로 돌릴 티켓 2장: …`). 없는 번호는 `not_found` |
 | `step <id> add <글>`, `done <n>`, `undo <n>` · `check <id> <글> [--image <n>] [--unverified]` | 작업 순서 한 줄 · 확인 항목 더하기 |
 | `ask <id> --from <JSON>` · `decide <id> <key>` | 정하실 것 올리기 · 사람이 대화에서 고른 것을 옮겨 적기만 |
 | `answer <id> <n> <답>` | 사람이 대화에서 한 답을 물음 댓글 #n 에 옮겨 적기만. `n` 은 `4` · `#4` · `c4` · `T-12:c4` 모두 받음 |
@@ -478,7 +495,8 @@ openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait
 - 다섯 토막은 기록 파일의 값을 그대로 찍지 않음: 차례 번호는 1 이상의 정수, 종류는 Ⅳ-4 표의 이름, 티켓은 번호 꼴, 누가는 참여자 번호 꼴(Ⅴ-2 의 다듬기), 어디서는 `preview` · `browser` · `cli` · `file` · `server` 일 때만 그 값이고 아니면 `-`. 글도 한 줄로 다듬음(Ⅴ-2)
 - 댓글(`comment.added`)의 글 끝 괄호는 영어 열쇠로 시작: 물음은 `(ask: 물음, 답을 기다림)`, 알림은 `(note: 알림)`, 옮겨 적은 답은 `(note: 알림, <참여자> 옮겨 적음)`. 열쇠 `ask` · `note` 는 명령의 `--ask` · `--note` 와 같은 낱말이고 번역하지 않음. 콜론 뒤는 사람이 읽는 글
 - 승인 · 반려 줄(`ticket.approved` · `ticket.rejected`)은 `{제목} 승인: 사람 확인 → 끝남`, `{제목} 반려: "이유" · 사람 확인 → 하는 중`: 두 칸은 칸 이름이 아니라 이 도구의 종류 낱말(시작 전 · 하는 중 · 사람 확인 · 끝남, 지금 설정에 없는 칸은 `-`). `승인:` · `반려:` 뒤에는 이 컴퓨터에서 적은 이유(큰따옴표)와 정해진 낱말만. 같은 종류의 칸이 둘이면 어느 칸인지는 `show` 로
-- 글에 싣는 지금 설정 · 티켓 파일의 값(참여자 이름 · 칸 이름은 12자, 티켓 제목은 40자까지, 기록의 설정 바꿈에 든 이름 · 칸 이름도): 한 줄로 펴서 자르고, 큰따옴표 꼴(`"` `“` `”` `＂` 등)은 작은따옴표로, 괄호는 전각 괄호(`（` `）`)로 바꿔 실음(그 글로 사람의 말 꼴 `: "…" (ask: …)` 을 지어내지 못하게. 파일의 값은 그대로). 역할 줄 · 훅 글의 역할 이름 · 쌓인 글의 역할 이름도 같음
+- 글에 싣는 지금 설정 · 티켓 파일의 값(참여자 이름 · 칸 이름 · 스프린트 이름은 12자, 티켓 제목은 40자까지, 기록의 설정 바꿈에 든 이름 · 칸 이름 · 스프린트 이름도): 한 줄로 펴서 자르고, 큰따옴표 꼴(`"` `“` `”` `＂` 등)은 작은따옴표로, 괄호는 전각 괄호(`（` `）`)로 바꿔 실음(그 글로 사람의 말 꼴 `: "…" (ask: …)` 을 지어내지 못하게. 파일의 값은 그대로). 역할 줄 · 훅 글의 역할 이름 · 쌓인 글의 역할 이름도 같음
+- 스프린트 바꿈의 줄: 카드의 스프린트를 바꾸면 `나: 로그인 화면 기획 스프린트 고침`(어느 스프린트인지는 안 실음, `show` 로), 설정의 스프린트를 바꾸면 바뀐 스프린트마다 `스프린트 더함 3주차(s3) 12-11 ~ 12-17, 뺌 1주차(s1), 고침 2주차(s2) 12-04 ~ 12-11`(고침은 바뀐 뒤의 값. 번호는 번호 꼴, 날짜는 날짜 꼴일 때만 그 값이고 아니면 `-`). 훅 글에는 스프린트를 싣지 않음
 - 모양이 틀려(손으로 적은 기록 등) 글로 못 옮기는 기록은 다섯 토막(위의 꼴이 아닌 토막은 `-`) + `기록의 모양이 틀려 내용을 옮기지 못함` 한 줄. 같은 묶음의 다른 줄은 그대로 찍고, 줄을 다 만든 뒤에 읽은 번호 · 받은 데를 올림
 ```
 openticket #57 ticket.rescheduled T-12 me@preview :: 나: 로그인 화면 기획 마감 12-05 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11
@@ -511,7 +529,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | `needs_confirm` | 409 | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) |
 | `broken_file` | 409 | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음(`details.path`, `line`) |
 | `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(쓰는 명령이 잠금을 10초 안에 못 쥠. 글 끝에 푸는 길: 묵은 잠금이면 `run/write.lock` 을 지움. 읽기는 잠금 없이 읽음, Ⅴ-5), 또는 서버가 이미 떠 있는데 `serve` |
-| `conflict` | 409 | 1 | 판을 연 사이 다른 곳이 바꿔 쓰지 않음(설정 바꾸기의 `base`, Ⅴ-1. `details.reason` 은 `columns_changed` · `levels_changed`) |
+| `conflict` | 409 | 1 | 판을 연 사이 다른 곳이 바꿔 쓰지 않음(설정 바꾸기의 `base`, Ⅴ-1. `details.reason` 은 `columns_changed` · `levels_changed` · `sprints_changed`) |
 | `role_removed` | 409 | 1 | 뺀 역할로 듣기를 걺, 또는 듣던 역할이 빠져 기다리기 · 감시가 끊김(Ⅴ-3, `details.role` 뺀 역할 · `details.to` 넘겨받은 역할) |
 | `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
 | `spec_too_new` | 503 | 1 | 보드 폴더가 서버보다 새 판(읽기만 됨) |
@@ -572,6 +590,8 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | 새 역할 번호는 영어 소문자 2~16자(못 쓰는 번호 여덟), 이름은 12자 안의 한 줄. 마지막 AI 역할과 다른 역할을 맡은 역할은 못 뺌, 뺄 때는 넘겨받을 역할을 꼭. 뺀 역할로는 못 들음 | 서버(명령 `people`, 듣기) | `invalid_field` · `not_found` · `role_removed` 와 까닭 |
 | 역할의 하는 일은 한 줄 1~60자, 역할 정의는 이름 꼴(Ⅲ). 손으로 고친 값이 틀려도 보드는 뜨고 그 칸만 없는 것으로 읽음 | 서버(명령 `people`, 설정을 읽을 때) | `invalid_field`(`about_format` · `harness_format`) · 읽을 때는 그 칸만 뺌 |
 | 설정에 없는 칸의 티켓(손으로 고쳐 빠진 칸) | 서버(점검) · 화면 | 점검이 "없는 상태"를 짚고, 화면과 그리기는 맨 끝 "없는 칸"에 둠 |
+| 스프린트: 번호는 `s1` 꼴로 겹치지 않음, 이름은 12자 안의 한 줄, 시작 ≤ 끝, 기간끼리 겹치지 않음 | 서버(시작할 때, `config.json` 을 다시 읽을 때, 명령 `sprint` · `PATCH /api/config`) | 읽을 때는 그 칸을 빈 목록으로 읽고 뜸(점검이 짚음, 고칠 때까지 설정은 안 씀) · 쓸 때는 `invalid_field` 와 까닭(Ⅴ-1) |
+| 스프린트에는 task 만, 있는 스프린트만(손으로 고쳐 빠진 스프린트를 가리키는 카드 포함) | 서버(만들기 · 고치기) · 점검 | `invalid_field`(`details.field` 는 `sprint`) · 점검이 짚음 |
 | 보드 점검: 설정, 파일 모양과 값의 꼴, 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일이 있는지 · WebP 인지, 파일 하나가 한도 안인지, 심볼릭 링크 | 서버(뜰 때 한 번, 기록이 `check.everyEdits` 건 쌓일 때마다, 알린 문제가 남은 동안은 쓰기마다) · 명령 `doctor` | 고치지 않고 알림(`board.checked`, 문제의 `code` 는 오류 코드와 같은 낱말) |
 | 승인하는 사람을 서버가 가리지 않음. 사람이 대화에서 한 승인을 AI 가 옮겨 적는 길(`decide` 와 같음)이 있어야 해서 | 스킬 | 기록의 `by` 로 남음 |
 | 명령으로 다는 댓글은 물음과 알림을 밝힘. 물을 때는 받는 사람도 | 서버(명령) · 스킬 | `bad_request` |
@@ -603,3 +623,5 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 판 2 에 더한 것(판 번호 그대로): `PATCH /api/config` 의 `base` 와 오류 코드 `conflict`(Ⅴ-1 · Ⅴ-5), `GET /api/config` 의 `lastChange`, 티켓 답의 `brokenFile`, `turn --json` 의 `brokenFiles`, `people --json` 의 `withheld`(Ⅴ-2). 옛 도구는 모르는 칸이라 무시함(옛 서버는 `base` 를 모르는 칸으로 거절)
 - 판 2 에 더한 것(판 번호 그대로): 듣는 대화 목록의 쓰기로 안 대화(`mode` 없는 쉬는 중 줄, Ⅳ-5), 보내는 JSON 의 `roles[].session` 과 `llm` 명령의 `OPENTICKET_SESSION`, 명령 · 훅 글이 읽는 `OPENTICKET_SESSION`, 못 믿는 번호와 `llm` 명령의 `OPENTICKET_DELIVERY`, `config.local.json` 의 `deliverWake`(Ⅳ-1 · Ⅴ-2 · Ⅴ-3). 옛 도구는 `mode` 없는 줄을 그대로 읽고(읽을 때의 꼴이 받음), 모르는 칸은 무시함. 듣는 대화 목록 줄의 표시 `mark` 와 `origin.jsonl` 의 쓴 차례 줄 `{"listeners", "mark"}`(Ⅳ-5): 새 도구는 표시 없는 옛 줄 · 지난 차례의 줄을 버림(다시 듣거나 쓰면 생김), 옛 도구는 차례 줄을 모르는 줄로 건너뜀
   - `config.changed` 의 받는 곳을 첫 AI 역할에서 받는 곳 없이(`for` 없음)로 바꿈: 모양은 그대로라 판 번호 그대로. 옛 기록의 `for` 는 그대로 읽음
+- 판 2 에 더한 것(판 번호 그대로): 스프린트. 설정의 `sprints`(Ⅳ-1), 티켓의 `sprint`(Ⅳ-2 · 3), 보드 답 · 화면 줄 `config` · `GET /api/config` 의 `sprints`, 카드의 `sprint`, 만들기 · 고치기의 `sprint`, `PATCH /api/config` 의 `sprints` · `base.sprints` · 답의 `cleared` · 까닭 이름 넷과 `sprints_changed`(Ⅴ-1), 명령 `sprint` 와 `new` · `set` · `list` 의 `--sprint`(Ⅴ-2), `config.changed` 의 `sprints`(Ⅳ-4)
+  - 판을 올리지 않은 까닭: 선택 칸만 더했고 이름 · 뜻을 바꾼 칸이 없음. 스프린트를 안 쓰는 보드는 파일이 그대로(카드 답에만 `sprint: null` 이 더해짐). 옛 도구가 새 보드를 읽으면: 설정의 `sprints` 는 모르는 칸이라 무시하고 설정을 다시 쓸 때도 남김, 티켓 파일의 `sprint` 머리 칸은 모르는 칸으로 남김(다시 쓰면 머리의 끝으로 옮겨 씀), 기록의 `fields: ["sprint"]` 는 칸 이름 그대로 보이고 `config.changed` 의 `sprints` 는 바뀜 토막 없이 보임. 옛 도구로 만든 task 는 스프린트 없는 일. 옛 서버는 `sprint` · `sprints` · `base.sprints` 를 모르는 칸으로 거절(도구를 바꾼 뒤에는 떠 있던 서버를 다시 띄움)

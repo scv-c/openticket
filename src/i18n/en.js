@@ -28,6 +28,7 @@ export default {
     'word.field.progress': 'Progress',
     'word.field.blocked': 'Blockers',
     'word.field.images': 'Images',
+    'word.field.sprint': 'Sprint',
     'word.approve.ask': 'Ask me to approve',
     'word.approve.notify': 'Close and notify me',
     'word.approve.off': 'Close quietly',
@@ -132,6 +133,7 @@ export default {
     'config.check.everyEdits': 'check.everyEdits must be an integer of 0 or more (0 turns the automatic check off)',
     'config.check.maxBytes': 'content.maxBytes must be an integer from 1 to 64MB, in bytes',
     'config.check.debounce': 'wake.debounceMs must be an integer from 0 to 60000, in milliseconds',
+    'config.check.sprints': 'sprints must be an array of {id, name, start, due}',
 
     'err.date.start': 'start must be a YYYY-MM-DD date (1970 to 2200) or null',
     'err.date.due': 'due must be a YYYY-MM-DD date (1970 to 2200) or null',
@@ -189,6 +191,16 @@ export default {
     'err.config.baseShape': '{field} must be an array',
     'err.config.columnsChanged': 'Columns changed since this was opened, so nothing was saved. Reload the settings',
     'err.config.levelsChanged': 'Levels changed since this was opened, so nothing was saved. Reload the settings',
+    'err.config.sprintsChanged': 'Sprints changed since this was opened, so nothing was saved. Reload the settings',
+    'err.sprint.list': 'sprints must be an array of {id?, name, start, due} (no id for a new sprint)',
+    'err.sprint.idForm': 'A sprint ID must look like s1: {id}',
+    'err.sprint.twice': 'Duplicate sprint ID: {id}',
+    'err.sprint.missing': 'No such sprint: {id}',
+    'err.sprint.name': 'A sprint name must be one line of up to 12 characters, with no invisible characters',
+    'err.sprint.date': 'A sprint\'s start and due must be YYYY-MM-DD dates (1970 to 2200)',
+    'err.sprint.order': 'A sprint\'s start ({start}) must not be after its due date ({due})',
+    'err.sprint.overlap': 'Sprint periods must not overlap: {a} · {b}',
+    'err.sprint.level': 'Only a task can be in a sprint',
     'err.config.noTarget': 'Tickets in the removed columns have nowhere to go: {list}. Add moves {"{first}": "<column id>"}',
     'err.decision.ask': 'The question must be one line of text',
     'err.decision.note': 'The note must be text or null',
@@ -256,6 +268,10 @@ export default {
     'event.config.debounce': 'wake delay {values}',
     'event.config.everyEdits': 'auto board check {values}',
     'event.config.maxBytes': 'file limit {values}',
+    'event.config.sprints': 'sprints {changes}',
+    'event.sprint.added': 'added {who} {span}',
+    'event.sprint.changed': 'changed {who} {span}',
+    'event.sprint.removed': 'removed {who}',
     'event.person.added': 'added role {who}',
     'event.person.removed': 'removed role {who} → {to}',
     'event.person.restored': 'added back role {who}',
@@ -513,10 +529,18 @@ export default {
                              role's conversation gets its work), harness
                              (agent or skill name), about (what it does, one
                              line), remove (--to: the role that takes over)
-  list [--status --owner --level --parent --archived]
+  sprint [add <name> --start <date> --due <date>
+          | set <id> [--name <name>] [--start <date>] [--due <date>]
+          | remove <id>] [--dry-run]
+                             Sprints: show, add, change, remove (a removed
+                             sprint's tickets go back to no sprint). Tickets:
+                             new and set take --sprint <id> (none for no
+                             sprint; a new task goes in today's sprint by
+                             default), filter with list --sprint <id|none>
+  list [--status --owner --level --parent --sprint --archived]
   show <id>
-  new <level> <title> [--parent --owner --start --due]
-  set <id> [--title --summary --owner --parent --start --due --archived
+  new <level> <title> [--parent --owner --start --due --sprint]
+  set <id> [--title --summary --owner --parent --start --due --sprint --archived
            | --no-archived] [--from <JSON file or - for stdin>]
   move <id> <column id or kind name> [--reason <text>]
   step <id> add <text> | done <n> | undo <n>
@@ -545,6 +569,7 @@ Write commands also take --confirm <ask-first kind>`,
     'cli.usage.ask': 'Usage: ask <id> --from <JSON file or - for stdin>: {ask, note, options: [{key, name, what, risk, recommended}]}',
     'cli.usage.answer': 'Usage: answer <id> <question comment number> <the person\'s answer>',
     'cli.usage.attach': 'Usage: attach <id> <image file> [--name <name>]',
+    'cli.usage.sprint': 'Usage: sprint [add <name> --start <date> --due <date> | set <id> [--name <name>] [--start <date>] [--due <date>] | remove <id>] [--dry-run]',
     'cli.serving': 'openticket server: http://127.0.0.1:{port} (board {dir})',
     'cli.unread': { one: '{n} unread comment', other: '{n} unread comments' },
     'cli.owner': 'owner {owner}',
@@ -555,6 +580,10 @@ Write commands also take --confirm <ask-first kind>`,
     'cli.decisionWaiting': 'Decision needed: {ask} {options} · waiting for a choice',
     'cli.changed': 'Also changed: {list}',
     'cli.noTickets': '(no tickets)',
+    'cli.noSprints': '(no sprints)',
+    'cli.sprint': 'sprint {sprint}',
+    'cli.sprintNow': 'now',
+    'cli.sprintNone': 'no sprint',
     'cli.noEvents': '(no history)',
     'cli.created': 'Created {id}: {title}',
     'cli.updated': 'Updated {id}: {title}',
@@ -605,6 +634,8 @@ Write commands also take --confirm <ask-first kind>`,
     'config.dryRun': 'Dry run (nothing changed): {what}',
     'config.renamed': { one: 'Also renamed {n} default name: {names}', other: 'Also renamed {n} default names: {names}' },
     'config.tooLarge': 'Files over the limit: {n}. Existing files are never deleted or shrunk',
+    'config.cleared': { one: 'Took {n} ticket out of its sprint: {list}', other: 'Took {n} tickets out of their sprints: {list}' },
+    'config.clearedPlanned': { one: 'Would take {n} ticket out of its sprint: {list}', other: 'Would take {n} tickets out of their sprints: {list}' },
     'people.usage': 'Usage: people [add <id> <name> [--host <role>] [--harness <name>] [--about <text>] | rename <id> <name> | host <id> <role> | host <id> --none | harness <id> <name> | harness <id> --none | about <id> <text> | about <id> --none | remove <id> --to <role>]',
     'people.human': '{who} human',
     'people.slot': 'color {n}',

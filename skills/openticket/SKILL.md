@@ -1,6 +1,6 @@
 ---
 name: openticket
-description: 사람과 AI 가 같은 작업 보드(openticket)를 보며 일하는 법. 보드 띄우기 · 듣기, 티켓 만들기 · 고치기 · 옮기기 · 날짜, 댓글 · 정하실 것 · 내 차례, 일을 끝내고 근거 올리기, 보드 설정 · 점검, 역할 더하기 · 대화 엮기, 진행 중인 프로젝트 옮기기를 모두 `openticket` 명령으로 한다. "보드 띄워", "듣기 시작해", "이거 금요일로 미뤄", "내 차례 뭐 있어", "역할 더해 줘", "처음 해 보기 하자", "내 프로젝트에 보드 만들어 줘" 같은 말이나 영어로 같은 뜻의 말("open the board and start listening", "push this to Friday"), 새 대화의 첫 말이 "openticket 보드에서 디자이너(design)로 듣기 시작해"처럼 openticket 과 이름(번호)이 든 말일 때, 프로젝트에 `openticket/` 폴더가 있고 할 일 · 일정 · 진행을 물을 때, 깨운 줄(`openticket` 다음에 `#` · `role:` · `wait:` · `file:` 이 오는 줄)이나 보내기로 온 봉투 JSON(`"type"` · `"ticket"` · `"roles"` 칸)을 받았을 때, 대화에 `Open ticket:` 훅 글이 붙어 있고 일을 시킬 때, 티켓 파일(`openticket/tickets/*.md`)을 고치려 할 때 먼저 읽는다.
+description: 사람과 AI 가 같은 작업 보드(openticket)를 보며 일하는 법. 보드 띄우기 · 듣기, 티켓 만들기 · 고치기 · 옮기기 · 날짜 · 스프린트, 댓글 · 정하실 것 · 내 차례, 일을 끝내고 근거 올리기, 보드 설정 · 점검, 역할 더하기 · 대화 엮기, 진행 중인 프로젝트 옮기기를 모두 `openticket` 명령으로 한다. "보드 띄워", "듣기 시작해", "이거 금요일로 미뤄", "내 차례 뭐 있어", "역할 더해 줘", "처음 해 보기 하자", "내 프로젝트에 보드 만들어 줘" 같은 말이나 영어로 같은 뜻의 말("open the board and start listening", "push this to Friday"), 새 대화의 첫 말이 "openticket 보드에서 디자이너(design)로 듣기 시작해"처럼 openticket 과 이름(번호)이 든 말일 때, 프로젝트에 `openticket/` 폴더가 있고 할 일 · 일정 · 진행을 물을 때, 깨운 줄(`openticket` 다음에 `#` · `role:` · `wait:` · `file:` 이 오는 줄)이나 보내기로 온 봉투 JSON(`"type"` · `"ticket"` · `"roles"` 칸)을 받았을 때, 대화에 `Open ticket:` 훅 글이 붙어 있고 일을 시킬 때, 티켓 파일(`openticket/tickets/*.md`)을 고치려 할 때 먼저 읽는다.
 ---
 
 # Open ticket
@@ -120,13 +120,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 
 ## 4. 가리키기: "이거", "이 카드", "방금 그거"
 
-사용자가 가리키는 말을 하면 사람이 보고 있는 티켓을 읽어 그 티켓으로 알아듣는다.
-
-```
-$ openticket point
-me: T-12 (2026-12-03T11:04:40+09:00)
-server: T-15 (2026-12-03T10:58:00+09:00)
-```
+사용자가 가리키는 말을 하면 사람이 보고 있는 티켓을 `openticket point` 로 읽어(출력 예는 commands.md) 그 티켓으로 알아듣는다.
 
 - `me:` 줄이 사람이 마지막으로 누르거나 연 티켓과 그 시각. 지금 시각(`date '+%Y-%m-%dT%H:%M:%S%z'`)과 10분 안이고 말이 그 티켓과 맞으면 그대로 알아듣고 답에 번호와 제목을 붙인다("T-12 로그인 화면 기획 마감을 12-11 로 미뤘어요"). 10분이 넘었거나, 말과 안 맞거나, `me:` 줄이 없으면 되묻는다("T-12 로그인 화면 기획 말씀이세요?")
 - 내가 다루는 티켓은 `openticket point <id> --as <역할>` 로 화면에 표시한다(명령으로 읽거나 고친 티켓은 저절로). `point` 는 서버가 떠 있어야 된다
@@ -164,7 +158,7 @@ EOF
 
 - `openticket turn --as <역할>`: 나에게 온 물음과 지시(`답하기 T-12:c5 me: 버튼 글만 줄여 주세요`, 없으면 `지금은 내 차례가 없어요`). 맡은 역할 앞의 것은 줄 끝에 그 역할이 붙는다(`… me → qa: …` 는 `--as qa` 로 답함)
 - `openticket turn --as me`: 사람의 차례(고르기 · 답하기, `ask` 보드는 승인도). "내 차례 뭐 있어"는 사람의 것을 묻는 말. `--all` 이면 참고까지
-- 종류는 `--json` 의 `kind`: `answer` 답하기, `choose` 고르기(`T-12:decision`), `approve` 승인(`T-15:review`), `fyi` 참고(읽기만). 끝의 `openticket file: …` 줄(`--json` 은 맨 위 칸 `fromFile` · `brokenFiles`)은 19장
+- 종류(`--json` 의 `kind`)는 commands.md 의 `turn`, 끝의 `openticket file: …` 줄은 19장
 
 ## 8. 확인이 필요하다는 답(`needs_confirm`, 종료 코드 3)
 
@@ -239,6 +233,7 @@ openticket move T-13 done --as web --json
 - 단계: 마일스톤 › epic › feature › task. task 는 맨 아래이고 어느 단계 아래에나, 나머지는 바로 위 단계 아래에만
 - 날짜: 상위의 기간은 늘 하위를 담는다(하위를 늘리면 상위도 늘고, 상위를 줄여 하위가 밖으로 나가면 8장). 시작은 마감보다 늦을 수 없다
 - 상태 칸: 3~7칸, 칸마다 종류 하나(`review` 0~1칸, `done` 1칸). 새 티켓은 첫 시작 전 칸. 사람 확인 → 끝남은 승인, 사람 확인 → 하는 중은 반려(이유 필수), 끝남 → 하는 중을 이유와 함께 옮기면 되돌리기
+- 스프린트: 새 task 는 오늘 스프린트로 들어간다(미룰 일은 `--sprint none`). 더하고 고치고 빼는 것은 사람이 시켰을 때만. 자세히는 config.md 의 '스프린트'
 
 ## 13. 일 하나의 한살이: 업무 지시 → 티켓 → 진행 → 올리기
 
