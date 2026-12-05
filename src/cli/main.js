@@ -18,7 +18,7 @@ import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js
 import { isStamp, isTicketId } from '../core/forms.js';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { findBoard, givenBoard, loadBoard, readConfig, withTooLarge } from '../store/board.js';
+import { findBoard, givenBoard, readBoard, readConfig, withTooLarge } from '../store/board.js';
 import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
@@ -272,7 +272,7 @@ const COMMANDS = {
   // 서버가 떠 있으면 서버가 쓰고 화면이 바로 따라옴
   async people([action, id, value], flags) {
     if (!action) {
-      const state = await loadBoard((await connect(flags)).dir);
+      const state = await readBoard((await connect(flags)).dir);
       const at = localStamp(new Date());
       return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at), withheld: withheldOf(state) }, text: peopleText(state, at) };
     }
@@ -439,7 +439,7 @@ const COMMANDS = {
   // 대화창에 그릴 재료(규격 Ⅴ-4). 사람에게 보이는 그림이라 기본은 me 의 눈(안 읽음 표시), --as 로 바꿈
   async draw([what, id], flags) {
     const conn = await connect(flags);
-    const state = await loadBoard(conn.dir);
+    const state = await readBoard(conn.dir);
     const result = draw(state, { what, id, format: flags.format, viewer: flags.as ?? 'me', today: localStamp(new Date()).slice(0, 10) });
     return { data: result, text: result.body };
   },
@@ -489,7 +489,7 @@ const COMMANDS = {
       const board = await call(conn, flags, 'GET', '/api/board');
       names = { config: { people: board.people, statuses: board.statuses }, tickets: Object.fromEntries(board.tickets.map((c) => [c.id, c])) };
     } else {
-      names = await loadBoard(conn.dir);
+      names = await readBoard(conn.dir);
       events = names.events.filter((e) => e.seq > since && (!flags.ticket || e.ticket === flags.ticket)).map((e) => (isLocalEvent(names, e) ? e : { ...e, origin: 'file' }));
     }
     // 파일에 있던 기록(서버 답에서는 origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음

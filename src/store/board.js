@@ -628,6 +628,24 @@ export async function acquireLock(dir, waitMs = 10_000) {
 export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'run', 'write.lock')), { force: true });
 
 /**
+ * 읽는 명령 · 훅 글이 보드를 읽음(loadBoard). 떠 있는 서버가 없으면(run/server.json 의 pid 가 살아 있지 않음) 쓰기와 같은 잠금을 쥐고 읽음:
+ * 서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 서버가 떠 있으면 서버가 잠금을 늘 쥐고 있어 그대로 읽음.
+ * 잠금 자리를 쓸 수 없는 보드(run/ 이 없거나 링크, 쓸 수 없는 폴더)는 쓰는 명령도 못 써서 그대로 읽음
+ * @param {string} dir 보드 폴더
+ * @param {(state: object) => *} [then] 잠금을 쥔 채로 할 것(점검의 파일 훑기처럼 더 읽는 것). 없으면 보드 한 판
+ * @returns {Promise<*>} then 의 답. 다른 곳이 잠금을 10초 안에 안 놓으면 locked 를 던짐
+ */
+export async function readBoard(dir, then = (state) => state) {
+  const server = await readRun(dir, 'server', null).catch(() => null);
+  const held = !isAlive(server?.pid) && await acquireLock(dir).then(() => true, (error) => (error.code === 'locked' ? Promise.reject(error) : false));
+  try {
+    return await then(await loadBoard(dir));
+  } finally {
+    if (held) await releaseLock(dir);
+  }
+}
+
+/**
  * config.json 감시: 직접 고치면 onChange(). 보드 폴더를 보고 그 이름만 거름(편집기가 파일을 바꿔 끼워도 놓치지 않게).
  * 잇단 알림은 50ms 묶음, 그때 파일이 없으면(지우는 중) 부르지 않음.
  * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()

@@ -9,10 +9,10 @@ import { checkConfig } from '../core/tickets.js';
 import { idText, lineText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
-import { findBoard, givenBoard, loadBoard } from '../store/board.js';
+import { findBoard, givenBoard, readBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
-// 보드의 규칙 한 줄과 지금 상태 한 줄. 말할 때마다 붙으므로 400자 안, 서버에 묻지 않고 파일에서 읽음.
+// 보드의 규칙 한 줄과 지금 상태 한 줄. 말할 때마다 붙으므로 400자 안, 서버에 묻지 않고 파일에서 읽음(서버가 없으면 쓰기 잠금을 쥐고, readBoard).
 // 이 세션이 듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞에 역할 줄 하나 더(120자 안, 넘으면 끝의 하는 일부터 자름).
 // 역할 줄의 이름 · 번호는 듣기 시작할 때의 줄과 같게 다듬음(이름은 12자까지, 번호는 번호 꼴이 아니면 -).
 // init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
@@ -61,7 +61,7 @@ export async function promptText(flags = {}) {
   const dir = flags.board ? givenBoard(flags.board) : findBoard(process.env.CLAUDE_PROJECT_DIR || process.cwd());
   if (!dir || !existsSync(join(dir, 'config.json'))) return null;
   const input = hookInput();
-  const state = await loadBoard(dir);
+  const state = await readBoard(dir);
   const { config } = state;
   setLang(langOf(config));
   // 서버가 받지 않는 설정이면(서버가 뜰 때와 같은 검사) 보드의 글을 대화에 붙이지 않음

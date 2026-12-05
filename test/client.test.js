@@ -5,9 +5,9 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { connect } from '../src/cli/client.js';
+import { connect, readDirect } from '../src/cli/client.js';
 import { startServer } from '../src/server/server.js';
-import { initBoard, readRun, writeRun } from '../src/store/board.js';
+import { acquireLock, initBoard, readRun, releaseLock, writeRun } from '../src/store/board.js';
 import { sampleBoard, tempDir } from './helpers.js';
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -23,6 +23,15 @@ test('서버 없이 쓰는 명령도 글 하나는 보드의 한도(content.maxB
   assert.throws(() => cli('comment', 'T-12', 'x'.repeat(1001), '--note', '--board', dir), (error) => error.status === 1 && /too_large/.test(error.stderr));
   assert.equal(await comments(), before);
   assert.match(cli('comment', 'T-12', 'x'.repeat(1000), '--note', '--board', dir), /^T-12 댓글 #\d+/);
+});
+
+// 서버 없이 읽는 명령은 쓰는 명령과 같은 잠금을 쥐고 읽음: 읽는 사이에 쓰기가 끼어 반쯤 쓴 판(티켓은 고쳤고 기록은 아직)을 읽지 않게
+test('서버 없이 읽는 동안에는 쓰기 잠금을 쥠: 그사이 쓰려는 곳은 잠금을 못 쥐고(locked), 다 읽으면 놓음', async () => {
+  const { dir } = await sampleBoard();
+  const during = await readDirect({ dir, base: null }, {}, () => acquireLock(dir, 0).then(() => releaseLock(dir).then(() => 'taken'), (error) => error.code));
+  assert.equal(during, 'locked');
+  await acquireLock(dir, 0);
+  await releaseLock(dir);
 });
 
 // 명령이 서버를 찾는 길: run/server.json 의 pid 가 살아 있고 포트가 1~65535 의 정수이고,

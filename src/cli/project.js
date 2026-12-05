@@ -9,7 +9,7 @@ import { importTickets } from '../core/imports.js';
 import { idText, lineText, oneLine } from '../core/text.js';
 import { LANGS, t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
-import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
+import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, loadBoard, readBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
@@ -210,9 +210,10 @@ export const PROJECT_COMMANDS = {
     let data;
     if (conn.base) data = await call(conn, flags, 'POST', '/api/checks');
     else {
-      const state = await loadBoard(conn.dir);
-      const files = await scanFiles(state);
-      data = { problems: checkBoard(state, files), tickets: Object.keys(state.tickets).length, images: files.filter((file) => file.head).length, maxBytes: state.config.content.maxBytes };
+      data = await readBoard(conn.dir, async (state) => {
+        const files = await scanFiles(state);
+        return { problems: checkBoard(state, files), tickets: Object.keys(state.tickets).length, images: files.filter((file) => file.head).length, maxBytes: state.config.content.maxBytes };
+      });
     }
     // 서버의 점검이 보지 않는 것: 보드 폴더의 .gitignore, 프로젝트의 .claude/ 항목이 이 도구가 까는 것과 같은지(고치지 않음)
     data = { ...data, problems: [...data.problems, ...(await projectProblems(conn.dir))] };
