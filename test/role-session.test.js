@@ -26,13 +26,13 @@ async function board() {
   return dir;
 }
 
-// 받는 쪽 흉내: api 는 받은 몸통을 모으고, llm 은 명령이 본 환경 변수 둘과 표준 입력의 봉투를 파일에 한 줄씩
+// 받는 쪽 흉내: api 는 받은 몸통을 모으고(/broken 은 받고 나서 500), llm 은 명령이 본 환경 변수 둘과 표준 입력의 봉투를 파일에 한 줄씩
 const received = [];
 const api = http.createServer((req, res) => {
   let body = '';
   req.on('data', (chunk) => (body += chunk)).on('end', () => {
     received.push(JSON.parse(body));
-    res.writeHead(204).end();
+    res.writeHead(req.url === '/broken' ? 500 : 204).end();
   });
 });
 await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
@@ -253,6 +253,40 @@ test('서버를 다시 띄워도 적는 중이던 대화는 적는 중 그대로
   } finally {
     await server.close();
   }
+});
+
+// 이을 대화가 사라졌을 때(규격 Ⅴ-3): 대화 번호를 실은 봉투의 보내기가 실패하면 그 번호는 다음 봉투부터 안 실음(받는 쪽이 새 대화를 열게)
+test('대화 번호를 실은 봉투가 실패하면 그 번호는 다음 봉투부터 안 실음(서버 · 서버 없이). 그 대화가 다시 쓰면 다시 실림', async () => {
+  const dir = await board();
+  const broken = apiUrl.replace('/inbox', '/broken');
+  const { server, call, listeners } = await serve(dir, { defaultMode: 'api', apiUrl: broken });
+  const move = async (status) => {
+    const count = received.length;
+    assert.equal((await call('POST', '/api/tickets/T-1/move', { status })).ok, true);
+    return nextSent(count);
+  };
+  const failures = async () => (await call('GET', '/api/events')).data.filter((e) => e.type === 'delivery.failed').length;
+  try {
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '씀', intent: 'note' }, cli('S-gone', 'ai'))).ok, true);
+    assert.equal((await move('doing')).roles[0].session, 'S-gone');
+    await until(async () => (await failures()) === 1);
+    assert.deepEqual(await listeners(), []);
+    assert.equal((await move('todo')).roles[0].session, undefined);
+    await until(async () => (await failures()) === 2);
+    // 그 대화가 다시 쓰면 다시 실림
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '다시', intent: 'note' }, cli('S-gone', 'ai'))).ok, true);
+    assert.equal((await move('doing')).roles[0].session, 'S-gone');
+    await until(async () => (await failures()) === 3);
+  } finally {
+    await server.close();
+  }
+  // 서버 없이 친 명령(보내기 허락)도 실패한 봉투에 실은 번호를 목록 파일에서 뺌
+  await writeListeners(dir, [{ session: 'S-cli', as: 'ai', state: 'resting', since: localStamp(new Date()) }]);
+  const count = received.length;
+  const moved = await run(MAIN, ['move', 'T-1', 'todo', '--board', dir], { OPENTICKET_ALLOW_DELIVERY: '1' });
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.equal((await nextSent(count)).roles[0].session, 'S-cli');
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'run', 'listeners.json'), 'utf8')), []);
 });
 
 // 쓰기로만 안 대화(mode 없는 줄, 규격 Ⅳ-5)는 보내기의 재료로만: 참여자 · 훅 글의 역할은 듣기를 건 대화에만

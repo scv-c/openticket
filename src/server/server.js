@@ -25,7 +25,7 @@ import {
   withTooLarge, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
-import { deliverAll, deliveryGate } from './deliver.js';
+import { deliverAll, deliveryGate, forgetResting } from './deliver.js';
 import { SAME_ORIGIN, listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
 
 // 화면 ↔ 서버(규격 Ⅴ-1). 127.0.0.1 에만 뜸. 화면 파일은 이 저장소의 web/
@@ -241,8 +241,17 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
   // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함).
   // 역할 몫으로 남긴 사람의 일(to null)은 그 역할을 받는 기다리는 대화를 깨움: 받는 곳을 정한 뒤 기록에 붙기 전에 기다리기를 건 대화(그 뒤에 건 대화는 걸 때 받음)
+  // 실패한 봉투에 실은 대화의 쉬는 줄을 목록에서 뺌(deliver.js 의 forgetResting): 다음 봉투부터 그 번호를 안 실음
+  function forget(sessions) {
+    const kept = forgetResting(state.listeners, sessions);
+    if (kept.length === state.listeners.length) return;
+    state.listeners = kept;
+    saveListeners();
+    broadcast({ kind: 'listeners', listeners: listeners() });
+  }
+
   function publish(events) {
-    deliverAll(state, events, now).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
+    deliverAll(state, events, now, forget).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
     for (const event of events) {
       broadcast({ kind: 'event', event }, event.seq);
       if (event.type === 'board.checked') {

@@ -9,8 +9,8 @@ import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { t } from '../i18n.js';
-import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, loadBoard, readBoard, readRun, releaseLock } from '../store/board.js';
-import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
+import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, listenersFile, loadBoard, readBoard, readRun, releaseLock, writeRun } from '../store/board.js';
+import { deliverAll, deliveryAllowed, deliveryGate, forgetResting } from '../server/deliver.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5).
 // 이 명령을 친 대화의 번호: CLAUDE_CODE_SESSION_ID(Claude Code 가 실음), 없으면 OPENTICKET_SESSION(다른 도구 · 보내기 명령이 실음).
@@ -125,9 +125,12 @@ export async function write(flags, method, path, body, plan, answer) {
     checkTextSize(body, state.config.content.maxBytes);
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
     const stamped = await commit(state, result);
-    // 서버가 없을 때도 llm · api 앞의 것은 보냄(사람이 터미널에서 친 것). 끝날 때까지 기다리고 실패는 기록에
-    const failed = await deliverAll(state, stamped, () => localStamp(new Date()));
+    // 서버가 없을 때도 llm · api 앞의 것은 보냄(사람이 터미널에서 친 것). 끝날 때까지 기다리고 실패는 기록에,
+    // 실패한 봉투에 실은 대화의 쉬는 줄은 목록 파일에서 뺌(서버와 같음)
+    const before = state.listeners.length;
+    const failed = await deliverAll(state, stamped, () => localStamp(new Date()), (sessions) => (state.listeners = forgetResting(state.listeners, sessions)));
     if (failed.length) await commit(state, { events: failed });
+    if (state.listeners.length < before) await writeRun(state.dir, 'listeners', listenersFile(state));
     return answer(state, result, as);
   } finally {
     await releaseLock(conn.dir);
