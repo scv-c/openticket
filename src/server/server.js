@@ -217,7 +217,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
-  // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함)
+  // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함).
+  // 역할 몫으로 남긴 사람의 일(to null)은 그 역할을 받는 기다리는 대화를 깨움: 받는 곳을 정한 뒤 기록에 붙기 전에 기다리기를 건 대화(그 뒤에 건 대화는 걸 때 받음)
   function publish(events) {
     deliverAll(state, events, now).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
     for (const event of events) {
@@ -226,8 +227,13 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
         if (event.wake === 'now') for (const waiter of [...waiters.values()]) flush(waiter);
         continue;
       }
+      if (event.wake === 'none') continue;
+      if (event.to === null) {
+        for (const waiter of [...waiters.values()].filter((w) => heard(w).roles.some((role) => event.for?.includes(role)))) wakeOwed(waiter);
+        continue;
+      }
       const waiter = waiters.get(event.to);
-      if (!waiter || event.wake === 'none') continue;
+      if (!waiter) continue;
       clearTimeout(waiter.timer);
       if (event.wake === 'now') flush(waiter);
       else waiter.timer = setTimeout(() => flush(waiter), state.config.wake.debounceMs);

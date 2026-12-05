@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePng } from '../src/core/png.js';
@@ -371,6 +371,52 @@ test('기록의 모양이 틀린 줄이 섞여도: 봉투의 꼴이 틀린 줄(�
     } finally {
       await own.close();
     }
+  }
+});
+
+// 기다리기를 거는 사이에 온 사람의 글: 받는 곳을 정한 뒤(듣는 대화가 없어 역할 몫) 기록에 붙기 전에 건 기다리기도 그 글로 바로 깸.
+// 기록 파일을 이름 붙은 파이프로 바꿔 그 쓰기를 기록을 덧붙이는 자리에서 세움(시간에 기대지 않음)
+test('기다리기를 거는 사이에 온 역할 몫의 글: 받는 곳을 정한 뒤 기록에 붙기 전에 건 기다리기도 그 글로 바로 깸', async () => {
+  const board = join(await tempDir(), 'openticket');
+  await initBoard(board);
+  const own = await startServer({ dir: board, port: 0 });
+  const url = `http://127.0.0.1:${own.port}`;
+  const AI = { 'x-openticket-via': 'cli', 'x-openticket-session': 'S-ai', 'x-openticket-as': 'ai' };
+  const post = async (path, body, headers = { 'x-openticket-via': 'browser' }) => (await fetch(url + path, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+  })).json();
+  try {
+    const id = (await post('/api/tickets', { level: 'task', title: '첫 화면', owner: 'ai' }, AI)).data.id;
+    const events = join(board, 'events.jsonl');
+    const written = await readFile(events, 'utf8');
+    await rm(events);
+    assert.equal(spawnSync('mkfifo', [events]).status, 0);
+    // 듣는 대화가 없을 때 사람이 AI 에게 물음 → 받는 곳 없음(역할 몫). 댓글까지 쓰고 기록을 덧붙이는 자리에서 섬
+    const asked = post(`/api/tickets/${id}/comments`, { text: '색은요?', intent: 'ask', to: ['ai'] });
+    const comments = join(board, 'tickets', `${id}.comments.md`);
+    for (let i = 0; i < 1000 && !(await readFile(comments, 'utf8').catch(() => '')).includes('색은요?'); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    // 그사이 AI 가 기다리기를 걺(서버가 받아 들인 것을 본 뒤에)
+    let opened;
+    const ready = new Promise((resolve) => (opened = resolve));
+    const waited = new Promise((resolve) => http.get(`${url}/api/wait`, { headers: AI }, (res) => {
+      let text = '';
+      opened();
+      res.on('data', (chunk) => (text += chunk)).on('end', () => resolve(text));
+    }));
+    await ready;
+    // 파이프를 읽어 기록을 붙이게 한 뒤 기록 파일을 되돌림
+    const appended = await readFile(events, 'utf8');
+    await rm(events);
+    await writeFile(events, written + appended);
+    assert.equal((await asked).ok, true);
+    // 다음 글: 앞의 글로 깨지 않았으면 이 글에서야 깨어 두 건을 함께 찍음
+    await post(`/api/tickets/${id}/comments`, { text: '버튼도요', intent: 'ask', to: ['ai'] });
+    assert.deepEqual((await waited).trim().split('\n'), [
+      `openticket #2 comment.added ${id} me@browser :: 나 → AI: "색은요?" (ask: 물음, 답을 기다림)`,
+      'openticket wait: 1건 · 마지막 #2 · 다시 걸기: openticket wait',
+    ]);
+  } finally {
+    await own.close();
   }
 });
 
