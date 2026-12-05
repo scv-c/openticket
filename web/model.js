@@ -317,10 +317,10 @@ const isRoleId = id => typeof id === 'string' && ROLE_ID.test(id);
 /* 이름 꼴: 복사 줄 말고도 화면 글 속에 끼우는 보드의 이름은 이 꼴일 때만 끼움 */
 export const isPlainName = name => typeof name === 'string' && name !== '' && name.length <= 24 && name === name.trim() && [...name].length <= 12
   && !UNSAFE.test(name) && !UNSEEN.test(name);
-/* 따옴표 꼴 글자: 유니코드의 인용 부호 전부(곧은 · 굽은 · 낮은 · 전각 · 꺾쇠 · 낫표), 억음 · 양음 부호와 그 전각 · 그리스 글자, 따옴표처럼 보이는
-   변경 글자(글자 갈래) · 프라임 · 다른 글자의 아포스트로피 · 장식 따옴표. 작은따옴표로 감싸 끼우는 이름(칸 · 폴더)은 이 글자가 없을 때만 끼움
-   (감싼 따옴표와 이름의 글자가 섞이지 않게). 소스에는 글자 번호로만 적음 */
-const QUOTE_LIKE = /[\p{Quotation_Mark}\u0060\u00B4\u02B9-\u02BD\u02C8\u02CA\u02CB\u02EE\u055A\u05F3\u05F4\u1FBD\u1FBF\u1FEF\u1FFD\u1FFE\u2032-\u2037\u2057\u275B-\u2760\uA78B\uA78C\uFF40\u{1F676}-\u{1F678}]/u;
+/* 작은따옴표로 감싸 끼우는 이름(칸 · 폴더)은 받는 글자만으로 된 것만 끼움(감싼 따옴표와 이름의 글자가 섞이지 않게. 따옴표처럼 보이는 글자는
+   글꼴마다 달라 막는 목록으로는 다 못 거름). 한글은 완성형 음절(가-힣), 라틴 글자는 A-Z a-z, 숫자는 0-9 만(유니코드 글자 갈래로 넓게 받지 않음).
+   칸 이름은 그 글자와 한 칸 빈칸(이름 꼴 isPlainName 과 함께: 앞뒤 · 겹친 빈칸 없이 12자 안). 폴더 이름은 FOLDER_NAME */
+const COLUMN_LABEL = /^[가-힣A-Za-z0-9 ]+$/;
 
 /**
  * 새 대화에 넣을 한 줄. 조사는 이름 끝 글자의 받침으로("디자인(design)으로", "디자이너(design)로").
@@ -371,10 +371,10 @@ export function placeOf(board) {
   return { project, folder: project ? `${project}/${place.board}` : place.board, path: typeof place.path === 'string' ? place.path : '' };
 }
 
-/* 글 속에 끼우는 폴더 이름: 빈칸 없이 24자까지의 글자 · 숫자 · 점 · 밑줄 · 붙임표(my-awesome-project 같은 흔한 이름이 빠지지 않게).
-   글자 갈래에 드는 안 보이는 한글 채움 글자(UNSAFE)와 따옴표 꼴 변경 글자(QUOTE_LIKE)는 뺌 */
-const FOLDER_NAME = /^[\p{L}\p{N}._-]{1,24}$/u;
-const isFolderName = name => typeof name === 'string' && FOLDER_NAME.test(name) && !UNSAFE.test(name) && !QUOTE_LIKE.test(name);
+/* 글 속에 끼우는 폴더 이름(작은따옴표로 감쌈): 빈칸 없이 24자까지의 라틴 글자 · 숫자 · 한글 · 점 · 밑줄 · 붙임표만(받는 글자는 칸 이름과 같은 셈,
+   12자를 넘는 my-awesome-project 같은 흔한 이름이 빠지지 않게 24자) */
+const FOLDER_NAME = /^[가-힣A-Za-z0-9._-]{1,24}$/;
+const isFolderName = name => typeof name === 'string' && FOLDER_NAME.test(name);
 /**
  * 폴더 자리가 있는 글("'my-project' 폴더에서 Claude Code를 열고 …"): 프로젝트 폴더 이름이 폴더 이름 꼴(isFolderName)이면 그 이름이 든 글
  * (작은따옴표로 감쌈), 아니면 폴더가 빠진 글(모르는 옛 서버도).
@@ -415,13 +415,13 @@ const TOUR = {
  */
 export const addColumnOf = board => firstOfKind(board, 'todo');
 /**
- * 글 속에 끼울 그 칸의 이름: 설정의 이름이 이름 꼴(isPlainName)이고 따옴표 꼴 글자(QUOTE_LIKE)가 없을 때만(글이 작은따옴표로 감싸 끼움).
+ * 글 속에 끼울 그 칸의 이름: 설정의 이름이 이름 꼴(isPlainName)이고 받는 글자(COLUMN_LABEL)만으로 되었을 때만(글이 작은따옴표로 감싸 끼움).
  * @param {object|null} board 보드 답
  * @returns {string|null} 아니면 null
  */
 export const addColumnLabel = board => {
   const name = addColumnOf(board)?.name;
-  return isPlainName(name) && !QUOTE_LIKE.test(name) ? name : null;
+  return isPlainName(name) && COLUMN_LABEL.test(name) ? name : null;
 };
 /**
  * 새 카드 만들기 줄을 가리키는 글(빈 보드 글의 '직접', 화면 안내의 '칸' 장): 칸 이름을 끼울 수 있으면 그 이름이 든 글(작은따옴표로 감쌈),

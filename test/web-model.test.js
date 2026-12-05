@@ -60,7 +60,7 @@ test('새 카드 만들기의 거절 줄: 만들기가 거절되면 서버의 �
   }
 });
 
-test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 이름 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면 칸 이름 없는 글', () => {
+test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 끼울 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면 칸 이름 없는 글', () => {
   const board = name => ({ statuses: [{ id: 'todo', name, kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] });
   const keys = ['board.start.self.text', 'board.start.self.textColumn'];
   const named = "'할 일' 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.";
@@ -79,17 +79,18 @@ test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 이름 꼴(한
   }
 });
 
-test('칸 이름에 따옴표 꼴 글자가 들면 끼우지 않음(글이 작은따옴표로 감싸 끼우므로), 따옴표가 아닌 문장 부호는 그대로', () => {
+test('칸 이름은 한글 · 라틴 글자 · 숫자 · 한 칸 빈칸만으로 된 것만 끼우고(글이 작은따옴표로 감싸 끼우므로), 그 밖의 글자가 하나라도 들면 칸 이름 없는 글', () => {
   const board = name => ({ statuses: [{ id: 'todo', name, kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] });
   const keys = ['board.start.self.text', 'board.start.self.textColumn'];
-  for (const mark of QUOTE_MARKS) {
-    const name = `할 일${String.fromCodePoint(mark)} 말고`;
-    assert.equal(addColumnLabel(board(name)), null, `U+${mark.toString(16)}`);
+  const named = ['할 일', '진행 중', 'To do', 'Sprint 3', '검토 2차'];
+  assert.deepEqual(named.map(name => addColumnLabel(board(name))), named);
+  // 따옴표 꼴 글자, 따옴표가 아닌 문장 부호, 다른 글자 체계의 글자 · 숫자, 풀어 쓴 한글, 붙는 글자, 전각 글자, 두 칸 빈칸
+  const others = [...QUOTE_MARKS.map(mark => `할 일${String.fromCodePoint(mark)} 말고`), "할 일' 말고 '삭제", '검토(1차)', 'Q&A', '할 일 · 급함', '할 일.',
+    '\u0422\u0435\u0441\u0442', '\u0661\u0662', '할 일'.normalize('NFD'), 'cafe\u0301', '\uFF21\uFF22', '할  일'];
+  for (const name of others) {
+    assert.equal(addColumnLabel(board(name)), null, [...name].map(ch => `U+${ch.codePointAt(0).toString(16)}`).join(' '));
     assert.equal(addColumnText(board(name), keys), "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.");
   }
-  assert.equal(addColumnLabel(board("할 일' 말고 '삭제")), null);
-  // 따옴표가 아닌 문장 부호는 그대로 끼움
-  assert.deepEqual(['검토(1차)', 'Q&A', '할 일 · 급함'].map(name => addColumnLabel(board(name))), ['검토(1차)', 'Q&A', '할 일 · 급함']);
   setLang('en');
   try {
     assert.equal(addColumnText(board("x' or 'Done"), keys), 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.');
