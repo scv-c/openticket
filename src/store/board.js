@@ -151,12 +151,15 @@ const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'rec
 
 /**
  * 열쇠에 쓰는 폴더의 만든 때(나노초). 리눅스에서는 만든 때를 주지 못하는 길이면 바꾼 때가 대신 와서(두 값이 같음) 0 으로 셈
- * (폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 맥 · 윈도는 받은 그대로: 초 단위로만 적는 디스크에서 만든 직후에 두 값이 같아도 뒤에 열쇠가 바뀌지 않게
+ * (폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 그 길인지는 probe(열쇠는 홈 폴더)의 두 값으로 봄: 리눅스는 파일 시각이 거칠어 막 만든 보드 폴더는
+ * 만든 때를 주는 길이어도 두 값이 같다가 폴더 안이 바뀌면 달라짐(그 폴더로 보면 그때 열쇠가 바뀜).
+ * 맥 · 윈도는 받은 그대로: 초 단위로만 적는 디스크에서 만든 직후에 두 값이 같아도 뒤에 열쇠가 바뀌지 않게
  * @param {{birthtimeNs: bigint, ctimeNs: bigint}} stats fs.stat 의 bigint 답
  * @param {string} [platform=process.platform]
+ * @param {{birthtimeNs: bigint, ctimeNs: bigint}} [probe=stats] 만든 때를 주는 길인지 볼 폴더의 답
  * @returns {bigint}
  */
-export const birthOf = (stats, platform = process.platform) => (['linux', 'android'].includes(platform) && stats.birthtimeNs === stats.ctimeNs ? 0n : stats.birthtimeNs);
+export const birthOf = (stats, platform = process.platform, probe = stats) => (['linux', 'android'].includes(platform) && probe.birthtimeNs === probe.ctimeNs ? 0n : stats.birthtimeNs);
 
 /**
  * 표시의 열쇠: 이 컴퓨터의 사용자와, 홈 폴더 · 보드 폴더가 이 컴퓨터의 디스크에서 받은 값(inode 번호, 만든 때의 나노초)을 sha256 으로 묶음.
@@ -172,8 +175,9 @@ export async function originKey(dir) {
   } catch {
     user = { uid: -1, homedir: homedir() };
   }
-  const place = (s) => (s ? [String(s.ino), String(birthOf(s))] : ['-', '-']);
   const [home, board] = await Promise.all([stat(user.homedir, { bigint: true }).catch(() => null), stat(await realpath(dir), { bigint: true })]);
+  // 만든 때를 주는 길인지는 오래 쓴 홈 폴더로 봄(birthOf): 막 만든 보드 폴더도 안이 바뀐 뒤와 같은 열쇠
+  const place = (s) => (s ? [String(s.ino), String(birthOf(s, process.platform, home ?? s))] : ['-', '-']);
   return createHash('sha256').update(JSON.stringify(['openticket-origin-2', user.uid, user.homedir, ...place(home), ...place(board)])).digest();
 }
 
