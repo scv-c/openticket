@@ -129,7 +129,8 @@ export const PROJECT_COMMANDS = {
     if (flags.lang !== undefined && !Object.hasOwn(LANGS, flags.lang)) {
       fail('invalid_field', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }), { field: 'lang', reason: 'lang_unknown' });
     }
-    const dir = resolve(flags.board ?? 'openticket');
+    // 이미 있는 보드 폴더가 링크면 그 끝이 프로젝트 안이어야 함(givenBoard: 위로 찾은 보드 · --board 와 같은 잣대)
+    const dir = givenBoard(flags.board ?? 'openticket');
     const project = dirname(dir);
     if (!existsSync(join(dir, 'config.json'))) {
       mkdirSync(project, { recursive: true });

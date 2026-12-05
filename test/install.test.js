@@ -192,6 +192,18 @@ test('새로 만들 보드 폴더가 링크로 프로젝트 밖을 가리키면 
   assert.ok(existsSync(join(inside, 'boards', 'main', 'config.json')));
 });
 
+test('이미 있는 보드 폴더가 링크로 프로젝트 밖의 보드를 가리키면 읽지 않고 멈춤(위로 찾은 보드 · --board 와 같은 잣대): 이 프로젝트에 아무것도 안 깖', async () => {
+  const root = await project();
+  const dir = join(root, 'project');
+  const other = join(root, 'other');
+  await mkdir(dir, { recursive: true });
+  await mkdir(other, { recursive: true });
+  init(other, '--no-skill', '--no-preview', '--no-hook');
+  await symlink('../other/openticket', join(dir, 'openticket'));
+  assert.throws(() => init(dir), (error) => error.status === 1 && /\(broken_file\)\n$/.test(error.stderr));
+  assert.equal(existsSync(join(dir, '.claude')), false);
+});
+
 test('보드 폴더를 만들 때 그 폴더에 이미 있는 파일은 덮지 않음', async () => {
   const dir = await project();
   await mkdir(join(dir, 'openticket'));
