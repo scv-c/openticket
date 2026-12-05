@@ -13,6 +13,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
+    "site": "node scripts/build-site.js",
     "demo": "node src/cli/main.js init --sample --board demo/openticket && node src/cli/main.js serve --board demo/openticket --port 4519"
   }
 }
