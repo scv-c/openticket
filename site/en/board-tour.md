@@ -22,6 +22,8 @@ There are four screens, Board, Ticket, Timeline and People, plus the Board setti
 
 Work sits in columns, one card per piece of work. A new board has four columns, To do, Doing, Review and Done, and you can change their names and number in [Settings](settings.md). At the bottom of the To do column, a **+ Add a card** row lets you add a card right there; [Two ways to work](two-ways.md) shows how. Click the **Filter by parent** row above the columns to see only the cards under one parent.
 
+When cards are overdue, an **Overdue** chip appears in that row. Its number is how many cards are past their due date and not finished. Click it to see only those cards. `?show=late` is added to the address, so the filter stays when you reload. **All**, **Overdue** and the parent chips are chosen one at a time. While you filter by **Overdue**, the **+ Add a card** row is hidden.
+
 Each card shows its parent and ID (**Build login › T-13**), its title, a one-line summary, the owner, the due date (**Dec 10 · 5 days left**) and how many of its steps are done (**0/4**).
 
 | Mark | Meaning |
@@ -65,6 +67,8 @@ The owner is shown under the header, but you don't change it on the screen. Tell
 
 Shows dates as bars, from milestones down to tasks. It's view only, so dragging bars to change dates doesn't work yet. Finished work is hatched, overdue work has red hatching, and a milestone's target date is a diamond. Click **Today** to jump to today.
 
+Filter the rows by choosing **All**, **Open**, **Finished** or **Overdue** in the chips at the top. Each chip shows its count. **Open** is work that isn't finished, and **Overdue** is unfinished work past its due date. A filter keeps the matching work and the parents above it, so you can still see where each piece belongs. The chip you choose is kept in the address as `?show=`, so it stays when you reload.
+
 ## People
 
 Shows the cards owned by you and by each AI role. Your section, **Me**, is at the top, and finished work is folded away. Each AI role's section heading shows how that role's conversation is doing.
@@ -80,9 +84,35 @@ Shows the cards owned by you and by each AI role. Your section, **Me**, is at th
 
 A role with no conversation has **How to connect**, where you can copy the line to paste into a new conversation. [Roles and conversations](roles.md) has the details.
 
+## Choosing a sprint
+
+When the board has sprints, a sprint button appears at the front of the filter row on Board, Timeline and People. It shows the chosen sprint's name and dates. At first, the sprint that includes today is chosen. If no sprint includes today, **All** is chosen.
+
+Click the button to open the list.
+
+| Row | What it shows |
+|---|---|
+| Each sprint | Its name, dates and tasks (**3 open of 5**). The sprint that includes today is marked **Now**, and a sprint whose end date has passed is marked **Ended**. Sprints that start later are higher up |
+| Not in a sprint | Tasks that aren't in any sprint, and how many |
+| All | All tasks, not split by sprint |
+
+**Add or edit sprints ›** at the bottom of the list takes you to the Sprints section of Board settings.
+
+The sprint you choose is kept in the address as `?sprint=`. It stays when you reload, and it comes along when you switch screens with the view switcher at the top.
+
+| Screen | With a sprint chosen |
+|---|---|
+| Board | Only that sprint's cards are shown, and the chips count only those cards. A card added with **+ Add a card** goes into the chosen sprint. With **Not in a sprint** or **All** chosen, the card is added without a sprint |
+| Timeline | Only that sprint's tasks and the parents above them stay, and the sprint's dates show as a band across the date area. The chip filter applies on top |
+| People | Each section holds only that sprint's cards. **Waiting on me** still shows everything |
+
+Only tasks go into sprints. On a board with sprints, a task's ticket page has a **Sprint** field in its header, and what you choose there is saved right away. Adding and editing sprints is covered in [Settings](settings.md#sprints).
+
+A board with no sprints shows no sprint button.
+
 ## Board settings
 
-Open it with the gear button at the top. Here you change Language, Roles, Columns and finished work, Ask first, and Notify and check, and you can see the settings for This computer. What you choose is saved right away. [Settings](settings.md) has the details.
+Open it with the gear button at the top. Here you change Language, Roles, Columns and finished work, Sprints, Ask first, and Notify and check, and you can see the settings for This computer. What you choose is saved right away. [Settings](settings.md) has the details.
 
 ## The two lines at the bottom
 

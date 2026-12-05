@@ -26,7 +26,7 @@
 |---|---|---|
 | `bad_request` | 2 | 몸통이나 인자 모양이 틀림 |
 | `invalid_field` · `invalid_dates` | 1 | 칸 값이 규격 밖 · 시작이 마감보다 늦음 |
-| `not_found` | 1 | 없는 티켓, 그림 |
+| `not_found` | 1 | 없는 티켓, 그림, 스프린트 |
 | `needs_confirm` | 3 | 사람의 확인이 필요함 |
 | `broken_file` | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음 |
 | `locked` | 1 | 다른 곳이 보드에 쓰는 중, 또는 서버가 이미 떠 있는데 `serve` |
@@ -95,11 +95,34 @@ Open ticket 스킬은 AI가 초안을 사람에게 먼저 보여 주고, 좋다�
 
 역할을 나누고 대화를 정하는 법은 [역할과 대화](roles.md)에 있어요.
 
+## 스프린트
+
+| 명령 | 하는 일 |
+|---|---|
+| `sprint` | 스프린트를 시작 차례로 한 줄씩 찍어요. 오늘이 든 스프린트 끝에는 `· 지금`이 붙어요 |
+| `sprint add <이름> --start <날짜> --due <날짜>` | 스프린트를 더해요. 번호(`s1`, `s2` …)는 명령이 매겨요 |
+| `sprint set <번호> [--name <이름>] [--start <날짜>] [--due <날짜>]` | 이름이나 기간을 고쳐요 |
+| `sprint remove <번호>` | 스프린트를 빼요. 그 스프린트의 카드는 스프린트 없는 일로 돌아가요 |
+| `sprint … --dry-run` | 바꾸지 않고 바꿀 것만 보여 줘요. 빼기에서는 돌아갈 카드도 보여 줘요 |
+
+```
+$ openticket sprint
+s1 1주차 2026-11-30 ~ 2026-12-06 · 지금
+s2 2주차 2026-12-07 ~ 2026-12-13
+$ openticket sprint remove s2 --dry-run
+바꿀 것(아직 안 바꿈): 스프린트 뺌 2주차(s2)
+스프린트 없는 일로 돌릴 티켓 2장: T-13, T-14
+```
+
+카드는 `new`와 `set`의 `--sprint <번호>`로 스프린트에 넣고, `--sprint none`으로 빼요. `list --sprint <번호|none>`으로 걸러 봐요. `new`로 만든 task는 `--sprint`가 없으면 오늘이 든 스프린트로 들어가요. 오늘이 든 스프린트가 없으면 스프린트 없이 만들어져요. 스프린트에는 task만 들어서, 다른 단계에 `--sprint`를 붙이면 거절돼요.
+
+화면의 보드 설정에서 하는 일과 같아요. 규칙은 [설정](settings.md#스프린트)에 있어요.
+
 ## 읽기
 
 | 명령 | 하는 일 |
 |---|---|
-| `list [--status --owner --level --parent --archived]` | 티켓 목록 |
+| `list [--status --owner --level --parent --sprint --archived]` | 티켓 목록 |
 | `show <id>` | 티켓 한 장을 댓글과 함께 |
 | `turn [--all]` | 내 차례(`--all`이면 참고까지) |
 | `events [--since <n> --ticket <id>]` | 기록 |
@@ -110,8 +133,8 @@ Open ticket 스킬은 AI가 초안을 사람에게 먼저 보여 주고, 좋다�
 
 | 명령 | 하는 일 |
 |---|---|
-| `new <단계> <제목> [--parent --owner --start --due]` | 티켓 만들기 |
-| `set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON 파일 또는 ->]` | 티켓 칸 고치기 |
+| `new <단계> <제목> [--parent --owner --start --due --sprint]` | 티켓 만들기 |
+| `set <id> [--title --summary --owner --parent --start --due --sprint --archived \| --no-archived] [--from <JSON 파일 또는 ->]` | 티켓 칸 고치기 |
 | `move <id> <칸 번호 또는 종류 이름> [--reason <글>]` | 다른 칸으로 옮기기 |
 | `step <id> add <글> \| done <n> \| undo <n>` | 작업 순서 더하기 · 끝냄 · 되돌림 |
 | `check <id> <글> [--image <n>]... [--unverified]` | 확인한 것(`--unverified`면 확인 못 한 것) 적기 |

@@ -134,6 +134,14 @@ The server checks the board every 10 history entries and shows any problems at t
 
 It means a card has a column name that isn't in the settings. This usually happens when a ticket file was edited by hand. Move that card to an existing column, and the Unknown column goes away.
 
+### I only want to see overdue work
+
+On the Board, click the **Overdue** chip in the filter row. It appears only when some unfinished cards are past their due date. On the Timeline, choose **Overdue** in the chips at the top. The overdue work stays, along with the parents above it. Your choice is kept in the address, so it stays when you reload. While a sprint is chosen, the filter works within that sprint. To see everything, choose **All** in the sprint list.
+
+### What happens to cards when I remove a sprint?
+
+They move to **Not in a sprint**. The cards aren't deleted, and their columns and dates stay the same. When you remove a sprint in Board settings, the screen lists the cards that will move and asks you first when you save. Adding the sprint again with the same name and dates doesn't bring them back. To put a card back, choose the sprint in the **Sprint** field on its ticket page, or tell the AI.
+
 ## Data and safety
 
 ### Where is my data?

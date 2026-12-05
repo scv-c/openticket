@@ -53,6 +53,7 @@ Things you can say in the conversation:
 | "What's waiting on me?" | Shows the choices, approvals and answers waiting for you |
 | "Show me the board" | Draws the board inside the chat. Use it when there's no preview pane |
 | "I'll approve finished work myself" | Work the AI finishes waits in Review for your approval |
+| "Set up next week as a sprint" | Adds a sprint for next week's dates |
 
 If a change would also shorten other cards' dates, the AI asks first, for example: "Moving T-10's due date to 12-08 also cuts its task T-13 from 12-10 to 12-08. Go ahead?"
 
