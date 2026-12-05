@@ -29,7 +29,7 @@ test('서버가 꺼져 있어도 파일에서: 규칙 한 줄, 사람이 보는 
   assert.equal(lines.length, 3);
   assert.ok(out.length <= 400, `${out.length}자`);
   assert.match(lines[0], /^Open ticket: 이 프로젝트는 openticket\/ 보드에 일을 남김/);
-  assert.match(lines[1], /^규칙: .*openticket list .*물음이나 잡담이면 티켓을 만들지 않음$/);
+  assert.match(lines[1], /^규칙: 시킨 일이면 티켓에 이음\(list → 없으면 new → .*\). 물음 · 잡담은 그대로$/);
   assert.match(lines[2], /^지금: 사람이 보는 티켓 T-12 로그인 화면 기획\(\d+(분|시간|일) 전\) · 진행 중 (T-1[12] plan, ){1}T-1[12] plan · 사람 차례 4건$/);
 
   await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
@@ -93,7 +93,7 @@ test('새로 끝난 일이 있으면 지금 줄에 건수와 번호, 화면에�
   execFileSync(process.execPath, [MAIN, 'config', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   cli('move', 'T-14', 'check');
   const renamed = hook(project, '{"session_id":"S1"}');
-  assert.match(renamed, /끝나면 근거를 채워 사람 확인 칸으로 올림/);
+  assert.match(renamed, /근거 채워 사람 확인 칸으로 올림/);
   assert.match(renamed, /^지금: .* · 만드는 중 (T-1[24] (plan|legal), ){1}T-1[24] (plan|legal) · 사람 차례/m);
 });
 
@@ -108,14 +108,14 @@ test('규칙 줄에는 칸 이름을 싣지 않고(사람 확인 칸이 없으�
   execFileSync(process.execPath, [MAIN, 'config', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   const out = hook(project, '{"session_id":"S1"}');
   assert.doesNotMatch(out, /규칙 줄 한가운데/);
-  assert.match(out, /^규칙: .*끝나면 근거를 채워 사람 확인 칸으로 올림\. 물음이나 잡담이면 티켓을 만들지 않음$/m);
+  assert.match(out, /^규칙: .*근거 채워 사람 확인 칸으로 올림\). 물음 · 잡담은 그대로$/m);
   assert.doesNotMatch(out.split('\n')[1], /아주 긴/);
   assert.match(out, /^지금: .*아주 긴 칸 이름이 … T-/m);
   // 사람 확인 칸이 없는 보드(끝난 일은 자동으로)
   const three = [{ id: 'todo', name: 'git push', kind: 'todo' }, { id: 'doing', name: 'rm -rf 하는 중', kind: 'doing' }, { id: 'done', name: '끝남', kind: 'done' }];
   execFileSync(process.execPath, [MAIN, 'config', '--approve-done', 'notify', '--from', '-'], { cwd: project, input: JSON.stringify({ statuses: three, moves: { review: 'doing' } }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   const lines = hook(project, '{"session_id":"S1"}').split('\n');
-  assert.match(lines[1], /끝나면 근거를 채워 끝남 칸으로 올림\./);
+  assert.match(lines[1], /근거 채워 끝남 칸으로 올림\)\./);
   assert.doesNotMatch(lines[1], /git push|rm -rf/);
 });
 
