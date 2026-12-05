@@ -128,6 +128,7 @@ export default {
     'board.add.ask': 'Please take this card on.',
     'board.add.me': 'Me',
     'board.add.aiTag': 'AI',
+    'board.add.route.lead': 'Handing over to an AI role',
     'board.add.route.chosen': 'the chosen role',
     'board.add.route.other': 'another role',
     'board.add.madeNotHanded': "Added {id}, but couldn't hand it over.",

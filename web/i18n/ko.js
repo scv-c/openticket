@@ -128,6 +128,7 @@ export default {
     'board.reject.send': '되돌리기',
     // 새 카드 만들기(첫 시작 전 칸 끝의 줄과 펼친 칸). 맡길 때 함께 다는 물음 댓글의 글은 그 역할이 읽음.
     // 담당 칩의 나 · AI 딱지와 닿는 곳 한 줄에서 이름 대신 쓰는 글(고른 역할 · 그 역할을 맡은 역할)은 화면이 정한 글.
+    // 닿는 곳 한 줄은 늘 route.lead 로 시작(역할 이름이 무엇이든 AI 역할에게 가는 줄임이 화면의 글로 보이게).
     // 만든 뒤 맡기기(물음 댓글)가 거절되면 거절 줄의 서버 글 앞에 madeNotHanded
     'board.add': '카드 만들기',
     'board.add.title': '무엇을 할지 한 줄로',
@@ -137,6 +138,7 @@ export default {
     'board.add.ask': '이 카드 일을 맡아 주세요.',
     'board.add.me': '나',
     'board.add.aiTag': 'AI',
+    'board.add.route.lead': 'AI 역할에게 맡겨요',
     'board.add.route.chosen': '고른 역할',
     'board.add.route.other': '다른 역할',
     'board.add.madeNotHanded': '{id} 카드는 만들었지만 맡기지 못했어요.',
