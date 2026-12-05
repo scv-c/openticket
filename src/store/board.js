@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, relative as relativePath, resolve, sep } from 'node:path';
@@ -645,14 +645,37 @@ export async function readBoard(dir, then = (state) => state) {
   }
 }
 
+// 감시가 듣기 시작했는지 볼 때 지켜보는 폴더에 잠깐 만들고 지우는 빈 폴더(남아도 git 은 빈 폴더를 안 실음). 티켓 · 설정 파일 이름과 겹치지 않음
+const PROBE = '.openticket-watch';
+
+// 폴더 하나를 지켜봄: 알림의 이름마다 onName. 돌려주는 감시의 ready 는 감시가 실제로 듣기 시작하면 풀림(맥의 FSEvents 는 watch() 가 돌아온 뒤에
+// 따로 켜져, 켜지기 전의 고침은 알리지 않음): 표시 폴더를 만들고 지워 그 알림이 오면 풂. 25ms 마다 다시, 2초 안에 안 오면
+// (알림이 없는 파일 시스템, 표시 폴더를 둘 수 없는 자리) 또는 감시를 닫으면 그냥 풂
+function watchFolder(dir, folder, onName) {
+  let heard;
+  const ready = new Promise((resolve) => (heard = resolve));
+  const watcher = watch(folder, (type, name) => (name === PROBE ? heard() : onName(name)));
+  watcher.once('close', () => heard());
+  (async () => {
+    const probe = await insideBoard(dir, join(folder, PROBE)).catch(() => null);
+    for (let i = 0; probe && i < 80; i++) {
+      await mkdir(probe).catch(() => {});
+      await rmdir(probe).catch(() => {});
+      if (await Promise.race([ready.then(() => true), sleep(25, false)])) break;
+    }
+    heard();
+  })();
+  return Object.assign(watcher, { ready });
+}
+
 /**
  * config.json 감시: 직접 고치면 onChange(). 보드 폴더를 보고 그 이름만 거름(편집기가 파일을 바꿔 끼워도 놓치지 않게).
  * 잇단 알림은 50ms 묶음, 그때 파일이 없으면(지우는 중) 부르지 않음.
- * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()
+ * @returns {import('node:fs').FSWatcher & {ready: Promise<void>}} 그만 볼 때 close(). ready 는 감시가 듣기 시작하면 풀림(watchFolder)
  */
 export function watchConfig(dir, onChange) {
   let timer = null;
-  return watch(dir, (type, name) => {
+  return watchFolder(dir, dir, (name) => {
     if (name !== 'config.json') return;
     clearTimeout(timer);
     timer = setTimeout(() => existsSync(join(dir, 'config.json')) && onChange(), 50);
@@ -662,15 +685,26 @@ export function watchConfig(dir, onChange) {
 /**
  * tickets/ 감시: 사람이나 AI 가 파일을 직접 고치면 onChange(파일 이름). 같은 파일의 잇단 알림은 50ms 묶음.
  * 서버가 쓴 파일에도 알림이 오지만, reloadFile 이 known 과 견줘 바뀌지 않았으면 건너뜀.
- * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()
+ * @returns {import('node:fs').FSWatcher & {ready: Promise<void>}} 그만 볼 때 close(). ready 는 감시가 듣기 시작하면 풀림(watchFolder)
  */
 export function watchTickets(dir, onChange) {
   const timers = new Map();
   // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)면 만들고 지켜봄
   mkdirSync(join(dir, 'tickets'), { recursive: true });
-  return watch(join(dir, 'tickets'), (type, name) => {
+  return watchFolder(dir, join(dir, 'tickets'), (name) => {
     if (!name || !TICKET_FILE.test(name)) return;
     clearTimeout(timers.get(name));
     timers.set(name, setTimeout(() => onChange(name), 50));
   });
+}
+
+/**
+ * tickets/ 에 있는 파일 이름과 읽어 둔 티켓 · 댓글 파일의 이름(그사이 지운 것도). 서버가 뜰 때 감시가 듣기 전에 바뀐 것을 다시 볼 이름.
+ * 이름 차례로(loadBoard 와 같이 폴더를 읽는 차례에 기대지 않게)
+ * @param {object} state 보드 한 판
+ * @returns {Promise<string[]>}
+ */
+export async function ticketFiles(state) {
+  const names = await readdir(join(state.dir, 'tickets')).catch(() => []);
+  return [...new Set([...names, ...[...state.known.keys()].map((path) => basename(path))])].sort();
 }

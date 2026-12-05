@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
@@ -20,7 +21,7 @@ import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, withTooLarge, writeRun,
+  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets, withTooLarge, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -561,14 +562,16 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
   saveRun('listeners', state.listeners);
 
-  // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류
+  // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류(알린 깨짐 그대로면 다시 안 알림)
   // 날짜도 같은 셈을 돌림(규격 Ⅵ-1). 물을 사람이 없어 하위 자르기까지 하고, 함께 바뀐 것은 file.changed 의 changes 에
   const sayError = (error) => broadcast({ kind: 'error', error: { code: error.code, message: error.message, details: error.details } });
-  const watcher = watchTickets(dir, (name) => serial(async () => {
+  const ticketChanged = (name) => serial(async () => {
     const before = { ...state.tickets };
+    const said = { ...state.broken };
     const change = await reloadFile(state, name);
     if (!change) return;
     if (change.error) {
+      if (change.error.message === said[change.id]?.message) return;
       console.error(printText(change.error.message));
       return sayError(change.error);
     }
@@ -586,11 +589,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const seq = lastSeq();
     publish(await commit(state, { tickets: dates.tickets, events: [makeEvent(state, ctx, { type: 'file.changed', ticket: change.id, data })] }));
     checkSoon(seq, false);
-  }).catch((error) => console.error(error)));
+  }).catch((error) => console.error(error));
+  const watcher = watchTickets(dir, ticketChanged);
 
   // config.json 을 직접 고치면 다시 읽고 검사(규격 Ⅱ-1). 틀리면 마지막 성한 판을 두고 화면에 오류, 맞으면 바꾸고 화면 줄에 config 와 기록 file.changed.
   // 서버가 쓴 것은 읽은 설정이 지금 것과 같아 그냥 지나감. 티켓은 옮기지 않음(설정에서 빠진 칸의 카드는 점검이 짚음)
-  const configWatcher = watchConfig(dir, () => serial(async () => {
+  const configFileChanged = () => serial(async () => {
     let next;
     try {
       next = await readConfigFile(dir);
@@ -599,9 +603,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       console.error(printText(error.message));
       return sayError(error);
     }
-    // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음)
+    // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음). 뜰 때 알린 틀린 칸 그대로면 다시 안 알림
     const problem = next.problems[0]?.problem ?? checkConfig(next.config);
     if (problem) {
+      if (next.problems.length && JSON.stringify(next.problems) === JSON.stringify(state.configProblems)) return;
       console.error(printText(`config.json: ${problem}`));
       return sayError(new OtError('invalid_field', `config.json: ${problem}`, { path: 'config.json' }));
     }
@@ -613,7 +618,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const ctx = { by: null, via: 'file', session: null, at: now() };
     publish(await commit(state, { events: [makeEvent(state, ctx, { type: 'file.changed', data: { path: 'config.json' } })] }));
     checkSoon(seq, false);
-  }).catch((error) => console.error(error)));
+  }).catch((error) => console.error(error));
+  const configWatcher = watchConfig(dir, configFileChanged);
 
   try {
     port = await listenFrom(server, wanted ?? state.local.port);
@@ -624,6 +630,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     throw error;
   }
   await writeRun(dir, 'server', { pid: process.pid, port, token });
+  // 감시가 듣기 시작한 뒤에 tickets/ · config.json 을 한 번 훑음: 보드를 읽은 뒤 감시가 듣기 전에 고친 것(새로 생기거나 지운 파일도)을 받음.
+  // 이 뒤의 손 고침은 감시가 받음
+  await Promise.all([watcher.ready, configWatcher.ready]);
+  await Promise.all([...(await ticketFiles(state)).map(ticketChanged), existsSync(join(dir, 'config.json')) && configFileChanged()]);
   // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤(깨우지는 않음)
   if (every()) queueCheck(false).catch(console.error);
 

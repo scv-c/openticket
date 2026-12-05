@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -415,6 +416,24 @@ test('기다리기를 거는 사이에 온 역할 몫의 글: 받는 곳을 정�
       `openticket #2 comment.added ${id} me@browser :: 나 → AI: "색은요?" (ask: 물음, 답을 기다림)`,
       'openticket wait: 1건 · 마지막 #2 · 다시 걸기: openticket wait',
     ]);
+  } finally {
+    await own.close();
+  }
+});
+
+// 막 뜬 서버의 파일 감시: 보드를 읽은 뒤 감시가 듣기 시작하기 전에 고친 파일도 받음. 고치는 때는 서버가 뜨며 깨진 파일을 알리는 순간
+// (보드는 읽었고 감시는 아직, 시간에 기대지 않음): 뜬 뒤에는 고친 판이 서버에 들어 있고 기록에 file.changed
+test('막 뜬 서버는 뜨는 사이의 손 고침도 받음: 깨진 파일을 알리는 순간 고친 티켓 파일이 뜬 뒤 file.changed 로', async () => {
+  const { dir: board } = await sampleBoard();
+  const path = join(board, 'tickets', 'T-13.md');
+  const good = await readFile(path, 'utf8');
+  await writeFile(path, good.replace('\ntitle:', '\nconstructor: 1\ntitle:'));
+  const print = console.error;
+  console.error = (...args) => args.join(' ').includes('tickets/T-13.md') && writeFileSync(path, good);
+  const own = await startServer({ dir: board, port: 0 }).finally(() => (console.error = print));
+  try {
+    assert.equal(own.state.broken['T-13'], undefined);
+    assert.deepEqual(own.state.events.filter((e) => e.type === 'file.changed').map((e) => [e.ticket, e.data.path]), [['T-13', 'tickets/T-13.md']]);
   } finally {
     await own.close();
   }
