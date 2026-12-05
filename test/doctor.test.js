@@ -199,17 +199,22 @@ test('자동 점검: 파일이 바뀌어 생긴 문제는 그 뒤의 쓰기로 �
   }
 });
 
-test('자동 점검: 이 컴퓨터의 화면 · 명령이 쓴 파일에 새 문제가 생기면 그 쓰기 뒤의 점검이 듣는 세션을 깨움', async () => {
+test('자동 점검: 이 컴퓨터의 화면 · 명령이 쓴 파일에 새 문제가 생기면 그 쓰기 뒤의 점검이 듣는 세션을 깨움(--json 으로 듣는 대화의 봉투도 건수만)', async () => {
   const { dir } = await sampleBoard();
   const { server, api, open } = await serve(dir, 2, { maxBytes: 4096 });
   try {
     const waiting = open('/api/wait', WEB);
+    const json = open('/api/wait?json=1', { ...WEB, 'x-openticket-session': 'S-json' });
     assert.equal(await listening(api), true);
+    assert.equal(await listening(api, 'S-json'), true);
     // AI 댓글 둘로 T-13 의 댓글 파일이 한도(4KB)를 넘음: 기록이 2건이 되면 점검이 찾아 듣는 세션을 깨움
     for (const n of [1, 2]) assert.equal((await api('POST', '/api/tickets/T-13/comments', { text: `${n} ${'x'.repeat(3000)}`, intent: 'note' }, AI)).ok, true);
     const lines = (await waiting).trim().split('\n');
     assert.equal(lines.at(-2), 'openticket #3 board.checked - -@server :: 보드 점검: 문제 1건 · 자세히: openticket doctor');
     assert.equal(lines.at(-1), 'openticket wait: 3건 · 마지막 #3 · 다시 걸기: openticket wait');
+    // --json 으로 깨우며 가는 봉투의 data 는 건수만(문제의 자리 · 글은 기록 파일 · 보드 답 · doctor · events --json 에)
+    const envelope = (await json).trim().split('\n').map((line) => JSON.parse(line)).find((e) => e.type === 'board.checked');
+    assert.deepEqual([envelope.seq, envelope.data], [3, { count: 1 }]);
     const [found] = await checkedOf(api);
     assert.deepEqual([found.wake, found.data.problems.map((p) => `${p.code} ${p.path}`)], ['now', ['too_large tickets/T-13.comments.md']]);
   } finally {

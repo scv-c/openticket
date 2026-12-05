@@ -192,7 +192,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const { roles, received } = heard(waiter);
     const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isLocal });
     if (!items.length) return;
-    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
+    // --json 으로 깨우며 가는 점검(board.checked)의 봉투는 data 를 건수만(문제의 자리 · 글은 기록 파일 · 보드 답 · doctor 에서)
+    const envelope = (e) => (e.type === 'board.checked' ? { ...e, data: { count: e.data?.count } } : e);
+    const lines = items.map((e) => (waiter.json ? JSON.stringify(envelope(e)) : eventLine(e, state)));
     // 같은 자리의 파일에 있던 기록: 글은 싣지 않고 건수 · 차례 번호 · 읽는 길만(받은 데는 함께 올라가 다시 알리지 않음). --json 은 봉투만이라 싣지 않음
     const skipped = waiter.json ? [] : eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isFromFile });
     if (skipped.length) lines.push(fileLine(skipped));
