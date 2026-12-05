@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · **Bahasa Indonesia** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 6a2839de1c63591a56502e412666a8df73cafaa1 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -19,7 +19,7 @@ Open ticket, Manage projects with AI!
 
 **Open ticket** adalah papan tugas tempat Anda dan Claude Code bekerja bersama. Papannya tampil di panel pratinjau aplikasi desktop Claude atau di tab browser, sementara percakapan Claude Code yang sudah Anda buka mendengarkan papan itu dan menunggu apa pun yang terjadi di sana. Kalau Anda berkomentar di sebuah kartu, memindahkannya, atau mengubah tenggatnya, percakapan itu ikut mengetahuinya, jadi Anda tidak perlu menjelaskan lagi di chat apa yang baru saja Anda lakukan di layar. AI juga menjawab di papan. AI bekerja lewat perintah-perintah Open ticket, dan komentar, tiket baru, serta perubahan status yang dibuatnya muncul di layar Anda saat itu juga.
 
-Satu papan berisi satu orang, yaitu Anda, dan peran AI sebanyak yang Anda siapkan, misalnya perencana dan pengembang server. Setiap peran mendengarkan di percakapannya sendiri, atau satu percakapan bisa ikut menerima pesan untuk peran lain. Apa yang Anda lakukan pada sebuah kartu sampai ke peran yang menjadi penanggung jawab kartu itu, atau ke peran yang Anda tuju dalam komentar, sehingga tindakan Anda tiba di percakapan yang sudah memegang konteksnya. Anda dan AI juga bisa melihat kartu mana yang sedang dilihat pihak lain (bagi AI, tiket yang terakhir ia baca atau ubah), jadi cukup bilang "undur ini ke Jumat" tanpa menyebut nomor tiket. Saat AI membutuhkan keputusan atau jawaban, ia bertanya di kartu yang bersangkutan, dan label "내 차례" (giliran saya) di bagian atas layar mengumpulkan semua yang sedang menunggu Anda.
+Satu papan berisi satu orang, yaitu Anda, dan peran AI sebanyak yang Anda siapkan, misalnya perencana dan pengembang server. Setiap peran mendengarkan di percakapannya sendiri, atau satu percakapan bisa ikut menerima pesan untuk peran lain. Apa yang Anda lakukan pada sebuah kartu sampai ke peran yang menjadi penanggung jawab kartu itu, atau ke peran yang Anda tuju dalam komentar, sehingga tindakan Anda tiba di percakapan yang sudah memegang konteksnya. Anda dan AI juga bisa melihat kartu mana yang sedang dilihat pihak lain (bagi AI, tiket yang terakhir ia baca atau ubah), jadi cukup bilang "undur ini ke Jumat" tanpa menyebut nomor tiket. Saat AI membutuhkan keputusan atau jawaban, ia bertanya di kartu yang bersangkutan, dan label "내 차례" (Waiting on me) di bagian atas layar mengumpulkan semua yang sedang menunggu Anda.
 
 Tiket berupa file Markdown di folder `openticket/` di dalam proyek Anda. Anda bisa membaca, melihat diff, dan meng-commit tiket seperti kode Anda yang lain, dan tiket itu tetap bisa dibaca kalau suatu saat Anda berhenti memakai Open ticket. Open ticket sendiri berjalan hanya dengan Node, tanpa paket apa pun yang perlu diinstal.
 
@@ -41,7 +41,7 @@ Open ticket juga dibuat untuk cara kerja yang makin banyak dipakai orang bersama
 
 # Mulai cepat
 
-Anda memerlukan Node 24 atau yang lebih baru serta Claude Code. Open ticket didukung di macOS, dan untuk saat ini antarmukanya masih berbahasa Korea. Pertama, ambil kodenya ke folder mana saja:
+Anda memerlukan Node 24 atau yang lebih baru serta Claude Code. Open ticket didukung di macOS. Antarmukanya tersedia dalam bahasa Korea dan Inggris: papan baru dimulai dalam bahasa Korea, kecuali Anda meminta AI membuat papan berbahasa Inggris atau menambahkan `--lang en` pada `openticket init`, dan Anda bisa menggantinya nanti di layar pengaturan papan. Pertama, ambil kodenya ke folder mana saja:
 
 ```bash
 git clone https://github.com/scv-c/openticket
@@ -74,7 +74,20 @@ cd openticket
 npm run demo
 ```
 
-`npm run demo` membuat papan di `demo/openticket`, lalu menjalankan server papan di terminal ini. Biarkan terminal itu tetap berjalan (Ctrl+C menghentikan server) dan buka <http://127.0.0.1:4519>. Anda akan melihat enam kartu dalam empat kolom: "할 일", "진행 중", "확인 필요", dan "끝남", yang berarti perlu dikerjakan, sedang dikerjakan, perlu dicek, dan selesai. Label "내 차례" di bagian atas menunjukkan empat item, karena demo dimulai dengan satu keputusan yang harus Anda ambil, dua pertanyaan yang perlu Anda jawab, dan satu task selesai, T-15, yang menunggu persetujuan Anda.
+`npm run demo` membuat papan di `demo/openticket`, lalu menjalankan server papan di terminal ini. Biarkan terminal itu tetap berjalan (Ctrl+C menghentikan server) dan buka <http://127.0.0.1:4519>. Anda akan melihat enam kartu dalam empat kolom: "할 일", "진행 중", "확인 필요", dan "끝남", yang di papan berbahasa Inggris menjadi To do, Doing, Review, dan Done. Label "내 차례" (Waiting on me) di bagian atas menunjukkan empat item, karena demo dimulai dengan satu keputusan yang harus Anda ambil, dua pertanyaan yang perlu Anda jawab, dan satu task selesai, T-15, yang menunggu persetujuan Anda.
+
+Papan demo berbahasa Korea. Untuk papan berbahasa Inggris, jalankan `node src/cli/main.js init --sample --lang en --board demo/openticket` sebelum `npm run demo`, dan jika demo sudah pernah dijalankan, hapus `demo/` terlebih dahulu.
+
+<br>
+
+# Dua cara memakainya
+
+Anda bisa menaruh pekerjaan di papan sendiri atau memintanya dari AI lewat chat. Keduanya membuat kartu yang sama, dan keduanya bisa dicampur dalam satu papan.
+
+- **Di papan.** Di ujung kolom "할 일" (To do), klik "+ 카드 만들기" (+ Add a card), tulis pekerjaannya dalam satu baris, lalu pilih penanggung jawab. Pilih diri Anda lalu klik "만들기" (Add) untuk menyimpannya sebagai kartu Anda sendiri. Pilih peran AI lalu klik "맡기기" (Hand over), dan kartu itu berpindah ke peran tersebut dengan komentar yang memintanya mengerjakan tugas itu. Percakapan yang mendengarkan peran itu langsung mulai mengerjakannya.
+- **Di chat.** Katakan kepada AI apa yang Anda butuhkan dengan kata-kata Anda sendiri. AI membuat kartunya, atau melanjutkan kartu yang sudah ada, mencatat kemajuannya di sana selagi bekerja, lalu menyerahkannya beserta apa yang sudah ia periksa.
+
+Apa yang Anda lakukan di layar sampai ke peran AI yang memegang kartu itu, atau ke peran yang Anda tuju dalam komentar. Apa yang dilakukan AI langsung muncul di layar Anda dan tidak membangunkan siapa pun.
 
 <br>
 
@@ -84,7 +97,7 @@ npm run demo
 
 Satu-satunya yang ada di antara papan dan percakapan Anda adalah sebuah server kecil di komputer Anda sendiri. Saat mulai mendengarkan, AI membiarkan `openticket wait` berjalan di latar belakang, dan perintah itu menunggu sampai Anda melakukan sesuatu di papan. Server lalu mencatat apa yang Anda lakukan, mencetak satu baris tentang hal itu, dan mengakhiri perintah tersebut. Claude Code membangunkan percakapan setiap kali salah satu perintah latar belakangnya selesai, jadi AI membaca baris itu, menjawab dengan perintah Open ticket, lalu kembali menunggu, sementara server menampilkan hasilnya di layar Anda.
 
-Komentar, pilihan di antara opsi, dan persetujuan langsung membangunkan percakapan. Pemindahan kartu, perubahan tanggal, dan suntingan lain menunggu sampai Anda berhenti selama tiga detik, lalu tiba bersamaan, jadi menata ulang lima kartu hanya membangunkan AI sekali. Menunggu tidak memakan biaya apa pun, dan setiap kali dibangunkan, percakapan itu menjalani satu giliran biasa yang dihitung dalam pemakaian Anda seperti pesan lainnya.
+Komentar, pilihan di antara opsi, persetujuan, dan pengembalian langsung membangunkan percakapan. Pemindahan kartu, perubahan tanggal, dan suntingan lain menunggu sampai Anda berhenti (secara bawaan tiga detik), lalu tiba bersamaan, jadi menata ulang lima kartu hanya membangunkan percakapan yang mendengarkan satu kali. Perintah atau alamat web yang diatur untuk menerima peristiwa (lihat "Apa yang keluar dari komputer Anda") justru menerima setiap perubahan satu per satu. Menunggu tidak memakan biaya apa pun, dan setiap kali dibangunkan, percakapan itu menjalani satu giliran biasa yang dihitung dalam pemakaian Anda seperti pesan lainnya.
 
 Perubahan yang dibuat AI tidak pernah membangunkan siapa pun, sehingga dua peran AI tidak akan saling memicu tanpa henti. Peran AI tetap bisa saling meninggalkan komentar di kartu, dan peran penerimanya membaca komentar itu saat terbangun berikutnya.
 
@@ -98,7 +111,7 @@ Open ticket tidak memakai MCP. MCP memungkinkan AI memanggil alat milik sebuah s
 
 Server papan hanya menerima koneksi di `127.0.0.1`, jadi komputer lain tidak bisa menjangkaunya, dan server itu tidak mengirim apa pun keluar dengan sendirinya. Antarmukanya juga tidak membuat permintaan apa pun ke internet, bahkan font-nya pun disertakan bersama kode. Yang memang keluar dari komputer Anda adalah apa yang dibaca AI Anda dari papan: isi itu terkirim ke layanan AI Anda bersama isi percakapan lainnya, termasuk baris-baris pendek yang ditambahkan hook ke setiap pesan yang Anda kirim (lihat bagian "Pakai di proyek Anda").
 
-Anda juga bisa meminta Open ticket meneruskan peristiwa ke sebuah perintah atau alamat web yang diatur di `openticket/config.local.json`, untuk peristiwa yang tidak diambil oleh percakapan mana pun yang sedang mendengarkan. Open ticket menjalankan perintah itu dengan peristiwa tersebut sebagai JSON di input standarnya, atau mengirim JSON yang sama ke alamat itu dengan POST. Ini hanya dilakukan setelah Anda mengizinkannya, dengan menjalankan server lewat `openticket serve --allow-delivery` atau dengan mengatur `OPENTICKET_ALLOW_DELIVERY=1`. File itu bisa saja ikut di dalam folder papan pemberian orang lain, dan perintah di dalamnya tidak boleh berjalan hanya karena Anda membuka papan mereka.
+Anda juga bisa meminta Open ticket meneruskan peristiwa ke sebuah perintah atau alamat web yang diatur di `openticket/config.local.json`, untuk peristiwa yang tidak diambil oleh percakapan mana pun yang sedang mendengarkan. Open ticket menjalankan perintah itu dengan peristiwa tersebut sebagai JSON di input standarnya, atau mengirim JSON yang sama ke alamat itu dengan POST. Jika peran yang dituju sebuah peristiwa punya percakapan dalam tujuh hari terakhir yang sekarang tidak mendengarkan, JSON memuat ID-nya di `roles[].session`, dan sebuah perintah juga menerimanya lewat variabel lingkungan `OPENTICKET_SESSION`, sehingga programnya bisa melanjutkan percakapan itu alih-alih membuka yang baru. Buat programnya menambahkan `--as <role>` pada setiap perintah yang menulis ke papan. Tanpa itu, penulisan ditolak atau dihitung sebagai tindakan Anda lalu dikirim lagi. Open ticket meneruskan peristiwa hanya setelah Anda mengizinkannya, dengan menjalankan server lewat `openticket serve --allow-delivery` atau dengan mengatur `OPENTICKET_ALLOW_DELIVERY=1`. File itu bisa saja ikut di dalam folder papan pemberian orang lain, dan perintah di dalamnya tidak boleh berjalan hanya karena Anda membuka papan mereka.
 
 <br>
 
@@ -118,7 +131,7 @@ Keempat halaman menampilkan tiket yang sama dan langsung diperbarui begitu ada y
 
 | Halaman | Yang Anda lihat | |
 |---|---|---|
-| Papan `/` | Kartu per kolom. "Giliran saya" memungkinkan Anda memilih, menyetujui, dan menjawab di tempat | <img src="../../docs/images/turn.png" width="320" alt="Panel Giliran saya terbuka di papan"> |
+| Papan `/` | Kartu per kolom. "내 차례" (Waiting on me) memungkinkan Anda memilih, menyetujui, dan menjawab di tempat | <img src="../../docs/images/turn.png" width="320" alt="Panel Waiting on me terbuka di papan"> |
 | Tiket `/detail.html?id=T-12` | Ringkasan, langkah, yang sudah dan belum dicek, keputusan yang perlu diambil, gambar, komentar | <img src="../../docs/images/detail.png" width="320" alt="Detail tiket"> |
 | Jadwal `/gantt.html` | Batang tanggal dari milestone sampai setiap task, hanya untuk dilihat | <img src="../../docs/images/gantt.png" width="320" alt="Jadwal"> |
 | Anggota `/people.html` | Setiap orang dan peran AI beserta kartunya, dan apakah AI itu sedang mendengarkan | <img src="../../docs/images/people.png" width="320" alt="Anggota"> |
@@ -177,7 +190,7 @@ Folder papan punya `.gitignore` sendiri yang mengecualikan dua hal dari git: `op
 
 Gambar yang Anda tempel di layar atau lampirkan dengan `openticket attach` disimpan sebagai WebP, yang biasanya berukuran kurang dari separuh PNG yang sama, sehingga papan yang Anda commit tetap kecil. Open ticket mengonversi PNG sendiri tanpa pustaka gambar apa pun, dan kalau gambar hasil konversi masih melebihi batas 1 MB, gambar itu diperkecil sampai muat. Open ticket tidak bisa mengonversi JPEG atau GIF, jadi keduanya ditolak beserta alasannya, begitu pula WebP yang melebihi batas.
 
-Karena tiket adalah file biasa yang juga bisa disunting langsung oleh orang maupun AI, server memeriksa seluruh papan setiap 10 perubahan dan memberi tahu layar serta AI yang sedang mendengarkan kalau ada yang salah. Anda bisa menjalankan pemeriksaan yang sama kapan saja dengan `openticket doctor`, dan `openticket webp --all` mengonversi gambar PNG lama di sebuah papan sekaligus. Kedua angka itu adalah pengaturan di `openticket/config.json`: `check.everyEdits` adalah 10 perubahan tadi, dan nilai 0 mematikan pemeriksaan, sedangkan `content.maxBytes` adalah batas 1 MB.
+Karena tiket adalah file biasa yang juga bisa disunting langsung oleh orang maupun AI, server memeriksa seluruh papan setiap 10 perubahan dan memberi tahu layar serta AI yang sedang mendengarkan kalau ada yang salah. Anda bisa menjalankan pemeriksaan yang sama kapan saja dengan `openticket doctor`, dan `openticket webp --all` mengonversi gambar PNG lama di sebuah papan sekaligus. Kedua angka itu adalah pengaturan di `openticket/config.json`: `check.everyEdits` adalah 10 perubahan tadi, dan nilai 0 mematikan pemeriksaan, sedangkan `content.maxBytes` adalah batas 1 MB. Ubah keduanya di layar pengaturan papan atau dengan `openticket config`.
 
 <details>
 <summary>Susunan folder</summary>
@@ -209,7 +222,7 @@ Perintah-perintah ini dijalankan oleh AI, tetapi Anda juga bisa menjalankannya; 
 
 | Perintah | Fungsinya |
 |---|---|
-| `openticket init [--sample]` | Membuat papan, memasang skill, pengaturan pratinjau, dan hook |
+| `openticket init [--sample] [--lang en]` | Membuat papan, memasang skill, pengaturan pratinjau, dan hook. `--lang en` membuat papan berbahasa Inggris |
 | `openticket survey` | Mengumpulkan isi dokumen dan riwayat git dari proyek yang sedang berjalan, siap dipindahkan ke papan |
 | `openticket import --from drafts.json --dry-run` | Melihat pratinjau banyak draf tiket sebagai pohon. Hilangkan `--dry-run` untuk menambahkannya sekaligus |
 | `openticket serve` | Menjalankan server lokal, secara bawaan di `127.0.0.1:4519`. Dengan `--allow-delivery`, server boleh meneruskan peristiwa ke perintah atau alamat di `openticket/config.local.json` |
@@ -218,7 +231,7 @@ Perintah-perintah ini dijalankan oleh AI, tetapi Anda juga bisa menjalankannya; 
 | `openticket new task "<title>" --parent T-10` | Membuat tiket |
 | `openticket set <id> --due 2026-12-11` | Mengubah isian tiket: tanggal, penanggung jawab, ringkasan, dan lainnya |
 | `openticket move <id> review` | Memindahkan kartu ke kolom lain. `review` adalah kolom "확인 필요" |
-| `openticket config` | Melihat dan mengubah kolom papan serta cara pekerjaan yang selesai disetujui |
+| `openticket config` | Melihat dan mengubah pengaturan papan: kolom, nama level, bahasa, cara pekerjaan yang selesai disetujui, dan lainnya |
 | `openticket people` | Melihat, menambah, mengganti nama, atau menghapus peran AI, mencatat apa yang dikerjakan sebuah peran dan definisi peran yang dipakainya, atau menyerahkan pesan sebuah peran ke percakapan peran lain |
 | `openticket comment <id> "<text>" --ask --to me` | Berkomentar sebagai pertanyaan dengan `--ask` atau sebagai catatan dengan `--note` |
 | `openticket attach <id> shot.png` | Melampirkan gambar. PNG diubah menjadi WebP dan diperkecil agar muat dalam batas ukuran |
@@ -245,12 +258,21 @@ Sistem yang didukung adalah macOS. Membangunkan percakapan yang sudah terbuka bi
 - Instal dari npm
 - Seret kartu dengan sentuhan
 - Satu papan dipakai bersama di beberapa komputer
-- Antarmuka berbahasa Inggris
 - Membangunkan percakapan di alat AI selain Claude Code
 
 <br>
 
 # Pertanyaan umum
+
+<details><summary>Apakah saya yang membagi pekerjaan, atau AI mengerjakan semuanya?</summary>
+
+Bisa keduanya. Tambahkan kartu dengan "+ 카드 만들기" (+ Add a card) di ujung kolom "할 일" (To do), lalu kerjakan sendiri atau serahkan ke peran AI, atau katakan kepada AI di chat dan ia membuat kartunya serta menjaganya tetap mutakhir. Dengan cara mana pun, pekerjaannya ada di papan yang sama. "Dua cara memakainya" menjelaskan lebih rinci.
+</details>
+
+<details><summary>Apa yang terjadi saat saya memindahkan kartu ke "진행 중" (Doing)?</summary>
+
+Jika kartu itu milik peran AI dan Anda memindahkannya dari "할 일" (To do), peran itu mulai bekerja dan menyebutkannya di kartu. Gunakan ini untuk memulai kartu AI yang masih menunggu, misalnya kartu yang direncanakan AI sebelumnya. Kartu yang Anda serahkan dengan "맡기기" (Hand over) langsung dimulai tanpa langkah ini. Memindahkan kartu dari "확인 필요" (Review) ke "끝남" (Done) berarti menyetujuinya, dan memindahkannya kembali ke "진행 중" berarti mengembalikannya dengan alasan satu baris yang Anda tulis. Perpindahan lain hanya membuat AI tetap tahu, dan ia bertanya hanya saat sebuah perpindahan membuatnya ragu, misalnya kartu yang sedang ia kerjakan kembali ke "할 일".
+</details>
 
 <details><summary>Apakah saya perlu akun?</summary>
 
@@ -280,6 +302,16 @@ Kalau Anda yang menjalankannya, tekan Ctrl+C di terminalnya. Kalau AI yang menja
 <details><summary>Bagaimana cara mulai dari awal, atau menghapusnya?</summary>
 
 Untuk demo, hapus `demo/` lalu jalankan `npm run demo` lagi. Untuk proyek Anda, hapus `openticket/`, `.claude/skills/openticket/`, entri `openticket` di `.claude/launch.json`, dan hook `hook.js` di `.claude/settings.json`.
+</details>
+
+<details><summary>Apa yang harus saya lakukan setelah memperbarui Open ticket?</summary>
+
+Perbarui dengan `git pull` di folder tempat Anda meng-clone kode, lalu:
+
+1. Mulai ulang server papan, karena server yang sedang berjalan masih memakai kode lama. Hentikan seperti dijelaskan di "Bagaimana cara menghentikan server?" lalu jalankan lagi, atau minta AI memulai ulangnya. Jika Anda menjalankan Open ticket di Linux, lakukan ini sebelum memakai papan lagi, karena perintah baru mungkin tidak mengenali apa yang disimpan server lama di `openticket/run/`.
+2. Hapus `.claude/skills/openticket/` di proyek Anda dan jalankan `openticket init` lagi. Itu menyalin skill yang baru dan membiarkan papan serta pengaturan Anda apa adanya.
+
+Start pertama setelah pembaruan bisa mencetak satu baris yang menyatakan `run/` direset. Tiket dan komentar tetap seperti semula. Apa pun yang masih menunggu sebuah peran tetap ada di papan, tetapi sampai ke AI hanya berupa jumlah, bukan kata-kata Anda.
 </details>
 
 <details><summary>Bisakah saya menjalankan beberapa papan sekaligus?</summary>
