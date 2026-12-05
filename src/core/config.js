@@ -41,23 +41,20 @@ export const settingsOf = (config) => ({
   spec: config.spec, lang: langOf(config), levels: config.levels, statuses: config.statuses, notices: config.notices, wake: config.wake, check: config.check, content: config.content,
 });
 
-// 기록 config.changed 의 칸 → 설정 묶음(GET /api/config 의 칸 이름, 참여자는 people)
-const GROUP_OF = {
-  lang: 'lang', statuses: 'statuses', levels: 'levels', people: 'people', approveDone: 'notices', cascadeDates: 'notices', shrinkOutside: 'notices',
-  rejectReason: 'notices', evidenceForReview: 'notices', debounceMs: 'wake', everyEdits: 'check', maxBytes: 'content',
-};
+// 기록 config.changed 의 data 에 실리는 바꿈 열쇠(설정 바꾸기의 changed 와 같은 이름, 참여자 바꾸기는 people)
+const CHANGE_KEYS = ['lang', 'statuses', 'approveDone', 'levels', 'people', 'cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview', 'debounceMs', 'everyEdits', 'maxBytes'];
 /**
- * 설정 묶음마다 마지막으로 바꾼 기록(GET /api/config 의 lastChange): 그 묶음의 칸을 바꾼 마지막 config.changed 의 {by, at, seq}.
+ * 바꿈 열쇠마다 마지막으로 바꾼 기록(GET /api/config 의 lastChange): 그 칸을 바꾼 마지막 config.changed 의 {by, at, seq}.
  * 이 컴퓨터의 화면 · 명령에서 받지 않은 기록(파일에 있던 것)이면 origin: 'file'. config.json 을 손으로 고친 것(file.changed)은 셈하지 않음
  * @param {object} state 보드 한 판(기록 · 들어온 길)
- * @returns {Object<string, {by: string|null, at: string, seq: number, origin?: 'file'}>} 바꾼 기록이 없는 묶음은 안 실음
+ * @returns {Object<string, {by: string|null, at: string, seq: number, origin?: 'file'}>} 바꾼 기록이 없는 열쇠는 안 실음
  */
 export function lastChanges(state) {
   const last = {};
   for (const event of state.events) {
     if (event.type !== 'config.changed' || !isObject(event.data)) continue;
     const change = { by: event.by ?? null, at: event.at, seq: event.seq, ...(!isLocalEvent(state, event) && { origin: 'file' }) };
-    for (const key of Object.keys(event.data)) if (Object.hasOwn(GROUP_OF, key)) last[GROUP_OF[key]] = change;
+    for (const key of Object.keys(event.data)) if (CHANGE_KEYS.includes(key)) last[key] = change;
   }
   return last;
 }

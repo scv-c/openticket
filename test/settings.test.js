@@ -11,6 +11,7 @@ import { changeConfig } from '../src/core/config.js';
 import { eventLine } from '../src/core/events.js';
 import { startServer } from '../src/server/server.js';
 import { formatTicket } from '../src/store/ticket-file.js';
+import { CHANGE_GROUPS, lastChanges as screenChanges } from '../web/config.js';
 import { ctx, sampleBoard, tempDir } from './helpers.js';
 
 // 설정 2차: 화면 · 명령에서 바꾸는 설정(언어 · 단계 이름 · 먼저 묻기 넷 · 숫자 셋)과 미리 묻기(dryRun), 읽는 길 GET /api/config, 보드 답의 보내기 칸
@@ -200,7 +201,7 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
   }
 });
 
-test('GET /api/config 의 lastChange: 설정 묶음마다 마지막으로 바꾼 기록 {by, at, seq}. AI 역할이 명령으로 바꾼 것도 그 역할로, 파일에 있던 기록이면 origin: file', async () => {
+test('GET /api/config 의 lastChange: 바꿈 열쇠(config.changed 의 data 칸 이름)마다 마지막으로 바꾼 기록 {by, at, seq}. AI 역할이 명령으로 바꾼 것도 그 역할로, 파일에 있던 기록이면 origin: file. 화면의 묶음이 그 열쇠로 읽음', async () => {
   const { dir } = await sampleBoard();
   // 파일에 있던 기록(이 컴퓨터의 표시 없이 덧붙인 줄): 언어를 바꿨다는 config.changed
   const lines = (await readFile(join(dir, 'events.jsonl'), 'utf8')).split('\n').filter(Boolean);
@@ -211,18 +212,22 @@ test('GET /api/config 의 lastChange: 설정 묶음마다 마지막으로 바꾼
   try {
     assert.deepEqual((await api('GET', '/api/config')).data.lastChange, { lang: { by: 'plan', at, seq, origin: 'file' } });
     const ai = { 'x-openticket-via': 'cli', 'x-openticket-as': 'plan' };
-    assert.equal((await api('PATCH', '/api/config', { notices: { rejectReason: 'off' }, check: { everyEdits: 5 } }, ai)).ok, true);
+    assert.equal((await api('PATCH', '/api/config', { notices: { rejectReason: 'off', approveDone: 'notify' }, check: { everyEdits: 5 } }, ai)).ok, true);
     assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 }, notices: { cascadeDates: 'off' } })).ok, true);
     assert.equal((await api('POST', '/api/people', { action: 'about', id: 'plan', about: '기획을 맡음' }, ai)).ok, true);
     const events = (await api('GET', '/api/events')).data.filter((e) => e.type === 'config.changed');
     const [byAi, byMe, people] = events.slice(-3).map((e) => ({ by: e.by, at: e.at, seq: e.seq }));
     assert.deepEqual([byAi.by, byMe.by, people.by], ['plan', 'me', 'plan']);
-    assert.deepEqual((await api('GET', '/api/config')).data.lastChange, {
-      lang: { by: 'plan', at, seq, origin: 'file' }, notices: byMe, check: byAi, wake: byMe, people,
+    const { lastChange } = (await api('GET', '/api/config')).data;
+    assert.deepEqual(lastChange, {
+      lang: { by: 'plan', at, seq, origin: 'file' }, approveDone: byAi, rejectReason: byAi, everyEdits: byAi, cascadeDates: byMe, debounceMs: byMe, people,
     });
+    // 화면(web/config.js)의 묶음은 이 열쇠들로 읽음: 먼저 묻기 · 숫자는 그 묶음의 열쇠 가운데 나중 것. 참여자 밖의 열쇠는 모두 화면의 묶음에 듦
+    assert.deepEqual(screenChanges({ lastChange }), { lang: lastChange.lang, statuses: undefined, levels: undefined, approveDone: byAi, asks: byMe, numbers: byMe });
+    assert.deepEqual(Object.keys(lastChange).filter((key) => key !== 'people' && !Object.values(CHANGE_GROUPS).flat().includes(key)), []);
     // 바꾼 것이 없는 쓰기(같은 값)는 기록이 없어 그대로
     assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 } }, ai)).ok, true);
-    assert.deepEqual((await api('GET', '/api/config')).data.lastChange.wake, byMe);
+    assert.deepEqual((await api('GET', '/api/config')).data.lastChange.debounceMs, byMe);
   } finally {
     await server.close();
   }
