@@ -26,7 +26,7 @@ An error comes as one line for people, with its code in brackets at the end.
 |---|---|---|
 | `bad_request` | 2 | The body or arguments are malformed |
 | `invalid_field` · `invalid_dates` | 1 | A value is outside the spec · the start is after the due date |
-| `not_found` | 1 | No such ticket or image |
+| `not_found` | 1 | No such ticket, image or sprint |
 | `needs_confirm` | 3 | A person needs to confirm |
 | `broken_file` | 1 | A ticket file is malformed and can't be rewritten |
 | `locked` | 1 | Something else is writing to the board, or `serve` while a server is already running |
@@ -95,11 +95,34 @@ These do the same as Board settings on the screen. What you can choose is in [Se
 
 How to split roles and pick conversations is in [Roles and conversations](roles.md).
 
+## Sprints
+
+| Command | What it does |
+|---|---|
+| `sprint` | Prints the sprints in order of start date, one per line. The sprint that includes today ends with `· now` |
+| `sprint add <name> --start <date> --due <date>` | Adds a sprint. The command gives it an ID (`s1`, `s2` …) |
+| `sprint set <id> [--name <name>] [--start <date>] [--due <date>]` | Changes a sprint's name or dates |
+| `sprint remove <id>` | Removes a sprint. Its cards are left without a sprint |
+| `sprint … --dry-run` | Only shows what would change. For a removal, it also lists the cards that would be left without a sprint |
+
+```
+$ openticket sprint
+s1 Week 1 2026-11-30 ~ 2026-12-06 · now
+s2 Week 2 2026-12-07 ~ 2026-12-13
+$ openticket sprint remove s2 --dry-run
+Dry run (nothing changed): sprints removed Week 2(s2)
+Would take 2 tickets out of their sprints: T-13, T-14
+```
+
+Put a card in a sprint with `--sprint <id>` on `new` or `set`, and take it out with `--sprint none`. Filter with `list --sprint <id|none>`. A task made with `new` goes into the sprint that includes today unless you give `--sprint`. If no sprint includes today, it's made without one. Only tasks go into sprints, so `--sprint` on any other level is refused.
+
+These do the same as Board settings on the screen. The rules are in [Settings](settings.md#sprints).
+
 ## Reading
 
 | Command | What it does |
 |---|---|
-| `list [--status --owner --level --parent --archived]` | Lists tickets |
+| `list [--status --owner --level --parent --sprint --archived]` | Lists tickets |
 | `show <id>` | Shows one ticket with its comments |
 | `turn [--all]` | Waiting on me (`--all` adds FYI) |
 | `events [--since <n> --ticket <id>]` | The history |
@@ -110,8 +133,8 @@ How to split roles and pick conversations is in [Roles and conversations](roles.
 
 | Command | What it does |
 |---|---|
-| `new <level> <title> [--parent --owner --start --due]` | Creates a ticket |
-| `set <id> [--title --summary --owner --parent --start --due --archived \| --no-archived] [--from <JSON file or - for stdin>]` | Changes a ticket's fields |
+| `new <level> <title> [--parent --owner --start --due --sprint]` | Creates a ticket |
+| `set <id> [--title --summary --owner --parent --start --due --sprint --archived \| --no-archived] [--from <JSON file or - for stdin>]` | Changes a ticket's fields |
 | `move <id> <column id or kind name> [--reason <text>]` | Moves a card to another column |
 | `step <id> add <text> \| done <n> \| undo <n>` | Adds a step · marks it done · undoes it |
 | `check <id> <text> [--image <n>]... [--unverified]` | Notes what was verified (`--unverified` for what couldn't be) |

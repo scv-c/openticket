@@ -4,7 +4,7 @@ Settings live in two files in the board folder. The board's rules are in `openti
 
 | File | What it holds | git |
 |---|---|---|
-| `config.json` | Language, columns, ticket level names, roles, what happens when the AI finishes work, ask-first settings, notify and check settings | Fine to commit |
+| `config.json` | Language, columns, ticket level names, roles, what happens when the AI finishes work, sprints, ask-first settings, notify and check settings | Fine to commit |
 | `config.local.json` | Where to send work when no conversation is listening, the default conversation, the port | Don't commit |
 
 ## Ways to change settings
@@ -70,6 +70,28 @@ In the conversation, say "I'll approve finished work myself" or "Close finished 
 
 > **Good to know**
 > For work that needs a person's judgment, such as legal calls, spending money or publishing something, the Open ticket skill has the AI ask with a **Decision needed** before handing the work in, even when finished work closes automatically. Such work stays in Review until you choose.
+
+## Sprints
+
+A sprint is a named date range. Group tasks into sprints, and you can filter Board, Timeline and People to one sprint's work. How to choose a sprint on the screens is in [Board tour](board-tour.md#choosing-a-sprint).
+
+In Board settings, under **Sprints**, click **Edit sprints**. If there are no sprints yet, the button reads **Add sprint**, and the editor opens with one new row.
+
+1. To add a row, click **Add sprint**, then type a name in the new row. Its dates are filled in for you: from the day after the latest-ending sprint (or today, if that day has passed), as long as that sprint. With no sprints, it's 7 days from today. You can change the dates. A sprint runs from its start date through its end date.
+2. Change the name and dates of existing rows. To remove one, click **Remove**. The row then shows how many cards will move to **Not in a sprint**, and **Restore** takes it back.
+3. Click **Save**. Sprints are sorted by start date.
+
+| Rule | Details |
+|---|---|
+| Name | One line of up to 12 characters |
+| Dates | The start date can't be after the end date. Sprints can't overlap, not even by a day, so the next sprint can't start on the day the previous one ends |
+| Number | Up to 200 |
+
+A row that overlaps another gets a line such as **Overlaps Week 2 (Dec 7 to Dec 13)**, and **Save** stays unavailable until you fix it.
+
+When you remove a sprint, its cards move to **Not in a sprint**. When you save, the screen lists the cards that will move and asks you once more. Adding a sprint with the same name and dates again doesn't bring the cards back.
+
+In the conversation, say things like "Set up next week as a sprint," "Extend Week 2 to Friday" or "Remove Week 1." The Open ticket skill has the AI change sprints only when you ask, and show you which cards will move before it removes one. Doing it with commands is covered in [Commands](commands.md#sprints).
 
 ## Ask first
 

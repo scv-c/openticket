@@ -14,6 +14,7 @@ An ID is a short name that points to something: a card is `T-12` (a milestone is
 | Column, column type | The vertical lanes cards sit in. Each column has a type: Not started, In progress, Human review or Done | [Settings](settings.md) |
 | Level | milestone › epic › feature › task. Nothing can go under a task | [Settings](settings.md) |
 | Parent, child | Cards linked by level. A parent's dates always cover its children's | [FAQ and troubleshooting](faq.md) |
+| Sprint | A named date range. Group tasks into sprints to filter Board, Timeline and People to that range's work. A task in no sprint is under **Not in a sprint** | [Settings](settings.md) |
 | Owner | The person or AI role a card belongs to | [Roles and conversations](roles.md) |
 | Steps, Verified, Not verified | The to-do lines on a card, and the evidence added when the work is done | [Board tour](board-tour.md) |
 | Decision needed | A choice the AI raises. Each option comes with what it is, its risks and a recommendation, and a person makes the choice | [Two ways to work](two-ways.md) |
