@@ -107,8 +107,9 @@ async function projectProblems(dir) {
   const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
   const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
   if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
-  // 200자를 넘는 되돌리는 줄은 견주지 않고 짚음
-  const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target))));
+  // 200자를 넘거나 대괄호 · 역슬래시가 든 되돌리는 줄은 견주지 않고 짚음(견주는 셈이 글자 묶음 · 이스케이프를 모름)
+  const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || /[[\\]/.test(line)
+    || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target))));
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
   const unknown = unknownConfig(project);
   const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;
