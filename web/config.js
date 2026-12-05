@@ -3,8 +3,8 @@
    주고받는 꼴은 PATCH /api/config 의 몸통(보낸 칸만 바꿈, dryRun 이면 쓰지 않고 답만)과 답, GET /api/config 의 답.
    보드에서 온 글(칸 · 단계 이름)은 shownName 으로 안 보이는 글자를 빼고, 부르는 쪽이 글로만 넣음. 화면 글은 언어 묶음(settings.*) */
 import { t, LANGS } from './i18n.js';
-import { ownEntry, shownName, statusesOf, plainText, UNSAFE } from './model.js';
-import { nameLength, NAME_MAX } from './roles.js';
+import { ownEntry, shownName, statusesOf } from './model.js';
+import { nameLength, NAME_MAX, unseenIssue } from './roles.js';
 
 /* ── 값 읽기 ─────────────────────────────────────────── */
 
@@ -221,17 +221,15 @@ export function columnsRule(statuses) {
 
 /**
  * 이름 하나(칸 · 단계, 화면만 봄): 앞뒤 빈칸을 뺀 1~12자(역할 이름과 같은 셈), 다른 것과 겹치지 않음.
- * 안 보이는 글자(model.js 의 plainText 가 빼는 글자)를 빼고 남는 글이 없으면 빈 이름, 못 넣는 글자(UNSAFE: 안 보이는 · 방향 · 조절 글자)가
- * 섞여 있으면 막음(빈 딱지나 겉과 다른 이름이 보드에 들지 않게)
+ * 안 보이는 글자는 역할 이름 칸과 같은 셈(roles.js 의 unseenIssue): 빼고 남는 글이 없으면 빈 이름, 못 넣는 글자가 섞여 있으면 막음
  * @param {*} name 적은 이름
  * @param {*[]} [others=[]] 견줄 다른 이름들
  * @returns {'empty'|'unsafe'|'long'|'same'|null} 빈 칸은 글 없이 [저장]만 막음
  */
 export function nameIssue(name, others = []) {
-  const raw = String(name ?? '');
-  if (!plainText(raw).trim()) return 'empty';
-  if (UNSAFE.test(raw)) return 'unsafe';
-  const text = raw.trim();
+  const unseen = unseenIssue(name);
+  if (unseen) return unseen;
+  const text = String(name ?? '').trim();
   if (nameLength(text) > NAME_MAX) return 'long';
   return others.some(other => String(other ?? '').trim() === text) ? 'same' : null;
 }

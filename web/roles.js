@@ -1,7 +1,7 @@
 /* 역할 다루기(보드 설정 쪽 · 담당별의 대신 받기): 화면용 순수 함수(DOM 도 서버도 모름).
    번호 · 이름 미리 검사는 서버(src/core/people.js 의 changePeople)와 같은 규칙 · 같은 차례라 시험이 같은 표로 두 쪽을 봄.
    맡을 수 있는 역할 · 빼기에서 넘어갈 것도 서버의 셈을 따름. 이 일의 화면 글은 언어 묶음(i18n/<언어>.js 의 settings.*)에 */
-import { activeRole, kindOf, isAwake, UNSAFE, ownEntry } from './model.js';
+import { activeRole, kindOf, isAwake, UNSAFE, ownEntry, plainText } from './model.js';
 import { t } from './i18n.js';
 
 /* 번호: 영어 소문자 2~16자, 못 쓰는 낱말 여덟(규격 Ⅰ의 5). 이름: 빈 글이 아닌 한 줄, 앞뒤 빈칸을 빼고 12자 안(글자 수는 코드 포인트) */
@@ -39,6 +39,31 @@ export function idProblem(id, people = []) {
  * @returns {'name_format'|null} 빈 글, 여러 줄, 12자를 넘음
  */
 export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && nameLength(name) <= NAME_MAX ? null : 'name_format');
+
+/**
+ * 이름의 안 보이는 글자(화면만 봄, 역할 · 칸 · 단계 이름이 같이 씀): 안 보이는 글자(model.js 의 plainText 가 빼는 글자)를 빼고 남는 글이 없으면 빈 이름,
+ * 못 넣는 글자(UNSAFE: 안 보이는 · 방향 · 조절 글자)가 섞여 있으면 막음(빈 딱지나 겉과 다른 이름이 보드에 들지 않게)
+ * @param {*} name 적은 이름
+ * @returns {'empty'|'unsafe'|null}
+ */
+export function unseenIssue(name) {
+  const raw = String(name ?? '');
+  if (!plainText(raw).trim()) return 'empty';
+  return UNSAFE.test(raw) ? 'unsafe' : null;
+}
+
+/**
+ * 역할 이름 칸의 미리 검사(더하기 · 이름 바꾸기): 안 보이는 글자(unseenIssue, 칸 · 단계 이름과 같은 셈) 다음 서버와 같은 규칙(nameProblem).
+ * 서버는 못 넣는 글자가 섞인 역할 이름도 받지만 화면은 막음(그런 이름은 새 대화에 넣을 한 줄 listenLine 도 못 만듦)
+ * @param {*} name 적은 이름
+ * @returns {'name_empty'|'name_unsafe'|'name_format'|null} name_empty 는 빈 칸 · 안 보이는 글자뿐: 화면은 글 없이 막음
+ */
+export function nameCheck(name) {
+  const unseen = unseenIssue(name);
+  if (unseen === 'empty') return 'name_empty';
+  if (unseen === 'unsafe') return 'name_unsafe';
+  return nameProblem(name);
+}
 
 /* 역할 정의(harness): 받을 때 앞뒤 빈칸과 맨 앞의 @agent- 나, / 나 @ 하나를 뺀 이름. 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.
    하는 일(about): 앞뒤 빈칸을 뺀 한 줄 1~60자(코드 포인트). 못 넣는 글자는 model.js 의 UNSAFE(복사 줄과 같은 목록 하나).
@@ -197,6 +222,8 @@ const PROBLEM = {
   id_reserved: ({ id }) => t('settings.problem.idReserved', { id }),
   id_taken: ({ id }) => t('settings.problem.idTaken', { id }),
   name_format: ({ count = 0 }) => (count > NAME_MAX ? tooLong(NAME_MAX, count) : t('settings.problem.maxChars', { max: NAME_MAX })),
+  // 화면만 보는 까닭(nameCheck): 칸 · 단계 이름과 같은 글
+  name_unsafe: () => t('settings.problem.aboutUnsafe'),
   // 역할 정의: 꼴은 맞는데 길기만 하면 글자 수, 그 밖은 이름 꼴. 하는 일: 길면 글자 수, 아니면 못 넣는 글자
   harness_format: ({ harness }) => {
     const name = harnessName(harness) ?? '';

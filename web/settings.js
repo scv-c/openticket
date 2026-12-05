@@ -11,7 +11,7 @@ import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
 import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, countOf, ownEntry, shownName } from './model.js';
 import {
-  layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
+  layerOf, idProblem, nameCheck, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
   removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem, NAME_MAX,
 } from './roles.js';
 import {
@@ -323,12 +323,12 @@ const say = (text, box = 'roles') => {
   for (const line of root.querySelectorAll('[data-done]')) line.textContent = line.dataset.done === box ? text : '';
 };
 
-/* 이름 바꾸기 검사: 빈 칸이면 글 없이 단추만 막음, 넘치면 까닭. 이름이 그대로면 [저장]을 막음 */
+/* 이름 바꾸기 검사(nameCheck): 빈 칸 · 안 보이는 글자뿐이면 글 없이 단추만 막음, 넘치거나 못 넣는 글자가 섞이면 까닭. 이름이 그대로면 [저장]을 막음 */
 function checkRename(form, role) {
   const input = form.querySelector('[data-field="name"]');
-  const problem = nameProblem(input.value);
+  const problem = nameCheck(input.value);
   const count = nameLength(input.value);
-  showLine(input, problem && input.value.trim() ? problemText(problem, { count }) : '', `${count}/${NAME_MAX}`);
+  showLine(input, problem ? problemText(problem, { count }) : '', `${count}/${NAME_MAX}`);
   form.querySelector('[type="submit"]').disabled = Boolean(problem) || input.value.trim() === person(role.id).name || locked();
 }
 
@@ -411,7 +411,7 @@ const addFormHtml = () => `
     <p class="field-line">${escapeHtml(t('settings.sayToAi'))}</p>
   </form>`;
 
-/* 더하기 검사(서버와 같은 규칙): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 번호 · 이름이 빈 칸이면 글 없이 단추만 막음,
+/* 더하기 검사(서버와 같은 규칙, 이름은 안 보이는 글자도: nameCheck): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 번호 · 이름이 빈 칸이면 글 없이 단추만 막음,
    역할 정의 · 하는 일은 없어도 됨. 칸에 까닭이 서면 폼 아래 서버의 거절 줄은 거둠(다른 곳에서 같은 번호를 더해 거절된 뒤 다시 읽으면 칸이 같은 까닭을 말함) */
 function checkAdd() {
   const form = el.add.querySelector('form');
@@ -420,8 +420,8 @@ function checkAdd() {
   const idIssue = idProblem(idInput.value, state.data.people);
   const revived = idIssue ? null : revivedRole(idInput.value, state.data.people);
   showLine(idInput, idIssue && idInput.value ? problemText(idIssue, { id: idInput.value }) : '', revived ? t('settings.revive', { name: revived.name }) : t('settings.id.hint'));
-  const nameIssue = nameProblem(nameInput.value);
-  showLine(nameInput, nameIssue && nameInput.value.trim() ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', t('settings.name.hint'));
+  const nameIssue = nameCheck(nameInput.value);
+  showLine(nameInput, nameIssue ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', t('settings.name.hint'));
   const { issue: defIssue } = checkDefFields(form);
   if (idIssue || nameIssue || defIssue) showRefusal(form, '');
   form.querySelector('[type="submit"]').disabled = Boolean(idIssue || nameIssue || defIssue) || locked();
@@ -645,7 +645,7 @@ async function addRole(form) {
   const id = form.querySelector('[data-field="id"]').value;
   const name = form.querySelector('[data-field="name"]').value;
   const { harness, about } = checkDefFields(form);
-  if (addProblem({ id, name, harness, about, people: state.data.people }) || locked()) return;
+  if (addProblem({ id, name, harness, about, people: state.data.people }) || nameCheck(name) || locked()) return;
   try {
     await send({ action: 'add', id, name, ...(harness && { harness }), ...(about && { about }) });
     state.adding = false;
@@ -683,7 +683,7 @@ async function defineRole(form, id) {
 /* 이름 바꾸기: 되면 판을 닫고 그 줄의 [이름 바꾸기]로 초점 */
 async function renameRole(form, id) {
   const name = form.querySelector('[data-field="name"]').value;
-  if (nameProblem(name) || locked()) return;
+  if (nameCheck(name) || locked()) return;
   try {
     await send({ action: 'rename', id, name });
     state.panel = null;

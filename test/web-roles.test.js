@@ -5,9 +5,10 @@ import { listRequests } from '../src/core/requests.js';
 import { boardOf } from '../src/core/cards.js';
 import { activeRole, kindOf } from '../web/model.js';
 import {
-  RESERVED_IDS, idProblem, nameProblem, addProblem, revivedRole, sameInitialOf, layerOf, hostChoices, suggestHost,
+  RESERVED_IDS, idProblem, nameProblem, nameCheck, unseenIssue, addProblem, revivedRole, sameInitialOf, layerOf, hostChoices, suggestHost,
   removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName,
 } from '../web/roles.js';
+import { nameIssue } from '../web/config.js';
 import { t } from '../web/i18n.js';
 import { ctx, sampleBoard } from './helpers.js';
 
@@ -77,6 +78,22 @@ test('더하기 미리 검사: 같은 표를 화면과 서버에 넣으면 같�
     assert.equal(serverReason(state, { action: 'rename', id: 'legal', name }), reason, `서버 ${JSON.stringify(name)}`);
     assert.equal(nameProblem(name), reason, `화면 ${JSON.stringify(name)}`);
   }
+});
+
+// 역할 이름 칸의 화면 검사(nameCheck): 서버는 받는 이름이어도 칸 · 단계 이름과 같은 셈으로 안 보이는 · 방향 · 조절 글자를 막음
+test('역할 이름의 안 보이는 글자: 거르고 남는 글이 없으면 빈 이름(글 없이 막음), 섞여 있으면 칸 · 단계 이름과 같은 글로 막음', () => {
+  // 안 보이는 글자만: 폭 없는 빈칸, 낱말 잇기, 한글 채움 글자, 빈칸뿐
+  for (const name of ['', '   ', '\u200B', '\u2060 \u200B', ' \u3164 ', '\uFEFF']) assert.equal(nameCheck(name), 'name_empty', JSON.stringify(name));
+  // 섞임: 폭 없는 빈칸, 오른쪽에서 왼쪽으로 바꾸기, 방향 표시, 조절 글자, 낱말 잇기, 줄 나눔, 그림 글자를 잇는 글자(ZWJ)
+  for (const name of ['검\u200B수', '\u202E수검', '검수\u200F', '검수\u0007', '검\u2060수', '검\u2028수', '두\n줄', '\u{1F469}\u{200D}\u{1F4BB} 검수']) {
+    assert.equal(nameCheck(name), 'name_unsafe', JSON.stringify(name));
+  }
+  // 그 밖은 서버와 같은 규칙: 그림 글자에 붙는 모양 고르개(U+FE0F)는 받음, 12자를 넘으면 name_format
+  assert.deepEqual([nameCheck('검수'), nameCheck(' 검수 '), nameCheck('검수 ✅\uFE0F'), nameCheck('열세글자가넘는역할이름입니다')], [null, null, null, 'name_format']);
+  assert.equal(problemText('name_unsafe'), '안 보이는 글자는 빼고 적어 주세요');
+  assert.equal(problemText('name_empty'), '', '빈 이름은 글 없이 막음');
+  // 칸 · 단계 이름과 같은 셈(config.js 의 nameIssue 가 같은 함수를 씀)
+  for (const name of ['\u200B', '검\u200B수', '검수']) assert.equal(unseenIssue(name), nameIssue(name), JSON.stringify(name));
 });
 
 // 역할 정의: [보낼 값, 까닭]. 맨 앞의 @agent- 나, / 나 @ 하나와 앞뒤 빈칸은 떼고 받음, 경로 · 점 · 빈칸 · 대문자 · 64자 넘음은 거절
