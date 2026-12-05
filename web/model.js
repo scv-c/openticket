@@ -475,12 +475,13 @@ export function addRouteText({ to, people = [], listeners = [], delivery = null,
 
 /**
  * 보낼 몸통: 만들기(POST /api/tickets, 늘 task)와 AI 역할에게 맡길 때 함께 다는 물음 댓글(POST …/comments, 그 역할의 대화가 바로 깸).
- * @param {{title: string, owner: string, parent?: string|null}} p 적은 제목(앞뒤 빈칸은 뺌), 고른 담당, 상위 일로 거르는 중이면 그 번호
+ * @param {{title: string, owner: string, parent?: string|null, sprint?: string|null}} p 적은 제목(앞뒤 빈칸은 뺌), 고른 담당, 상위 일로 거르는 중이면 그 번호,
+ *   든 스프린트(newCardSprint: 번호 · null. undefined 면 싣지 않음)
  * @returns {{ticket: object, ask: object|null}} ask 는 담당이 나면 null
  */
-export function addCardBodies({ title, owner, parent = null }) {
+export function addCardBodies({ title, owner, parent = null, sprint }) {
   return {
-    ticket: { level: 'task', title: title.trim(), owner, ...(parent && { parent }) },
+    ticket: { level: 'task', title: title.trim(), owner, ...(parent && { parent }), ...(sprint !== undefined && { sprint }) },
     ask: owner === 'me' ? null : { text: t('board.add.ask'), intent: 'ask', to: [owner] },
   };
 }
@@ -576,6 +577,129 @@ export function keepInTree(kids, matches) {
   walk(null);
   return keep;
 }
+
+/* ── 스프린트로 거르기(보드 · 일정 · 담당별의 고르기): 설정의 기간 목록(보드 답의 sprints)과 task 의 sprint 칸.
+   고른 것은 주소의 ?sprint= 에만 둠(브라우저 저장소는 쓰지 않음). 카드의 sprint 는 보드 파일의 값이라 객체 열쇠로 쓰지 않고 견주기로만 봄 ── */
+
+/* 주소가 받는 낱말: 스프린트 번호 밖의 둘(전체 · 스프린트 없는 일) */
+export const SPRINT_WORDS = ['all', 'none'];
+const SPRINT_ID = /^s[1-9]\d{0,8}$/;
+const isDay = value => typeof value === 'string' && value.length === 10 && Boolean(isoDate(value));
+
+/**
+ * 보드 답의 스프린트(서버가 시작 차례로 줌): 번호가 s1 꼴, 이름이 글, 시작 · 끝이 날짜인 줄만.
+ * @param {object|null} board 보드 답. sprints 칸이 없는 답(옛 서버)이나 배열이 아니면 빈 목록
+ * @returns {{id: string, name: string, start: string, due: string}[]}
+ */
+export const sprintsOf = board => (Array.isArray(board?.sprints) ? board.sprints : [])
+  .filter(sprint => typeof sprint?.id === 'string' && SPRINT_ID.test(sprint.id) && typeof sprint.name === 'string' && isDay(sprint.start) && isDay(sprint.due));
+
+/* 주소에 고른 것: 정해 둔 낱말이나 지금 있는 스프린트 번호일 때만 그 값, 아니면 null(값은 화면에 찍지 않고 고르는 데만 씀) */
+function sprintIn(search, sprints) {
+  const value = new URLSearchParams(search).get('sprint');
+  return SPRINT_WORDS.includes(value) || sprints.some(sprint => sprint.id === value) ? value : null;
+}
+
+/**
+ * 스프린트의 때: 오늘이 들면(시작 · 끝 날도) 지금, 끝 날이 지났으면 지남, 시작 전이면 없음.
+ * @param {{start: string, due: string}} sprint
+ * @param {string} today 오늘 'YYYY-MM-DD'(localDate)
+ * @returns {'now'|'ended'|null}
+ */
+export const sprintWhen = (sprint, today) => (today < sprint.start ? null : today <= sprint.due ? 'now' : 'ended');
+
+/**
+ * 고른 스프린트: 주소의 ?sprint= 가 지금 있는 번호나 정해 둔 낱말이면 그것, 아니면 오늘이 든 스프린트, 그것도 없으면 전체.
+ * @param {string} search 주소의 물음 칸(location.search)
+ * @param {object[]} sprints sprintsOf 의 답. 비었으면(스프린트가 없는 보드) 늘 전체
+ * @param {string} today 오늘 'YYYY-MM-DD'
+ * @returns {string} 스프린트 번호 · 'all' · 'none'
+ */
+export function sprintPick(search, sprints, today) {
+  if (!sprints.length) return 'all';
+  return sprintIn(search, sprints) ?? sprints.find(sprint => sprintWhen(sprint, today) === 'now')?.id ?? 'all';
+}
+
+/**
+ * 고른 스프린트를 담은 주소(history.replaceState 에 줌): 전체도 칸에 둠(처음 값이 오늘의 스프린트라). 그 밖의 칸(session · show)과 # 은 그대로.
+ * @param {string} href 지금 주소(location.href)
+ * @param {string} pick sprintPick 의 값
+ * @returns {string} 경로 · 물음 칸 · #
+ */
+export function sprintUrl(href, pick) {
+  const url = new URL(href);
+  url.searchParams.set('sprint', pick);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * 다른 보기로 갈 주소(맨 위 막대의 보기 바꾸기)에 고른 스프린트를 이어 붙임: 주소에 받는 값으로 고른 것이 있을 때만(고른 적 없으면 그 보기도 처음 값).
+ * @param {string} url 화면 파일 주소(api.withSession 을 거친 것)
+ * @param {string} search 지금 주소의 물음 칸
+ * @param {object[]} sprints sprintsOf 의 답
+ * @returns {string}
+ */
+export function withSprint(url, search, sprints) {
+  const pick = sprints.length ? sprintIn(search, sprints) : null;
+  return pick ? `${url}${url.includes('?') ? '&' : '?'}sprint=${encodeURIComponent(pick)}` : url;
+}
+
+/**
+ * 카드가 든 스프린트: 지금 있는 스프린트의 번호, 아니면(칸이 없음 · null · 없는 번호) 'none'.
+ * @param {object} card 보드 답의 카드
+ * @param {object[]} sprints sprintsOf 의 답
+ * @returns {string}
+ */
+export const sprintKeyOf = (card, sprints) => (sprints.some(sprint => sprint.id === card?.sprint) ? card.sprint : 'none');
+
+/**
+ * 고른 스프린트에 드나: 전체면 다, 아니면 그 스프린트(스프린트 없는 일이면 든 스프린트가 없는 것)의 task. 상위 일은 스프린트에 안 듦(일정은 맥락으로 보임)
+ * @param {object} card 보드 답의 카드
+ * @param {string} pick sprintPick 의 값
+ * @param {object[]} sprints sprintsOf 의 답
+ * @returns {boolean}
+ */
+export const inSprint = (card, pick, sprints) => pick === 'all' || (card?.level === 'task' && sprintKeyOf(card, sprints) === pick);
+
+/**
+ * 스프린트의 기간 글: '12-04 ~ 12-10'(그 언어의 월-일과 날짜 범위 글).
+ * @param {{start: string, due: string}} sprint
+ * @returns {string}
+ */
+export const sprintSpan = sprint => `${monthDay(sprint.start)}${t('word.rangeSep')}${monthDay(sprint.due)}`;
+
+/**
+ * 고르는 창의 줄: 스프린트마다(시작이 늦은 것부터) · 스프린트 없는 일 · 전체. 줄마다 task 카드 수와 그 가운데 끝남 종류가 아닌 수.
+ * 카드는 한 번만 돌며 줄의 열쇠(스프린트 번호 · 'none' · 'all')마다 셈. 카드의 sprint 는 있는 번호(Set)일 때만 Map 의 열쇠로 씀(inSprint 와 같은 셈).
+ * @param {object|null} board 보드 답(statuses · sprints)
+ * @param {object[]} cards 보드에 놓을 카드(boardCards)
+ * @param {string} today 오늘 'YYYY-MM-DD'
+ * @returns {{pick: string, sprint: object|null, when: 'now'|'ended'|null, total: number, open: number}[]}
+ */
+export function sprintChoices(board, cards, today) {
+  const sprints = sprintsOf(board);
+  const ids = new Set(sprints.map(sprint => sprint.id));
+  const counts = new Map();
+  const add = (key, open) => {
+    const count = counts.get(key) ?? { total: 0, open: 0 };
+    counts.set(key, { total: count.total + 1, open: count.open + open });
+  };
+  for (const card of cards) {
+    const open = kindOf(board, card.status) !== 'done' ? 1 : 0;
+    if (card.level === 'task') add(ids.has(card.sprint) ? card.sprint : 'none', open);
+    add('all', open);
+  }
+  const row = (pick, sprint = null) => ({ pick, sprint, when: sprint && sprintWhen(sprint, today), total: 0, open: 0, ...counts.get(pick) });
+  const latest = [...sprints].sort((a, b) => (a.start < b.start ? 1 : a.start > b.start ? -1 : 0));
+  return [...latest.map(sprint => row(sprint.id, sprint)), row('none'), row('all')];
+}
+
+/**
+ * 새 카드(보드의 카드 만들기)가 들 스프린트: 고른 스프린트면 그 번호, 스프린트 없는 일이면 null, 전체면 싣지 않음(서버의 기본에 맡김).
+ * @param {string} pick sprintPick 의 값
+ * @returns {string|null|undefined}
+ */
+export const newCardSprint = pick => (pick === 'all' ? undefined : pick === 'none' ? null : pick);
 
 /**
  * 지역 날짜(브라우저의 시간대).

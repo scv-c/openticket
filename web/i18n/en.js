@@ -45,6 +45,7 @@ export default {
     'word.field.due': 'Due',
     'word.field.archived': 'Archived',
     'word.field.images': 'Images',
+    'word.field.sprint': 'Sprint',
     'word.approve.ask': 'Ask me to approve',
     'word.approve.notify': 'Close and notify me',
     'word.approve.off': 'Close quietly',
@@ -324,6 +325,18 @@ export default {
     'confirm.cascade.head': { one: 'Dates change on {n} parent ({fields})', other: 'Dates change on {n} parents ({fields})' },
     'confirm.cascade.lowers': { one: '{n} child ticket changes too', other: '{n} child tickets change too' },
 
+    // 스프린트 고르기(보드 · 일정 · 담당별의 거르는 줄 맨 앞): 창 · 줄의 이름(화면 읽기), 단추의 읽어 주는 이름, 때, 고를 것 둘, 줄의 카드 수, 창 아래 한 줄
+    'sprint.title': 'Choose a sprint',
+    'sprint.pickAria': 'Sprint: {name}',
+    'sprint.now': 'Now',
+    'sprint.ended': 'Ended',
+    'sprint.none': 'Not in a sprint',
+    'sprint.all': 'All',
+    'sprint.allNote': 'Not split by sprint',
+    'sprint.countOpen': '{open} open of {n}',
+    'sprint.count': { one: '{n} card', other: '{n} cards' },
+    'sprint.note': 'To add or change sprints, ask the AI in chat',
+
     // 일정
     'gantt.label': 'Timeline',
     'gantt.today': 'Today',
@@ -347,6 +360,8 @@ export default {
     'gantt.empty.open': 'Nothing open',
     'gantt.empty.done': 'Nothing finished',
     'gantt.empty.late': 'Nothing overdue',
+    // 스프린트로 거른 뒤 남은 줄이 없을 때(상태는 전체)
+    'gantt.empty.picked': 'Nothing here',
     'gantt.range.cut': 'Showing only {years} years',
     'gantt.noDate': 'No dates',
     'gantt.goal': 'Target {date}',

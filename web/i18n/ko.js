@@ -50,6 +50,7 @@ export default {
     'word.field.due': '마감',
     'word.field.archived': '보관',
     'word.field.images': '그림',
+    'word.field.sprint': '스프린트',
     'word.approve.ask': '사람이 승인',
     'word.approve.notify': '자동으로 끝내고 보고',
     'word.approve.off': '자동으로 끝내기만',
@@ -340,6 +341,18 @@ export default {
     'confirm.cascade.head': '상위 {n}개의 {fields} 날짜가 바뀌어요',
     'confirm.cascade.lowers': '하위 {n}개도 바뀜',
 
+    // 스프린트 고르기(보드 · 일정 · 담당별의 거르는 줄 맨 앞): 창 · 줄의 이름(화면 읽기), 단추의 읽어 주는 이름, 때, 고를 것 둘, 줄의 카드 수, 창 아래 한 줄
+    'sprint.title': '스프린트 고르기',
+    'sprint.pickAria': '스프린트: {name}',
+    'sprint.now': '지금',
+    'sprint.ended': '지남',
+    'sprint.none': '스프린트 없는 일',
+    'sprint.all': '전체',
+    'sprint.allNote': '스프린트로 나누지 않음',
+    'sprint.countOpen': '남은 일 {open}건 / {n}건',
+    'sprint.count': '{n}건',
+    'sprint.note': '스프린트는 대화창에서 AI에게 말해 더하고 바꿔요',
+
     // 일정
     'gantt.label': '일정',
     'gantt.today': '오늘로',
@@ -363,6 +376,8 @@ export default {
     'gantt.empty.open': '남은 일 없음',
     'gantt.empty.done': '끝난 일 없음',
     'gantt.empty.late': '마감 지난 일 없음',
+    // 스프린트로 거른 뒤 남은 줄이 없을 때(상태는 전체)
+    'gantt.empty.picked': '비어 있음',
     'gantt.range.cut': '기간이 길어 {years}년만 보여요',
     'gantt.noDate': '날짜 없음',
     'gantt.goal': '목표 {date}',

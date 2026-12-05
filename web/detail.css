@@ -136,6 +136,15 @@ html:has(.viewer[open]), html:has(.confirm[open]) { overflow: hidden; }
   border: 1px solid var(--brand-me); border-radius: var(--brand-radius-sm); background: var(--brand-bg); color: inherit;
   font: inherit; font-size: var(--brand-size-small);
 }
+/* 스프린트(task): 날짜 칸과 같은 높이의 고르는 상자, 글이 넘치면 칸 폭에서 자름. 쓸 수 없을 때(끊김 · 읽기만 되는 보드)는 흐리게 */
+.sprint-select {
+  max-width: 100%; height: 28px; padding: 0 6px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-sm); background: var(--brand-bg); color: inherit;
+  font: inherit; font-size: var(--brand-size-small);
+  cursor: pointer;
+}
+.sprint-select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); }
+.sprint-select:disabled { opacity: .6; cursor: default; }
 
 /* 정하실 것: 고르기 전에는 테두리를 진하게, 고르면 "A 고름 · 시각" 한 줄로 접힘 */
 .decide.is-pending { border-color: color-mix(in srgb, var(--brand-text) 55%, var(--brand-line)); }

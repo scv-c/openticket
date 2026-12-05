@@ -63,6 +63,18 @@
   width: 2px; background: color-mix(in srgb, var(--brand-text) 70%, transparent);
 }
 
+/* 고른 스프린트의 기간 띠: 날짜 쪽의 그 날들을 머리부터 판 끝까지 옅게 칠하고 양 끝에 선. 색 없이 글자색을 섞음(색은 사람 자리에만).
+   자리는 날 수로(--from 첫 칸, --len 날 수), 줄 · 머리 글은 띠 위에 그려짐 */
+.sprint-band {
+  position: absolute; top: 0; bottom: 0;
+  left: calc(var(--name-w) + (100% - var(--name-w)) * var(--from, 0) / var(--days));
+  width: calc((100% - var(--name-w)) * var(--len, 0) / var(--days));
+  border-inline: 1px solid color-mix(in srgb, var(--brand-text) 30%, var(--brand-line));
+  background: color-mix(in srgb, var(--brand-text) 5%, transparent);
+  pointer-events: none;
+}
+.sprint-band[hidden] { display: none; }
+
 /* 머리: 왼쪽 위 '티켓', 오른쪽 달 · 날짜. 오늘은 요일 자리에 '오늘', 날짜는 주색 바탕 */
 .head { position: relative; display: flex; border-bottom: 1px solid var(--brand-line); }
 .head-name {

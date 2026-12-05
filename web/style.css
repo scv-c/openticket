@@ -453,6 +453,46 @@ button { cursor: pointer; }
 .group.is-on { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--brand-on-primary); }
 .group.is-on b { color: inherit; }
 
+/* 스프린트 고르기(sprint-pick.js): 거르는 줄 맨 앞, 칩과 같은 높이 · 테두리의 알약. 이름 650 + 기간(보조 글자) + 꺾쇠 10px, 열리면 꺾쇠가 위로.
+   뒤에 칩이 이어지면 가름선(1 × 18, 선 색, 양옆 10px: 칩 사이 6px 에 더함) */
+.sprint-pick {
+  position: relative; flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-line); border-radius: var(--brand-radius-pill);
+  background: var(--brand-surface); font-size: var(--brand-size-small);
+  transition: border-color .15s ease, transform .1s ease;
+}
+.sprint-pick:hover { border-color: color-mix(in srgb, var(--brand-text) 35%, var(--brand-line)); }
+.sprint-pick:active { transform: scale(.98); }
+.sprint-pick b { font-weight: 650; }
+.sprint-pick span { color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+.sprint-pick svg { flex: none; color: var(--brand-text-muted); transition: transform .15s ease; }
+.sprint-pick[aria-expanded="true"] svg { transform: rotate(180deg); }
+.sprint-pick:not(:last-child) { margin-right: 15px; }
+.sprint-pick:not(:last-child)::after {
+  content: ""; position: absolute; top: 50%; right: -11px;
+  width: 1px; height: 18px; margin-top: -9px;
+  background: var(--brand-line); pointer-events: none;
+}
+/* 고르는 창: 줄마다 라디오(보낼 곳의 라디오와 같은 동그라미) + 이름 650 · 기간과 때(보조 글자) / 카드 수(보조 글자). 줄 높이 42px 이상,
+   줄이 많으면 창 안에서 내림. 맨 아래 한 줄(스프린트를 더하고 바꾸는 곳) */
+.sprint-pop:focus-visible { outline: none; }
+.sprint-list { max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.sprint-option {
+  display: flex; align-items: flex-start; gap: 10px;
+  min-height: 42px; padding: 10px 14px;
+  border-bottom: 1px solid var(--brand-line);
+  cursor: pointer;
+}
+.sprint-option:hover { background: color-mix(in srgb, var(--brand-text) 4%, transparent); }
+.sprint-list .sprint-option input { margin-top: 3px; }
+.sprint-text { display: grid; gap: 2px; min-width: 0; }
+.sprint-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.sprint-line b { font-weight: 650; overflow-wrap: anywhere; }
+.sprint-line span, .sprint-count { font-size: var(--brand-size-small); color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+.sprint-note { margin: 0; padding: 10px 14px 12px; font-size: var(--brand-size-xs); color: var(--brand-text-muted); }
+
 /* 가리키기: 내 테두리는 진하게 + 옅은 한 겹, AI 는 그 역할 색 테두리. 둘 다면 두 겹.
    테두리 그림자는 --ring 에 담아 끄는 중 사본에도 그대로 얹음 */
 .card.is-mine { border-color: var(--brand-me); --ring: 0 0 0 1px var(--brand-me), 0 0 0 5px color-mix(in srgb, var(--brand-me) 18%, transparent); }
@@ -616,16 +656,17 @@ a.problem:hover { background: color-mix(in srgb, var(--brand-text) 4%, transpare
   font-size: var(--brand-size-small); color: var(--brand-text-muted); cursor: pointer;
 }
 .aim-option.is-on { color: var(--brand-text); font-weight: 600; }
-.aim-option input {
+/* 라디오 동그라미: 보낼 곳과 스프린트 고르는 창(.sprint-option)이 같이 씀 */
+.aim-option input, .sprint-option input {
   appearance: none; display: grid; place-items: center; flex: none;
   width: 15px; height: 15px; margin: 0;
   border: 1.5px solid color-mix(in srgb, var(--brand-text) 40%, var(--brand-line)); border-radius: 50%;
   background: var(--brand-surface); cursor: pointer;
 }
-.aim-option input::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-text); transform: scale(0); transition: transform .12s ease; }
-.aim-option input:checked { border-color: var(--brand-text); }
-.aim-option input:checked::before { transform: scale(1); }
-.aim-option input:focus-visible { outline: 2px solid var(--brand-me); outline-offset: 2px; }
+.aim-option input::before, .sprint-option input::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-text); transform: scale(0); transition: transform .12s ease; }
+.aim-option input:checked, .sprint-option input:checked { border-color: var(--brand-text); }
+.aim-option input:checked::before, .sprint-option input:checked::before { transform: scale(1); }
+.aim-option input:focus-visible, .sprint-option input:focus-visible { outline: 2px solid var(--brand-me); outline-offset: 2px; }
 .aim-quote {
   margin: -2px 0 0; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--brand-text) 30%, var(--brand-line));
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

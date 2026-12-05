@@ -3,17 +3,20 @@
    카드는 마감 가까운 순, 끝난 일(끝남 종류의 칸)은 접어 둠. 나의 구역 맨 위에는 내 차례(turn.js 의 목록을 펼쳐 둠).
    AI 역할의 대화가 깨어 있지 않으면 머리에 '연결하는 법'(펴면 지금 듣는 대화가 대신 받게 하는 단추 · 새 대화에 넣을 한 줄),
    구역들 맨 아래에 '역할 더하기' 상자(보드 설정으로).
+   맨 위 스프린트 줄의 고르기(sprint-pick.js, 스프린트가 있는 보드만)로 고른 스프린트의 카드만 구역에 놓음(주소 ?sprint=, 내 차례는 그대로 전부).
    카드를 다른 구역으로 끌면 담당을 바꿈(PATCH). 실시간 줄(SSE)이 오면 보드와 내 차례를 다시 읽음 */
 import * as api from './api.js';
-import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderText, shownName } from './model.js';
+import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderText, shownName,
+  sprintsOf, sprintPick, sprintUrl, inSprint } from './model.js';
 import { hostChoices, refusalText } from './roles.js';
 import { mountTopbar } from './topbar.js';
+import { mountSprintPick } from './sprint-pick.js';
 import { turnList } from './turn.js';
 import { seatHtml } from './connect.js';
 import { setupThread, closeThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { enableDrag, isDragging, near } from './drag.js';
-import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
+import { escapeHtml, ICON, showError, replay, reduceMotion, setHtml, copyLineHtml, safely, mountChipRow } from './ui.js';
 import { bootLang, setBoardLang, applyText, t, tHtml, currentLang } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -29,9 +32,12 @@ const state = {
 };
 let myTurns = null;     // '나' 구역의 내 차례 목록(turnList)
 
-/* 보드 데이터 읽기 도우미 */
+/* 보드 데이터 읽기 도우미. 스프린트는 주소의 ?sprint= 로 고른 것(처음 값은 오늘이 든 스프린트, 없으면 전체. 스프린트가 없는 보드는 늘 전체) */
 const ticketById = id => state.data?.tickets.find(ticket => ticket.id === id);
 const cards = () => boardCards(state.data?.tickets ?? []);
+const sprints = () => sprintsOf(state.data);
+const sprintNow = () => sprintPick(location.search, sprints(), localDate());
+const inPicked = card => inSprint(card, sprintNow(), sprints());
 const person = id => personOf(id, state.data?.people);
 const sectionOf = id => peopleEl.querySelector(`.worker[data-owner="${CSS.escape(id)}"]`);
 const isDone = card => kindOf(state.data, card.status) === 'done';
@@ -57,7 +63,22 @@ function render() {
       buildWorkers();
     }
   });
-  for (const draw of [renderWorkers, renderAddRole, renderPresence, renderPins, () => topbar.render(), placeThread]) safely(draw);
+  for (const draw of [renderSprints, renderWorkers, renderAddRole, renderPresence, renderPins, () => topbar.render(), placeThread]) safely(draw);
+}
+
+/* 스프린트 줄: 고르기 하나. 스프린트가 없는 보드는 줄째 숨김(지금 화면 그대로) */
+function renderSprints() {
+  const html = picker.html();
+  $('#sprints-bar').hidden = !html;
+  paintSprints(html);
+  picker.render();
+}
+
+/* 스프린트를 고름(고르는 창): 주소에 남기고(새로 고쳐도 그대로, 다른 보기로도 따라감) 다시 그림 */
+function setSprint(pick) {
+  history.replaceState(null, '', sprintUrl(location.href, pick));
+  closeThread();
+  render();
 }
 
 /* 구역 틀을 한 번 만듦(참여자가 바뀔 때만). 나의 구역에는 내 차례 자리, AI 역할에는 '연결하는 법' 단추와 펴는 자리. 맨 아래 역할 더하기 상자.
@@ -138,9 +159,10 @@ function cardBodyHtml(card) {
 }
 
 /* 구역마다: 머리(칸마다 일 수 · 마감 지남 · 세션 · 보는 카드)를 갱신하고 카드를 마감 가까운 순으로 꽂음. 끝난 일은 접힌 칸에.
-   일 수는 끝남이 아닌 칸마다 설정 차례로, 0건인 칸은 뺌. 끄는 중에는 카드 자리를 안 바꿈 */
+   카드와 수는 고른 스프린트의 것만. 일 수는 끝남이 아닌 칸마다 설정 차례로, 0건인 칸은 뺌. 끄는 중에는 카드 자리를 안 바꿈 */
 function renderWorkers() {
-  const all = cards();
+  const [pick, list] = [sprintNow(), sprints()];
+  const all = cards().filter(card => inSprint(card, pick, list));
   const today = localDate();
   const placed = new Set();
   const turnCount = $('#turn-count');
@@ -336,10 +358,11 @@ function select(id) {
   topbar.render();
 }
 
-/* 카드로 가기: 끝난 일이면 접힌 칸을 펴고, 내 테두리를 옮긴 뒤 화면 가운데로. pingPin 이면 핀에 빨간 고리 */
+/* 카드로 가기: 고른 스프린트 밖이면 전체로, 끝난 일이면 접힌 칸을 펴고, 내 테두리를 옮긴 뒤 화면 가운데로. pingPin 이면 핀에 빨간 고리 */
 function goTo(id, pingPin) {
   const card = ticketById(id);
   if (!card) return;
+  if (!inPicked(card) && cards().includes(card)) setSprint('all');
   if (isDone(card) && card.owner) { state.openFolds.add(card.owner); renderWorkers(); }
   select(id);
   const node = cardNodes.get(id);
@@ -384,10 +407,15 @@ peopleEl.addEventListener('dblclick', event => {
   if (node && !event.target.closest('.pin')) location.href = api.detailUrl(node.dataset.id);
 });
 
-/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 화면 차례대로 돌아가며) */
+/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 화면 차례대로 돌아가며). 고른 스프린트 안에 없고 밖에 있으면 전체로 돌려 찾음 */
 function nextUnread() {
-  const ids = [...peopleEl.querySelectorAll('.card')].map(node => node.dataset.id)
+  const unreadIds = () => [...peopleEl.querySelectorAll('.card')].map(node => node.dataset.id)
     .filter(id => ticketById(id)?.unread > 0 && threadId() !== id);
+  let ids = unreadIds();
+  if (!ids.length && cards().some(card => card.unread > 0 && threadId() !== card.id && !inPicked(card))) {
+    setSprint('all');
+    ids = unreadIds();
+  }
   if (!ids.length) return;
   goTo(ids[(ids.indexOf(state.data.pointer?.me?.ticket) + 1) % ids.length], true);
 }
@@ -448,6 +476,9 @@ async function handOver(id, owner) {
 
 // 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
 bootLang();
+// 스프린트 줄(ui.js 의 mountChipRow, 보드 · 일정의 거르는 줄과 같은 틀)과 그 고르기
+const paintSprints = mountChipRow($('#sprints-bar'));
+const picker = mountSprintPick($('#sprints-bar'), { board: () => state.data, pick: sprintNow, onPick: setSprint });
 const topbar = mountTopbar({
   board: () => state.data,
   unread: () => cards().reduce((sum, card) => sum + (threadId() === card.id ? 0 : card.unread || 0), 0),

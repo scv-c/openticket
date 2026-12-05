@@ -23,7 +23,7 @@
 <!-- 맨 위 막대: topbar.js 가 채움(네 화면 같음) -->
 <header class="topbar" id="topbar"></header>
 
-<!-- 상태로 거르는 줄(gantt.js 가 채움): 보드의 상위 일로 거르는 줄과 같은 틀. 고른 것은 주소의 ?show= 에 남음.
+<!-- 상태로 거르는 줄(gantt.js 가 채움): 보드의 상위 일로 거르는 줄과 같은 틀. 고른 것은 주소의 ?show= 에 남음. 맨 앞에 스프린트 고르기(스프린트가 있는 보드만, ?sprint=).
      넘치면 더 있는 쪽 끝이 옅어지고, 마우스가 있으면 그 끝의 넘김 단추로 밂(키보드 · 화면 읽기는 칩으로 바로 가서 단추는 건너뜀) -->
 <div class="groups-bar" id="shows-bar">
   <nav class="groups" id="shows" data-t-aria="gantt.show"></nav>
@@ -47,6 +47,8 @@
   <div class="scroller" id="scroller">
     <div class="plot" id="plot">
       <div class="days" id="days" aria-hidden="true"></div>
+      <!-- 고른 스프린트의 기간 띠(gantt.js 가 자리를 매김): 전체 · 스프린트 없는 일이면 숨김 -->
+      <div class="sprint-band" id="band" aria-hidden="true" hidden></div>
       <div class="head" aria-hidden="true">
         <div class="head-name" data-t="gantt.head"></div>
         <div class="head-dates" id="head-dates"></div>

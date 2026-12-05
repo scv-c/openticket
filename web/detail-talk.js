@@ -12,7 +12,7 @@ const $ = selector => document.querySelector(selector);
 const FIELD = {
   title: 'word.field.title', summary: 'word.field.summary', owner: 'word.field.owner', parent: 'word.field.parent', steps: 'word.field.steps',
   progress: 'word.field.progress', blocked: 'word.field.blocked', checks: 'word.field.checks', overview: 'word.field.overview',
-  start: 'word.field.start', due: 'word.field.due', archived: 'word.field.archived', images: 'word.field.images',
+  start: 'word.field.start', due: 'word.field.due', archived: 'word.field.archived', images: 'word.field.images', sprint: 'word.field.sprint',
 };
 /* 날짜를 바꾼 기록 한 칸: "시작 12-01 → 12-03" */
 const DATE_CHANGE = { start: 'detail.history.start', due: 'detail.history.due' };

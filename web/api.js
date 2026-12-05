@@ -51,6 +51,9 @@ export const changePeople = body => call('POST', '/api/people', body);
 /* 보드 설정 읽기 · 바꾸기(보드 설정 쪽): 보낸 칸만 바꿈, dryRun 이면 쓰지 않고 바뀔 것만 답함. 옛 서버의 읽기는 not_found */
 export const getConfig = () => call('GET', '/api/config');
 export const changeConfig = body => call('PATCH', '/api/config', body);
+/* 읽기만 되는 보드인지(보드 · 상세의 바꾸는 칸을 막음): 설정의 판(GET /api/config 의 spec)이 이 서버의 판(보드 답의 spec)보다 크면 쓰기가 spec_too_new 로 거절됨.
+   설정 쪽이 없는 옛 서버 · 못 읽으면 쓸 수 있는 것으로 둠 */
+export const isReadOnly = board => getConfig().then(config => Number(config?.spec) > Number(board?.spec), () => false);
 export const getReports = () => call('GET', '/api/reports?to=me');
 export const markReportsSeen = seq => call('POST', '/api/reports/read', { seq });
 export const getEvents = id => call('GET', `/api/events?ticket=${encodeURIComponent(id)}`);

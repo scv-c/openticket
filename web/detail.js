@@ -2,9 +2,10 @@
    티켓 한 장(GET /api/tickets/<id>)을 그리고, 사람 · 단계 이름 · 길과 하위의 카드는 보드(GET /api/board)에서,
    기록은 GET /api/events?ticket=<id>, 이 티켓에서 내게 온 열린 물음은 내 차례(GET /api/requests)에서 읽음.
    고치면 서버에 보내고, 실시간 줄(SSE)이 오면 넷을 다시 읽음.
-   쪽은 셋으로 나눠 그림: 이 파일(머리 · 하위 · 제목 · 날짜 고치기), detail-work.js(일), detail-talk.js(댓글 · 기록) */
+   쪽은 셋으로 나눠 그림: 이 파일(머리 · 하위 · 제목 · 날짜 · 스프린트 고치기), detail-work.js(일), detail-talk.js(댓글 · 기록) */
 import * as api from './api.js';
-import { statusName, kindOf, localDate, dueLabel, personOf, timeLabel, shortDate, countOf, levelNameOf, ownEntry } from './model.js';
+import { statusName, kindOf, localDate, dueLabel, personOf, timeLabel, shortDate, countOf, levelNameOf, ownEntry, shownName,
+  sprintsOf, sprintKeyOf, sprintSpan, sprintChoices } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { whoIsAt, paintPresence, pinHtml, pinLabel } from './marks.js';
 import { sendWithConfirm } from './confirm.js';
@@ -32,6 +33,8 @@ const state = {
   questions: [],   // 이 티켓에서 내게 온 열린 물음(내 차례에서): 댓글 칸이 먼저 답으로 열림
   choosing: false, // 고른 정하실 것을 다시 고르는 중
   editing: null,   // 고치는 중인 칸(title · start · due · child): 다시 그릴 때 건드리지 않음
+  live: true,      // 실시간 줄이 이어져 있나(끊기면 스프린트 칸을 막음)
+  readOnly: false, // 읽기만 되는 보드(보드 폴더가 이 서버보다 새 판: 쓰기가 spec_too_new 로 거절됨)
 };
 
 /* 읽기 도우미 */
@@ -59,15 +62,23 @@ async function load() {
     else showError(error);
     return;
   }
+  const first = !state.ticket;
   const freshSummary = state.ticket && state.ticket.summaryAt !== ticket.summaryAt;
   setBoardLang(board);
   Object.assign(state, { board, ticket, events, questions });
   if (board.pointer?.me?.ticket !== id) board.pointer = { ...board.pointer, me: { ticket: id } };
   render();
   if (freshSummary) replay($('#summary'), 'is-fresh');
+  if (first) probeReadOnly();
 }
 
 const scheduleLoad = api.batchReads(load);
+
+/* 읽기만 되는 보드인지(api.js 의 isReadOnly): 처음 읽은 뒤와 실시간 줄이 다시 이어질 때만 물음 */
+async function probeReadOnly() {
+  state.readOnly = await api.isReadOnly(state.board);
+  render();
+}
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
@@ -98,7 +109,12 @@ function renderHead() {
     const by = ticket.summaryAt ? t('detail.summary.byTime', { name, time: timeLabel(ticket.summaryAt) }) : t('detail.summary.by', { name });
     setHtml($('#summary-by'), `${avatar(ticket.summaryBy, '', true)}${escapeHtml(by)}`);
   }
-  if (state.editing !== 'start' && state.editing !== 'due') setHtml($('#facts'), factsHtml());
+  // 한눈 칸을 다시 써도 스프린트 고르기에 있던 초점은 새 고르기로
+  if (state.editing !== 'start' && state.editing !== 'due') {
+    const picking = document.activeElement?.matches('.sprint-select');
+    setHtml($('#facts'), factsHtml());
+    if (picking && !$('#facts').contains(document.activeElement)) $('#facts .sprint-select')?.focus({ preventScroll: true });
+  }
 
   const comments = ticket.comments ?? [];
   const pin = $('#head-pin');
@@ -110,7 +126,8 @@ function renderHead() {
   pin.setAttribute('aria-label', pinLabel(comments.length, unread));
 }
 
-/* 한눈 칸: task 는 담당 · 시작 · 마감 · 진행, 그 위는 기간과 하위 합계, 마일스톤은 목표 날짜. 날짜는 눌러서 고침 */
+/* 한눈 칸: task 는 담당 · 시작 · 마감 · 진행, 그 위는 기간과 하위 합계, 마일스톤은 목표 날짜. 날짜는 눌러서 고침.
+   task 의 스프린트(스프린트가 있는 보드만)는 고르기 글이 길어 두 칸 폭으로 맨 끝에(칸 사이에 빈자리가 생기지 않게) */
 function factsHtml() {
   const ticket = state.ticket;
   const fact = (label, html, extra = '') => `<div${extra}><dt>${escapeHtml(t(label))}</dt><dd${extra.includes('wide') ? ' class="progress"' : ''}>${html}</dd></div>`;
@@ -129,7 +146,22 @@ function factsHtml() {
   const milestone = (ticket.path ?? []).map(cardOf).find(card => card?.level === 'milestone');
   if (milestone) facts.push(fact('detail.fact.milestone', `<a href="${escapeHtml(api.detailUrl(milestone.id))}">${escapeHtml(milestone.title)}</a>${milestone.due ? `<span class="soft">${escapeHtml(shortDate(milestone.due))}</span>` : ''}`));
   facts.push(fact('detail.fact.created', `${escapeHtml(shortDate(ticket.createdAt))}${ticket.createdBy ? `<span class="soft">${escapeHtml(person(ticket.createdBy).name)}</span>` : ''}`));
+  if (isTask() && sprintsOf(state.board).length) facts.push(`<div class="wide"><dt>${escapeHtml(t('word.field.sprint'))}</dt><dd>${sprintHtml()}</dd></div>`);
   return facts.join('');
+}
+
+/* 스프린트 고르기: 지금 든 스프린트(설정에 없는 번호는 스프린트 없는 일로 봄)와 바꿀 곳. 차례는 고르는 창과 같음(시작이 늦은 것부터, 오늘이 든 것은 '지금',
+   끝난 것은 '지남') · 스프린트 없는 일. 이 컴퓨터에서 쓸 수 있을 때만 바꿈(서버와 이어져 있고 읽기만 되는 보드가 아님). 스프린트 이름은 보드의 글이라 글로만 넣음 */
+function sprintHtml() {
+  const now = sprintKeyOf(state.ticket, sprintsOf(state.board));
+  const options = sprintChoices(state.board, [], localDate()).filter(row => row.pick !== 'all').map(({ pick, sprint, when }) => {
+    const text = sprint
+      ? [`${shownName(sprint.name)} ${sprintSpan(sprint)}`, when && t(when === 'now' ? 'sprint.now' : 'sprint.ended')].filter(Boolean).join(t('word.sep'))
+      : t('sprint.none');
+    return `<option value="${escapeHtml(pick)}"${pick === now ? ' selected' : ''}>${escapeHtml(text)}</option>`;
+  });
+  const writable = state.live && !state.readOnly;
+  return `<select class="sprint-select" aria-label="${escapeHtml(t('word.field.sprint'))}"${writable ? '' : ' disabled'}>${options.join('')}</select>`;
 }
 
 /* 날짜 단추: 마감에는 남은 날을 붙임(끝난 일은 빼고, 지나면 알림 빨강) */
@@ -262,6 +294,14 @@ $('#ticket').addEventListener('click', event => {
   if (event.target.closest('#head-pin')) revealComment();
 });
 
+/* 스프린트 바꾸기: 고르면 바로 보냄(PATCH {sprint}, 스프린트 없는 일은 null). 보낸 뒤 한눈 칸을 지금 값으로 다시 씀(거절됐으면 고르기도 지금 값으로 돌아감) */
+$('#ticket').addEventListener('change', async event => {
+  if (!event.target.matches('.sprint-select')) return;
+  await saveFields({ sprint: event.target.value === 'none' ? null : event.target.value });
+  $('#facts').lastHtml = null;
+  render();
+});
+
 /* 하위 더하기: 누르면 빈 줄 하나(제목 칸). Enter 로 POST /api/tickets {level, title, parent} */
 $('#add-row').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
@@ -343,6 +383,14 @@ const topbar = mountTopbar({
   onUnread: revealComment,
   reload: () => { if (id) scheduleLoad(); },
   onPointer: renderPresence,
+  // 실시간 줄이 끊기면 스프린트 칸을 막음. 다시 이어지면 읽기만 되는 보드인지 다시 물음(서버를 바꿔 띄웠을 수 있음)
+  onLive: live => {
+    const back = live && !state.live;
+    state.live = live;
+    if (!state.ticket) return;
+    render();
+    if (back) probeReadOnly();
+  },
 });
 if (!id) {
   showNote(t('detail.noId'));
