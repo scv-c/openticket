@@ -1,11 +1,11 @@
 /* 보드의 새 카드 만들기: 첫 시작 전 칸(기본 '할 일')의 카드 목록 끝. 닫히면 "+ 카드 만들기" 줄, 누르면 카드 모양의 만들기 칸.
-   만들기 칸: 제목 한 줄 · 담당(나와 빼지 않은 AI 역할, 라디오 칩) · [만들기](담당이 AI 역할이면 [맡기기]) · [그만두기], 맡길 때만 닿는 곳 한 줄
-   (댓글 칸과 같은 셈 routeText). 만들기는 POST /api/tickets, 맡기기는 그 뒤에 그 역할에게 물음 댓글(POST …/comments, intent ask):
+   만들기 칸: 제목 한 줄 · 담당(나와 빼지 않은 AI 역할, 라디오 칩. 나는 고정 낱말, AI 역할은 AI 딱지) · [만들기](담당이 AI 역할이면 [맡기기]) · [그만두기],
+   맡길 때만 닿는 곳 한 줄(댓글 칸과 같은 셈, 이름 꼴인 이름만 끼움). 만들기는 POST /api/tickets, 맡기기는 그 뒤에 그 역할에게 물음 댓글(POST …/comments, intent ask):
    그 역할의 대화가 바로 깨어 일을 시작함. 보낼 몸통은 model.js 의 addCardBodies.
    만든 뒤에는 칸을 연 채 제목만 비움(잇달아 만들기). Esc · 그만두기, 빈 제목인 채 초점이 칸 밖으로 나가면 줄로 돌아감.
    Enter 는 제목 칸에서만 보냄(한글 조합 중의 Enter 는 넘김). form 을 쓰지 않음: 조합을 맺는 Enter 로 폼이 저절로 보내지지 않게 */
 import * as api from './api.js';
-import { personOf, routeText, addOwners, addCardBodies } from './model.js';
+import { addOwners, addOwnerChips, addRouteText, addCardBodies } from './model.js';
 import { escapeHtml, setHtml, ICON } from './ui.js';
 import { t } from './i18n.js';
 
@@ -23,7 +23,6 @@ export function mountAddCard({ board, parent, created }) {
   let open = false;
   let owner = 'me';   // 고른 담당
   let busy = false;   // 보내는 중
-  const person = id => personOf(id, board()?.people);
   const $ = selector => node.querySelector(selector);
 
   /* 닫힘: 카드 폭의 점선 줄 하나 */
@@ -40,11 +39,11 @@ export function mountAddCard({ board, parent, created }) {
       <p class="add-error" role="alert" hidden></p>
     </div>`;
 
-  /* 칩: 담당으로 고를 사람마다 하나(색 점 + 이름). 고른 표시는 글에 넣지 않음: 화살표로 고르는 동안 칩을 다시 그리지 않게(초점이 그대로) */
-  const chipsHtml = () => addOwners(board()?.people).map(id => {
-    const p = person(id);
-    return `<label class="add-owner"><input type="radio" name="add-owner" value="${escapeHtml(id)}"><i style="--who:${escapeHtml(p.color)}"></i><span>${escapeHtml(p.name)}</span></label>`;
-  }).join('');
+  /* 칩: 담당으로 고를 사람마다 하나(색 점 + 이름, AI 역할은 뒤에 AI 딱지. 값은 model.js 의 addOwnerChips).
+     고른 표시는 글에 넣지 않음: 화살표로 고르는 동안 칩을 다시 그리지 않게(초점이 그대로) */
+  const chipsHtml = () => addOwnerChips(board()?.people).map(chip => `<label class="add-owner"><input type="radio" name="add-owner" value="${escapeHtml(chip.id)}">`
+    + `<i style="--who:${escapeHtml(chip.color)}"></i><span>${escapeHtml(chip.name)}</span>`
+    + `${chip.tag ? `<small class="add-tag">${escapeHtml(t('board.add.aiTag'))}</small>` : ''}</label>`).join('');
 
   function render() {
     if (!open) {
@@ -62,7 +61,7 @@ export function mountAddCard({ board, parent, created }) {
     route.hidden = owner === 'me';
     if (!route.hidden) {
       const data = board();
-      route.textContent = routeText({ to: owner, people: data?.people, listeners: data?.listeners, delivery: data?.delivery, person, preview: api.previewSession });
+      route.textContent = addRouteText({ to: owner, people: data?.people, listeners: data?.listeners, delivery: data?.delivery, preview: api.previewSession });
     }
   }
 

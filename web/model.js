@@ -314,7 +314,8 @@ export const UNSAFE = new RegExp(`[\\p{Cc}\\p{Zl}\\p{Zp}${HIDDEN}]`, 'u');
 const ROLE_ID = /^[a-z]{2,16}$/;
 const UNSEEN = /\p{Cn}|[^\S ]| {2}/u;
 const isRoleId = id => typeof id === 'string' && ROLE_ID.test(id);
-const isPlainName = name => typeof name === 'string' && name !== '' && name.length <= 24 && name === name.trim() && [...name].length <= 12
+/* 이름 꼴: 복사 줄 말고도 화면 글 속에 끼우는 보드의 이름은 이 꼴일 때만 끼움 */
+export const isPlainName = name => typeof name === 'string' && name !== '' && name.length <= 24 && name === name.trim() && [...name].length <= 12
   && !UNSAFE.test(name) && !UNSEEN.test(name);
 
 /**
@@ -402,6 +403,40 @@ export const addColumnName = board => statusName(board, addColumnOf(board)?.id) 
  * @returns {string[]} 번호들
  */
 export const addOwners = (people = []) => ['me', ...people.filter(p => p.kind === 'ai' && !p.handover).map(p => p.id)];
+
+/**
+ * 담당 칩: 나와 AI 역할을 가르는 표시는 화면이 정한 것만 씀. 나는 고정 낱말('나')과 나의 색(설정의 이름 · 색을 쓰지 않음),
+ * AI 역할은 설정의 이름과 색에 화면이 그리는 'AI' 딱지. 이름이 딱지 글 그대로인 역할(새 보드의 첫 AI)은 딱지를 겹쳐 달지 않음
+ * @param {object[]} [people=[]] 보드 답의 참여자
+ * @returns {{id: string, name: string, color: string, tag: boolean}[]} 나 먼저, 그다음 설정 차례
+ */
+export function addOwnerChips(people = []) {
+  const tagText = t('board.add.aiTag');
+  return addOwners(people).map(id => {
+    if (id === 'me') return { id, name: t('board.add.me'), color: 'var(--brand-me)', tag: false };
+    const { name, color } = personOf(id, people);
+    return { id, name, color, tag: name !== tagText };
+  });
+}
+
+/**
+ * 맡길 때 닿는 곳 한 줄(댓글 칸과 같은 셈 routeText). 역할 이름은 이름 꼴(isPlainName)이고 나의 칩 글(고정 낱말 '나')이 아닐 때만 끼우고,
+ * 아니면 고른 역할은 '고른 역할', 그 역할을 맡은 역할은 '다른 역할'로. 줄이 그 글로 시작하면 첫 글자를 대문자로(영어)
+ * @param {{to: string, people?: object[], listeners?: object[], delivery?: object|null, preview?: string|null}} p 맡길 역할과 보드 답의 값
+ * @returns {string}
+ */
+export function addRouteText({ to, people = [], listeners = [], delivery = null, preview = null }) {
+  const chosen = activeRole(people, to);
+  const labels = { chosen: t('board.add.route.chosen'), other: t('board.add.route.other') };
+  const named = name => isPlainName(name) && name !== t('board.add.me');
+  const person = id => {
+    const p = personOf(id, people);
+    return named(findPerson(people, id)?.name) ? p : { ...p, name: id === chosen ? labels.chosen : labels.other };
+  };
+  const text = routeText({ to, people, listeners, delivery, person, preview });
+  const leads = Object.values(labels).some(label => text.startsWith(label));
+  return leads ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
 
 /**
  * 보낼 몸통: 만들기(POST /api/tickets, 늘 task)와 AI 역할에게 맡길 때 함께 다는 물음 댓글(POST …/comments, 그 역할의 대화가 바로 깸).

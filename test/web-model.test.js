@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, recentReports, personOf,
-  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnName, addOwners, addCardBodies,
+  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnName, addOwners, addCardBodies, addOwnerChips, addRouteText,
 } from '../web/model.js';
-import { format } from '../web/i18n.js';
+import { format, setLang } from '../web/i18n.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES } from '../src/core/statuses.js';
 import { fill } from '../src/i18n.js';
 import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
@@ -45,6 +45,50 @@ test('새 카드 만들기: 줄은 첫 시작 전 칸, 담당은 나와 빼지 �
   state.tickets[made.id] = made;
   const comment = addComment(state, made.id, ask, ctx('me')).comment;
   assert.deepEqual([comment.intent, comment.to, comment.text], ['ask', ['plan'], '이 카드 일을 맡아 주세요.']);
+});
+
+// 설정의 이름 · 색이 제각각인 보드: 사람의 이름 · 색 칸이 채워짐, AI 역할 이름이 '나' · 이름 꼴이 아닌 긴 글 · 'AI'
+const DRESSED = [
+  { id: 'me', name: '기획 AI', kind: 'human', color: 'role-1' },
+  { id: 'ai', name: '나', kind: 'ai', color: '#2356D8' },
+  { id: 'long', name: '이름 칸에 열두 자를 훌쩍 넘게 적은 아주 긴 역할 이름', kind: 'ai' },
+  { id: 'helper', name: 'AI', kind: 'ai', color: 'role-3' },
+];
+
+test('담당 칩: 나는 화면의 고정 낱말과 나의 색(설정의 이름 · 색을 안 씀), AI 역할은 이름 옆에 화면이 그리는 AI 딱지(이름이 딱지 글과 같으면 없음)', () => {
+  assert.deepEqual(addOwnerChips(DRESSED), [
+    { id: 'me', name: '나', color: 'var(--brand-me)', tag: false },
+    { id: 'ai', name: '나', color: '#2356D8', tag: true },
+    { id: 'long', name: DRESSED[2].name, color: 'var(--brand-role-long, var(--brand-text-muted))', tag: true },
+    { id: 'helper', name: 'AI', color: 'var(--brand-role-3)', tag: false },
+  ]);
+  setLang('en');
+  try {
+    assert.deepEqual(addOwnerChips(DRESSED).map(chip => [chip.name, chip.tag]), [['Me', false], ['나', true], [DRESSED[2].name, true], ['AI', false]]);
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('맡길 때 닿는 곳 한 줄: 이름이 이름 꼴이고 나의 고정 낱말이 아닐 때만 이름을, 아니면 이름 없는 글(고른 역할 · 다른 역할). 영어는 첫 글자를 대문자로', () => {
+  const people = [...DRESSED, { id: 'design', name: '디자인', kind: 'ai', host: 'long' }, { id: 'copy', name: '카피', kind: 'ai', host: 'ai' },
+    { id: 'plan', name: '기획', kind: 'ai' }];
+  const route = (to, listeners = []) => addRouteText({ to, people, listeners });
+  assert.equal(route('plan'), '기획 대화가 아직 없어요. 열리면 그때 받아요');
+  assert.equal(route('ai'), '고른 역할 대화가 아직 없어요. 열리면 그때 받아요');
+  assert.equal(route('long'), '고른 역할 대화가 아직 없어요. 열리면 그때 받아요');
+  assert.equal(route('long', [{ session: 's', as: 'long', state: 'listening' }]), '고른 역할이 바로 받아요');
+  assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), '다른 역할 대화가 디자인 대신 바로 받아요');
+  assert.equal(route('copy'), '다른 역할 대화가 아직 없어요. 열리면 카피 대신 받아요');
+  setLang('en');
+  try {
+    assert.equal(route('long'), "The chosen role has no conversation yet. It'll get this once you open one.");
+    assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'Another role gets it right away, covering 디자인');
+    assert.equal(route('ai'), "나 has no conversation yet. It'll get this once you open one.", "영어 화면의 나는 'Me'");
+    assert.equal(addRouteText({ to: 'me2', people: [{ id: 'me2', name: 'Me', kind: 'ai' }] }), "The chosen role has no conversation yet. It'll get this once you open one.");
+  } finally {
+    setLang('ko');
+  }
 });
 
 test('칸이 없는 보드 답(옛 서버)은 서버의 기본 칸 넷, 있으면 그 칸을 왼쪽부터', () => {
