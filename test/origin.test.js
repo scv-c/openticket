@@ -310,7 +310,13 @@ test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저
   })));
   const hook = async (dir, session) => (await run(HOOK, [dirname(dir)], JSON.stringify({ session_id: session }))).stdout.trim().split('\n').slice(2, -1);
 
+  // 역할 보기(people)도 그 칸이 이 컴퓨터에서 저장한 값인지 알림: 줄 끝에 빠진 칸만, --json 은 withheld(대화 상태 토막은 빼고 견줌)
+  const people = (dir) => [cli(dir, ['people']).stdout.trim().split('\n').at(-1).replace(/ · (대화 없음|적는 중|듣는 중|쉬는 중) · /, ' · '), JSON.parse(cli(dir, ['people', '--json']).stdout).data.withheld];
+  const line = '디자인(design) 자리 2 · 역할 정의 team-designer · 하는 일: 화면을 그림';
+  assert.deepEqual(people(mine), [line, {}]);
+
   const dir = await copy();
+  assert.deepEqual(people(dir), [`${line} · 역할 정의 · 하는 일은 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)`, { design: ['harness', 'about'] }]);
   assert.deepEqual(await firstListen(dir, 'S-d'), [both, closing]);
   assert.deepEqual(await hook(dir, 'S-d'), [both]);
   // 사람이 이 컴퓨터의 명령으로 하는 일을 같은 값으로 다시 저장: 설정은 그대로, 기록에 한 줄, 그 뒤로 하는 일은 실리고 한 줄은 역할 정의만 말함
@@ -319,8 +325,10 @@ test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저
   assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), before);
   assert.match(cli(dir, ['events']).stdout, /config\.changed - me@cli :: 나: 설정 바꿈: 참여자 하는 일 다시 저장 디자인\(design\)$/m);
   assert.deepEqual(await hook(dir, 'S-d'), ['역할: 디자인(design) · 하는 일: 화면을 그림', harnessOnly]);
+  assert.deepEqual(people(dir), [`${line} · 역할 정의는 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)`, { design: ['harness'] }]);
   assert.equal(cli(dir, ['people', 'harness', 'design', 'team-designer']).status, 0);
   assert.deepEqual(await hook(dir, 'S-d'), ['역할: 디자인(design) · 역할 정의 team-designer · 하는 일: 화면을 그림']);
+  assert.deepEqual(people(dir), [line, {}]);
   // 이미 이 컴퓨터에서 저장한 값을 또 저장하면 전과 같이 바뀐 것 없음(기록도 없음)
   assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '바뀐 것 없음: 디자인(design)\n');
 

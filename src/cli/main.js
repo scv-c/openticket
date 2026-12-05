@@ -7,7 +7,7 @@ import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { eventLine, fromFileOf, langChange, settingChanges, talkOf, waitingOf } from '../core/events.js';
 import { isLocalEvent } from '../core/origin.js';
-import { aboutText, changePeople, harnessText, personOf, rolesHeardBy, slotOf } from '../core/people.js';
+import { aboutText, changePeople, harnessText, personOf, roleNotes, rolesHeardBy, slotOf } from '../core/people.js';
 import { KINDS, KIND_LABELS, findStatus, firstOf, kindOf, statusName } from '../core/statuses.js';
 import { moveAnswer, toCards, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
@@ -172,7 +172,9 @@ function talkFor(state, p, at) {
 // --json 의 talk: 빼지 않은 AI 역할마다 대화 상태(맡겨서 대신 받는 역할은 대신 받는 대화의 상태)
 const talksOf = (state, at) => Object.fromEntries(state.config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => [p.id, talkFor(state, p, at).talk]));
 
-// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
+// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일.
+// 그 값이 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니면(역할 줄에 안 실리는 칸, roleNotes 의 withheld) 끝에 그 말(빠진 칸만)
+const HELD_NOTES = { harness: 'people.harnessHeld', about: 'people.aboutHeld' };
 function peopleText(state, at) {
   const who = (id) => `${lineText(personOf(state.config, id)?.name ?? '')}(${idText(id)})`;
   const waiting = waitingOf(state);
@@ -180,11 +182,16 @@ function peopleText(state, at) {
   return state.config.people.filter((p) => !p.handover).map((p) => {
     if (p.kind === 'human') return t('people.human', { who: who(p.id) });
     const { by, talk } = talkFor(state, p, at);
+    const { withheld } = roleNotes(state, p);
     return [`${who(p.id)} ${slotText(p)}`, by === p.id ? t(TALK_NAMES[talk]) : t('word.talk.hosted', { name: who(by) }), waiting[p.id] && t('count.queued', { n: waiting[p.id] }),
-      fromFile[p.id] && t('people.fromFile', { n: fromFile[p.id] }), harnessText(p), aboutText(p)]
+      fromFile[p.id] && t('people.fromFile', { n: fromFile[p.id] }), harnessText(p), aboutText(p),
+      withheld.length && t(withheld.length > 1 ? 'people.notesHeld' : HELD_NOTES[withheld[0]])]
       .filter(Boolean).join(' · ');
   }).join('\n');
 }
+// --json 의 withheld: 역할 정의 · 하는 일이 이 컴퓨터에서 저장한 값이 아닌 역할마다 그 칸들(없는 역할은 안 실음)
+const withheldOf = (state) => Object.fromEntries(state.config.people.filter((p) => p.kind === 'ai')
+  .map((p) => [p.id, roleNotes(state, p).withheld]).filter(([, fields]) => fields.length));
 
 // 바꾼 결과 글. 더할 때 역할 정의가 있으면 그 이름, 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더.
 // 같은 값이라 바뀐 것이 없으면(답의 before 와 person 이 같음) 그 한 줄
@@ -267,7 +274,7 @@ const COMMANDS = {
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
       const at = localStamp(new Date());
-      return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
+      return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at), withheld: withheldOf(state) }, text: peopleText(state, at) };
     }
     // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
     const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', t('people.usage')));

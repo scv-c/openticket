@@ -88,6 +88,10 @@ export default {
     'people.notesFromFile': 'openticket file: {role} 의 역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
     'people.harnessFromFile': 'openticket file: {role} 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
     'people.aboutFromFile': 'openticket file: {role} 의 하는 일은 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people',
+    // 역할 보기(people)의 줄 끝: 이 컴퓨터에서 저장한 값이 아닌 칸(빠진 칸만 말함)
+    'people.notesHeld': '역할 정의 · 하는 일은 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)',
+    'people.harnessHeld': '역할 정의는 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)',
+    'people.aboutHeld': '하는 일은 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)',
     'people.keptAbout': '다시 저장함: {who}의 하는 일(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요',
     'people.keptHarness': '다시 저장함: {who}의 역할 정의(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요',
     'event.keptAbout': '하는 일 다시 저장 {who}',
