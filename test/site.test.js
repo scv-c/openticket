@@ -1,7 +1,9 @@
 /* 안내서(site/ → scripts/build-site.js): 만들기가 돌고, 두 언어의 쪽 짝이 맞고, 쪽마다 안쪽 링크가 실제 쪽 · 닻을 가리키고,
    바깥으로 가는 요청이 없고, 용량 한도(쪽 하나의 HTML 200KB, 그림 합 1MB · 한 장 150KB, 글꼴을 뺀 전체 3MB)를 넘지 않음.
    글의 글자는 이스케이프되고 여덟 요소 밖의 꼴은 만들기를 멈춤.
-   쪽의 스크립트는 site.js 하나뿐이고, 그림 조각에 스크립트 · 주소가 들면 멈추고, 남의 폴더는 지우지 않고, site/ 에 링크 파일이 없음 */
+   쪽의 스크립트는 site.js 하나뿐이고, 그림 조각에 스크립트 · 주소가 들면 멈추고, 남의 폴더는 지우지 않고, site/ 에 링크 파일이 없음.
+   검색 · 공유: 쪽마다 canonical · hreflang · og · twitter 머리가 사이트 주소의 절대 주소로 있고, 사이트 지도가 쪽을 다 담고,
+   404 쪽이 사이트 뿌리에 있고, 공유 그림이 1200×630 PNG(150KB 안, 글 조각 없음)임 */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,8 +11,8 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSite, captionOf, checkFigure, inline, linkOf, parse, slugOf, webpSize } from '../scripts/build-site.js';
-import { GROUPS, LANGS } from '../site/pages.js';
+import { buildSite, captionOf, checkFigure, descriptionOf, inline, linkOf, parse, pngSize, slugOf, webpSize } from '../scripts/build-site.js';
+import { GROUPS, LANGS, SHARE_IMAGE, SITE_URL, UI } from '../site/pages.js';
 
 const out = mkdtempSync(join(tmpdir(), 'site-test-'));
 const built = buildSite({ out });
@@ -26,6 +28,29 @@ const read = name => readFileSync(join(out, name), 'utf8');
 const decode = text => text.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 const idsOf = html => [...html.matchAll(/\sid="([^"]*)"/g)].map(m => decode(m[1]));
 const urlsOf = html => [...html.matchAll(/\s(href|src|srcset)="([^"]*)"/g)].map(m => ({ attr: m[1], url: decode(m[2]) }));
+
+/* 쪽의 절대 주소(맨 위 언어는 바로 아래, 나머지는 <언어>/. 첫 쪽은 폴더 주소)와 404 쪽이 쓰는 사이트 뿌리(/openticket/) */
+const pageUrl = (lang, page) => `${SITE_URL}${lang === LANGS[0] ? '' : `${lang}/`}${page === 'index' ? '' : `${page}.html`}`;
+const BASE = new URL(SITE_URL).pathname;
+
+/* 머리의 <meta property|name="…" content="…"> 값(여럿이면 모두)과 <link rel="…" [hreflang="…"] href="…"> 의 주소 */
+const metasOf = (html, key) => [...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]*)">/g)].filter(m => m[1] === key).map(m => decode(m[2]));
+const linkHrefs = (html, rel, hreflang) => [...html.matchAll(/<link rel="([^"]+)"(?: hreflang="([^"]+)")? href="([^"]*)">/g)]
+  .filter(m => m[1] === rel && m[2] === hreflang).map(m => decode(m[3]));
+
+/* 바깥 주소로 가는 <link>: canonical · alternate(hreflang)는 요청을 보내지 않는 주소 표시라 사이트 주소로 시작하는 것만 둠. 그 밖의 바깥 주소는 모두 걸림 */
+const outsideLink = tag => {
+  const href = decode(tag.match(/\shref="([^"]*)"/)?.[1] ?? '');
+  if (/\srel="(canonical|alternate)"/.test(tag) && href.startsWith(SITE_URL)) return false;
+  return /^(https?:)?\/\//.test(href);
+};
+
+/* PNG 조각 이름(차례대로) */
+const pngChunks = bytes => {
+  const kinds = [];
+  for (let pos = 8; pos + 8 <= bytes.length; pos += 12 + bytes.readUInt32BE(pos)) kinds.push(bytes.toString('latin1', pos + 4, pos + 8));
+  return kinds;
+};
 
 test('두 언어 모두 쪽 열하나를 만듦', () => {
   for (const lang of LANGS) {
@@ -45,16 +70,19 @@ test('쪽마다 같은 쪽의 다른 언어로 가는 문이 있음', () => {
   }
 });
 
-test('안쪽 링크는 모두 실제 파일과 닻을 가리킴(상대 경로)', () => {
+test('안쪽 링크는 모두 실제 파일과 닻을 가리킴(상대 경로. 404 쪽만 사이트 뿌리 /openticket/ 에서 시작)', () => {
   const ids = new Map(htmlFiles.map(name => [name, new Set(idsOf(read(name)))]));
   for (const name of htmlFiles) {
     const html = read(name);
     assert.equal(ids.get(name).size, idsOf(html).length, `${name}: 겹친 id`);
     for (const { url } of urlsOf(html)) {
       if (/^(https?:|mailto:)/.test(url)) continue;
-      assert.ok(!url.startsWith('/'), `${name}: 맨 앞이 / 인 주소 ${url}`);
-      const [path, hash] = url.split('#');
-      const target = path ? join(dirname(name), path) : name;
+      // 404 쪽은 어느 깊이의 주소에서도 뜨므로 사이트 뿌리에서 시작하는 주소만, 나머지 쪽은 상대 경로만
+      const rooted = name === '404.html';
+      if (rooted) assert.ok(url.startsWith(BASE), `${name}: 사이트 뿌리 밖의 주소 ${url}`);
+      else assert.ok(!url.startsWith('/'), `${name}: 맨 앞이 / 인 주소 ${url}`);
+      const [path, hash] = (rooted ? url.slice(BASE.length) : url).split('#');
+      const target = rooted ? path.replace(/(^|\/)$/, '$1index.html') : path ? join(dirname(name), path) : name;
       assert.ok(existsSync(join(out, target)), `${name}: 없는 파일 ${url}`);
       if (hash !== undefined) assert.ok(ids.get(target)?.has(decodeURIComponent(hash)), `${name}: 없는 닻 ${url}`);
     }
@@ -80,9 +108,17 @@ test('바깥으로 가는 요청이 없음(글꼴 · 그림 · 스크립트 · �
     for (const { attr, url } of urlsOf(html)) {
       if (attr !== 'href') assert.ok(!/^(https?:)?\/\//.test(url), `${name}: 바깥 ${attr} ${url}`);
     }
-    for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) assert.doesNotMatch(tag, /href="(https?:)?\/\//, `${name}: ${tag}`);
+    for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) assert.ok(!outsideLink(tag), `${name}: ${tag}`);
     assert.doesNotMatch(html, /<iframe|<object|<embed/, name);
   }
+  // 사이트 주소의 canonical · alternate 만 비켜 감: 다른 바깥 주소와 다른 rel 은 여전히 걸림
+  assert.equal(outsideLink(`<link rel="canonical" href="${SITE_URL}faq.html">`), false);
+  assert.equal(outsideLink(`<link rel="alternate" hreflang="ko" href="${SITE_URL}ko/">`), false);
+  assert.equal(outsideLink('<link rel="canonical" href="https://example.com/faq.html">'), true);
+  assert.equal(outsideLink('<link rel="alternate" hreflang="ko" href="//example.com/ko/">'), true);
+  assert.equal(outsideLink(`<link rel="alternate" hreflang="ko" href="${SITE_URL.slice(0, -1)}.example.com/">`), true);
+  assert.equal(outsideLink(`<link rel="stylesheet" href="${SITE_URL}assets/site.css">`), true);
+  assert.equal(outsideLink('<link rel="preconnect" href="https://fonts.example.com">'), true);
 });
 
 test('용량 한도: 쪽 하나 200KB, 그림 합 1MB(한 장 150KB), 글꼴 뺀 전체 3MB', () => {
@@ -93,9 +129,9 @@ test('용량 한도: 쪽 하나 200KB, 그림 합 1MB(한 장 150KB), 글꼴 뺀
   assert.ok(built.sizes.total <= 3 * 1024 * KB, `글꼴 뺀 전체 ${built.sizes.total}B`);
 });
 
-test('그림 파일은 WebP 이고 밝은 · 어두운 판의 크기가 같음', () => {
+test('그림 파일은 WebP 이고 밝은 · 어두운 판의 크기가 같음(공유 그림 PNG 하나만 빼고)', () => {
   const dir = join(out, 'assets/img');
-  for (const name of filesOf(dir).filter(file => !file.includes('-dark'))) {
+  for (const name of filesOf(dir).filter(file => !file.includes('-dark') && join('assets/img', file) !== SHARE_IMAGE)) {
     assert.match(name, /\.webp$/);
     const light = webpSize(readFileSync(join(dir, name)));
     const dark = webpSize(readFileSync(join(dir, name.replace('.webp', '-dark.webp'))));
@@ -142,12 +178,12 @@ test('닻 이름: 표시를 걷고 글자 · 숫자만', () => {
   assert.equal(slugOf('What it does'), 'what-it-does');
 });
 
-test('쪽의 스크립트는 assets/site.js 를 부르는 것 하나뿐이고 이벤트 속성이 없음', () => {
+test('쪽의 스크립트는 assets/site.js 를 부르는 것 하나뿐(404 쪽은 없음)이고 이벤트 속성이 없음', () => {
   for (const name of htmlFiles) {
     const html = read(name);
     const scripts = html.match(/<script[^>]*>/gi) ?? [];
-    assert.equal(scripts.length, 1, `${name}: ${scripts.join(' ')}`);
-    assert.match(scripts[0], /^<script src="(\.\.\/)?assets\/site\.js" defer>$/, name);
+    assert.equal(scripts.length, name === '404.html' ? 0 : 1, `${name}: ${scripts.join(' ')}`);
+    if (scripts.length) assert.match(scripts[0], /^<script src="(\.\.\/)?assets\/site\.js" defer>$/, name);
     assert.doesNotMatch(html, /<[^>]*[\s/"']on[a-z]+\s*=/i, name);
   }
 });
@@ -189,4 +225,80 @@ test('만들 폴더가 비어 있지 않은 남의 폴더면 지우지 않고 �
 test('site/ 아래에 심볼릭 링크가 없음', () => {
   const site = fileURLToPath(new URL('../site', import.meta.url));
   assert.deepEqual(readdirSync(site, { recursive: true }).filter(name => lstatSync(join(site, name)).isSymbolicLink()), []);
+});
+
+test('쪽마다 머리에 canonical · hreflang(x-default 포함) · og · twitter 가 있고 주소는 사이트 주소로 시작하는 절대 주소', () => {
+  for (const lang of LANGS) {
+    for (const page of PAGES) {
+      const name = `${lang === LANGS[0] ? '' : `${lang}/`}${page}.html`;
+      const html = read(name);
+      const one = key => {
+        const values = metasOf(html, key);
+        assert.equal(values.length, 1, `${name}: ${key} ${values.length}개`);
+        return values[0];
+      };
+      const url = pageUrl(lang, page);
+      assert.deepEqual(linkHrefs(html, 'canonical'), [url], `${name}: canonical`);
+      for (const other of LANGS) assert.deepEqual(linkHrefs(html, 'alternate', other), [pageUrl(other, page)], `${name}: hreflang ${other}`);
+      assert.deepEqual(linkHrefs(html, 'alternate', 'x-default'), [pageUrl(LANGS[0], page)], `${name}: x-default`);
+      assert.equal(one('og:type'), page === 'index' ? 'website' : 'article', name);
+      assert.ok(one('og:site_name') && one('og:title'), name);
+      assert.equal(one('og:description'), one('description'), name);
+      assert.equal(one('og:url'), url, name);
+      assert.equal(one('og:locale'), UI[lang].locale, name);
+      assert.deepEqual(metasOf(html, 'og:locale:alternate'), LANGS.filter(other => other !== lang).map(other => UI[other].locale), name);
+      assert.equal(one('og:image'), `${SITE_URL}${SHARE_IMAGE}`, name);
+      assert.deepEqual([one('og:image:width'), one('og:image:height')], ['1200', '630'], name);
+      assert.equal(one('og:image:alt'), UI[lang].shareAlt, name);
+      assert.equal(one('twitter:card'), 'summary_large_image', name);
+      for (const [, raw] of html.slice(0, html.indexOf('</head>')).matchAll(/(?:href|content)="(https?:[^"]*)"/g)) assert.ok(decode(raw).startsWith(SITE_URL), `${name}: ${raw}`);
+    }
+  }
+});
+
+test('쪽 설명은 160자 안, 넘으면 그 안의 마지막 낱말 끝에서 자르고 …', () => {
+  assert.equal(descriptionOf('짧은 글'), '짧은 글');
+  assert.equal(descriptionOf('**굵게**와 `코드`\n다음   줄'), '굵게와 코드 다음 줄');
+  assert.equal(descriptionOf('one two three four', 12), 'one two…');
+  assert.equal(descriptionOf('하나, 둘, 셋, 넷', 9), '하나, 둘…');
+  assert.equal(descriptionOf('x'.repeat(200)).length, 160);
+  for (const name of htmlFiles.filter(file => file !== '404.html')) {
+    const [description] = metasOf(read(name), 'description');
+    assert.ok(description.length <= 160, `${name}: ${description.length}자`);
+  }
+});
+
+test('사이트 지도: 두 언어의 쪽을 모두(22개) 절대 주소로 담고, 쪽마다 언어마다의 같은 쪽 짝, 날짜와 404 는 없음', () => {
+  const xml = read('sitemap.xml');
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9" xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml">/);
+  const pageOf = new Map(LANGS.flatMap(lang => PAGES.map(page => [pageUrl(lang, page), page])));
+  const urls = [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(m => m[1]);
+  const locs = urls.map(body => body.match(/<loc>([^<]*)<\/loc>/)[1]);
+  assert.equal(locs.length, LANGS.length * PAGES.length);
+  assert.deepEqual([...locs].sort(), [...pageOf.keys()].sort());
+  urls.forEach((body, k) => {
+    const pairs = Object.fromEntries([...body.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]*)"\/>/g)].map(m => [m[1], m[2]]));
+    const page = pageOf.get(locs[k]);
+    for (const lang of LANGS) assert.equal(pairs[lang], pageUrl(lang, page), `${locs[k]}: ${lang}`);
+  });
+  assert.doesNotMatch(xml, /lastmod|404/);
+});
+
+test('404 쪽: 사이트 뿌리에 있고 검색에서 빠지며(noindex), 두 언어의 첫 쪽으로 가는 문이 있음', () => {
+  const html = read('404.html');
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  for (const lang of LANGS) {
+    assert.match(html, new RegExp(`<a href="${BASE}${lang === LANGS[0] ? '' : `${lang}/`}"`), lang);
+    assert.ok(html.includes(UI[lang].notFound.replace(/'/g, '&#39;')), lang);
+  }
+  assert.ok(!built.pages.some(page => page.file.endsWith('404.html')), '404 는 쪽 목록 밖');
+});
+
+test('공유 그림: 1200×630 PNG, 150KB 안, 이미지 조각뿐(글 · 시각 · EXIF 조각 없음)', () => {
+  const bytes = readFileSync(join(out, SHARE_IMAGE));
+  assert.deepEqual(pngSize(bytes), { width: 1200, height: 630 });
+  assert.ok(bytes.length <= 150 * KB, `${bytes.length}B`);
+  const IMAGE_ONLY = ['IHDR', 'PLTE', 'IDAT', 'IEND', 'sRGB', 'gAMA', 'cHRM', 'pHYs'];
+  assert.deepEqual(pngChunks(bytes).filter(kind => !IMAGE_ONLY.includes(kind)), []);
+  assert.throws(() => pngSize(readFileSync(join(out, 'assets/img/board-en.webp'))), /PNG 가 아님/);
 });
