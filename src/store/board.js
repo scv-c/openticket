@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, lutimes, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, relative as relativePath, resolve, sep } from 'node:path';
@@ -151,12 +151,15 @@ const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'rec
 
 /**
  * 열쇠에 쓰는 폴더의 만든 때(나노초). 리눅스에서는 만든 때를 주지 못하는 길이면 바꾼 때가 대신 와서(두 값이 같음) 0 으로 셈
- * (폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 맥 · 윈도는 받은 그대로: 초 단위로만 적는 디스크에서 만든 직후에 두 값이 같아도 뒤에 열쇠가 바뀌지 않게
+ * (폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 그 길인지는 probe(열쇠는 홈 폴더)의 두 값으로 봄: 리눅스는 파일 시각이 거칠어 막 만든 보드 폴더는
+ * 만든 때를 주는 길이어도 두 값이 같다가 폴더 안이 바뀌면 달라짐(그 폴더로 보면 그때 열쇠가 바뀜).
+ * 맥 · 윈도는 받은 그대로: 초 단위로만 적는 디스크에서 만든 직후에 두 값이 같아도 뒤에 열쇠가 바뀌지 않게
  * @param {{birthtimeNs: bigint, ctimeNs: bigint}} stats fs.stat 의 bigint 답
  * @param {string} [platform=process.platform]
+ * @param {{birthtimeNs: bigint, ctimeNs: bigint}} [probe=stats] 만든 때를 주는 길인지 볼 폴더의 답
  * @returns {bigint}
  */
-export const birthOf = (stats, platform = process.platform) => (['linux', 'android'].includes(platform) && stats.birthtimeNs === stats.ctimeNs ? 0n : stats.birthtimeNs);
+export const birthOf = (stats, platform = process.platform, probe = stats) => (['linux', 'android'].includes(platform) && probe.birthtimeNs === probe.ctimeNs ? 0n : stats.birthtimeNs);
 
 /**
  * 표시의 열쇠: 이 컴퓨터의 사용자와, 홈 폴더 · 보드 폴더가 이 컴퓨터의 디스크에서 받은 값(inode 번호, 만든 때의 나노초)을 sha256 으로 묶음.
@@ -172,8 +175,9 @@ export async function originKey(dir) {
   } catch {
     user = { uid: -1, homedir: homedir() };
   }
-  const place = (s) => (s ? [String(s.ino), String(birthOf(s))] : ['-', '-']);
   const [home, board] = await Promise.all([stat(user.homedir, { bigint: true }).catch(() => null), stat(await realpath(dir), { bigint: true })]);
+  // 만든 때를 주는 길인지는 오래 쓴 홈 폴더로 봄(birthOf): 막 만든 보드 폴더도 안이 바뀐 뒤와 같은 열쇠
+  const place = (s) => (s ? [String(s.ino), String(birthOf(s, process.platform, home ?? s))] : ['-', '-']);
   return createHash('sha256').update(JSON.stringify(['openticket-origin-2', user.uid, user.homedir, ...place(home), ...place(board)])).digest();
 }
 
@@ -663,22 +667,19 @@ export async function readBoard(dir, then = (state) => state, waitMs = 1500) {
   }
 }
 
-// 감시가 듣기 시작했는지 볼 때 지켜보는 폴더에 잠깐 만들고 지우는 빈 폴더(남아도 git 은 빈 폴더를 안 실음). 티켓 · 설정 파일 이름과 겹치지 않음
+// 감시가 듣기 시작했는지 볼 때 tickets/ 에 잠깐 만들고 지우는 빈 폴더(남아도 git 은 빈 폴더를 안 실음). 티켓 파일 이름과 겹치지 않음
 const PROBE = '.openticket-watch';
 
 // 폴더 하나를 지켜봄: 알림의 이름마다 onName. 돌려주는 감시의 ready 는 감시가 실제로 듣기 시작하면 풀림(맥의 FSEvents 는 watch() 가 돌아온 뒤에
-// 따로 켜져, 켜지기 전의 고침은 알리지 않음): 표시 폴더를 만들고 지워 그 알림이 오면 풂. 25ms 마다 다시, 2초 안에 안 오면
-// (알림이 없는 파일 시스템, 표시 폴더를 둘 수 없는 자리) 또는 감시를 닫으면 그냥 풂
-function watchFolder(dir, folder, onName) {
+// 따로 켜져, 켜지기 전의 고침은 알리지 않음): poke 로 그 폴더에 이름이 probe 인 알림을 일으켜 그 알림이 오면 풂. 25ms 마다 다시, 2초 안에 안 오면
+// (알림이 없는 파일 시스템), poke 가 안 되면(그 자리가 보드 밖을 가리키는 링크 등) 또는 감시를 닫으면 그냥 풂
+function watchFolder(folder, onName, probe, poke) {
   let heard;
   const ready = new Promise((resolve) => (heard = resolve));
-  const watcher = watch(folder, (type, name) => (name === PROBE ? heard() : onName(name)));
+  const watcher = watch(folder, (type, name) => (name === probe ? heard() : onName(name)));
   watcher.once('close', () => heard());
   (async () => {
-    const probe = await insideBoard(dir, join(folder, PROBE)).catch(() => null);
-    for (let i = 0; probe && i < 80; i++) {
-      await mkdir(probe).catch(() => {});
-      await rmdir(probe).catch(() => {});
+    for (let i = 0; i < 80 && (await poke().then(() => true, () => false)); i++) {
       if (await Promise.race([ready.then(() => true), sleep(25, false)])) break;
     }
     heard();
@@ -689,15 +690,20 @@ function watchFolder(dir, folder, onName) {
 /**
  * config.json 감시: 직접 고치면 onChange(). 보드 폴더를 보고 그 이름만 거름(편집기가 파일을 바꿔 끼워도 놓치지 않게).
  * 잇단 알림은 50ms 묶음, 그때 파일이 없으면(지우는 중) 부르지 않음.
+ * 듣기 시작했는지는 run/ 의 시각만 고쳐 그 알림으로 봄: 보드 폴더 안에는 아무것도 만들거나 지우지 않음(보드 폴더가 바뀌면 리눅스에서 열쇠가 달라질 수 있음, birthOf)
  * @returns {import('node:fs').FSWatcher & {ready: Promise<void>}} 그만 볼 때 close(). ready 는 감시가 듣기 시작하면 풀림(watchFolder)
  */
 export function watchConfig(dir, onChange) {
   let timer = null;
-  return watchFolder(dir, dir, (name) => {
+  const poke = async () => {
+    const now = new Date();
+    await lutimes(await insideBoard(dir, join(dir, 'run')), now, now);
+  };
+  return watchFolder(dir, (name) => {
     if (name !== 'config.json') return;
     clearTimeout(timer);
     timer = setTimeout(() => existsSync(join(dir, 'config.json')) && onChange(), 50);
-  });
+  }, 'run', poke);
 }
 
 /**
@@ -708,12 +714,18 @@ export function watchConfig(dir, onChange) {
 export function watchTickets(dir, onChange) {
   const timers = new Map();
   // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)면 만들고 지켜봄
-  mkdirSync(join(dir, 'tickets'), { recursive: true });
-  return watchFolder(dir, join(dir, 'tickets'), (name) => {
+  const folder = join(dir, 'tickets');
+  mkdirSync(folder, { recursive: true });
+  const poke = async () => {
+    const probe = await insideBoard(dir, join(folder, PROBE));
+    await mkdir(probe).catch(() => {});
+    await rmdir(probe).catch(() => {});
+  };
+  return watchFolder(folder, (name) => {
     if (!name || !TICKET_FILE.test(name)) return;
     clearTimeout(timers.get(name));
     timers.set(name, setTimeout(() => onChange(name), 50));
-  });
+  }, PROBE, poke);
 }
 
 /**

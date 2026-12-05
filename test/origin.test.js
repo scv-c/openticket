@@ -141,6 +141,18 @@ test('열쇠에 쓰는 폴더의 만든 때: 맥 · 윈도는 받은 그대로(�
   assert.deepEqual(['darwin', 'linux'].map((platform) => birthOf(later, platform)), [later.birthtimeNs, later.birthtimeNs]);
 });
 
+// 리눅스는 파일 시각이 거칠어 막 만든 보드 폴더의 만든 때와 바뀐 때가 같기 쉬움. 이것을 그 폴더만 보고 만든 때를 못 주는 길로 셈하면(0) 폴더 안이 바뀐 뒤
+// (init 이 마저 만드는 파일, 설정 쓰기) 열쇠가 달라져 그 전에 쓴 run/ 이 남의 것이 됨: 뜨는 서버가 새로 시작하며 쌓인 글을 파일에 있던 글로 돌려 기다리기가 안 깸
+test('리눅스: 만든 때를 주는 길인지는 홈 폴더로 봄. 막 만든 보드 폴더(두 값이 같음)도 폴더 안이 바뀐 뒤와 같은 만든 때, 홈도 두 값이 같으면(못 주는 길) 0', () => {
+  const home = { birthtimeNs: 1_600_000_000_000_000_000n, ctimeNs: 1_700_000_000_000_000_000n };
+  const fresh = { birthtimeNs: 1_700_000_000_000_000_000n, ctimeNs: 1_700_000_000_000_000_000n };
+  const changed = { ...fresh, ctimeNs: 1_700_000_000_004_000_000n };
+  assert.deepEqual([fresh, changed].map((board) => birthOf(board, 'linux', home)), [fresh.birthtimeNs, fresh.birthtimeNs]);
+  // 만든 때를 못 주는 길: 어느 폴더나 바뀐 때가 만든 때 자리에 옴
+  const noBirth = (s) => ({ birthtimeNs: s.ctimeNs, ctimeNs: s.ctimeNs });
+  assert.deepEqual([fresh, changed].map((board) => birthOf(noBirth(board), 'linux', noBirth(home))), [0n, 0n]);
+});
+
 test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞 판의 열쇠로 맺은 것)은 표시가 없는 run/ 처럼 한 번 새로 시작함. 같은 폴더의 열쇠는 폴더 안이 바뀌어도 그대로', async () => {
   const dir = await newBoard();
   const user = userInfo();
@@ -154,6 +166,20 @@ test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞
   writeFileSync(join(dir, 'more', 'x.txt'), 'x');
   assert.deepEqual(await originKey(dir), key);
   assert.equal((await loadBoard(dir)).origin.owned, true);
+});
+
+// 리눅스는 파일 시각이 거칠어 막 만들거나 복사한 보드 폴더의 만든 때와 바뀐 때가 같기 쉽고, 그때는 열쇠에 0 을 씀(birthOf). 그 뒤 보드 폴더 안이 바뀌면
+// 열쇠가 달라져 서버가 쓴 run/ 이 다음 명령 · 훅 글에는 남의 것으로 읽힘(듣는 대화가 비어 훅 글에 역할 줄이 없음). 맥 · 윈도는 열쇠가 안 바뀌어,
+// 리눅스에서 열쇠를 바꾸는 그 값(보드 폴더의 바뀐 때)을 바로 봄
+test('서버를 띄우고 닫는 사이에 보드 폴더 안은 그대로(폴더의 바뀐 때가 안 움직임): 리눅스에서 열쇠가 달라지지 않게', async () => {
+  const dir = await newBoard();
+  const times = () => {
+    const stats = statSync(dir, { bigint: true });
+    return [stats.mtimeNs, stats.ctimeNs];
+  };
+  const before = times();
+  await serving(dir, async () => {});
+  assert.deepEqual(times(), before);
 });
 
 test('이 컴퓨터의 화면 · 명령으로 쓴 글은 전과 같이 깨움: 서버 없이 친 명령의 글, AI 가 안 듣는 동안 쌓인 글은 서버를 다시 띄운 뒤에도 감', async () => {
