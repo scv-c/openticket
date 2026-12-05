@@ -326,7 +326,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `PATCH /api/tickets/<id>` | 칸 고치기, 보관(`archived: true`) | 바꿀 칸 + `confirm?` · `dryRun?` → `{ticket, changes}` |
 | `POST /api/tickets/<id>/move` | 상태, 순서 | `{status, order?, reason?, confirm?}` → `{ticket, auto?, held?}` |
 | `GET /api/config` | 설정 쪽이 읽는 설정(기본값을 채운 것. `config.local.json` 의 것은 없음) | → `{spec, lang, levels, statuses, notices, wake: {debounceMs}, check: {everyEdits}, content: {maxBytes}}`(`lang` 은 보일 언어) |
-| `PATCH /api/config` | 설정 바꾸기(언어, 상태 칸, 단계 이름, Ⅵ-2 의 알림, 숫자 셋). 보낸 칸만 바꿈(묶음 안도) | `{lang?, statuses?, moves?, levels?, notices?, wake?, check?, content?, dryRun?}` → `GET /api/config` 의 칸 + `{changed, moved, done, held, tooLarge?, dryRun?}` |
+| `PATCH /api/config` | 설정 바꾸기(언어, 상태 칸, 단계 이름, Ⅵ-2 의 알림, 숫자 셋). 보낸 칸만 바꿈(묶음 안도) | `{lang?, statuses?, moves?, levels?, notices?, wake?, check?, content?, dryRun?, base?}` → `GET /api/config` 의 칸 + `{changed, moved, done, held, tooLarge?, dryRun?}`. `base` 는 판을 연 때의 `{statuses?, levels?}`(아래) |
 | `POST /api/people` | 참여자 바꾸기: 더하기 · 이름 바꾸기 · 맡기기(풀기는 `host: null`) · 역할 정의 · 하는 일(지우기는 `null`) · 빼기 | `{action: add\|rename\|host\|harness\|about\|remove, id, name?, host?, harness?, about?, to?}` → `{person, before, people, moved, sameInitial?, listening}` |
 | `GET /api/reports?to=&state=` · `POST /api/reports/read` | 새로 끝난 일(Ⅳ-6 의 `report`) · 본 것 표시 | → `[요청]` · `{seq}` → `{}` |
 | `POST /api/tickets/<id>/comments` · `/read` | 댓글 · 읽음 표시 | `{text, intent, to, replyTo?}` → 댓글 · `{n}` → `{}` |
@@ -376,10 +376,11 @@ summaryAt: 2026-12-03T10:40:00+09:00
   - 한 번에 다 쓰거나 아무것도 안 씀. `dryRun: true` 면 같은 검사 · 같은 셈을 하고 쓰지 않음(파일 · 기록 · 화면 줄 · 점검 모두): 답은 쓴 때와 같은 답(바뀐 뒤의 값)에 `dryRun: true`, 한도를 줄일 때만 `tooLarge`(새 한도를 넘는 파일 수. 점검의 파일 훑기와 같은 재료, 링크는 셈하지 않음)
   - 점검을 켜거나(0 → 1 이상) 켠 채 `check.everyEdits` · `content.maxBytes` 를 바꾸면 그 쓰기 뒤에 바로 한 번 점검(쓰기의 답은 기다리지 않음), 끄면 보드 답의 `check` 를 비움. `config.json` 을 손으로 고쳐 다시 읽을 때도 같음(그때의 점검은 깨우지 않음)
   - 틀리면 `invalid_field` 에 `details.field`(칸의 자리: `lang`, `levels`, `notices.cascadeDates`, `wake.debounceMs` …)와 `details.reason`(까닭 이름). 몸통이 객체가 아니면 `bad_request`. 여럿이 틀리면 몸통 모양 → 모르는 칸 → `lang` → `levels` → `statuses` → `notices` → 숫자 셋 → `moves` 차례의 첫 까닭 하나
+  - 판을 연 때 읽은 칸 · 단계를 `base: {statuses?, levels?}` 로 보내면(화면의 칸 · 단계 판, `GET /api/config` 에서 읽은 배열 그대로) 쓰기 전에 지금 설정과 견줌: `base.statuses` 는 칸마다 번호 · 이름 · 종류와 차례, `base.levels` 는 번호 · 이름과 차례. 다르면 아무것도 안 쓰고 `409` `conflict`(`details.reason` 은 `columns_changed` · `levels_changed`, 글은 `판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)`). `dryRun` 도 같음. `base` 가 없으면 견주지 않음(전과 같음). 견주기는 몸통 모양 · 모르는 칸 다음, 다른 검사보다 먼저. 옛 서버는 `base` 를 모르는 칸(`unknown_field`)으로 거절
 
 | `details.reason` | 칸 | 언제 |
 |---|---|---|
-| `bad_shape` | 그 묶음(`notices` · `wake` · `check` · `content` · `moves`) · `dryRun` | 객체 · 참 거짓이 아님 |
+| `bad_shape` | 그 묶음(`notices` · `wake` · `check` · `content` · `moves` · `base`) · `dryRun` · `base.statuses` · `base.levels` | 객체 · 참 거짓 · 배열이 아님 |
 | `unknown_field` | 그 칸(묶음 안이면 `wake.x` 꼴) | 모르는 칸. `config.local.json` 의 칸(`llmCommand` · `apiUrl` · `defaultMode` · `defaultSession` · `port`)과 `people` · `spec` · `sample` 포함 |
 | `lang_unknown` | `lang` | `ko` · `en` 인 글이 아님(배열 등 글이 아닌 값 포함) |
 | `levels_invalid` | `levels` | 번호 · 차례 · 수가 다름, 이름이 1~12자 한 줄이 아님(안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자가 든 이름 포함), 이름이 겹침 |
@@ -495,6 +496,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | `needs_confirm` | 409 | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) |
 | `broken_file` | 409 | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음(`details.path`, `line`) |
 | `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(잠금을 10초 안에 못 쥠), 또는 서버가 이미 떠 있는데 `serve` |
+| `conflict` | 409 | 1 | 판을 연 사이 다른 곳이 바꿔 쓰지 않음(설정 바꾸기의 `base`, Ⅴ-1. `details.reason` 은 `columns_changed` · `levels_changed`) |
 | `role_removed` | 409 | 1 | 뺀 역할로 듣기를 걺, 또는 듣던 역할이 빠져 기다리기 · 감시가 끊김(Ⅴ-3, `details.role` 뺀 역할 · `details.to` 넘겨받은 역할) |
 | `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
 | `spec_too_new` | 503 | 1 | 보드 폴더가 서버보다 새 판(읽기만 됨) |

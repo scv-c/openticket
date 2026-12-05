@@ -200,6 +200,41 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
   }
 });
 
+test('PATCH /api/config 의 base: 판을 연 때의 칸 · 단계가 지금 설정과 다르면 쓰지 않고 409 conflict(columns_changed · levels_changed). dryRun 도 같고, base 가 없으면 전과 같음', async () => {
+  const { dir } = await sampleBoard();
+  const { server, api } = await serve(dir);
+  try {
+    const opened = (await api('GET', '/api/config')).data;
+    // 판을 연 사이 다른 곳(명령)이 칸 이름 · 단계 이름을 바꿈
+    const cli = { 'x-openticket-via': 'cli' };
+    assert.equal((await api('PATCH', '/api/config', { statuses: opened.statuses.map((s) => (s.id === 'todo' ? { ...s, name: '할 것' } : s)) }, cli)).ok, true);
+    const [config, events] = [await readFile(join(dir, 'config.json'), 'utf8'), (await api('GET', '/api/events')).data];
+    for (const extra of [{}, { dryRun: true }]) {
+      const stale = await api('PATCH', '/api/config', { statuses: opened.statuses, base: { statuses: opened.statuses }, ...extra });
+      assert.deepEqual([stale.status, stale.error.code, stale.error.details], [409, 'conflict', { reason: 'columns_changed' }]);
+      assert.equal(stale.error.message, '판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)');
+    }
+    assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
+    assert.deepEqual((await api('GET', '/api/events')).data, events);
+    // 차례만 바뀌어도 다름(번호 · 이름 · 종류 · 차례). 단계도 같은 식
+    const [first, second, ...rest] = (await api('GET', '/api/config')).data.statuses;
+    assert.equal((await api('PATCH', '/api/config', { notices: { rejectReason: 'off' }, base: { statuses: [second, first, ...rest] } })).error.details.reason, 'columns_changed');
+    assert.equal((await api('PATCH', '/api/config', { levels: levels(['목표']) }, cli)).ok, true);
+    const levelStale = await api('PATCH', '/api/config', { levels: levels(['큰 목표']), base: { levels: opened.levels } });
+    assert.deepEqual([levelStale.status, levelStale.error.code, levelStale.error.details], [409, 'conflict', { reason: 'levels_changed' }]);
+    // 지금 판을 base 로 보내면 씀. base 가 없으면 견주지 않음(전과 같음)
+    const now = (await api('GET', '/api/config')).data;
+    assert.equal((await api('PATCH', '/api/config', { levels: levels(['큰 목표']), base: { statuses: now.statuses, levels: now.levels } })).ok, true);
+    assert.equal((await api('PATCH', '/api/config', { statuses: opened.statuses })).ok, true);
+  } finally {
+    await server.close();
+  }
+  // base 의 꼴: 객체, 그 안은 statuses · levels 배열만
+  assert.deepEqual(refusal({ base: [] }), ['invalid_field', 'base', 'bad_shape']);
+  assert.deepEqual(refusal({ base: { statuses: 'todo' } }), ['invalid_field', 'base.statuses', 'bad_shape']);
+  assert.deepEqual(refusal({ base: { people: [] } }), ['invalid_field', 'base.people', 'unknown_field']);
+});
+
 test('PATCH /api/config 의 dryRun: 파일 · 기록 · 점검을 안 건드리고 답만. 한도를 줄이면 새 한도를 넘는 파일 수(tooLarge)', async () => {
   const { dir } = await sampleBoard();
   await mkdir(join(dir, 'images', 'T-12'), { recursive: true });
