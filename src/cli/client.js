@@ -4,6 +4,7 @@ import { OtError, fail } from '../core/errors.js';
 import { SPEC, checkTextSize, updateTicket } from '../core/tickets.js';
 import { actorOf } from '../core/events.js';
 import { toFull } from '../core/cards.js';
+import { isSessionId } from '../core/forms.js';
 import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
@@ -11,8 +12,13 @@ import { t } from '../i18n.js';
 import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, loadBoard, readBoard, readRun, releaseLock } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
 
-// 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5)
-export const session = () => process.env.CLAUDE_CODE_SESSION_ID || null;
+// 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5).
+// 이 명령을 친 대화의 번호: CLAUDE_CODE_SESSION_ID(Claude Code 가 실음), 없으면 OPENTICKET_SESSION(다른 도구 · 보내기 명령이 실음).
+// 꼴이 틀리면 번호 없음(forms.js 의 isSessionId)
+export const session = () => {
+  const id = process.env.CLAUDE_CODE_SESSION_ID || process.env.OPENTICKET_SESSION;
+  return isSessionId(id) ? id : null;
+};
 export const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 // --from <JSON 파일 또는 -> 읽기(- 는 표준 입력)
 export const readJsonArg = (from) => JSON.parse(readFileSync(from === '-' ? 0 : from, 'utf8'));

@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { execFile } from 'node:child_process';
 import { cpSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
 import { startServer } from '../src/server/server.js';
 import { DEFAULT_LOCAL, initBoard } from '../src/store/board.js';
@@ -66,6 +68,15 @@ const until = async (check) => {
 };
 // api 로 새로 온 봉투 하나(앞서 받은 수 다음)
 const nextSent = (count) => until(() => received[count]);
+
+const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+const HOOK = fileURLToPath(new URL('../src/cli/hook.js', import.meta.url));
+// 이 시험 프로세스 안에 서버가 떠 있어 명령은 기다리지 않고 따로 돌림. 대화 번호의 환경 변수 둘은 비우고 시작
+const run = (file, args, env, input = '') => new Promise((resolve) => {
+  const child = execFile(process.execPath, [file, ...args], { encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '', OPENTICKET_SESSION: '', ...env } },
+    (error, stdout, stderr) => resolve({ status: error?.code ?? 0, stdout, stderr }));
+  child.stdin.end(input);
+});
 
 test('쓰기로 안 대화: 명령으로 쓴 AI 역할의 대화를 쉬는 중으로 적음(mode 없음), 다시 쓰면 since 만 올림. 듣는 중 · 다른 역할로 든 대화 · 사람 · 꼴이 틀린 번호는 그대로', async () => {
   const dir = await board();
@@ -199,6 +210,25 @@ test('쓰기로만 안 대화가 처음 들을 때도 역할 줄을 먼저 받�
       res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body));
     }));
     assert.deepEqual(text.trim().split('\n'), ['openticket role: AI(ai) · 하는 일: 화면을 그림', 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait']);
+  } finally {
+    await server.close();
+  }
+});
+
+test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENTICKET_SESSION(꼴이 틀리면 번호 없음). 훅 글도 같게 그 대화의 역할로 읽음', async () => {
+  const dir = await board();
+  const { server, call, listeners } = await serve(dir, {});
+  try {
+    assert.equal((await call('POST', '/api/people', { action: 'about', id: 'ai', about: '화면을 그림' })).ok, true);
+    const comment = (env) => run(MAIN, ['comment', 'T-1', '봤어요', '--note', '--as', 'ai', '--board', dir], env);
+    for (const env of [{ OPENTICKET_SESSION: 'S-bot' }, { OPENTICKET_SESSION: 'bad session;rm' }, { CLAUDE_CODE_SESSION_ID: 'S-claude', OPENTICKET_SESSION: 'S-other' }]) {
+      assert.equal((await comment(env)).status, 0, JSON.stringify(env));
+    }
+    assert.deepEqual((await listeners()).map((l) => [l.session, l.as, l.state]), [['S-bot', 'ai', 'resting'], ['S-claude', 'ai', 'resting']]);
+    // 훅 글: 훅 입력에 번호가 없어도 OPENTICKET_SESSION 의 대화가 든 역할로(역할 줄이 붙음). 꼴이 틀린 번호면 역할 없음
+    const hook = async (env) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), ...env }, '{}')).stdout;
+    assert.match(await hook({ OPENTICKET_SESSION: 'S-bot' }), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
+    assert.doesNotMatch(await hook({ OPENTICKET_SESSION: 'bad session' }), /^역할:/m);
   } finally {
     await server.close();
   }

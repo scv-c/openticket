@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileEventsOf, talkOf, waitingOf } from '../core/events.js';
+import { isSessionId } from '../core/forms.js';
 import { heldLine, hostOf, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
 import { fromFileRequest, listRequests, myTurn, unseenReports } from '../core/requests.js';
 import { firstOf, kindOf, statusName } from '../core/statuses.js';
@@ -66,8 +67,9 @@ export async function promptText(flags = {}) {
   setLang(langOf(config));
   // 서버가 받지 않는 설정이면(서버가 뜰 때와 같은 검사) 보드의 글을 대화에 붙이지 않음
   if (checkConfig(config)) return null;
-  const session = input.session_id || process.env.CLAUDE_CODE_SESSION_ID;
-  const role = clip(state.listeners.find((l) => l.session === session)?.as, 64) || undefined;
+  // 이 대화의 번호: 훅 입력의 session_id, 없으면 명령과 같은 환경 변수 둘(CLAUDE_CODE_SESSION_ID → OPENTICKET_SESSION). 꼴이 틀리면 번호 없음
+  const session = [input.session_id, process.env.CLAUDE_CODE_SESSION_ID, process.env.OPENTICKET_SESSION].find(Boolean);
+  const role = (isSessionId(session) && clip(state.listeners.find((l) => l.session === session)?.as, 64)) || undefined;
   // 사람이 보는 티켓: 가리키기가 tickets 에 직접 든 번호일 때만(아니면 가리키기 없음으로)
   const pointed = state.pointer.me?.ticket;
   const seen = typeof pointed === 'string' && Object.hasOwn(state.tickets, pointed) ? state.tickets[pointed] : null;
