@@ -318,17 +318,36 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   } : { count: 0, problems: [], at: null, seq: null };
   // 점검을 정하는 설정(주기 · 한도). 바뀌면 configChanged 가 바로 점검하거나 결과를 비움
   let checkSettings = `${every()} ${state.config.content.maxBytes}`;
+  // 점검이 깨우는 것은 이 컴퓨터의 쓰기가 만든 문제뿐: 지난 점검 뒤로 이 컴퓨터의 화면 · 명령이 쓴 파일(written, 보드 폴더에서 본 경로),
+  // 지난 점검에서 찾은 문제(lastProblems), 감시가 본 파일 바뀜의 수(fileChanges)와 지난 점검이 시작될 때의 그 수(checkedChanges)
+  let written = new Set();
+  let lastProblems = new Set(check.problems.map((p) => JSON.stringify(p)));
+  let fileChanges = 0;
+  let checkedChanges = 0;
+  const pathsOf = (plan) => [
+    ...(plan.config ? ['config.json'] : []),
+    ...(plan.tickets ?? []).map((ticket) => `tickets/${ticket.id}.md`),
+    ...(plan.comments ?? []).map(({ ticket }) => `tickets/${ticket}.comments.md`),
+    ...(plan.uploads ?? []).map(({ ticket, file }) => `images/${ticket}/${file}`),
+  ];
 
   // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 화면에 알리고, 이 컴퓨터의 화면 · 명령으로 쓴 뒤의
-  // 점검이면(wake) 듣는 세션을 모두 깨움. 파일이 바뀐 것만으로(pull, 손으로 고침) · 뜰 때 찾은 문제는 기록과 보드 답에만(다음에 깰 때 맥락으로 감).
+  // 점검(wake)이 그 쓰기가 쓴 파일에서 새 문제를 찾았고 그사이(지난 점검이 시작된 뒤로) 파일이 바뀌지 않았으면 듣는 세션을 모두 깨움.
+  // 파일에 있던 글만으로 생긴 문제(pull, 손으로 고침, 그림 폴더에 넣은 파일)와 뜰 때 찾은 문제는 기록과 보드 답에만(다음에 깰 때 맥락으로 감).
   // 있던 문제가 다 풀리면 0건을 한 번(화면이 알림을 지우게, 좋은 소식이라 세션은 안 깨움). 처음부터 문제가 없으면 아무것도 안 남김
   async function runCheck(wake) {
+    const [mine, changes] = [written, fileChanges];
+    written = new Set();
     const files = await scanFiles(state);
     const problems = checkBoard(state, files);
+    const keys = problems.map((p) => JSON.stringify(p));
+    const fresh = problems.some((p, i) => mine.has(p.path) && !lastProblems.has(keys[i]));
+    const quiet = fileChanges !== checkedChanges;
+    [lastProblems, checkedChanges] = [new Set(keys), changes];
     const data = { count: problems.length, problems: problems.slice(0, SHOWN_PROBLEMS) };
     let { seq } = check;
     if (JSON.stringify(data) !== JSON.stringify({ count: check.count, problems: check.problems })) {
-      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: data.count && wake ? 'now' : 'none' };
+      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: wake && fresh && !quiet ? 'now' : 'none' };
       seq = await serial(async () => {
         const stamped = await commit(state, { events: [event] });
         publish(stamped);
@@ -357,8 +376,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 쓰기 뒤의 자동 점검: 기록이 everyEdits 건 쌓일 때마다(차례 번호가 그 배수를 넘을 때), 알린 문제가 남아 있는 동안은
-  // 쓰기마다(고친 것이 바로 알림에서 빠지게). 쓰기는 점검을 기다리지 않음
+  // 쓰기마다(고친 것이 바로 알림에서 빠지게). 쓰기는 점검을 기다리지 않음. 파일이 바뀐 뒤(local 아님)면 그 수를 셈(다음 점검은 안 깨움)
   function checkSoon(before, local) {
+    if (!local) fileChanges++;
     const n = every();
     if (!n) return;
     if (waiting) {
@@ -380,6 +400,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const planned = await plan(body);
       const before = lastSeq();
       const stamped = await commit(state, planned);
+      if (every()) for (const path of pathsOf(planned)) written.add(path);
       if (planned.config) configChanged(true);
       publish(stamped);
       // 미리 묻기(설정 바꾸기의 dryRun)는 아무것도 안 써서 점검도 안 함

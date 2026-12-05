@@ -231,8 +231,9 @@ test('자동 점검: 끄면 마지막 결과를 비우고(맨 위 칩이 사라�
     assert.equal((await api('PATCH', '/api/config', { check: { everyEdits: 0 } })).ok, true);
     assert.deepEqual((await api('GET', '/api/board')).data.check, { count: 0, problems: [], at: null, seq: null });
     assert.equal((await api('PATCH', '/api/config', { check: { everyEdits: 5 } })).ok, true);
+    // 다시 켠 점검이 찾은 문제는 손으로 고친 티켓 파일의 것이라 듣는 세션을 안 깨움
     const [, again] = await until(checked, (list) => list.length === 2);
-    assert.deepEqual([again.data.count, again.wake], [1, 'now']);
+    assert.deepEqual([again.data.count, again.wake], [1, 'none']);
     // 한도를 줄여 넘는 파일이 생기면 바로 점검이 짚음
     await mkdir(join(dir, 'images', 'T-12'), { recursive: true });
     await writeFile(join(dir, 'images', 'T-12', '9.webp'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(70_000)]));
