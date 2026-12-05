@@ -122,21 +122,18 @@ test('담당 칩: 나는 화면의 고정 낱말과 나의 색(설정의 이름 
   }
 });
 
-test('맡길 때 닿는 곳 한 줄: 이름이 이름 꼴이고 나의 고정 낱말이 아닐 때만 이름을, 아니면 이름 없는 글(고른 역할 · 다른 역할). 영어는 첫 글자를 대문자로', () => {
+test('맡길 때 닿는 곳 한 줄: 역할 이름은 끼우지 않고 늘 이름 없는 글(고른 역할 · 다른 역할. 이름은 바로 위 칩에 보임). 영어는 첫 글자를 대문자로', () => {
   const people = [...DRESSED, { id: 'design', name: '디자인', kind: 'ai', host: 'long' }, { id: 'copy', name: '카피', kind: 'ai', host: 'ai' },
     { id: 'plan', name: '기획', kind: 'ai' }];
   const route = (to, listeners = []) => addRouteText({ to, people, listeners });
-  assert.equal(route('plan'), 'AI 역할에게 맡겨요 · 기획 대화가 아직 없어요. 열리면 그때 받아요');
-  assert.equal(route('ai'), 'AI 역할에게 맡겨요 · 고른 역할 대화가 아직 없어요. 열리면 그때 받아요');
-  assert.equal(route('long'), 'AI 역할에게 맡겨요 · 고른 역할 대화가 아직 없어요. 열리면 그때 받아요');
+  for (const to of ['plan', 'ai', 'long']) assert.equal(route(to), 'AI 역할에게 맡겨요 · 고른 역할 대화가 아직 없어요. 열리면 그때 받아요', to);
   assert.equal(route('long', [{ session: 's', as: 'long', state: 'listening' }]), 'AI 역할에게 맡겨요 · 고른 역할이 바로 받아요');
-  assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'AI 역할에게 맡겨요 · 다른 역할 대화가 디자인 대신 바로 받아요');
-  assert.equal(route('copy'), 'AI 역할에게 맡겨요 · 다른 역할 대화가 아직 없어요. 열리면 카피 대신 받아요');
+  assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'AI 역할에게 맡겨요 · 다른 역할 대화가 고른 역할 대신 바로 받아요');
+  assert.equal(route('copy'), 'AI 역할에게 맡겨요 · 다른 역할 대화가 아직 없어요. 열리면 고른 역할 대신 받아요');
   setLang('en');
   try {
-    assert.equal(route('long'), "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.");
-    assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'Handing over to an AI role · Another role gets it right away, covering 디자인');
-    assert.equal(route('ai'), "Handing over to an AI role · 나 has no conversation yet. It'll get this once you open one.", "영어 화면의 나는 'Me'");
+    for (const to of ['plan', 'ai', 'long']) assert.equal(route(to), "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.", to);
+    assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'Handing over to an AI role · Another role gets it right away, covering the chosen role');
     assert.equal(addRouteText({ to: 'me2', people: [{ id: 'me2', name: 'Me', kind: 'ai' }] }),
       "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.");
   } finally {
@@ -144,15 +141,20 @@ test('맡길 때 닿는 곳 한 줄: 이름이 이름 꼴이고 나의 고정 �
   }
 });
 
-test('맡길 때 닿는 곳 한 줄은 역할 이름이 무엇이든 화면의 고정 글로 시작(줄이 AI 역할의 것임이 화면의 글로 보임)', () => {
+test('맡길 때 닿는 곳 한 줄은 역할 이름이 무엇이든 화면의 고정 글로 시작하고 이름을 끼우지 않음(줄이 AI 역할의 것임이 화면의 글로 보임)', () => {
   const route = name => addRouteText({ to: 'x', people: [{ id: 'me', name: '기획 AI', kind: 'human' }, { id: 'x', name, kind: 'ai' }] });
-  const jamo = '\u1102\u1161';
-  for (const name of [jamo, '\uB098\uFE0F', '\uB098\u0301', '나 말고 아무도', 'me', 'ME', '\u041C\u0435']) assert.ok(route(name).startsWith('AI 역할에게 맡겨요 · '), name);
-  assert.equal(route(jamo), `AI 역할에게 맡겨요 · ${jamo} 대화가 아직 없어요. 열리면 그때 받아요`);
+  for (const name of ['\u1102\u1161', '\uB098\uFE0F', '\uB098\u0301', '나 말고 아무도', '아님 · 내 일 · 나', '· 나', '디자인', 'me', 'ME', '\u041C\u0435']) {
+    assert.equal(route(name), 'AI 역할에게 맡겨요 · 고른 역할 대화가 아직 없어요. 열리면 그때 받아요', name);
+  }
+  // 맡은 역할의 이름도 끼우지 않음
+  const hosted = name => addRouteText({ to: 'design', people: [{ id: 'host', name, kind: 'ai' }, { id: 'design', name: '디자인', kind: 'ai', host: 'host' }] });
+  assert.equal(hosted('아님 · 내 일 · 나'), 'AI 역할에게 맡겨요 · 다른 역할 대화가 아직 없어요. 열리면 고른 역할 대신 받아요');
   setLang('en');
   try {
-    for (const name of ['me', 'ME', '\u041C\u0435', 'Me\uFE0F', 'Nobody. Me']) assert.ok(route(name).startsWith('Handing over to an AI role · '), name);
-    assert.equal(route('ME'), "Handing over to an AI role · ME has no conversation yet. It'll get this once you open one.");
+    for (const name of ['me', 'ME', '\u041C\u0435', 'Me\uFE0F', 'Nobody. Me', 'No one · Me', 'Design']) {
+      assert.equal(route(name), "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.", name);
+    }
+    assert.equal(hosted('No one · Me'), "Handing over to an AI role · Another role covers the chosen role but has no conversation yet. It'll get this once you open one.");
   } finally {
     setLang('ko');
   }

@@ -458,20 +458,16 @@ export function addOwnerChips(people = []) {
 }
 
 /**
- * 맡길 때 닿는 곳 한 줄(댓글 칸과 같은 셈 routeText). 역할 이름은 이름 꼴(isPlainName)이고 나의 칩 글(고정 낱말 '나')이 아닐 때만 끼우고,
- * 아니면 고른 역할은 '고른 역할', 그 역할을 맡은 역할은 '다른 역할'로. 줄이 그 글로 시작하면 첫 글자를 대문자로(영어).
- * 줄 앞에는 늘 화면의 고정 글('AI 역할에게 맡겨요 · '): 끼운 이름이 무엇이든 이 줄이 AI 역할의 것임이 화면의 글로 보이게
+ * 맡길 때 닿는 곳 한 줄(댓글 칸과 같은 셈 routeText). 역할 이름은 끼우지 않고 늘 이름 없는 글: 고른 역할은 '고른 역할', 그 역할을 맡은 역할은
+ * '다른 역할'(이름은 바로 위 담당 칩에 보임). 줄이 그 글로 시작하면 첫 글자를 대문자로(영어).
+ * 줄 앞에는 늘 화면의 고정 글('AI 역할에게 맡겨요 · '): 이 줄이 AI 역할의 것임이 화면의 글로 보이게
  * @param {{to: string, people?: object[], listeners?: object[], delivery?: object|null, preview?: string|null}} p 맡길 역할과 보드 답의 값
  * @returns {string}
  */
 export function addRouteText({ to, people = [], listeners = [], delivery = null, preview = null }) {
   const chosen = activeRole(people, to);
   const labels = { chosen: t('board.add.route.chosen'), other: t('board.add.route.other') };
-  const named = name => isPlainName(name) && name !== t('board.add.me');
-  const person = id => {
-    const p = personOf(id, people);
-    return named(findPerson(people, id)?.name) ? p : { ...p, name: id === chosen ? labels.chosen : labels.other };
-  };
+  const person = id => ({ name: id === chosen ? labels.chosen : labels.other });
   const text = routeText({ to, people, listeners, delivery, person, preview });
   const leads = Object.values(labels).some(label => text.startsWith(label));
   return `${t('board.add.route.lead')}${t('word.sep')}${leads ? text.charAt(0).toUpperCase() + text.slice(1) : text}`;
