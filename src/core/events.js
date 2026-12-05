@@ -57,14 +57,15 @@ export function talkOf(state, role, at) {
 }
 
 /**
- * 누가 했나(규격 Ⅴ-2): 화면은 me, 명령은 --as 또는 그 세션이 기다리기에 쓴 --as, 세션 번호가 없으면 me.
+ * 누가 했나(규격 Ⅴ-2): 화면은 me, 명령은 --as 또는 그 세션이 기다리기에 쓴 --as(쓰기로만 안 줄, mode 없음은 안 봄), 세션 번호가 없으면 me.
+ * 번호를 못 믿는 명령(unknown: 꼴이 틀린 번호, 보내기 명령이 띄운 번호 없는 명령)은 번호 없이 --as 로만(me 로 치지 않음)
  * @param {object} state 보드 한 판
- * @param {{via: string, session: string|null, as?: string}} who 머리글의 어디서 · 세션 · 참여자
- * @returns {string|null} 참여자 번호. 세션 번호는 있는데 참여자를 모르면 null(쓰기는 부르는 쪽이 bad_request 로 막음).
+ * @param {{via: string, session: string|null, as?: string, unknown?: boolean}} who 머리글의 어디서 · 세션 · 참여자, 번호를 못 믿나
+ * @returns {string|null} 참여자 번호. 세션 번호는 있는데(또는 못 믿는데) 참여자를 모르면 null(쓰기는 부르는 쪽이 bad_request 로 막음).
  *   보드에 없는 참여자면 bad_request 를 던짐
  */
-export function actorOf(state, { via, session, as }) {
-  const id = via !== 'cli' ? 'me' : as || state.listeners.find((l) => l.session === session)?.as || (session ? null : 'me');
+export function actorOf(state, { via, session, as, unknown = false }) {
+  const id = via !== 'cli' ? 'me' : as || state.listeners.find((l) => l.session === session && l.mode)?.as || (session || unknown ? null : 'me');
   if (id && !state.config.people.some((p) => p.id === id)) fail('bad_request', t('err.person.missing', { id }));
   return id;
 }
@@ -79,7 +80,7 @@ export const isSession = (id) => typeof id === 'string' && id !== '' && id !== '
 /**
  * 받는 곳(규격 Ⅴ-3): 받을 역할 R 마다 1 R 로 깨어 있는 대화(듣는 중 · 적는 중, 가장 최근에 건 것)
  * 2 R 을 맡은 역할로 깨어 있는 대화 3 기본 방식 llm · api 4 없음(R 몫으로 남김). 받을 역할이 여럿이면 첫째로 닿는 대화 하나가 받고,
- * 나머지 역할은 그 역할의 다음 듣기에 받음. 받을 역할이 없는 일만 미리보기 대화 → 기본 대화 → 기본 방식 → 첫 AI 역할을 R 로.
+ * 나머지 역할은 그 역할의 다음 듣기에 받음. 받을 역할이 없는 일만 미리보기 대화 → 기본 대화 → 기본 방식(받을 역할은 첫 AI 역할) → 첫 AI 역할을 R 로.
  * 대화 번호가 llm · api 면 그 대화는 건너뜀(isSession).
  * @param {object} state 보드 한 판(listeners, local 의 defaultSession · defaultMode 를 읽음)
  * @param {{via: string, session: string|null, at: string}} ctx 한 일의 자리. 미리보기(preview)에서 한 일만 그 대화가 받을 수 있음
@@ -94,8 +95,9 @@ export function routeOf(state, ctx, roles) {
   if (!roles.length) {
     if (ctx.via === 'preview' && isSession(ctx.session)) return { to: ctx.session, for: [] };
     if (isSession(state.local.defaultSession)) return { to: state.local.defaultSession, for: [] };
-    if (mode) return { to: mode, for: [] };
     const first = firstAi(state.config);
+    // 기본 방식(llm · api)으로 보내는 일도 받을 역할은 첫 AI 역할(보내는 JSON 의 roles 와 이어 갈 대화의 재료)
+    if (mode) return { to: mode, for: first ? [first] : [] };
     if (!first) return { to: null, for: [] };
     roles = [first];
   }
@@ -110,6 +112,8 @@ export function routeOf(state, ctx, roles) {
 /**
  * 이벤트 봉투(규격 Ⅳ-4). seq 는 기록에 붙일 때 store 가 매김.
  * 사람이 한 일에만 for(받을 역할들)를 실음. AI · 서버 · 파일이 한 일(by 가 사람이 아님)은 늘 to: null, wake: none, for 없음.
+ * 보내지 않을 일(규격 Ⅴ-3): 받는 곳이 llm · api 인데 깨움 등급이 none 이거나, config.local.json 의 deliverWake 가 now 인데 바로 깨우는 일이 아니면
+ * to 를 null 로(보내지 않고 받을 역할 몫으로: 그 역할의 대화가 다음에 깰 때 맥락으로 봄). deliverWake 의 다른 값은 all(다 보냄)
  * @param {object} state 보드 한 판
  * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리. 서버가 한 일은 by null · via 'server'
  * @param {object} event
@@ -124,7 +128,9 @@ export function makeEvent(state, ctx, { type, ticket = null, data = {}, roles = 
   const base = { at: ctx.at, type, ticket, by: ctx.by ?? null, via: ctx.via, session: ctx.session ?? null };
   if (!human) return { ...base, to: null, wake: 'none', data };
   const { to, for: receivers } = routeOf(state, ctx, receivingRoles(state.config, roles));
-  return { ...base, to, for: receivers, wake: WAKE[type] ?? 'none', data };
+  const wake = WAKE[type] ?? 'none';
+  const held = (to === 'llm' || to === 'api') && (wake === 'none' || (state.local?.deliverWake === 'now' && wake !== 'now'));
+  return { ...base, to: held ? null : to, for: receivers, wake, data };
 }
 
 // 역할 몫: 받을 역할(for)에 roles 가운데 하나가 있고 그 역할이 받은 데(received) 다음이며, 기본 방식(llm · api)으로 보내지 않은 사람의 일

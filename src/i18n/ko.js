@@ -79,8 +79,8 @@ export default {
     'cli.turnBroken': 'openticket file: 깨진 파일 {n}개({paths}) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor',
     'event.fromFile': 'openticket file: 이 가운데 파일에 있던 기록 {n}건({seqs}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님',
     // 훅 글의 규칙 줄: 정해진 글만(칸 이름 같은 보드의 글은 지금 줄에만). 올리는 곳은 사람 확인 칸이 있으면 그 칸, 없으면 끝남 칸
-    'hook.ruleReview': '규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 사람 확인 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음',
-    'hook.ruleDone': '규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 끝남 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음',
+    'hook.ruleReview': '규칙: 시킨 일이면 티켓에 이음(list → 없으면 new → 진행 남김 → 근거 채워 사람 확인 칸으로 올림). 물음 · 잡담은 그대로',
+    'hook.ruleDone': '규칙: 시킨 일이면 티켓에 이음(list → 없으면 new → 진행 남김 → 근거 채워 끝남 칸으로 올림). 물음 · 잡담은 그대로',
     'hook.fromFile': '파일에 있던 글 {n}건(전하지 않음)',
     'people.fromFile': '파일에 있던 글 {n}건',
     // 역할 줄 · 훅 글의 역할 정의 · 하는 일: 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아니면 그 역할마다 이 한 줄(빠진 칸만 말함: 둘 다 · 역할 정의만 · 하는 일만).
@@ -97,6 +97,8 @@ export default {
     'event.keptAbout': '하는 일 다시 저장 {who}',
     'event.keptHarness': '역할 정의 다시 저장 {who}',
     'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
+    // 서버가 뜰 때 · 서버 없이 쓰는 명령: run/ 을 git 이 따라가 듣는 대화 목록을 믿지 않음
+    'cli.runTracked': 'openticket: git 이 따라가는 run/ 이라(pull 로 예전 파일이 되돌아올 수 있음) 듣는 대화 목록을 믿지 않고 빈 것으로 읽음. git rm -r --cached 로 빼고 .gitignore 에 run/ 줄을 두세요 · 자세히: openticket doctor',
     // init 과 점검: 프로젝트의 .claude/ 에 이미 있는 항목이 이 도구가 까는 것과 다름(고치지 않음), 보드 폴더의 .gitignore
     'init.skillDiffers': '스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): {path} · {what}',
     'init.previewDiffers': '미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): {path} · {what}',
@@ -380,6 +382,7 @@ export default {
     'err.http.via': 'X-Openticket-Via는 {vias} 가운데 하나',
     'err.http.session': 'X-Openticket-Session 에 받는 곳의 이름(llm · api)은 못 씀: {session}',
     'err.http.as': '세션 번호는 있는데 참여자를 모름: --as를 붙여 주세요',
+    'err.http.asUnknown': '세션 번호를 믿을 수 없거나(꼴이 틀림) 보내기 명령 아래(OPENTICKET_DELIVERY=1)에서 친 명령이라 참여자를 모름: --as를 붙여 주세요(사람이면 --as me)',
     'err.http.spec': '보드 폴더가 이 서버보다 새 판({spec})이라 읽기만 됨',
     'err.http.state': 'state는 waiting이나 done',
     'err.http.seq': '본 차례 번호 seq는 정수',
@@ -401,6 +404,8 @@ export default {
     'err.wait.since': 'since는 차례 번호',
     // 보내기(config.local.json 의 llm · api): 뜰 때의 알림 줄, 보내지 못한 까닭(기록에 남음)과 그 줄
     'config.deliveryUsed': 'openticket: config.local.json 의 보내기를 씀({used})',
+    'config.deliverWakeNow': '바로 깨우는 일(댓글 · 고르기 · 승인 · 반려)만 보냄(deliverWake now)',
+    'config.deliverWakeOdd': 'deliverWake 는 all · now 가운데 하나라 {value} 는 all 로 읽음',
     'config.deliveryBlocked': 'openticket: config.local.json 의 보내기({target})는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1',
     'event.delivery.noCommand': 'llmCommand가 비어 있음',
     'event.delivery.noUrl': 'apiUrl이 비어 있음',
@@ -413,6 +418,7 @@ export default {
     'err.cli.noBoard': '보드 폴더를 못 찾음: openticket init 으로 만들거나 --board 를 붙여 주세요',
     'err.cli.unreachable': '서버에 닿지 않음: openticket serve 로 띄워 주세요',
     'err.cli.as': '세션 번호는 있는데 참여자를 모름: --as 를 붙여 주세요',
+    'err.cli.asUnknown': '세션 번호를 믿을 수 없거나(꼴이 틀림) 보내기 명령 아래(OPENTICKET_DELIVERY=1)에서 친 명령이라 참여자를 모름: --as 를 붙여 주세요(사람이면 --as me)',
     'err.cli.spec': '보드 폴더가 이 도구보다 새 판({spec})이라 읽기만 됨',
     'err.cli.waitDown': '서버가 꺼져 있음: openticket serve 로 띄운 뒤 다시 걸어 주세요',
     'err.cli.waitCut': '기다리기가 끊김: 서버가 꺼졌거나 이 세션이 다시 걸었음',

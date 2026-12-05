@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { deliveryGate } from '../src/server/deliver.js';
 import { startServer } from '../src/server/server.js';
 import { DEFAULT_LOCAL } from '../src/store/board.js';
-import { sampleBoard } from './helpers.js';
+import { sampleBoard, writeListeners } from './helpers.js';
 
 // 받는 곳의 llm · api 방식(규격 Ⅳ-1 의 defaultMode, Ⅴ-3 의 3번). 가짜 명령과 이 컴퓨터 안의 가짜 주소로. 서버는 보내기를 허락하고 띄움
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -174,7 +174,7 @@ test('허락 없이 띄운 서버: 기본 대화 · 듣는 대화의 번호가 l
   await writeFile(join(other.dir, 'config.local.json'), JSON.stringify({
     ...DEFAULT_LOCAL, defaultSession: 'llm', llmCommand: `"${process.execPath}" "${fake}" "${ran}"`, apiUrl: `http://127.0.0.1:${fakeApi.address().port}/inbox`,
   }));
-  await writeFile(join(other.dir, 'run', 'listeners.json'), JSON.stringify([{ session: 'api', as: 'plan', mode: 'once', state: 'writing', since: new Date().toISOString() }]));
+  await writeListeners(other.dir, [{ session: 'api', as: 'plan', mode: 'once', state: 'writing', since: new Date().toISOString() }]);
   const lines = [];
   const print = console.error;
   console.error = (...args) => lines.push(args.join(' '));

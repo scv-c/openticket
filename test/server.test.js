@@ -11,7 +11,7 @@ import { encodeWebp } from '../src/core/webp.js';
 import { listenFrom } from '../src/server/http.js';
 import { shellWord, startServer } from '../src/server/server.js';
 import { DEFAULT_CONFIG, DEFAULT_LOCAL, initBoard, loadBoard } from '../src/store/board.js';
-import { appendLocalEvents, pngOf, sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, pngOf, sampleBoard, tempDir, writeListeners } from './helpers.js';
 import { readWebp } from './webp-reader.js';
 
 // 한 바퀴: 사람이 옮기거나 댓글을 달면 → 기록 → 듣는 세션의 기다리기가 줄을 찍고 끝남 → AI 가 고치면 SSE 로 나감
@@ -19,10 +19,10 @@ const { dir } = await sampleBoard();
 await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, wake: { debounceMs: 50 } }));
 // 7일 넘게 안 건 세션은 서버가 뜰 때 듣는 세션 목록에서 빠짐
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
-await writeFile(join(dir, 'run', 'listeners.json'), JSON.stringify([
+await writeListeners(dir, [
   { session: 'S-old', as: 'legal', mode: 'once', state: 'resting', since: daysAgo(8) },
   { session: 'S-recent', as: 'legal', mode: 'once', state: 'resting', since: daysAgo(6) },
-]));
+]);
 const server = await startServer({ dir, port: 0 });
 const base = `http://127.0.0.1:${server.port}`;
 test.after(() => server.close());

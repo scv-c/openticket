@@ -10,6 +10,10 @@ export const commentMark = (key, ticket, comment) => markOf(key, 'comment', `${t
 // 이 run/ 을 이 컴퓨터가 만들었다는 표시(첫 줄), 쓰기 잠금의 표시
 export const ownerMark = (key) => markOf(key, 'owner', '');
 export const lockMark = (key, pid) => markOf(key, 'lock', String(pid));
+// 듣는 대화 목록(run/listeners.json)의 한 줄: 그 목록을 쓴 차례 n 과 표시 칸을 뺀 줄의 JSON 글을 함께 맺음(줄의 mark 칸에 둠).
+// 목록을 쓸 때마다 차례를 올리고 run/origin.jsonl 에 {"listeners": n, "mark": listenersMark} 를 덧붙임: 읽을 때는 그 가운데 가장 큰 차례로 맺은 줄만 믿음
+export const listenerMark = (key, n, listener) => markOf(key, 'listener', `${n}\n${JSON.stringify(listener)}`);
+export const listenersMark = (key, n) => markOf(key, 'listeners', String(n));
 
 // 한 번 본 것은 기억해 둠(같은 판의 기록 · 댓글 객체마다)
 function remembered(origin, object, check) {

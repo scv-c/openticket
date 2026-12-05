@@ -24,7 +24,7 @@ import { parseComments, parseTicket } from '../src/store/ticket-file.js';
 import { loadBoard, writeRun } from '../src/store/board.js';
 import { deliver, deliverAll, deliveryGate } from '../src/server/deliver.js';
 import { COMMAND, startServer } from '../src/server/server.js';
-import { ctx, makePng, pngOf, sampleBoard, tempDir } from './helpers.js';
+import { ctx, makePng, pngOf, sampleBoard, tempDir, writeListeners } from './helpers.js';
 
 // 한국어 출력의 기준 둘째(test/fixtures/ko-messages.txt): 명령 출력의 기준(ko-output)에 없는 글.
 // 오류 글(규칙 · 파일 · 그림 · 서버 · 명령), 서버가 찍는 줄, 깨운 줄의 모든 종류, 훅 글의 여러 꼴, 파일에 있던 글의 줄(openticket file:),
@@ -530,7 +530,7 @@ test('한국어 보드의 오류 글 · 서버 줄 · 깨운 줄 · 훅 글 · �
     ['people', 'about', 'helper', '문서를 맡음', '--as', 'plan'], ['people', 'about', 'helper', '--none', '--as', 'plan'],
     ['people', 'remove', 'helper', '--to', 'plan', '--as', 'plan'],
   ]) await run(app, args);
-  await writeRun(join(app, 'openticket'), 'listeners', [{ session: 'S-h', as: 'helper', mode: 'once', state: 'listening', since: '2026-12-03T11:29:00+09:00' }]);
+  await writeListeners(join(app, 'openticket'), [{ session: 'S-h', as: 'helper', mode: 'once', state: 'listening', since: '2026-12-03T11:29:00+09:00' }]);
   await run(app, ['people', 'add', 'helper', '도우미', '--as', 'plan']);
   await run(app, ['config', '--from', input('narrow.json', { statuses: [{ id: 'todo', name: '할 일', kind: 'todo' }, { id: 'doing', name: '하는 중', kind: 'doing' }, { id: 'done', name: '끝남', kind: 'done' }] })]);
   await runAll(app, [['config'], ['people'], ['events', '--since', '40'], ['draw', 'gantt', '--format', 'text']]);
@@ -583,7 +583,7 @@ test('한국어 보드의 오류 글 · 서버 줄 · 깨운 줄 · 훅 글 · �
     { session: 'S-plan', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:29:00+09:00' },
     { session: 'S-web', as: 'web', mode: 'once', state: 'resting', since: '2026-12-03T09:00:00+09:00' },
   ];
-  await writeRun(hookBoard, 'listeners', listeners);
+  await writeListeners(hookBoard, listeners);
   for (const [pointed, session] of [['2026-12-03T08:00:00+09:00', 'S-plan'], ['2026-11-28T11:30:00+09:00', 'S-web']]) {
     await writeRun(hookBoard, 'pointer', { me: { ticket: 'T-12', at: pointed, via: 'browser' } });
     await run(hooks, ['hook', 'prompt'], { input: JSON.stringify({ session_id: session }) });

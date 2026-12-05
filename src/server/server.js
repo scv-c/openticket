@@ -12,7 +12,7 @@ import { changeConfig, lastChanges, settingsOf } from '../core/config.js';
 import { planDates } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { checkBoard } from '../core/doctor.js';
-import { isCount, isTicketId } from '../core/forms.js';
+import { isCount, isSessionId, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { changePeople, heldLine, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
@@ -21,10 +21,12 @@ import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets, withTooLarge, writeRun,
+  acquireLock, claimRun, commit, listenersFile, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets,
+  withTooLarge, writeListenersFile, writeRun,
 } from '../store/board.js';
+import { distrustTracked } from '../cli/survey.js';
 import { toWebpAside } from './convert.js';
-import { deliverAll, deliveryGate } from './deliver.js';
+import { deliverAll, deliveryGate, forgetResting } from './deliver.js';
 import { SAME_ORIGIN, listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
 
 // 화면 ↔ 서버(규격 Ⅴ-1). 127.0.0.1 에만 뜸. 화면 파일은 이 저장소의 web/
@@ -91,6 +93,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     throw error;
   });
   if (claimed) console.error(claimed);
+  // run/ 을 git 이 따라가면 읽은 듣는 대화 목록을 믿지 않고 빈 것으로 시작함(뜰 때 다시 쓰는 목록도 빈 것이라 그 뒤의 훅 글도 그것을 읽음). 한 줄로 알림
+  const tracked = distrustTracked(state);
+  if (tracked) console.error(tracked);
   // 이 컴퓨터의 화면 · 명령에서 받은 기록만 사람의 글로 전하고 깨움. 파일에 있던 기록은 깨운 줄 끝에 건수 한 줄로만
   const isLocal = (event) => isLocalEvent(state, event);
   const isFromFile = (event) => !isLocalEvent(state, event);
@@ -116,6 +121,11 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const saveRun = (name, data) => {
     runWrites = runWrites.then(() => writeRun(dir, name, data)).catch((error) => console.error(error));
   };
+  // 듣는 대화 목록은 쓸 때마다 차례를 올려 줄마다 이 컴퓨터의 표시를 붙여 씀(읽을 때 마지막 차례의 표시가 맞는 줄만 믿음)
+  const saveListeners = () => {
+    const file = listenersFile(state);
+    runWrites = runWrites.then(() => writeListenersFile(dir, file)).catch((error) => console.error(error));
+  };
 
   // 못 보내고 쌓인 것이 4MB(큰 댓글 몇 개)를 넘은 화면 줄은 읽지 않는 화면이라 끊음. 화면은 Last-Event-ID 로 다시 붙어 빠진 것을 받음
   function broadcast(message, id) {
@@ -133,8 +143,19 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function setListener(session, patch) {
     const old = state.listeners.find((l) => l.session === session);
     state.listeners = [...state.listeners.filter((l) => l !== old && !stale(l)), { session, ...old, ...patch }];
-    saveRun('listeners', state.listeners);
+    saveListeners();
     broadcast({ kind: 'listeners', listeners: listeners() });
+  }
+
+  // 쓰기로 안 대화(규격 Ⅳ-5): 이 컴퓨터의 명령으로 쓴 대화가 빼지 않은 AI 역할이면 듣는 대화 목록에 쉬는 중으로 적음(mode 없이).
+  // 목록에 없으면 한 줄, 같은 역할로 쉬는 중이면 since 만 지금으로. 듣는 중 · 적는 중이거나 다른 역할로 든 대화는 그대로(받는 곳은 깨어 있는 대화만 봄).
+  // 보내기 봉투가 이 번호로 그 역할의 대화를 이음(deliver.js)
+  function noteWriter(ctx) {
+    const person = personOf(state.config, ctx.by);
+    if (ctx.via !== 'cli' || !isSessionId(ctx.session) || person?.kind !== 'ai' || person.handover) return;
+    const known = state.listeners.find((l) => l.session === ctx.session);
+    if (known && (known.as !== ctx.by || known.state !== 'resting')) return;
+    setListener(ctx.session, known ? { since: now() } : { as: ctx.by, state: 'resting', since: now() });
   }
 
   function point(ctx, ticket) {
@@ -227,8 +248,17 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
   // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함).
   // 역할 몫으로 남긴 사람의 일(to null)은 그 역할을 받는 기다리는 대화를 깨움: 받는 곳을 정한 뒤 기록에 붙기 전에 기다리기를 건 대화(그 뒤에 건 대화는 걸 때 받음)
+  // 실패한 봉투로 넘긴 대화(llm 은 첫 받을 역할의 것, api 는 실은 것 모두)의 쉬는 줄을 목록에서 뺌(deliver.js 의 forgetResting): 다음 봉투부터 그 번호를 안 실음
+  function forget(sessions) {
+    const kept = forgetResting(state.listeners, sessions);
+    if (kept.length === state.listeners.length) return;
+    state.listeners = kept;
+    saveListeners();
+    broadcast({ kind: 'listeners', listeners: listeners() });
+  }
+
   function publish(events) {
-    deliverAll(state, events, now).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
+    deliverAll(state, events, now, forget).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
     for (const event of events) {
       broadcast({ kind: 'event', event }, event.seq);
       if (event.type === 'board.checked') {
@@ -267,6 +297,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 계속 감시는 찍고 이어 감. --json 은 봉투만이라 안 찍음
   function listen(req, res, ctx, mode, query) {
     if (!ctx.session) fail('bad_request', t('err.wait.session'));
+    // 참여자를 모르면(--as 없이, 이 대화가 듣기를 건 적도 없음) 듣지 않음: 쓰기로만 안 줄의 역할을 지우지 않게
+    needActor(ctx);
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
     if (handover) {
       const [role, to] = [idText(ctx.as), idText(handover)];
@@ -282,7 +314,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     const cursor = startSeq(state.events, ctx.session, state.cursors[ctx.session]?.seq, since);
     const waiter = { session: ctx.session, as: ctx.as, mode, res, cursor, json: query.get('json') === '1', timer: null };
-    const first = !waiter.json && state.listeners.find((l) => l.session === ctx.session)?.as !== ctx.as ? roleLines(ctx.as) : [];
+    // 이 역할로 들은 적이 있나: 쓰기로만 안 줄(mode 없음)은 든 적으로 치지 않음
+    const heardBefore = state.listeners.some((l) => l.session === ctx.session && l.as === ctx.as && l.mode);
+    const first = !waiter.json && !heardBefore ? roleLines(ctx.as) : [];
     res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
     if (first.length && mode === 'once') {
@@ -314,15 +348,20 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     res.on('close', () => streams.delete(res));
   }
 
-  // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름)
+  // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름).
+  // 명령의 번호가 꼴(isSessionId)에 안 맞으면(명령은 못 믿는 번호를 - 로 보냄) 번호 없이, 참여자는 --as 로만(me 로 치지 않음, unknown)
   function context(req) {
     const via = req.headers['x-openticket-via'] || 'browser';
     if (!VIAS.includes(via)) fail('bad_request', t('err.http.via', { vias: VIAS.join(', ') }));
-    const session = req.headers['x-openticket-session'] || null;
-    if (session && !isSession(session)) fail('bad_request', t('err.http.session', { session }));
-    const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'] });
-    return { via, session, as, by: as, at: now() };
+    const given = req.headers['x-openticket-session'] || null;
+    if (given && !isSession(given)) fail('bad_request', t('err.http.session', { session: given }));
+    const unknown = via === 'cli' && given !== null && !isSessionId(given);
+    const session = unknown ? null : given;
+    const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'], unknown });
+    return { via, session, as, by: as, at: now(), unknown };
   }
+  // 참여자를 모르면 쓰기 · 듣기 · 가리키기를 막음. 번호를 못 믿는 명령(꼴이 틀린 번호, 보내기 명령 아래의 번호 없는 명령)이면 그 까닭과 --as me 를 말하는 글
+  const needActor = (ctx) => ctx.as || fail('bad_request', t(ctx.unknown ? 'err.http.asUnknown' : 'err.http.as'));
 
   // 보드 점검(core/doctor.js). check = 마지막 점검 결과(보드 답에 실림): count · problems 는 board.checked 의 data 와 같고,
   // at 은 마지막으로 점검한 때, seq 는 그 결과를 알린 board.checked 의 차례 번호. 처음에는 기록의 마지막 board.checked 라서
@@ -406,9 +445,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
-  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지
+  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지.
+  // 명령으로 쓴 AI 역할의 대화는 쓰기로 안 대화로 적음(noteWriter, 미리 묻기는 빼고)
   async function write(req, res, ctx, id, plan, answer, read = readBody) {
-    if (!ctx.as) fail('bad_request', t('err.http.as'));
+    needActor(ctx);
     if (state.config.spec > SPEC) fail('spec_too_new', t('err.http.spec', { spec: state.config.spec }));
     const body = await read(req);
     checkTextSize(body, state.config.content.maxBytes);
@@ -416,6 +456,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const planned = await plan(body);
       const before = lastSeq();
       const stamped = await commit(state, planned);
+      if (!planned.answer?.dryRun) noteWriter(ctx);
       if (every()) for (const path of pathsOf(planned)) written.add(path);
       if (planned.config) configChanged(true);
       publish(stamped);
@@ -512,7 +553,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     if (route === 'GET /api/pointer') return ok(res, state.pointer);
     if (route === 'PUT /api/pointer') {
-      if (!ctx.as) fail('bad_request', t('err.http.as'));
+      needActor(ctx);
       const { ticket = null } = await readBody(req);
       if (ticket !== null) ticketOf(ticket);
       point(ctx, ticket);
@@ -565,9 +606,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   });
 
-  // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 모두 쉬는 중으로(다시 걸면 깨어 있음). 7일 넘게 안 건 세션은 뺌
-  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
-  saveRun('listeners', state.listeners);
+  // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 듣던 대화는 쉬는 중으로(다시 걸면 깨어 있음). 적는 중이던 대화는 그대로(아직 일하는 중일 수 있어
+  // 보내기 봉투에 안 실림. 10분이 넘으면 보기에는 쉬는 중). 7일 넘게 안 건 세션은 뺌
+  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'listening' ? { ...l, state: 'resting', since: now() } : l));
+  saveListeners();
 
   // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류(알린 깨짐 그대로면 다시 안 알림)
   // 날짜도 같은 셈을 돌림(규격 Ⅵ-1). 물을 사람이 없어 하위 자르기까지 하고, 함께 바뀐 것은 file.changed 의 changes 에
