@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
 import { startServer } from '../src/server/server.js';
 import { writeRun } from '../src/store/board.js';
-import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir } from './helpers.js';
+import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir, writeListeners } from './helpers.js';
 
 // hook prompt: Claude Code 가 사람이 말할 때마다 부르는 명령. 보드가 없으면 조용히, 있으면 규칙과 지금 상태 서너 줄(400자 안), 늘 종료 0
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -32,7 +32,7 @@ test('서버가 꺼져 있어도 파일에서: 규칙 한 줄, 사람이 보는 
   assert.match(lines[1], /^규칙: 시킨 일이면 티켓에 이음\(list → 없으면 new → .*\). 물음 · 잡담은 그대로$/);
   assert.match(lines[2], /^지금: 사람이 보는 티켓 T-12 로그인 화면 기획\(\d+(분|시간|일) 전\) · 진행 중 (T-1[12] plan, ){1}T-1[12] plan · 사람 차례 4건$/);
 
-  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  await writeListeners(dir, [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   assert.match(hook(project, '{"session_id":"S1"}'), /· plan 진행 중 T-1[12], T-1[12] · 사람 차례 4건 · plan 차례 0건\n$/);
   assert.match(hook(project, '{"session_id":"S2"}'), /· 진행 중 T-1[12] plan, T-1[12] plan · 사람 차례 4건\n$/);
 });
@@ -144,7 +144,7 @@ test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참�
   await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, statuses: statusesWith('A\r둘째'), people }));
   const owed = { seq: 1, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, for: ['legal'], wake: 'now', data: { n: 9, text: 'x', intent: 'ask', to: ['legal'] } };
   await appendLocalEvents(dir, [owed]);
-  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan\n둘째', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  await writeListeners(dir, [{ session: 'S1', as: 'plan\n둘째', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   for (const out of [hook(project, '{"session_id":"S1"}'), installed(project, '{"session_id":"S1"}')]) {
     assert.equal(out.trim().split('\n').length, 3, out);
     assert.ok(out.length <= 400 && !out.includes('\r'), out);
@@ -175,7 +175,7 @@ test('듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞�
     const lines = hook(project, '{"session_id":"S1"}').trim().split('\n');
     return lines.length === 4 ? lines[2] : null;
   };
-  await writeRun(dir, 'listeners', [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  await writeListeners(dir, [{ session: 'S1', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   await withNotes({ harness: 'researcher-agent', about: '화면 디자인과 문구' });
   const out = hook(project, '{"session_id":"S1"}');
   assert.deepEqual(out.trim().split('\n').slice(2).map((line) => line.slice(0, 4)), ['역할: ', '지금: ']);
@@ -201,7 +201,7 @@ test('듣는 역할에 역할 정의나 하는 일이 있으면 지금 줄 앞�
   const odd = { id: 'le gal · 역할 정의 /etc/x', name: '법\u202E무\r둘째', kind: 'ai', about: '법무 검토' };
   await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, people: [...config.people, odd] }));
   await appendSavedNotes(dir, [...config.people, odd]);
-  await writeRun(dir, 'listeners', [{ session: 'S1', as: odd.id, mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
+  await writeListeners(dir, [{ session: 'S1', as: odd.id, mode: 'once', state: 'listening', since: '2026-12-03T11:00:00+09:00' }]);
   assert.equal(roleLine(), '역할: 법무 둘째(-) · 하는 일: 법무 검토');
 });
 

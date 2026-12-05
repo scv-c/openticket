@@ -3,9 +3,16 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { eventMark } from '../src/core/origin.js';
-import { initBoard, loadBoard, originKey } from '../src/store/board.js';
+import { eventMark, listenerMark } from '../src/core/origin.js';
+import { initBoard, loadBoard, originKey, writeRun } from '../src/store/board.js';
 import { writeSample } from '../src/cli/sample.js';
+
+// 시험용: 듣는 대화 목록의 줄에 이 컴퓨터의 서버가 쓴 것처럼 표시를 붙임. 표시 없는 줄은 파일만 바뀐 줄(받은 폴더, pull, 손으로 고침)이라 읽을 때 버려짐
+export async function markListeners(dir, listeners) {
+  const key = await originKey(dir);
+  return listeners.map((l) => ({ ...l, mark: listenerMark(key, l) }));
+}
+export const writeListeners = async (dir, listeners) => writeRun(dir, 'listeners', await markListeners(dir, listeners));
 
 // 시험용: 손으로 지은 기록 줄을 이 컴퓨터의 서버 · 명령이 쓴 것처럼 덧붙임(run/origin.jsonl 에 표시도 남김).
 // 파일에 있던 글(받은 폴더, pull)로 다룰 줄은 표시 없이 events.jsonl 에 바로 씀

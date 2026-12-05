@@ -21,7 +21,8 @@ import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets, withTooLarge, writeRun,
+  acquireLock, claimRun, commit, listenersFile, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets,
+  withTooLarge, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -116,6 +117,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const saveRun = (name, data) => {
     runWrites = runWrites.then(() => writeRun(dir, name, data)).catch((error) => console.error(error));
   };
+  // 듣는 대화 목록은 줄마다 이 컴퓨터의 표시를 붙여 씀(읽을 때 표시가 맞는 줄만 믿음)
+  const saveListeners = () => saveRun('listeners', listenersFile(state));
 
   // 못 보내고 쌓인 것이 4MB(큰 댓글 몇 개)를 넘은 화면 줄은 읽지 않는 화면이라 끊음. 화면은 Last-Event-ID 로 다시 붙어 빠진 것을 받음
   function broadcast(message, id) {
@@ -133,7 +136,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function setListener(session, patch) {
     const old = state.listeners.find((l) => l.session === session);
     state.listeners = [...state.listeners.filter((l) => l !== old && !stale(l)), { session, ...old, ...patch }];
-    saveRun('listeners', state.listeners);
+    saveListeners();
     broadcast({ kind: 'listeners', listeners: listeners() });
   }
 
@@ -585,7 +588,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
 
   // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 모두 쉬는 중으로(다시 걸면 깨어 있음). 7일 넘게 안 건 세션은 뺌
   state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
-  saveRun('listeners', state.listeners);
+  saveListeners();
 
   // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류(알린 깨짐 그대로면 다시 안 알림)
   // 날짜도 같은 셈을 돌림(규격 Ⅵ-1). 물을 사람이 없어 하위 자르기까지 하고, 함께 바뀐 것은 file.changed 의 changes 에

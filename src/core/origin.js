@@ -10,6 +10,8 @@ export const commentMark = (key, ticket, comment) => markOf(key, 'comment', `${t
 // 이 run/ 을 이 컴퓨터가 만들었다는 표시(첫 줄), 쓰기 잠금의 표시
 export const ownerMark = (key) => markOf(key, 'owner', '');
 export const lockMark = (key, pid) => markOf(key, 'lock', String(pid));
+// 듣는 대화 목록(run/listeners.json)의 한 줄: 표시 칸을 뺀 줄의 JSON 글로 맺음(줄의 mark 칸에 둠)
+export const listenerMark = (key, listener) => markOf(key, 'listener', JSON.stringify(listener));
 
 // 한 번 본 것은 기억해 둠(같은 판의 기록 · 댓글 객체마다)
 function remembered(origin, object, check) {

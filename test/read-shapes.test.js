@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { listenerState } from '../src/core/events.js';
 import { startServer } from '../src/server/server.js';
 import { loadBoard } from '../src/store/board.js';
-import { sampleBoard } from './helpers.js';
+import { markListeners, sampleBoard } from './helpers.js';
 
 // 파일을 읽을 때의 꼴 검사(규격 Ⅳ): 꼴이 틀린 값 하나 때문에 서버가 안 뜨거나, 보드 답이 500 이 되거나, 사람의 글이 조용히 안 가거나,
 // 명령이 멈추지 않음. 틀린 줄 · 칸 · 파일만 깨진 것(기본값)으로 보고 나머지는 그대로
@@ -105,7 +105,8 @@ test('설정: 틀린 칸(배열이 아닌 levels, 아주 큰 wake.debounceMs, �
 test('run/: 배열이 아닌 듣는 대화 · null 이 든 목록 · 앞날의 적는 중 대화, 아주 큰 받은 데가 있어도 서버는 뜨고 사람의 글이 기다리는 대화에 감', async () => {
   for (const listeners of [{}, [null, 5], [{ session: 'ghost', as: 'plan', mode: 'once', state: 'writing', since: '2099-01-01T00:00:00+09:00' }]]) {
     const { dir } = await sampleBoard();
-    writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify(listeners));
+    // 줄 꼴인 목록은 이 컴퓨터의 서버가 쓴 것처럼 표시를 붙임(표시 없는 줄은 읽을 때 버려짐)
+    writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify(listeners[0]?.session ? await markListeners(dir, listeners) : listeners));
     writeFileSync(join(dir, 'run', 'received.json'), '{"plan":1e308}');
     const { text, board } = await personReaches(dir);
     assert.match(text, /^openticket #1 comment\.added T-12 me@browser :: 나 → 기획자: "사람의 물음"/m, JSON.stringify(listeners));
@@ -114,7 +115,7 @@ test('run/: 배열이 아닌 듣는 대화 · null 이 든 목록 · 앞날의 �
   // since 가 날짜로 읽히지 않는 줄(바꾸다 오류가 나는 객체, 글, 13월)은 그 줄만 버리고 뜸
   const { dir } = await sampleBoard();
   const odd = [{ toString: 1, valueOf: 1 }, 'x', '2026-13-45T00:00:00+09:00', 5].map((since, i) => ({ session: `S-${i}`, as: 'plan', mode: 'once', state: 'resting', since }));
-  writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify([...odd, { session: 'S-ok', as: 'plan', mode: 'once', state: 'resting', since: '2026-12-03T10:00:00+09:00' }]));
+  writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify(await markListeners(dir, [...odd, { session: 'S-ok', as: 'plan', mode: 'once', state: 'resting', since: '2026-12-03T10:00:00+09:00' }])));
   const { result: server } = await quiet(() => startServer({ dir, port: 0 }));
   try {
     assert.deepEqual(server.state.listeners.map((l) => l.session), ['S-ok']);

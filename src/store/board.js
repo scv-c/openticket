@@ -6,7 +6,7 @@ import { basename, dirname, join, relative as relativePath, resolve, sep } from 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
 import { isStamp, isTicketId } from '../core/forms.js';
-import { commentMark, eventMark, lockMark, ownerMark } from '../core/origin.js';
+import { commentMark, eventMark, listenerMark, lockMark, ownerMark } from '../core/origin.js';
 import { cleanPeople } from '../core/people.js';
 import { defaultStatuses, firstOf } from '../core/statuses.js';
 import { CONFIG_CHECKS, NOTICE_VALUES } from '../core/tickets.js';
@@ -296,6 +296,8 @@ function readEvents(text) {
 export const readRun = (dir, name, fallback) => readJson(dir, join(dir, 'run', `${name}.json`), fallback);
 export const writeRun = (dir, name, data) => writeAtomic(dir, join(dir, 'run', `${name}.json`), json(data));
 export const removeRun = async (dir, name) => rm(await insideBoard(dir, join(dir, 'run', `${name}.json`)), { force: true });
+// 듣는 대화 목록을 파일에 쓰는 꼴: 줄마다 이 컴퓨터의 표시(origin.js 의 listenerMark)를 mark 칸에. 읽을 때(loadBoard)는 표시가 맞는 줄만 믿음
+export const listenersFile = (state) => state.listeners.map((l) => ({ ...l, mark: listenerMark(state.origin.key, l) }));
 
 /**
  * 보드 설정 읽기: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎). 역할의 하는 일 · 역할 정의 · 색은 꼴에 맞는 값만(틀리면 그 칸만 빼고 읽음).
@@ -375,14 +377,17 @@ export async function loadBoard(dir) {
   for (const [name, fallback] of [['pointer', {}], ['listeners', []], ['cursors', {}], ['read', {}], ['seen', {}], ['received', {}]]) {
     run[name] = await readRun(dir, name, fallback).catch(() => fallback);
   }
-  // 들어온 길: 이 컴퓨터의 run/ 이 아니면(표시가 없거나 맞지 않음) 듣는 대화 · 읽은 데 · 가리키기를 믿지 않고 빈 것으로(새로 시작은 쓰는 쪽이 claimRun 으로)
+  // 들어온 길: 이 컴퓨터의 run/ 이 아니면(표시가 없거나 맞지 않음) 듣는 대화 · 읽은 데 · 가리키기를 믿지 않고 빈 것으로(새로 시작은 쓰는 쪽이 claimRun 으로).
+  // 이 컴퓨터의 run/ 이어도 듣는 대화는 이 컴퓨터의 서버가 쓴 줄(표시가 맞는 줄)만, 표시 칸을 빼고 읽음(파일만 바뀐 줄은 버림)
   const origin = await readOrigin(dir);
+  const tables = runTables(run, events.at(-1)?.seq ?? 0);
   const state = {
     dir, config, configProblems: problems,
     local: isPort(local.port) ? local : { ...local, port: DEFAULT_LOCAL.port },
     tickets: {}, comments: {}, broken: {}, known: new Map(), events, brokenEvents: broken, origin,
-    ...runTables(run, events.at(-1)?.seq ?? 0),
-    ...(!origin.owned && { listeners: [], cursors: table(), pointer: table() }),
+    ...tables,
+    listeners: tables.listeners.flatMap(({ mark, ...l }) => (origin.owned && mark === listenerMark(origin.key, l) ? [l] : [])),
+    ...(!origin.owned && { cursors: table(), pointer: table() }),
   };
   // run/ 이 없으면 만듦. 만들 수 없는 자리(끊긴 링크, 폴더가 아닌 것)면 보드를 읽지 않음(broken_file, 밖에는 아무것도 안 만듦)
   await mkdir(join(dir, 'run'), { recursive: true }).catch(async (error) => {

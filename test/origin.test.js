@@ -11,7 +11,7 @@ import { ownerMark } from '../src/core/origin.js';
 import { fromFileRequest, listRequests } from '../src/core/requests.js';
 import { startServer } from '../src/server/server.js';
 import { birthOf, initBoard, loadBoard, originKey } from '../src/store/board.js';
-import { tempDir } from './helpers.js';
+import { tempDir, writeListeners } from './helpers.js';
 
 // 들어온 길(규격 Ⅳ-5): 이 컴퓨터의 화면 · 명령에서 서버나 명령이 받아 쓴 글만 사람의 말로 전하고 깨움.
 // 파일에 이미 있던 글(받은 폴더, pull 로 들어온 줄, 손으로 고친 것)은 보기에는 그대로 보이고, 깨운 줄 · 내 차례 · 훅 글에는 건수 한 줄로만
@@ -113,7 +113,7 @@ test('받은 폴더(run/ 없이 clone 한 것): 미리 있던 기록 · 댓글�
 test('남의 run/ 이 든 채 복사한 폴더: 그 표시 · 듣는 대화 · 잠금을 믿지 않음(새로 시작하고 알림), 미리 있던 글은 사람의 말로 가지 않음', async () => {
   const mine = await newBoard();
   assert.equal(cli(mine, ['comment', 'T-1', '내 컴퓨터에서 쓴 물음', '--ask', '--to', 'ai']).status, 0);
-  writeFileSync(join(mine, 'run', 'listeners.json'), JSON.stringify([{ session: 'S-old', as: 'ai', mode: 'once', state: 'listening', since: AT }]));
+  await writeListeners(mine, [{ session: 'S-old', as: 'ai', mode: 'once', state: 'listening', since: AT }]);
   // 원래 보드에서는 이 컴퓨터가 쓴 글
   assert.match(cli(mine, ['people']).stdout, /^AI\(ai\) 자리 1 · 듣는 중 · 쌓인 글 1건$/m);
   const copied = join(await tempDir(), 'openticket');

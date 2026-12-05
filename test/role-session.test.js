@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
 import { deliveryGate } from '../src/server/deliver.js';
 import { startServer } from '../src/server/server.js';
-import { DEFAULT_LOCAL, initBoard } from '../src/store/board.js';
-import { tempDir } from './helpers.js';
+import { DEFAULT_LOCAL, initBoard, writeRun } from '../src/store/board.js';
+import { markListeners, tempDir } from './helpers.js';
 
 // 역할의 대화를 잇는 배선(규격 Ⅳ-5 · Ⅴ-3): 명령으로 쓴 AI 역할의 대화를 듣는 대화 목록에 쉬는 중으로 적고,
 // 보내는 JSON 의 roles[].session 과 llm 명령의 환경 변수 OPENTICKET_SESSION 으로 그 번호를 넘김(받는 쪽이 있으면 잇고 없을 때만 새로 엶)
@@ -230,6 +230,40 @@ test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENT
     const hook = async (env) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), ...env }, '{}')).stdout;
     assert.match(await hook({ OPENTICKET_SESSION: 'S-bot' }), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
     assert.doesNotMatch(await hook({ OPENTICKET_SESSION: 'bad session' }), /^역할:/m);
+  } finally {
+    await server.close();
+  }
+});
+
+// 듣는 대화 목록의 줄 표시(규격 Ⅳ-5): 이 컴퓨터의 서버가 쓴 줄(표시가 맞는 줄)만 믿음. since 가 앞날인 줄은 이을 대화로 안 뽑음
+test('듣는 대화 목록은 표시가 맞는 줄만: 파일만 바뀐 줄은 봉투 · --as 없는 쓰기 · 훅 글의 역할 어디에도 안 쓰임. since 가 앞날인 줄은 이을 대화로 안 뽑음', async () => {
+  const dir = await board();
+  const first = await serve(dir, {});
+  try {
+    assert.equal((await first.call('POST', '/api/people', { action: 'about', id: 'ai', about: '화면을 그림' })).ok, true);
+  } finally {
+    await first.server.close();
+  }
+  const ago = (minutes) => localStamp(new Date(Date.now() - minutes * 60_000));
+  const line = (session, since) => ({ session, as: 'ai', mode: 'once', state: 'resting', since });
+  // 이 컴퓨터의 서버가 쓴 줄 둘(하나는 since 가 앞날) + 파일만 바뀐 줄 하나(표시 없음, 가장 늦게 쉼)
+  await writeRun(dir, 'listeners', [...await markListeners(dir, [line('S-real', ago(60)), line('S-future', '2099-01-01T00:00:00+09:00')]), line('S-planted', ago(1))]);
+  const hook = async (session) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), OPENTICKET_SESSION: session }, '{}')).stdout;
+  assert.doesNotMatch(await hook('S-planted'), /^역할:/m);
+  assert.match(await hook('S-real'), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
+  const direct = await run(MAIN, ['comment', 'T-1', '서버 없이', '--note', '--board', dir], { OPENTICKET_SESSION: 'S-planted' });
+  assert.match(direct.stderr, /참여자를 모름.*\(bad_request\)/);
+
+  const { server, call, listeners } = await serve(dir, { defaultMode: 'api', apiUrl });
+  try {
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '번호만', intent: 'note' }, cli('S-planted'))).error?.code, 'bad_request');
+    assert.deepEqual((await listeners()).map((l) => l.session), ['S-real', 'S-future']);
+    const count = received.length;
+    await call('POST', '/api/tickets/T-1/move', { status: 'doing' });
+    assert.equal((await nextSent(count)).roles[0].session, 'S-real');
+    // 서버가 다시 쓴 줄에는 모두 표시
+    const saved = JSON.parse(await readFile(join(dir, 'run', 'listeners.json'), 'utf8'));
+    assert.deepEqual(saved.map((l) => [l.session, typeof l.mark]), [['S-real', 'string'], ['S-future', 'string']]);
   } finally {
     await server.close();
   }

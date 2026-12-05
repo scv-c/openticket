@@ -6,8 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COMMAND } from '../src/server/server.js';
-import { writeRun } from '../src/store/board.js';
-import { pngOf, tempDir } from './helpers.js';
+import { pngOf, tempDir, writeListeners } from './helpers.js';
 
 // 한국어 출력의 기준: 시연 보드 · 새 보드에서 명령마다 표준 출력 · 표준 오류 · 종료 코드를 차례로 모아 test/fixtures/ko-output.txt 와 견줌.
 // 글을 언어 묶음으로 옮겨도 한국어 보드의 출력은 한 글자도 안 바뀌어야 함. 시계는 고정(fixed-clock.js), 임시 폴더 · 이 도구를 부르는 명령 · 포트는
@@ -124,7 +123,7 @@ test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨
 
   // 훅 글: 세션 없이, 그리고 기획자로 듣는 세션에서. 그 뒤 people 의 듣는 중
   await run(app, ['hook', 'prompt'], { input: '{}' });
-  await writeRun(join(app, 'openticket'), 'listeners', [{ session: 'S-plan', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:29:00+09:00' }]);
+  await writeListeners(join(app, 'openticket'), [{ session: 'S-plan', as: 'plan', mode: 'once', state: 'listening', since: '2026-12-03T11:29:00+09:00' }]);
   await run(app, ['hook', 'prompt'], { input: JSON.stringify({ session_id: 'S-plan' }) });
   await run(app, ['people']);
 

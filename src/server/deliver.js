@@ -99,12 +99,14 @@ export function deliveryFailed(state, event, message, at) {
 }
 
 // 그 역할이 이어 갈 대화(규격 Ⅴ-3 의 roles[].session): 그 역할로 쉬는 중인(파일의 state 가 resting) 대화 가운데 가장 늦게 쉰 것
-// (때가 같으면 목록의 뒤 것: 목록은 고친 줄을 끝으로 옮김), 없으면 그 역할을 맡은 역할의 같은 것. 꼴이 틀린 번호 · 7일 넘게 쉰 대화는 뺌
-// (적는 중으로 10분이 넘은 대화는 파일의 state 가 writing 이라 안 듦). 받은 보드의 run/ 은 읽을 때 듣는 대화 목록을 비워(들어온 길) 남의 대화 번호가 실리지 않음
+// (때가 같으면 목록의 뒤 것: 목록은 고친 줄을 끝으로 옮김), 없으면 그 역할을 맡은 역할의 같은 것. 꼴이 틀린 번호 · 7일 넘게 쉰 대화 · since 가 앞날인 줄은 뺌
+// (적는 중으로 10분이 넘은 대화는 파일의 state 가 writing 이라 안 듦). 목록은 읽을 때 이 컴퓨터의 서버가 쓴 줄만 남아(받은 보드의 run/ 은 비움, 들어온 길)
+// 남이 고른 번호가 실리지 않음
 const WEEK = 7 * 86_400_000;
 function sessionOf(state, role, at) {
+  const age = (l) => Date.parse(at) - Date.parse(l.since);
   const resting = (id) => (state.listeners ?? [])
-    .filter((l) => l.as === id && l.state === 'resting' && isSessionId(l.session) && !(Date.parse(at) - Date.parse(l.since) > WEEK))
+    .filter((l) => l.as === id && l.state === 'resting' && isSessionId(l.session) && age(l) >= 0 && age(l) <= WEEK)
     .reduce((best, l) => (!best || Date.parse(l.since) >= Date.parse(best.since) ? l : best), null)?.session;
   const host = hostOf(state.config, role);
   return resting(role) ?? (host ? resting(host) : undefined);

@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
 import { startServer } from '../src/server/server.js';
-import { DEFAULT_CONFIG, initBoard, writeRun } from '../src/store/board.js';
-import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir } from './helpers.js';
+import { DEFAULT_CONFIG, initBoard } from '../src/store/board.js';
+import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir, writeListeners } from './helpers.js';
 
 // 역할 연결(규격 Ⅳ-4 의 받을 역할, Ⅴ-3 의 받기): 새 보드는 나 + AI. 역할을 더하면 그 역할 앞의 사람 글은 그 역할 몫으로 남았다가
 // 그 역할로 듣기를 거는 대화(새 대화여도)가 곧바로 받고, 다음 글부터는 그 대화만 받음. 다른 역할의 대화는 안 받음
@@ -419,7 +419,7 @@ test('명령 people --json 의 talk: 빼지 않은 AI 역할마다 대화 상태
     ['add', 'qa', '검수', '--host', 'ai'], ['add', 'old', '옛 역할'], ['remove', 'old', '--to', 'ai']]) cli(project, 'people', ...args, '--as', 'ai');
   const ago = (minutes) => localStamp(new Date(Date.now() - minutes * 60_000));
   // 적는 중으로 10분이 넘으면 쉬는 중(작가). 검수는 맡겼어도 자기 대화가 깨어 있어 자기 것
-  await writeRun(board, 'listeners', [
+  await writeListeners(board, [
     { session: 'S-ai', as: 'ai', mode: 'once', state: 'listening', since: ago(1) },
     { session: 'S-w', as: 'writer', mode: 'once', state: 'writing', since: ago(20) },
     { session: 'S-e', as: 'editor', mode: 'once', state: 'writing', since: ago(1) },
