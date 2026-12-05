@@ -588,8 +588,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
   });
 
-  // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 모두 쉬는 중으로(다시 걸면 깨어 있음). 7일 넘게 안 건 세션은 뺌
-  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
+  // 지난번에 떠 있던 서버의 기다리기는 끊겼음: 듣던 대화는 쉬는 중으로(다시 걸면 깨어 있음). 적는 중이던 대화는 그대로(아직 일하는 중일 수 있어
+  // 보내기 봉투에 안 실림. 10분이 넘으면 보기에는 쉬는 중). 7일 넘게 안 건 세션은 뺌
+  state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'listening' ? { ...l, state: 'resting', since: now() } : l));
   saveListeners();
 
   // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류(알린 깨짐 그대로면 다시 안 알림)

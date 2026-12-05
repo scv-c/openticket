@@ -10,7 +10,7 @@ import { localStamp } from '../src/core/time.js';
 import { deliveryGate } from '../src/server/deliver.js';
 import { startServer } from '../src/server/server.js';
 import { DEFAULT_LOCAL, initBoard, writeRun } from '../src/store/board.js';
-import { markListeners, tempDir } from './helpers.js';
+import { markListeners, tempDir, writeListeners } from './helpers.js';
 
 // 역할의 대화를 잇는 배선(규격 Ⅳ-5 · Ⅴ-3): 명령으로 쓴 AI 역할의 대화를 듣는 대화 목록에 쉬는 중으로 적고,
 // 보내는 JSON 의 roles[].session 과 llm 명령의 환경 변수 OPENTICKET_SESSION 으로 그 번호를 넘김(받는 쪽이 있으면 잇고 없을 때만 새로 엶)
@@ -231,6 +231,25 @@ test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENT
     const hook = async (env) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), ...env }, '{}')).stdout;
     assert.match(await hook({ OPENTICKET_SESSION: 'S-bot' }), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
     assert.doesNotMatch(await hook({ OPENTICKET_SESSION: 'bad session' }), /^역할:/m);
+  } finally {
+    await server.close();
+  }
+});
+
+// 서버가 뜰 때(규격 Ⅳ-5): 지난 서버에서 듣던 대화만 쉬는 중으로. 적는 중이던 대화는 그대로라 10분이 넘어도 봉투에 안 실림(아직 일하는 중일 수 있음)
+test('서버를 다시 띄워도 적는 중이던 대화는 적는 중 그대로라 봉투에 안 실림. 듣던 대화는 쉬는 중으로 실림', async () => {
+  const dir = await board();
+  const ago = (minutes) => localStamp(new Date(Date.now() - minutes * 60_000));
+  await writeListeners(dir, [
+    { session: 'S-heard', as: 'ai', mode: 'watch', state: 'listening', since: ago(30) },
+    { session: 'S-busy', as: 'ai', mode: 'once', state: 'writing', since: ago(11) },
+  ]);
+  const { server, call } = await serve(dir, { defaultMode: 'api', apiUrl });
+  try {
+    assert.deepEqual(server.state.listeners.map((l) => [l.session, l.state]), [['S-heard', 'resting'], ['S-busy', 'writing']]);
+    const count = received.length;
+    await call('POST', '/api/tickets/T-1/move', { status: 'doing' });
+    assert.equal((await nextSent(count)).roles[0].session, 'S-heard');
   } finally {
     await server.close();
   }
