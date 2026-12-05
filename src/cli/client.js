@@ -127,7 +127,7 @@ export async function write(flags, method, path, body, plan, answer) {
     const result = await plan(state, { via: 'cli', session: session(), as, by: as, at: localStamp(new Date()) });
     const stamped = await commit(state, result);
     // 서버가 없을 때도 llm · api 앞의 것은 보냄(사람이 터미널에서 친 것). 끝날 때까지 기다리고 실패는 기록에,
-    // 실패한 봉투에 실은 대화의 쉬는 줄은 목록 파일에서 뺌(서버와 같음)
+    // 실패한 봉투로 넘긴 대화의 쉬는 줄은 목록 파일에서 뺌(서버와 같음)
     const before = state.listeners.length;
     const failed = await deliverAll(state, stamped, () => localStamp(new Date()), (sessions) => (state.listeners = forgetResting(state.listeners, sessions)));
     if (failed.length) await commit(state, { events: failed });

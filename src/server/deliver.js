@@ -127,7 +127,7 @@ const rolesOf = (state, event, at) => (event.for ?? []).map((id) => {
  * @param {object} state 보드 한 판(local · config 를 읽음)
  * @param {object[]} stamped commit 이 돌려준 봉투
  * @param {() => string} at 지금 시각을 주는 함수(보내기가 끝난 때의 시각을 실으려고 값이 아니라 함수)
- * @param {(sessions: string[]) => void} [forget] 실패한 봉투에 실은 대화 번호들을 받음: 부르는 쪽이 듣는 대화 목록에서 그 쉬는 줄을 빼
+ * @param {(sessions: string[]) => void} [forget] 실패한 봉투로 넘긴 대화 번호들(llm 은 첫 받을 역할의 것, api 는 실은 것 모두)을 받음: 부르는 쪽이 듣는 대화 목록에서 그 쉬는 줄을 빼
  *   다음 봉투부터 안 실음(forgetResting. 그 대화가 사라졌으면 받는 쪽이 새 대화를 엶)
  * @returns {Promise<object[]>} seq 없는 delivery.failed 봉투들. 부르는 쪽이 commit 으로 기록에 붙임
  */
@@ -136,13 +136,14 @@ export async function deliverAll(state, stamped, at, forget = () => {}) {
   const messages = await Promise.all(sent.map((envelope) => deliver(state.local, envelope)));
   return sent.flatMap((envelope, i) => {
     if (!messages[i]) return [];
-    const sessions = envelope.roles.flatMap((role) => (role.session ? [role.session] : []));
+    // 뺄 번호: llm 은 명령에 넘긴 첫 받을 역할의 번호(OPENTICKET_SESSION)만, api 는 봉투에 실어 보낸 번호 모두
+    const sessions = (envelope.to === 'llm' ? envelope.roles.slice(0, 1) : envelope.roles).flatMap((role) => (role.session ? [role.session] : []));
     if (sessions.length) forget(sessions);
     console.error(printText(t('event.delivery.failedLine', { to: envelope.to, seq: envelope.seq, message: lineText(messages[i], 200) })));
     return [deliveryFailed(state, envelope, messages[i], at())];
   });
 }
 
-// 듣는 대화 목록에서 그 번호들의 쉬는 줄을 뺀 것(실패한 봉투에 실은 대화). 듣는 중 · 적는 중이면 그 사이에 다시 깬 대화라 둠.
+// 듣는 대화 목록에서 그 번호들의 쉬는 줄을 뺀 것(실패한 봉투로 넘긴 대화, deliverAll). 듣는 중 · 적는 중이면 그 사이에 다시 깬 대화라 둠.
 // 그 대화가 다시 쓰거나 들으면 줄이 다시 생김
 export const forgetResting = (listeners, sessions) => listeners.filter((l) => !(l.state === 'resting' && sessions.includes(l.session)));

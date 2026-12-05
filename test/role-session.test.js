@@ -289,6 +289,38 @@ test('대화 번호를 실은 봉투가 실패하면 그 번호는 다음 봉투
   assert.deepEqual(JSON.parse(await readFile(join(dir, 'run', 'listeners.json'), 'utf8')), []);
 });
 
+// 실패한 보내기에서 빼는 번호(규격 Ⅴ-3): llm 은 명령에 넘긴 첫 받을 역할의 번호(OPENTICKET_SESSION)만, api 는 봉투에 실은 번호 모두
+test('받을 역할이 둘인 봉투의 보내기가 실패하면: llm 은 명령에 넘긴 첫 역할의 번호만 빼고(둘째 역할의 쉬는 줄은 남음), api 는 실은 번호를 모두 뺌', async () => {
+  const dir = await board();
+  const { server, call, listeners } = await serve(dir, { defaultMode: 'llm', llmCommand: `"${process.execPath}" -e "process.exit(3)"` });
+  const failures = async () => (await call('GET', '/api/events')).data.filter((e) => e.type === 'delivery.failed').length;
+  const resting = async () => (await listeners()).map((l) => l.session).toSorted();
+  const ask = async (text) => assert.equal((await call('POST', '/api/tickets/T-1/comments', { text, intent: 'ask', to: ['ai', 'design'] })).ok, true);
+  const write = async () => {
+    for (const [session, as] of [['S-ai', 'ai'], ['S-design', 'design']]) {
+      assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: session, intent: 'note' }, cli(session, as))).ok, true);
+    }
+  };
+  try {
+    assert.equal((await call('POST', '/api/people', { action: 'add', id: 'design', name: '디자인' })).ok, true);
+    await write();
+    assert.deepEqual(await resting(), ['S-ai', 'S-design']);
+    await ask('둘에게 물음');
+    await until(async () => (await failures()) === 1);
+    assert.deepEqual(await resting(), ['S-design']);
+    // api: 봉투에 실은 번호 모두가 그 주소로 나가 모두 뺌
+    Object.assign(server.state.local, { defaultMode: 'api', apiUrl: apiUrl.replace('/inbox', '/broken') });
+    await write();
+    const count = received.length;
+    await ask('다시 둘에게');
+    assert.deepEqual((await nextSent(count)).roles.map((r) => r.session), ['S-ai', 'S-design']);
+    await until(async () => (await failures()) === 2);
+    assert.deepEqual(await resting(), []);
+  } finally {
+    await server.close();
+  }
+});
+
 // 쓰기로만 안 대화(mode 없는 줄, 규격 Ⅳ-5)는 보내기의 재료로만: 참여자 · 훅 글의 역할은 듣기를 건 대화에만
 test('쓰기로만 안 대화는 보내기의 재료로만: --as 없이 쓰거나 기다리면 bad_request, 훅 글에 역할 줄 없음. 듣기를 건 뒤로는 그 역할로', async () => {
   const dir = await board();
