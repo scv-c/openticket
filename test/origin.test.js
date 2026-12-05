@@ -156,6 +156,20 @@ test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞
   assert.equal((await loadBoard(dir)).origin.owned, true);
 });
 
+// 리눅스는 파일 시각이 거칠어 막 만들거나 복사한 보드 폴더의 만든 때와 바뀐 때가 같기 쉽고, 그때는 열쇠에 0 을 씀(birthOf). 그 뒤 보드 폴더 안이 바뀌면
+// 열쇠가 달라져 서버가 쓴 run/ 이 다음 명령 · 훅 글에는 남의 것으로 읽힘(듣는 대화가 비어 훅 글에 역할 줄이 없음). 맥 · 윈도는 열쇠가 안 바뀌어,
+// 리눅스에서 열쇠를 바꾸는 그 값(보드 폴더의 바뀐 때)을 바로 봄
+test('서버를 띄우고 닫는 사이에 보드 폴더 안은 그대로(폴더의 바뀐 때가 안 움직임): 리눅스에서 열쇠가 달라지지 않게', async () => {
+  const dir = await newBoard();
+  const times = () => {
+    const stats = statSync(dir, { bigint: true });
+    return [stats.mtimeNs, stats.ctimeNs];
+  };
+  const before = times();
+  await serving(dir, async () => {});
+  assert.deepEqual(times(), before);
+});
+
 test('이 컴퓨터의 화면 · 명령으로 쓴 글은 전과 같이 깨움: 서버 없이 친 명령의 글, AI 가 안 듣는 동안 쌓인 글은 서버를 다시 띄운 뒤에도 감', async () => {
   const dir = await newBoard();
   // 서버 없이 친 명령(사람이 터미널에서)
