@@ -7,7 +7,7 @@ import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, 
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
 import { isLocalEvent } from '../core/origin.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
-import { changeConfig, settingsOf } from '../core/config.js';
+import { changeConfig, lastChanges, settingsOf } from '../core/config.js';
 import { planDates } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { checkBoard } from '../core/doctor.js';
@@ -449,8 +449,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       }
       return ok(res, {});
     }
-    // 설정 쪽이 읽는 설정(기본값을 채운 것, config.local.json 의 것은 없음). 바꾸기의 dryRun 은 쓰지 않고 답만(한도를 줄이면 넘는 파일 수)
-    if (route === 'GET /api/config') return ok(res, settingsOf(state.config));
+    // 설정 쪽이 읽는 설정(기본값을 채운 것, config.local.json 의 것은 없음)과 묶음마다 마지막으로 바꾼 기록(lastChange).
+    // 바꾸기의 dryRun 은 쓰지 않고 답만(한도를 줄이면 넘는 파일 수)
+    if (route === 'GET /api/config') return ok(res, { ...settingsOf(state.config), lastChange: lastChanges(state) });
     if (route === 'PATCH /api/config') return write(req, res, ctx, null, (body) => withTooLarge(state, changeConfig(state, body, ctx)), (r) => r.answer);
     // 참여자 바꾸기(명령 people): {action: add · rename · host · remove, id, name?, host?, to?}
     if (route === 'POST /api/people') return write(req, res, ctx, null, (body) => changePeople(state, body, ctx), (r) => r.answer);

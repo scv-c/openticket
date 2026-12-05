@@ -183,7 +183,7 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
   try {
     const { ok, data } = await api('GET', '/api/config');
     assert.equal(ok, true);
-    assert.deepEqual(Object.keys(data), ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content']);
+    assert.deepEqual(Object.keys(data), ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content', 'lastChange']);
     assert.deepEqual([data.spec, data.lang, data.wake, data.check, data.content, data.notices.rejectReason], [1, 'ko', { debounceMs: 3000 }, { everyEdits: 10 }, { maxBytes: 1048576 }, 'ask']);
     const cross = await api('GET', '/api/config', undefined, { origin: 'http://evil.example' });
     assert.deepEqual([cross.status, cross.error.code], [400, 'bad_request']);
@@ -195,6 +195,34 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
     // 언어는 글 그대로만(목록의 값이 든 배열도 거절)
     const listed = await api('PATCH', '/api/config', { lang: ['en'] });
     assert.deepEqual([listed.status, listed.error.details.reason, (await api('GET', '/api/config')).data.lang], [400, 'lang_unknown', 'ko']);
+  } finally {
+    await server.close();
+  }
+});
+
+test('GET /api/config 의 lastChange: 설정 묶음마다 마지막으로 바꾼 기록 {by, at, seq}. AI 역할이 명령으로 바꾼 것도 그 역할로, 파일에 있던 기록이면 origin: file', async () => {
+  const { dir } = await sampleBoard();
+  // 파일에 있던 기록(이 컴퓨터의 표시 없이 덧붙인 줄): 언어를 바꿨다는 config.changed
+  const lines = (await readFile(join(dir, 'events.jsonl'), 'utf8')).split('\n').filter(Boolean);
+  const seq = (lines.length ? JSON.parse(lines.at(-1)).seq : 0) + 1;
+  const at = '2026-12-01T09:00:00+09:00';
+  await writeFile(join(dir, 'events.jsonl'), [...lines, JSON.stringify({ seq, at, type: 'config.changed', ticket: null, by: 'plan', via: 'cli', session: null, to: null, wake: 'none', data: { lang: ['ko', 'ko'] } }), ''].join('\n'));
+  const { server, api } = await serve(dir);
+  try {
+    assert.deepEqual((await api('GET', '/api/config')).data.lastChange, { lang: { by: 'plan', at, seq, origin: 'file' } });
+    const ai = { 'x-openticket-via': 'cli', 'x-openticket-as': 'plan' };
+    assert.equal((await api('PATCH', '/api/config', { notices: { rejectReason: 'off' }, check: { everyEdits: 5 } }, ai)).ok, true);
+    assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 }, notices: { cascadeDates: 'off' } })).ok, true);
+    assert.equal((await api('POST', '/api/people', { action: 'about', id: 'plan', about: '기획을 맡음' }, ai)).ok, true);
+    const events = (await api('GET', '/api/events')).data.filter((e) => e.type === 'config.changed');
+    const [byAi, byMe, people] = events.slice(-3).map((e) => ({ by: e.by, at: e.at, seq: e.seq }));
+    assert.deepEqual([byAi.by, byMe.by, people.by], ['plan', 'me', 'plan']);
+    assert.deepEqual((await api('GET', '/api/config')).data.lastChange, {
+      lang: { by: 'plan', at, seq, origin: 'file' }, notices: byMe, check: byAi, wake: byMe, people,
+    });
+    // 바꾼 것이 없는 쓰기(같은 값)는 기록이 없어 그대로
+    assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 } }, ai)).ok, true);
+    assert.deepEqual((await api('GET', '/api/config')).data.lastChange.wake, byMe);
   } finally {
     await server.close();
   }
