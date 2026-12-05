@@ -26,17 +26,30 @@ export const FIGURES = {
   settings: [{ html: 'settings' }],
 };
 
-/* 틀의 글. 복사 단추의 글은 제품 화면(web/i18n 의 ui.copy · ui.copied)과 같음 */
+/* 사이트 주소(GitHub Pages). canonical · hreflang · og · 사이트 지도의 절대 주소와 404 쪽의 뿌리 주소(/openticket/)는 모두 여기서 만듦 */
+export const SITE_URL = 'https://scv-c.github.io/openticket/';
+
+/* 링크를 나눌 때 보이는 공유 그림(1200×630 PNG, 밝은 바탕): 마크와 이름, 한 줄 소개, 시연 보드의 칸 둘.
+   scripts/site-figures.js 가 찍음. 한 줄 소개는 설명서 맨 위 줄과 같은 글자 */
+export const SHARE_IMAGE = 'assets/img/share.png';
+export const TAGLINE = 'Open ticket, Manage projects with AI!';
+
+/* 틀의 글. 복사 단추의 글은 제품 화면(web/i18n 의 ui.copy · ui.copied)과 같음.
+   locale 은 og:locale, shareAlt 는 공유 그림의 설명, notFound 는 404 쪽의 한 줄 */
 export const UI = {
   en: {
     name: 'English', docs: 'Docs', home: 'Home', toc: 'Contents', onPage: 'On this page', pages: 'Pages',
     prev: 'Previous', next: 'Next', skip: 'Skip to content', copy: 'Copy', copied: 'Copied', figure: 'Figure', language: 'Language',
     groups: { start: 'Start', use: 'Use it', connect: 'Connect and change', help: 'Help', reference: 'Reference' },
+    locale: 'en_US', shareAlt: `Open ticket mark and the line "${TAGLINE}" beside cards on a sample board`,
+    notFound: "There's no page at this address.",
   },
   ko: {
     name: '한국어', docs: '안내서', home: '첫 쪽', toc: '차례', onPage: '이 쪽에서', pages: '쪽',
     prev: '이전', next: '다음', skip: '본문으로 건너뛰기', copy: '복사', copied: '복사했어요', figure: '그림', language: '언어',
     groups: { start: '시작', use: '쓰기', connect: '붙이기 · 바꾸기', help: '도움', reference: '찾아보기' },
+    locale: 'ko_KR', shareAlt: `Open ticket 마크와 한 줄 소개(${TAGLINE}), 시연 보드의 카드`,
+    notFound: '이 주소에는 쪽이 없어요.',
   },
 };
 

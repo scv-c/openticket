@@ -3,6 +3,8 @@
      글자는 모두 이스케이프하고 이 요소와 줄 안의 표시 넷(`코드`, [글](쪽.md), **굵게**, <http…>)만 바꿈. 그 밖의 꼴(점 목록, ####)은 멈춤
    - 주소: 영어가 맨 위(index.html, <쪽>.html), 한국어는 ko/. 링크는 모두 상대 경로라 저장소 이름 아래(…/openticket/)에서도 열림.
      한 언어에 아직 없는 쪽은 그 언어의 차례에서 빠지고, 그 쪽으로 가는 링크는 다른 언어의 같은 쪽으로 감
+   - 검색 · 공유: 쪽마다 머리에 canonical, 언어마다의 같은 쪽(hreflang, x-default 는 맨 위 언어), og · twitter 태그. 이 절대 주소는 사이트 주소(SITE_URL)에서.
+     사이트 뿌리에 sitemap.xml(쪽마다 언어의 짝, 날짜 없음)과 404.html(사이트 뿌리 /openticket/ 에서 시작하는 주소, noindex)
    - 틀: 첫 쪽은 편집 구도(큰 제목 · 넓고 좁은 단 · 제품 화면 한 장 · 쪽 목록), 나머지는 차례(묶음마다 접고 펼침) · 본문 · 이 쪽에서.
      번호 붙은 소제목(## 1. …)은 번호 붙은 세로 줄의 단계로, 그 단계의 그림은 옆 단에 붙어 따라옴
    - 글꼴 · 제품 화면 스타일(web/style.css) · 마크는 web/ 에서 가져다 씀(저장소에 두 벌 두지 않음). 바깥으로 가는 요청 없음
@@ -12,7 +14,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COPYRIGHT, FIGURES, GROUPS, LANGS, REPO, UI } from '../site/pages.js';
+import { COPYRIGHT, FIGURES, GROUPS, LANGS, REPO, SHARE_IMAGE, SITE_URL, UI } from '../site/pages.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SITE = join(ROOT, 'site');
@@ -30,6 +32,18 @@ export const plainText = text => text
 
 /** 소제목의 닻 이름: 표시를 걷고 소문자, 글자 · 숫자 · 빈칸 · - 만 남겨 빈칸을 - 로 */
 export const slugOf = text => plainText(text).toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
+
+/**
+ * 쪽 설명(description · og:description): 표시를 걷고 빈칸을 하나로. max 자를 넘으면 그 안의 마지막 낱말 끝에서 자르고 … 를 붙임(… 까지 max 자 안)
+ * @param {string} text 글(쪽의 첫 문단)
+ * @param {number} [max]
+ */
+export function descriptionOf(text, max = 160) {
+  const flat = plainText(text).replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.lastIndexOf(' ', max - 1);
+  return `${flat.slice(0, cut > 0 ? cut : max - 1).replace(/[\s,;:·]+$/, '')}…`;
+}
 
 /* ── 글 읽기: 마크다운 → 덩어리 목록 ─────────────────────────────── */
 
@@ -155,6 +169,16 @@ const dirOf = lang => (lang === LANGS[0] ? '' : `${lang}/`);
 const rootOf = lang => (lang === LANGS[0] ? '' : '../');
 const hrefTo = (from, to, page) => (from === to ? fileOf(page) : `${rootOf(from)}${dirOf(to)}${fileOf(page)}`);
 
+/* 절대 주소(canonical · og:url · hreflang · 사이트 지도): 사이트 주소 + 언어 폴더 + 쪽 파일. 첫 쪽은 폴더 주소(…/openticket/, …/openticket/ko/) */
+const urlOf = (lang, page) => `${SITE_URL}${dirOf(lang)}${page === 'index' ? '' : fileOf(page)}`;
+
+/* 같은 쪽의 언어마다의 절대 주소와 x-default(맨 위 언어의 쪽). 머리의 hreflang 과 사이트 지도가 같이 씀 */
+function alternatesOf(page, has) {
+  const list = LANGS.filter(lang => has(lang, page)).map(lang => ({ hreflang: lang, href: urlOf(lang, page) }));
+  if (has(LANGS[0], page)) list.push({ hreflang: 'x-default', href: urlOf(LANGS[0], page) });
+  return list;
+}
+
 /**
  * 글에 적힌 링크를 쪽의 주소로: 같은 언어의 쪽(그 언어에 없으면 다른 언어의 같은 쪽), 바깥 주소(http · https)는 그대로. 그 밖은 던짐
  * @param {string} href 글의 링크(<쪽>.md, <쪽>.md#닻, https://…)
@@ -194,6 +218,16 @@ export function webpSize(bytes) {
   }
   if (tag === 'VP8 ') return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
   throw new Error(`모르는 WebP 조각 ${tag}`);
+}
+
+/**
+ * PNG 머리(IHDR)에서 폭 · 높이
+ * @param {Buffer} bytes
+ * @returns {{width: number, height: number}}
+ */
+export function pngSize(bytes) {
+  if (bytes.readUInt32BE(0) !== 0x89504e47 || bytes.toString('latin1', 12, 16) !== 'IHDR') throw new Error('PNG 가 아님');
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
 /* 그림 조각에 둘 수 없는 것: 스크립트 · 스타일 · 다른 문서를 부르는 태그, 이벤트 속성(on…=),
@@ -327,10 +361,16 @@ function bodyHtml(blocks, ctx) {
 
 /* ── 틀 ─────────────────────────────── */
 
-/* 머리: 글꼴 · 제품 화면 스타일 · 안내서 스타일, 같은 쪽의 다른 언어 */
+/* 머리: 글꼴 · 제품 화면 스타일 · 안내서 스타일, 검색 · 공유용 태그.
+   canonical 과 og:url 은 이 쪽의 절대 주소, hreflang 은 언어마다의 같은 쪽과 x-default, og:title 은 쪽 제목(사이트 이름은 og:site_name),
+   og:type 은 첫 쪽 website · 나머지 article, 공유 그림은 한 장(크기는 파일 머리에서) */
 function headHtml(page, ctx, title, description) {
-  const alternates = LANGS.filter(lang => ctx.has(lang, page))
-    .map(lang => `<link rel="alternate" hreflang="${lang}" href="${hrefTo(ctx.lang, lang, page)}">`).join('\n');
+  const ui = UI[ctx.lang];
+  const url = urlOf(ctx.lang, page);
+  const alternates = alternatesOf(page, ctx.has)
+    .map(({ hreflang, href }) => `<link rel="alternate" hreflang="${hreflang}" href="${escapeHtml(href)}">`).join('\n');
+  const otherLocales = LANGS.filter(lang => lang !== ctx.lang && ctx.has(lang, page))
+    .map(lang => `<meta property="og:locale:alternate" content="${UI[lang].locale}">`).join('\n');
   return `<!doctype html>
 <html lang="${ctx.lang}">
 <head>
@@ -339,8 +379,21 @@ function headHtml(page, ctx, title, description) {
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="${ctx.root}assets/icons/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="${escapeHtml(url)}">
 ${alternates}
+<meta property="og:type" content="${page === 'index' ? 'website' : 'article'}">
+<meta property="og:site_name" content="${escapeHtml(ctx.titles.index)}">
+<meta property="og:title" content="${escapeHtml(ctx.titles[page])}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:url" content="${escapeHtml(url)}">
+<meta property="og:locale" content="${ui.locale}">
+${otherLocales}
+<meta property="og:image" content="${escapeHtml(SITE_URL + SHARE_IMAGE)}">
+<meta property="og:image:width" content="${ctx.share.width}">
+<meta property="og:image:height" content="${ctx.share.height}">
+<meta property="og:image:alt" content="${escapeHtml(ui.shareAlt)}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="${ctx.root}assets/icons/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${ctx.root}assets/fonts/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="${ctx.root}assets/app.css">
 <link rel="stylesheet" href="${ctx.root}assets/site.css">
@@ -367,7 +420,8 @@ function topHtml(page, ctx) {
 </header>`;
 }
 
-const footHtml = () => `<footer class="site-foot"><div class="site-foot-in"><a class="brand" href="${fileOf('index')}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a><p>${escapeHtml(COPYRIGHT)}</p></div></footer>`;
+/* 꼬리말: 이름(첫 쪽으로, home 은 그 주소) · 저작권 줄 */
+const footHtml = (home = fileOf('index')) => `<footer class="site-foot"><div class="site-foot-in"><a class="brand" href="${home}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a><p>${escapeHtml(COPYRIGHT)}</p></div></footer>`;
 
 /* 차례: 묶음마다 접고 펼침(지금 쪽이 든 묶음만 펴짐, 스크립트 없이). 지금 쪽 아래에는 그 쪽의 ## 소제목 */
 function tocHtml(page, ctx) {
@@ -422,7 +476,7 @@ function docPage(page, blocks, ctx) {
   const title = ctx.titles[page];
   const content = bodyHtml(rest, ctx);
   const group = GROUPS.find(g => g.pages.includes(page));
-  const description = plainText(rest.find(b => b.type === 'para')?.text ?? title).replace(/\s+/g, ' ').slice(0, 160);
+  const description = descriptionOf(rest.find(b => b.type === 'para')?.text ?? title);
   const toc = tocHtml(page, ctx);
   return `${headHtml(page, ctx, `${title} · ${ctx.titles.index}`, description)}
 <body class="is-doc" data-copy="${escapeHtml(ui.copy)}" data-copied="${escapeHtml(ui.copied)}">
@@ -487,7 +541,7 @@ function homePage(blocks, ctx) {
   const strip = PAGES.filter(p => p !== 'index' && ctx.has(ctx.lang, p))
     .map(p => `<li><a href="${fileOf(p)}"><span class="n">${String(PAGES.indexOf(p)).padStart(2, '0')}</span>${escapeHtml(ctx.titles[p])}</a></li>`).join('');
   const figure = figures.map(f => blockHtml(f, ctx)).join('');
-  return `${headHtml('index', ctx, plainText(h1.text), plainText(paras[1].text).slice(0, 160))}
+  return `${headHtml('index', ctx, plainText(h1.text), descriptionOf(paras[1].text))}
 <body class="is-home" data-copy="${escapeHtml(ui.copy)}" data-copied="${escapeHtml(ui.copied)}">
 ${topHtml('index', ctx)}
 <nav class="strip" aria-label="${escapeHtml(ui.pages)}"><ol class="wrap" role="list">${strip}</ol></nav>
@@ -506,6 +560,56 @@ ${topHtml('index', ctx)}
 ${sectionHtml}
 </main>
 ${footHtml()}
+</body>
+</html>
+`;
+}
+
+/* ── 사이트 지도 · 404 ─────────────────────────────── */
+
+/* 사이트 지도: 언어마다 쪽마다 <url> 하나(절대 주소 + 언어마다의 같은 쪽 짝). 만들 때마다 달라지는 값(lastmod)은 넣지 않음 */
+function sitemapXml(has) {
+  const urls = LANGS.flatMap(lang => PAGES.filter(page => has(lang, page)).map(page => {
+    const links = alternatesOf(page, has)
+      .map(({ hreflang, href }) => `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${escapeHtml(href)}"/>`).join('\n');
+    return `  <url>\n    <loc>${escapeHtml(urlOf(lang, page))}</loc>\n${links}\n  </url>`;
+  }));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.join('\n')}
+</urlset>
+`;
+}
+
+/* 없는 주소의 쪽(사이트 뿌리의 404.html): 언어마다 한 줄과 언어마다의 첫 쪽으로 가는 문(글은 그 첫 쪽의 제목).
+   GitHub Pages 가 어느 깊이의 없는 주소에도 이 쪽을 보여 주므로 스타일 · 링크는 사이트 뿌리(/openticket/)에서 시작하는 주소.
+   검색에 넣지 않음(noindex), 스크립트 없음. 모양은 본문 쪽의 읽는 단 그대로 */
+function notFoundHtml(homeTitles) {
+  const base = new URL(SITE_URL).pathname;
+  const langAttr = lang => (lang === LANGS[0] ? '' : ` lang="${lang}"`);
+  const lines = LANGS.map(lang => `<p class="lede"${langAttr(lang)}>${escapeHtml(UI[lang].notFound)}</p>`).join('\n');
+  const doors = LANGS.map(lang => `<a href="${base}${dirOf(lang)}"${langAttr(lang)}>${escapeHtml(homeTitles[lang])}</a>`).join(' · ');
+  return `<!doctype html>
+<html lang="${LANGS[0]}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>404 · ${escapeHtml(homeTitles[LANGS[0]])}</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="${base}assets/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${base}assets/fonts/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="${base}assets/app.css">
+<link rel="stylesheet" href="${base}assets/site.css">
+</head>
+<body>
+<header class="site-top"><div class="site-top-in"><a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a></div></header>
+<main class="doc">
+<h1>404</h1>
+${lines}
+<p>${doors}</p>
+</main>
+${footHtml(base)}
 </body>
 </html>
 `;
@@ -541,16 +645,21 @@ function checkOut(out) {
 }
 
 /**
- * 안내서를 out 폴더에 처음부터 만듦. 쪽을 다 그린 뒤에 out 을 비우고 씀(글이 틀려 멈추면 out 은 그대로)
+ * 안내서를 out 폴더에 처음부터 만듦: 쪽, 사이트 지도(sitemap.xml), 없는 주소의 쪽(404.html), 바탕 파일.
+ * 쪽을 다 그린 뒤에 out 을 비우고 씀(글이 틀려 멈추면 out 은 그대로)
  * @param {{out?: string}} [options] out 기본 <저장소>/_site. 없거나 빈 폴더거나 전에 만든 안내서여야 함(아니면 던짐)
  * @returns {{out: string, pages: {lang: string, page: string, file: string, bytes: number}[], sizes: {html: number, images: number, fonts: number, total: number}}}
  */
 export function buildSite({ out = join(ROOT, '_site') } = {}) {
   const langs = new Map(LANGS.map(lang => [lang, readLang(lang)]));
   const has = (lang, page) => langs.get(lang).has(page);
+  const shareFile = join(SITE, SHARE_IMAGE);
+  if (!existsSync(shareFile)) throw new Error(`공유 그림이 없음: site/${SHARE_IMAGE} (node scripts/site-figures.js share 로 만듦)`);
+  const share = pngSize(readFileSync(shareFile));
 
   const written = [];
   const htmlOf = new Map();
+  const homeTitles = {};
   for (const lang of LANGS) {
     const pages = langs.get(lang);
     if (!pages.has('index')) throw new Error(`site/${lang}/index.md 가 없음`);
@@ -558,11 +667,12 @@ export function buildSite({ out = join(ROOT, '_site') } = {}) {
       if (blocks[0]?.type !== 'heading' || blocks[0].level !== 1) throw new Error(`site/${lang}/${page}.md: 첫 줄은 # 제목이어야 함`);
       return [page, plainText(blocks[0].text)];
     }));
+    homeTitles[lang] = titles.index;
     for (const [page, blocks] of pages) {
       const where = `site/${lang}/${page}.md`;
       const link = href => linkOf(href, { lang, has, where });
       const figures = FIGURES[page] ?? [];
-      const ctx = { lang, where, root: rootOf(lang), has, titles, link, ids: new Set(), outline: [], figures, figureCount: 0 };
+      const ctx = { lang, where, root: rootOf(lang), has, titles, link, share, ids: new Set(), outline: [], figures, figureCount: 0 };
       const html = page === 'index' ? homePage(blocks, ctx) : docPage(page, blocks, ctx);
       if (ctx.figureCount !== figures.length) throw new Error(`${where}: 그림 자리 ${ctx.figureCount}개, FIGURES 에는 ${figures.length}개`);
       const file = join(out, dirOf(lang), fileOf(page));
@@ -570,6 +680,8 @@ export function buildSite({ out = join(ROOT, '_site') } = {}) {
       written.push({ lang, page, file, bytes: Buffer.byteLength(html) });
     }
   }
+  htmlOf.set(join(out, 'sitemap.xml'), sitemapXml(has));
+  htmlOf.set(join(out, '404.html'), notFoundHtml(homeTitles));
 
   // 다 그렸으면 out 을 비우고 쪽을 씀
   checkOut(out);
@@ -599,7 +711,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { out, pages, sizes } = buildSite(at > 0 ? { out: resolve(process.argv[at + 1]) } : {});
     const kb = bytes => `${Math.round(bytes / 1024)}KB`;
     const counts = LANGS.map(lang => `${lang} ${pages.filter(p => p.lang === lang).length}쪽`).join(' · ');
-    console.log(`안내서: ${counts}, HTML ${kb(sizes.html)} · 그림 ${kb(sizes.images)} · 글꼴 ${kb(sizes.fonts)} · 글꼴 뺀 전체 ${kb(sizes.total)} → ${relative(process.cwd(), out) || '.'} (${((performance.now() - started) / 1000).toFixed(1)}초)`);
+    console.log(`안내서: ${counts} · sitemap.xml · 404.html, HTML ${kb(sizes.html)} · 그림 ${kb(sizes.images)} · 글꼴 ${kb(sizes.fonts)} · 글꼴 뺀 전체 ${kb(sizes.total)} → ${relative(process.cwd(), out) || '.'} (${((performance.now() - started) / 1000).toFixed(1)}초)`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
