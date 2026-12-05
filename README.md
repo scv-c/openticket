@@ -13,6 +13,8 @@
 
 Open ticket, Manage projects with AI!
 
+**[Read the docs](https://scv-c.github.io/openticket/)**
+
 </div>
 
 # Open ticket
