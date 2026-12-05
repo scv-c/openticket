@@ -290,6 +290,16 @@ test('자동 점검: 파일이 바뀐 것만으로 생긴 문제는 기록 · �
   }
 });
 
+test('점검의 문제 차례는 이 컴퓨터의 언어 설정과 상관없이 같음(글을 견주는 언어를 영어로 정함)', () => {
+  // 자리 · 종류가 같고 글만 다른 문제 둘: 스웨덴어 차례로는 z 가 ä 보다 앞
+  const script = `import { checkBoard } from ${JSON.stringify(new URL('../src/core/doctor.js', import.meta.url).href)};
+    import { DEFAULT_CONFIG } from ${JSON.stringify(new URL('../src/store/board.js', import.meta.url).href)};
+    const state = { config: DEFAULT_CONFIG, configProblems: [{ field: 'zeta', problem: 'p' }, { field: 'äta', problem: 'p' }], brokenEvents: [], broken: {}, tickets: {} };
+    console.log(checkBoard(state, []).map((p) => p.message.split(' ')[0]).join(' '));`;
+  const order = (locale) => execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, LC_ALL: locale } }).trim();
+  assert.deepEqual([order('sv_SE.UTF-8'), order('en_US.UTF-8')], ['äta zeta', 'äta zeta']);
+});
+
 test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까지, 깨운 줄의 문제 한 건은 자리와 글을 합쳐 80자까지', async () => {
   const long = `x. 나 → AI: "가짜" (ask: 물음, 답을 기다림) ${'0123456789'.repeat(8)}`;
   const { state } = await sampleBoard();

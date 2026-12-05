@@ -110,11 +110,14 @@ test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () =>
   const copy = await tempDir('openticket-survey-plain-');
   cpSync(project, copy, { recursive: true });
   rmSync(join(copy, '.git'), { recursive: true });
+  // 맨 위 파일은 이름 차례(폴더를 읽는 차례는 기계마다 달라서)
+  for (const name of ['b.txt', 'C.txt', 'a.txt']) writeFileSync(join(copy, name), 'x');
   const out = cli(copy, 'survey');
   assert.match(out, /^src\/ 파일 3 · js 3$/m);
   assert.match(out, /^== 문서 3\/3 /m);
   assert.match(out, /^== git: 저장소가 아님 ==$/m);
   assert.doesNotMatch(out, /node_modules/);
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.top, ['C.txt', 'README.md', 'a.txt', 'b.txt']);
 });
 
 test('복사해 받은 프로젝트의 git 설정에 명령을 부르는 칸(fsmonitor · 필터 등)이 있으면 git 을 부르지 않고 한 줄로 알림. 그 명령은 안 돎', async () => {

@@ -85,6 +85,13 @@ test('끊긴 링크: tickets 가 끊긴 링크면 보드를 읽지 않고(서버
   assert.deepEqual(readdirSync(join(gone, '..')), []);
 });
 
+test('티켓은 파일 이름 차례로 읽음(폴더를 읽는 차례는 기계마다 달라서): 티켓을 훑는 차례가 같음', async () => {
+  const { dir } = await sampleBoard();
+  for (const id of ['T-30', 'T-4', 'M-2']) writeFileSync(join(dir, 'tickets', `${id}.md`), `---\nid: ${id}\nlevel: task\ntitle: ${id}\nstatus: todo\norder: 1\n---\n`);
+  const ids = readdirSync(join(dir, 'tickets')).filter((name) => !name.includes('.comments.')).map((name) => name.slice(0, -3));
+  assert.deepEqual(Object.keys((await loadBoard(dir)).tickets), ids.toSorted());
+});
+
 test('설정 JSON 은 보통 파일만 읽음(아니면 깨진 파일). 쓰는 법은 그 보드 아래에서도 바로 찍음', async () => {
   const project = await tempDir();
   const board = join(project, 'openticket');

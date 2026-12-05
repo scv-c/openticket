@@ -387,7 +387,8 @@ export async function loadBoard(dir) {
     if (await lstat(join(dir, 'tickets')).catch(() => null)) throw new OtError('broken_file', t('err.file.link', { path: 'tickets' }), { path: 'tickets' });
     return [];
   });
-  for (const name of names) await reloadFile(state, name);
+  // 이름 차례로 읽음(티켓을 훑는 차례가 폴더를 읽는 차례에 기대지 않게: 기계가 달라도 같음)
+  for (const name of names.sort()) await reloadFile(state, name);
   return state;
 }
 

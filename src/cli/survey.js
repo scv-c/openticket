@@ -61,11 +61,12 @@ function listFiles(root, board, useGit = true) {
     const files = [...new Set(listed.split('\0'))].filter((path) => path && !path.split('/').some((name, i) => skip(name, i === 0)));
     return { repo: true, files, capped: false };
   }
+  // 폴더를 걸 때는 이름 차례로(폴더를 읽는 차례는 기계마다 달라서)
   const files = [];
   const walk = (dir) => {
     let entries = [];
     try {
-      entries = readdirSync(join(root, dir), { withFileTypes: true });
+      entries = readdirSync(join(root, dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     } catch {}
     for (const entry of entries) {
       if (files.length >= LIMIT.files || skip(entry.name, !dir)) continue;
@@ -152,7 +153,7 @@ function readDocs(root, files, touched = new Map()) {
     .map((path) => ({ path, stat: realFile(top, root, path) }))
     .filter((doc) => doc.stat)
     .map(({ path, stat }) => ({ path, modified: touched.get(path) ?? localStamp(stat.mtime) }))
-    .sort((a, b) => readme(b.path) - readme(a.path) || b.modified.localeCompare(a.modified));
+    .sort((a, b) => readme(b.path) - readme(a.path) || b.modified.localeCompare(a.modified, 'en'));
   const docs = found.slice(0, LIMIT.docs)
     .map(({ path, modified }) => ({ path, modified: modified.slice(0, 10), ...outline(readFileSync(join(root, path), 'utf8')) }));
   return { docs, docsTotal: found.length };
@@ -209,7 +210,7 @@ function readGit(root, since, board) {
     first: commits.at(-1)?.date ?? null,
     last: commits[0]?.date ?? null,
     since: since ?? null,
-    weeks: [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week)).map((w) => ({
+    weeks: [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week, 'en')).map((w) => ({
       week: w.week, commits: w.commits,
       areas: [...w.areas.values()].sort((a, b) => b.commits - a.commits).map((a) => ({ ...a, subjects: cap(a.subjects, LIMIT.subjects) })),
     })),

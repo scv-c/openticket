@@ -93,7 +93,7 @@ function model(state, { what, id, viewer, today }) {
     const rows = [];
     const walk = (parentId, depth) => {
       const kids = cards.filter((c) => (c.parent ?? null) === parentId && (parentId !== null || !cards.some((p) => p.id === c.parent)));
-      kids.sort((a, b) => (a.start ?? '9').localeCompare(b.start ?? '9'));
+      kids.sort((a, b) => (a.start ?? '9').localeCompare(b.start ?? '9', 'en'));
       for (const c of kids) {
         rows.push({ ...c, depth, late: Boolean(c.due && !c.done && c.due < today) });
         walk(c.id, depth + 1);
