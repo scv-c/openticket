@@ -62,6 +62,29 @@ test('기록 파일이 링크면 보드를 읽지 않음, 쓸 자리에 놓인 �
   await assert.rejects(loadBoard(dir), { code: 'broken_file' });
 });
 
+test('끊긴 링크: tickets 가 끊긴 링크면 보드를 읽지 않고(서버도 안 뜸), 그림 폴더가 끊긴 링크면 붙이기가 깨진 파일로 멈춤. 밖에는 아무것도 안 생김', async () => {
+  const { dir } = await sampleBoard();
+  const gone = join(await tempDir(), 'gone');
+  rmSync(join(dir, 'tickets'), { recursive: true });
+  symlinkSync(gone, join(dir, 'tickets'));
+  await assert.rejects(loadBoard(dir), { code: 'broken_file', message: '심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): tickets' });
+  await assert.rejects(startServer({ dir, port: 0 }), { code: 'broken_file' });
+  const cli = (...args) => spawnSync(process.execPath, [MAIN, ...args, '--board', dir], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  for (const args of [['list'], ['new', 'task', '새 일']]) {
+    const run = cli(...args);
+    assert.deepEqual([run.status, run.stderr], [1, 'openticket: 심볼릭 링크라 따라가지 않음(보드 폴더 밖을 가리킬 수 있음): tickets (broken_file)\n']);
+  }
+
+  // 그림 폴더가 끊긴 링크: 읽기는 그대로, 그림을 쓸 자리는 링크 너머라 깨진 파일
+  rmSync(join(dir, 'tickets'));
+  mkdirSync(join(dir, 'tickets'));
+  rmSync(join(dir, 'images'), { recursive: true });
+  symlinkSync(gone, join(dir, 'images'));
+  const state = await loadBoard(dir);
+  await assert.rejects(commit(state, { uploads: [{ ticket: 'T-15', file: '1.webp', bytes: Buffer.from('x') }] }), { code: 'broken_file' });
+  assert.deepEqual(readdirSync(join(gone, '..')), []);
+});
+
 test('설정 JSON 은 보통 파일만 읽음(아니면 깨진 파일). 쓰는 법은 그 보드 아래에서도 바로 찍음', async () => {
   const project = await tempDir();
   const board = join(project, 'openticket');

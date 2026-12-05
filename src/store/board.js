@@ -62,6 +62,7 @@ export const isPort = (port) => Number.isInteger(port) && port >= 0 && port <= 6
 /**
  * 보드 폴더 안의 진짜 자리인지 봄: 끝이 심볼릭 링크가 아니고, 링크를 다 풀어도 있는 가장 가까운 위 폴더가 보드 폴더 안.
  * 남이 건넨 보드 폴더에 든 링크를 따라 폴더 밖을 읽거나 쓰지 않으려고, 보드의 파일을 읽고 쓰고 지우기 전에 늘 이것을 거침.
+ * 가는 길에 있는데 풀리지 않는 자리(끊긴 링크)가 있으면 그 위로 올라가 보지 않고 밖으로 봄(쓰다가 날것의 오류로 멈추지 않게)
  * @param {string} dir 보드 폴더(이것 자체는 링크여도 됨)
  * @param {string} path 볼 파일(보드 폴더 아래 경로). 아직 없어도 됨
  * @returns {Promise<string>} path 그대로. 링크거나 보드 폴더 밖으로 풀리면 broken_file 을 던짐
@@ -70,7 +71,7 @@ export async function insideBoard(dir, path) {
   const root = await realpath(dir);
   let near = dirname(path);
   let real = await realpath(near).catch(() => null);
-  while (!real && dirname(near) !== near) real = await realpath((near = dirname(near))).catch(() => null);
+  while (!real && dirname(near) !== near && !(await lstat(near).catch(() => null))) real = await realpath((near = dirname(near))).catch(() => null);
   const leaf = await lstat(path).catch(() => null);
   if (real && (real === root || real.startsWith(root + sep)) && !leaf?.isSymbolicLink()) return path;
   const shown = relativePath(dir, path).split(sep).join('/');
@@ -380,8 +381,12 @@ export async function loadBoard(dir) {
     ...(!origin.owned && { listeners: [], cursors: table(), pointer: table() }),
   };
   await mkdir(join(dir, 'run'), { recursive: true });
-  // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 없이 읽음. 쓸 때 만듦(commit)
-  const names = await readdir(join(dir, 'tickets')).catch((error) => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
+  // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 없이 읽음. 쓸 때 만듦(commit). 풀리지 않는 링크(끊긴 링크)면 보드를 읽지 않음
+  const names = await readdir(join(dir, 'tickets')).catch(async (error) => {
+    if (error.code !== 'ENOENT') throw error;
+    if (await lstat(join(dir, 'tickets')).catch(() => null)) throw new OtError('broken_file', t('err.file.link', { path: 'tickets' }), { path: 'tickets' });
+    return [];
+  });
   for (const name of names) await reloadFile(state, name);
   return state;
 }
