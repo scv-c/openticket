@@ -401,6 +401,8 @@ export default {
     'err.wait.since': 'since는 차례 번호',
     // 보내기(config.local.json 의 llm · api): 뜰 때의 알림 줄, 보내지 못한 까닭(기록에 남음)과 그 줄
     'config.deliveryUsed': 'openticket: config.local.json 의 보내기를 씀({used})',
+    'config.deliverWakeNow': '바로 깨우는 일(댓글 · 고르기 · 승인 · 반려)만 보냄(deliverWake now)',
+    'config.deliverWakeOdd': 'deliverWake 는 all · now 가운데 하나라 {value} 는 all 로 읽음',
     'config.deliveryBlocked': 'openticket: config.local.json 의 보내기({target})는 허락이 없어 쓰지 않음. 쓰려면 openticket serve --allow-delivery 또는 환경 변수 OPENTICKET_ALLOW_DELIVERY=1',
     'event.delivery.noCommand': 'llmCommand가 비어 있음',
     'event.delivery.noUrl': 'apiUrl이 비어 있음',

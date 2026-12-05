@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
+import { deliveryGate } from '../src/server/deliver.js';
 import { startServer } from '../src/server/server.js';
 import { DEFAULT_LOCAL, initBoard } from '../src/store/board.js';
 import { tempDir } from './helpers.js';
@@ -232,4 +233,45 @@ test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENT
   } finally {
     await server.close();
   }
+});
+
+// 보내지 않을 일(규격 Ⅴ-3): 깨움 등급 none 은 llm · api 로 안 보냄. config.local.json 의 deliverWake 가 now 면 바로 깨우는 일만 보냄(다른 값은 all)
+test('보내지 않을 일: 칸 안 순서 바꿈(깨움 none)은 llm · api 로 안 보내고 그 역할 몫으로(to null). deliverWake now 면 바로 깨우는 일만, 틀린 값은 all', async () => {
+  const dir = await board();
+  const { server, call } = await serve(dir, { defaultMode: 'api', apiUrl });
+  const logged = async () => (await call('GET', '/api/events')).data;
+  // 이 시험에서 받은 봉투의 차례 번호(앞 시험의 보드와 번호가 겹치지 않게 이 시험 몫만)
+  const start = received.length;
+  const sentSeqs = () => received.slice(start).map((e) => e.seq);
+  try {
+    // 칸 안 순서: 기록에는 to null · 받을 역할 ai(그 역할의 대화가 다음에 깰 때 맥락으로), 보내지 않음. 바로 뒤의 댓글은 보냄
+    const before = received.length;
+    assert.equal((await call('POST', '/api/tickets/T-1/move', { status: 'todo', order: 5 })).ok, true);
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '봐 주세요', intent: 'ask', to: ['ai'] })).ok, true);
+    const comment = await nextSent(before);
+    const reordered = (await logged()).find((e) => e.type === 'ticket.reordered');
+    assert.deepEqual([reordered.to, reordered.for, reordered.wake, comment.type], [null, ['ai'], 'none', 'comment.added']);
+    assert.equal(sentSeqs().includes(reordered.seq), false);
+    // deliverWake now: 옮기기(손짓)는 보내지 않고 받을 역할 몫으로, 댓글(바로 깨움)은 보냄
+    server.state.local.deliverWake = 'now';
+    const next = received.length;
+    assert.equal((await call('POST', '/api/tickets/T-1/move', { status: 'doing' })).ok, true);
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '또 봐 주세요', intent: 'ask', to: ['ai'] })).ok, true);
+    assert.equal((await nextSent(next)).type, 'comment.added');
+    const moved = (await logged()).findLast((e) => e.type === 'ticket.moved');
+    assert.deepEqual([moved.to, moved.for, moved.wake, sentSeqs().includes(moved.seq)], [null, ['ai'], 'debounce', false]);
+    // 틀린 값은 all: 옮기기도 보냄
+    server.state.local.deliverWake = 'sometimes';
+    const third = received.length;
+    assert.equal((await call('POST', '/api/tickets/T-1/move', { status: 'todo' })).ok, true);
+    assert.equal((await nextSent(third)).type, 'ticket.moved');
+  } finally {
+    await server.close();
+  }
+  // 뜰 때의 보내기 알림 줄: now · 틀린 값이면 같은 줄 끝에 그 말(all · 없음이면 지금 줄 그대로)
+  const notice = (deliverWake) => deliveryGate({ ...DEFAULT_LOCAL, defaultMode: 'llm', llmCommand: 'cat', ...(deliverWake && { deliverWake }) }, true).notice;
+  assert.equal(notice(), 'openticket: config.local.json 의 보내기를 씀(llm: "cat")');
+  assert.equal(notice('all'), notice());
+  assert.equal(notice('now'), 'openticket: config.local.json 의 보내기를 씀(llm: "cat") · 바로 깨우는 일(댓글 · 고르기 · 승인 · 반려)만 보냄(deliverWake now)');
+  assert.equal(notice('sometimes'), 'openticket: config.local.json 의 보내기를 씀(llm: "cat") · deliverWake 는 all · now 가운데 하나라 sometimes 는 all 로 읽음');
 });

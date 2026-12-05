@@ -111,6 +111,8 @@ export function routeOf(state, ctx, roles) {
 /**
  * 이벤트 봉투(규격 Ⅳ-4). seq 는 기록에 붙일 때 store 가 매김.
  * 사람이 한 일에만 for(받을 역할들)를 실음. AI · 서버 · 파일이 한 일(by 가 사람이 아님)은 늘 to: null, wake: none, for 없음.
+ * 보내지 않을 일(규격 Ⅴ-3): 받는 곳이 llm · api 인데 깨움 등급이 none 이거나, config.local.json 의 deliverWake 가 now 인데 바로 깨우는 일이 아니면
+ * to 를 null 로(보내지 않고 받을 역할 몫으로: 그 역할의 대화가 다음에 깰 때 맥락으로 봄). deliverWake 의 다른 값은 all(다 보냄)
  * @param {object} state 보드 한 판
  * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리. 서버가 한 일은 by null · via 'server'
  * @param {object} event
@@ -125,7 +127,9 @@ export function makeEvent(state, ctx, { type, ticket = null, data = {}, roles = 
   const base = { at: ctx.at, type, ticket, by: ctx.by ?? null, via: ctx.via, session: ctx.session ?? null };
   if (!human) return { ...base, to: null, wake: 'none', data };
   const { to, for: receivers } = routeOf(state, ctx, receivingRoles(state.config, roles));
-  return { ...base, to, for: receivers, wake: WAKE[type] ?? 'none', data };
+  const wake = WAKE[type] ?? 'none';
+  const held = (to === 'llm' || to === 'api') && (wake === 'none' || (state.local?.deliverWake === 'now' && wake !== 'now'));
+  return { ...base, to: held ? null : to, for: receivers, wake, data };
 }
 
 // 역할 몫: 받을 역할(for)에 roles 가운데 하나가 있고 그 역할이 받은 데(received) 다음이며, 기본 방식(llm · api)으로 보내지 않은 사람의 일

@@ -377,6 +377,8 @@ export default {
     'err.wait.removed': 'A removed role can\'t listen: {role}. Listen as {to}, which took it over',
     'err.wait.since': 'since must be a sequence number',
     'config.deliveryUsed': 'openticket: sending work as set in config.local.json ({used})',
+    'config.deliverWakeNow': 'only work that wakes right away is sent: comments, picks, approvals, send-backs (deliverWake now)',
+    'config.deliverWakeOdd': 'deliverWake must be all or now, so {value} is read as all',
     'config.deliveryBlocked': 'openticket: config.local.json says to send work to {target}, but sending isn\'t allowed, so it isn\'t used. To allow it: openticket serve --allow-delivery, or the environment variable OPENTICKET_ALLOW_DELIVERY=1',
     'event.delivery.noCommand': 'llmCommand is empty',
     'event.delivery.noUrl': 'apiUrl is empty',

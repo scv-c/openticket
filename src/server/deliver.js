@@ -28,7 +28,10 @@ export function deliveryGate(local, allowed) {
   const shown = (name, value) => `${name}: ${typeof value === 'string' ? `"${lineText(value, 80)}"` : lineText(JSON.stringify(value) ?? 'null', 80)}`;
   if (allowed) {
     const used = mode === 'llm' || mode === 'api' ? shown(mode, mode === 'llm' ? local.llmCommand : local.apiUrl) : null;
-    return { local, notice: used && t('config.deliveryUsed', { used }), blocked: false };
+    // 보낼 일의 고르개(deliverWake): now 면 그 말을, all · now 가 아닌 값이면 all 로 읽는다는 말을 같은 줄 끝에(값은 20자까지)
+    const wake = local.deliverWake;
+    const gear = wake === 'now' ? t('config.deliverWakeNow') : wake == null || wake === 'all' ? null : t('config.deliverWakeOdd', { value: lineText(wake, 20) });
+    return { local, notice: used && [t('config.deliveryUsed', { used }), gear].filter(Boolean).join(' · '), blocked: false };
   }
   const armed = [['llm', local.llmCommand], ['api', local.apiUrl]].filter(([name, value]) => value || mode === name);
   if (!armed.length) return { local, notice: null, blocked: false };
