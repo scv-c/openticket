@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.js';
@@ -202,4 +202,23 @@ test('흔한 도구가 적는 칸(gh 의 remote.*.gh-resolved, husky 의 core.ho
   assert.ok(data.git.changes.some((line) => line.endsWith('src/app.js')), data.git.changes.join('\n'));
   cli(copy, 'doctor');
   assert.deepEqual(readdirSync(marks), []);
+});
+
+// git 은 설정의 절 이름과 열쇠를 소문자로 찍고 아랫이름(따옴표 안)은 적힌 그대로 둠: 받는 목록은 찍힌 꼴 그대로 견줌
+test('받는 목록은 git 이 찍은 칸 이름의 꼴 그대로 견줌: 아랫이름의 대소문자가 다른 칸은 모르는 칸. 절 · 열쇠를 대문자로 적은 아는 칸은 그대로 부름', async () => {
+  const copy = await tempDir('openticket-survey-case-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-case-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '*.js filter=LFS\n*.md filter=Lfs\n');
+  for (const [name, value] of [['filter.LFS.clean', `touch ${join(marks, 'clean')}; cat`], ['filter.Lfs.process', `touch ${join(marks, 'process')}; false`]]) {
+    execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  }
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed for the case');
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, ['filter.LFS.clean', 'filter.Lfs.process']);
+  cli(copy, 'doctor');
+  assert.deepEqual(readdirSync(marks), []);
+  const upper = await tempDir('openticket-survey-upper-');
+  cpSync(project, upper, { recursive: true });
+  appendFileSync(join(upper, '.git', 'config'), '[Core]\n\tHooksPath = .husky\n[remote "Origin"]\n\tURL = https://example.invalid/o/r.git\n[Branch "Main"]\n\tRemote = Origin\n');
+  assert.deepEqual(JSON.parse(cli(upper, 'survey', '--json')).data.gitSkipped, []);
 });

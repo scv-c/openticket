@@ -41,13 +41,14 @@ export function git(root, args, limit = 256 << 20) {
 // 가지 · 원격 · 하위 모듈의 주소와 이름, 사용자 이름 · 메일(이 칸들로는 읽기 명령이 다른 명령을 돌리거나 다른 폴더를 보지 않음).
 // 흔한 도구가 적는 칸도 받음: gh 의 remote.*.gh-resolved, husky 의 core.hooksPath, LFS 의 filter.lfs.* · lfs.*(훅 자리와 LFS 필터는 QUIET 가 덮음).
 // 그 밖의 칸(다른 필터, fsmonitor, 다른 작업 폴더, 받아 오는 명령, 불러오기, 확장 등)이 하나라도 있으면 그 칸 이름들을 돌려주고 git 을 더 부르지 않음.
-// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음). 이름 목록은 1MB 까지: 읽기가 실패하면(넘음, 저장소가 아님 등) null 이고 부르는 쪽도 git 을 더 부르지 않음
+// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음). 이름 목록은 1MB 까지: 읽기가 실패하면(넘음, 저장소가 아님 등) null 이고 부르는 쪽도 git 을 더 부르지 않음.
+// git 은 절 이름과 열쇠를 소문자로 찍고 아랫이름은 적힌 그대로 둠: 목록은 찍힌 꼴 그대로(대소문자를 가려) 견줌
 const KNOWN = new RegExp(`^(${[
   'core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|hookspath)',
   'remote\\..+\\.(url|pushurl|fetch|gh-resolved)', 'branch\\..+\\.(remote|merge|rebase|pushremote|description|vscode-merge-base)',
   'submodule\\..+\\.(url|active)', 'user\\.(name|email)', 'pull\\.(rebase|ff)',
   'filter\\.lfs\\.(clean|smudge|process|required)', 'lfs\\.(repositoryformatversion|.+\\.(access|locksverify))',
-].join('|')})$`, 'i');
+].join('|')})$`);
 export function unknownConfig(root) {
   const names = git(root, ['config', '--local', '--includes', '--name-only', '--list'], 1 << 20);
   return names === null ? null : [...new Set(names.split('\n').filter((name) => name && !KNOWN.test(name)))];
