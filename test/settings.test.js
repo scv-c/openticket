@@ -223,7 +223,7 @@ test('GET /api/config 의 lastChange: 바꿈 열쇠(config.changed 의 data 칸 
       lang: { by: 'plan', at, seq, origin: 'file' }, approveDone: byAi, rejectReason: byAi, everyEdits: byAi, cascadeDates: byMe, debounceMs: byMe, people,
     });
     // 화면(web/config.js)의 묶음은 이 열쇠들로 읽음: 먼저 묻기 · 숫자는 그 묶음의 열쇠 가운데 나중 것. 참여자 밖의 열쇠는 모두 화면의 묶음에 듦
-    assert.deepEqual(screenChanges({ lastChange }), { lang: lastChange.lang, statuses: undefined, levels: undefined, approveDone: byAi, asks: byMe, numbers: byMe });
+    assert.deepEqual(screenChanges({ lastChange }), { lang: lastChange.lang, statuses: undefined, levels: undefined, approveDone: byAi, asks: byMe, numbers: byMe, sprints: undefined });
     assert.deepEqual(Object.keys(lastChange).filter((key) => key !== 'people' && !Object.values(CHANGE_GROUPS).flat().includes(key)), []);
     // 바꾼 것이 없는 쓰기(같은 값)는 기록이 없어 그대로
     assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 } }, ai)).ok, true);
