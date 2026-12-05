@@ -137,10 +137,12 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   const empty = { tickets: [task('T-1', 'todo', { archivedAt: '2026-12-03T09:00:00+09:00' }), task('T-2', 'todo', { level: 'epic' })], listeners: [] };
   assert.deepEqual(keys(empty), ['columns', 'turn', 'listen', 'people', 'settings', 'start']);
   assert.deepEqual(tourSteps(empty).map((s) => s.title), ['칸', '내 차례', 'AI 연결', '담당별', '보드 설정', '시작하기']);
-  // 칸 장: 직접 만드는 길(첫 시작 전 칸의 '+ 카드 만들기'). 칸 이름은 그 보드의 첫 시작 전 칸
-  assert.equal(tourSteps(empty)[0].text, "일은 카드 한 장씩 이 칸들에 놓여요. 할 일 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.");
+  // 칸 장: 직접 만드는 길(첫 시작 전 칸의 '+ 카드 만들기'). 칸 이름은 그 보드의 첫 시작 전 칸, 이름 꼴일 때만 작은따옴표로 감싸 끼움
+  assert.equal(tourSteps(empty)[0].text, "일은 카드 한 장씩 이 칸들에 놓여요. '할 일' 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.");
   const renamed = { ...empty, statuses: [{ id: 'backlog', name: '대기', kind: 'todo' }, { id: 'todo', name: '할 일', kind: 'todo' }, { id: 'doing', name: '진행 중', kind: 'doing' }, { id: 'done', name: '끝남', kind: 'done' }] };
-  assert.match(tourSteps(renamed)[0].text, /^일은 카드 한 장씩 이 칸들에 놓여요\. 대기 칸의 /);
+  assert.match(tourSteps(renamed)[0].text, /^일은 카드 한 장씩 이 칸들에 놓여요\. '대기' 칸의 /);
+  const long = { ...empty, statuses: [{ id: 'todo', name: '열두 자를 넘는 아주 긴 칸 이름이에요', kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] };
+  assert.equal(tourSteps(long)[0].text, "일은 카드 한 장씩 이 칸들에 놓여요. '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.");
   assert.equal(tourSteps(empty)[3].text, '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할마다 대화를 잇는 법도 여기 있어요.');
   assert.equal(tourSteps(empty)[4].text, '역할과 칸, 끝난 일의 확인 방식처럼 이 보드의 설정을 바꾸는 곳이에요.');
   assert.equal(tourSteps(empty).at(-1).text, '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 보드 설정에서 역할을 더하면 돼요.');

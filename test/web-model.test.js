@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, recentReports, personOf,
-  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnName, addOwners, addCardBodies, addOwnerChips, addRouteText,
+  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnLabel, addColumnText, addOwners, addCardBodies, addOwnerChips, addRouteText,
 } from '../web/model.js';
 import { format, setLang } from '../web/i18n.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES } from '../src/core/statuses.js';
@@ -26,7 +26,7 @@ const card = (id, status, extra = {}) => ({ id, status, waitingFor: [], ...extra
 
 test('새 카드 만들기: 줄은 첫 시작 전 칸, 담당은 나와 빼지 않은 AI 역할(설정 차례), 몸통을 서버에 넣으면 그 칸 끝에 그 담당으로', async () => {
   const two = [{ id: 'backlog', name: '대기', kind: 'todo' }, { id: 'todo', name: '할 일', kind: 'todo' }, ...FIVE.slice(1)];
-  assert.deepEqual([addColumnOf({ statuses: two }).id, addColumnName({ statuses: two }), addColumnName(null)], ['backlog', '대기', '할 일']);
+  assert.deepEqual([addColumnOf({ statuses: two }).id, addColumnLabel({ statuses: two }), addColumnLabel(null)], ['backlog', '대기', '할 일']);
   const people = [{ id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: 'plan' }, { id: 'web', name: '웹', kind: 'ai' }];
   assert.deepEqual([addOwners(people), addOwners()], [['me', 'plan', 'web'], ['me']]);
   // 담당 나: 만들기만. AI 역할: 만들기 + 그 역할에게 물음 댓글. 거르는 중이면 그 상위 아래로
@@ -45,6 +45,25 @@ test('새 카드 만들기: 줄은 첫 시작 전 칸, 담당은 나와 빼지 �
   state.tickets[made.id] = made;
   const comment = addComment(state, made.id, ask, ctx('me')).comment;
   assert.deepEqual([comment.intent, comment.to, comment.text], ['ask', ['plan'], '이 카드 일을 맡아 주세요.']);
+});
+
+test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 이름 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면 칸 이름 없는 글', () => {
+  const board = name => ({ statuses: [{ id: 'todo', name, kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] });
+  const keys = ['board.start.self.text', 'board.start.self.textColumn'];
+  const named = "'할 일' 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.";
+  assert.equal(addColumnText(board('할 일'), keys), named);
+  assert.equal(addColumnText(null, keys), named, '칸이 없는 답(옛 서버)은 기본 칸');
+  for (const name of ['열두 자를 넘는 아주 긴 칸 이름이에요', ' 할 일', '할 일\n다음', 42, undefined]) {
+    assert.equal(addColumnLabel(board(name)), null);
+    assert.equal(addColumnText(board(name), keys), "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.");
+  }
+  setLang('en');
+  try {
+    assert.equal(addColumnText(board('To do'), keys), "add a card with + Add a card in the 'To do' column, then do it yourself or hand it to the AI. Roles are added in board settings.");
+    assert.equal(addColumnText(board('A column name longer than twelve'), keys), 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.');
+  } finally {
+    setLang('ko');
+  }
 });
 
 // 설정의 이름 · 색이 제각각인 보드: 사람의 이름 · 색 칸이 채워짐, AI 역할 이름이 '나' · 이름 꼴이 아닌 긴 글 · 'AI'

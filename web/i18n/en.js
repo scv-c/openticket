@@ -136,7 +136,8 @@ export default {
     'board.start.ai.say': 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.',
     'board.start.ai.sayFolder': 'Open Claude Code in the {project} folder and say this line. The AI asks about roles first, then walks you through Getting started.',
     'board.start.self': 'By hand:',
-    'board.start.self.text': 'add a card with + Add a card in the {column} column, then do it yourself or hand it to the AI. Roles are added in board settings.',
+    'board.start.self.text': 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.',
+    'board.start.self.textColumn': "add a card with + Add a card in the '{column}' column, then do it yourself or hand it to the AI. Roles are added in board settings.",
 
     // 댓글 핀 · 댓글 칸 · 댓글 한 건
     'comment.pin': { one: '{n} comment', other: '{n} comments' },
@@ -572,7 +573,8 @@ export default {
     'tour.end': 'Finish',
     'tour.guide.card': 'Getting started with Open ticket',
     'tour.columns.title': 'Columns',
-    'tour.columns.text': 'Work sits in these columns, one card each. Add one yourself with + Add a card in the {column} column; drag a card to another column and the AI that owns it hears about it.',
+    'tour.columns.text': 'Work sits in these columns, one card each. Add one yourself with + Add a card; drag a card to another column and the AI that owns it hears about it.',
+    'tour.columns.textColumn': "Work sits in these columns, one card each. Add one yourself with + Add a card in the '{column}' column; drag a card to another column and the AI that owns it hears about it.",
     'tour.card.title': 'Cards and columns',
     'tour.card.text': "One piece of work is one card. Click a card and the AI knows which one you're looking at. Drag it to another column, and the AI that owns it hears about it right away.",
     'tour.pin.title': 'Comments',

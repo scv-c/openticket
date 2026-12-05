@@ -138,14 +138,16 @@ export default {
     'board.add.aiTag': 'AI',
     'board.add.route.chosen': '고른 역할',
     'board.add.route.other': '다른 역할',
-    // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글)
+    // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글).
+    // 직접의 글은 칸 이름을 끼울 수 있을 때(이름 꼴)만 그 이름이 든 글(textColumn), 아니면 칸 이름 없는 글
     'board.start.listening': '아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.',
     'board.start.lead': '아직 카드가 없어요. 시작하는 길은 둘이에요.',
     'board.start.ai': 'AI와 함께:',
     'board.start.ai.say': 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.',
     'board.start.ai.sayFolder': '{project} 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.',
     'board.start.self': '직접:',
-    'board.start.self.text': "{column} 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.",
+    'board.start.self.text': "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.",
+    'board.start.self.textColumn': "'{column}' 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.",
 
     // 댓글 핀 · 댓글 칸 · 댓글 한 건
     'comment.pin': '댓글 {n}개',
@@ -590,7 +592,8 @@ export default {
     'tour.end': '끝',
     'tour.guide.card': 'Open ticket 처음 해 보기',
     'tour.columns.title': '칸',
-    'tour.columns.text': "일은 카드 한 장씩 이 칸들에 놓여요. {column} 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.",
+    'tour.columns.text': "일은 카드 한 장씩 이 칸들에 놓여요. '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.",
+    'tour.columns.textColumn': "일은 카드 한 장씩 이 칸들에 놓여요. '{column}' 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.",
     'tour.card.title': '카드와 칸',
     'tour.card.text': '일 하나가 카드 한 장이에요. 카드를 누르면 AI도 내가 보는 카드를 알고, 끌어서 칸을 옮기면 맡은 AI에게 바로 전해져요.',
     'tour.pin.title': '댓글',

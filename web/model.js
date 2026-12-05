@@ -374,9 +374,9 @@ export function boardCards(tickets) {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 
-/* 처음 한 번의 화면 안내(보드)의 장: [제목, 글] 열쇠. 가리키는 곳은 장의 key(tour.js 가 찾음) */
+/* 처음 한 번의 화면 안내(보드)의 장: [제목, 글] 열쇠(칸 장의 글은 [칸 이름 없는 글, 칸 이름이 든 글]). 가리키는 곳은 장의 key(tour.js 가 찾음) */
 const TOUR = {
-  columns: ['tour.columns.title', 'tour.columns.text'],
+  columns: ['tour.columns.title', ['tour.columns.text', 'tour.columns.textColumn']],
   card: ['tour.card.title', 'tour.card.text'],
   pin: ['tour.pin.title', 'tour.pin.text'],
   turn: ['tour.turn.title', 'tour.turn.text'],
@@ -394,8 +394,26 @@ const TOUR = {
  * @returns {object|null}
  */
 export const addColumnOf = board => firstOfKind(board, 'todo');
-/** 그 칸의 이름(글 속 '할 일' 자리) */
-export const addColumnName = board => statusName(board, addColumnOf(board)?.id) ?? '';
+/**
+ * 글 속에 끼울 그 칸의 이름: 설정의 이름이 이름 꼴(isPlainName)일 때만.
+ * @param {object|null} board 보드 답
+ * @returns {string|null} 아니면 null
+ */
+export const addColumnLabel = board => {
+  const name = addColumnOf(board)?.name;
+  return isPlainName(name) ? name : null;
+};
+/**
+ * 새 카드 만들기 줄을 가리키는 글(빈 보드 글의 '직접', 화면 안내의 '칸' 장): 칸 이름을 끼울 수 있으면 그 이름이 든 글(작은따옴표로 감쌈),
+ * 아니면 칸 이름 없는 글.
+ * @param {object|null} board 보드 답
+ * @param {[string, string]} keys [칸 이름 없는 글, {column} 이 든 글]의 열쇠
+ * @returns {string}
+ */
+export const addColumnText = (board, [plain, named]) => {
+  const column = addColumnLabel(board);
+  return column ? t(named, { column }) : t(plain);
+};
 
 /**
  * 담당으로 고를 사람: 나, 그다음 빼지 않은 AI 역할(설정 차례).
@@ -461,13 +479,15 @@ export const guideTitle = () => t('tour.guide.card');
  * 빈 보드: 칸 · 내 차례 · AI 연결 · 담당별 · 보드 설정 · 시작하기(듣는 AI 가 있으면 다른 글).
  * 카드가 있는 보드: 카드와 칸 · 댓글 · 내 차례 · AI 연결 · 담당별 · 보드 설정, 끝나지 않은 '처음 해 보기' 카드가 있으면 그 카드 한 장 더.
  * 시연 보드는 앞의 여섯 장만(시연이라는 말은 띠가 함).
- * 글 속 '할 일' 자리(빈 보드의 칸 장)에는 그 보드의 첫 시작 전 칸 이름(새 카드 만들기 줄이 있는 칸)
+ * 빈 보드의 칸 장의 글은 새 카드 만들기 줄이 있는 칸을 가리킴(addColumnText)
  * @param {object} board 보드 답(tickets · statuses · listeners · sample)
  * @returns {{key: string, title: string, text: string, ticket?: string}[]} key 는 가리키는 곳, ticket 은 처음 해 보기 카드의 번호
  */
 export function tourSteps(board) {
-  const column = addColumnName(board);
-  const step = key => ({ key, title: t(TOUR[key][0]), text: t(TOUR[key][1], { column }) });
+  const step = key => {
+    const [title, text] = TOUR[key];
+    return { key, title: t(title), text: Array.isArray(text) ? addColumnText(board, text) : t(text) };
+  };
   const cards = boardCards(board?.tickets ?? []);
   if (!cards.length) {
     const start = step('start');
