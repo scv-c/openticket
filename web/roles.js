@@ -36,9 +36,9 @@ export function idProblem(id, people = []) {
 /**
  * 이름 검사(더하기 · 이름 바꾸기).
  * @param {*} name 적은 이름
- * @returns {'name_format'|null} 빈 글, 여러 줄, 12자를 넘음
+ * @returns {'name_format'|null} 빈 글, 여러 줄 · 못 넣는 글자(UNSAFE), 12자를 넘음
  */
-export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && nameLength(name) <= NAME_MAX ? null : 'name_format');
+export const nameProblem = name => (typeof name === 'string' && name.trim() !== '' && !UNSAFE.test(name) && nameLength(name) <= NAME_MAX ? null : 'name_format');
 
 /**
  * 이름의 안 보이는 글자(화면만 봄, 역할 · 칸 · 단계 이름이 같이 씀): 안 보이는 글자(model.js 의 plainText 가 빼는 글자)를 빼고 남는 글이 없으면 빈 이름,
@@ -54,7 +54,7 @@ export function unseenIssue(name) {
 
 /**
  * 역할 이름 칸의 미리 검사(더하기 · 이름 바꾸기): 안 보이는 글자(unseenIssue, 칸 · 단계 이름과 같은 셈) 다음 서버와 같은 규칙(nameProblem).
- * 서버는 못 넣는 글자가 섞인 역할 이름도 받지만 화면은 막음(그런 이름은 새 대화에 넣을 한 줄 listenLine 도 못 만듦)
+ * 못 넣는 글자가 섞인 이름은 서버도 name_format 으로 거절하지만, 화면은 그 앞에서 칸 · 단계 이름과 같은 글(name_unsafe)로 막음
  * @param {*} name 적은 이름
  * @returns {'name_empty'|'name_unsafe'|'name_format'|null} name_empty 는 빈 칸 · 안 보이는 글자뿐: 화면은 글 없이 막음
  */

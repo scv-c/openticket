@@ -62,7 +62,9 @@ const ADD_TABLE = [
   ['qa', '열두글자역할이름입니다요', null],
   ['qa', '가나다라마바사아자차카타 ', null],
   ['qa', '열세글자가넘는역할이름입니다', 'name_format'],
-  ['qa', '\u{1F469}\u{200D}\u{1F4BB} 검수', null],
+  // 그림 글자를 이어 붙이는 글자(ZWJ)도 못 넣는 글자(칸 · 단계 이름과 같은 셈). 그림 글자에 붙는 모양 고르개(U+FE0F)는 받음
+  ['qa', '\u{1F469}\u{200D}\u{1F4BB} 검수', 'name_format'],
+  ['qa', '검수 \u2705\uFE0F', null],
   ['Design', '', 'id_format'],
 ];
 
@@ -83,10 +85,14 @@ test('더하기 미리 검사: 같은 표를 화면과 서버에 넣으면 같�
 // 역할 이름 칸의 화면 검사(nameCheck): 서버는 받는 이름이어도 칸 · 단계 이름과 같은 셈으로 안 보이는 · 방향 · 조절 글자를 막음
 test('역할 이름의 안 보이는 글자: 거르고 남는 글이 없으면 빈 이름(글 없이 막음), 섞여 있으면 칸 · 단계 이름과 같은 글로 막음', () => {
   // 안 보이는 글자만: 폭 없는 빈칸, 낱말 잇기, 한글 채움 글자, 빈칸뿐
-  for (const name of ['', '   ', '\u200B', '\u2060 \u200B', ' \u3164 ', '\uFEFF']) assert.equal(nameCheck(name), 'name_empty', JSON.stringify(name));
+  const empties = ['', '   ', '\u200B', '\u2060 \u200B', ' \u3164 ', '\uFEFF'];
+  for (const name of empties) assert.equal(nameCheck(name), 'name_empty', JSON.stringify(name));
   // 섞임: 폭 없는 빈칸, 오른쪽에서 왼쪽으로 바꾸기, 방향 표시, 조절 글자, 낱말 잇기, 줄 나눔, 그림 글자를 잇는 글자(ZWJ)
-  for (const name of ['검\u200B수', '\u202E수검', '검수\u200F', '검수\u0007', '검\u2060수', '검\u2028수', '두\n줄', '\u{1F469}\u{200D}\u{1F4BB} 검수']) {
-    assert.equal(nameCheck(name), 'name_unsafe', JSON.stringify(name));
+  const mixed = ['검\u200B수', '\u202E수검', '검수\u200F', '검수\u0007', '검\u2060수', '검\u2028수', '두\n줄', '\u{1F469}\u{200D}\u{1F4BB} 검수'];
+  for (const name of mixed) assert.equal(nameCheck(name), 'name_unsafe', JSON.stringify(name));
+  // 서버와 같은 규칙(nameProblem)과 서버도 그 이름들을 name_format 으로 막음: 화면이 먼저 제 글로 막고, 둘이 받는 이름이 갈리지 않음
+  for (const name of [...empties, ...mixed]) {
+    assert.deepEqual([nameProblem(name), serverReason(board(), { action: 'add', id: 'qa', name })], ['name_format', 'name_format'], JSON.stringify(name));
   }
   // 그 밖은 서버와 같은 규칙: 그림 글자에 붙는 모양 고르개(U+FE0F)는 받음, 12자를 넘으면 name_format
   assert.deepEqual([nameCheck('검수'), nameCheck(' 검수 '), nameCheck('검수 ✅\uFE0F'), nameCheck('열세글자가넘는역할이름입니다')], [null, null, null, 'name_format']);
