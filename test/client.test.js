@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { existsSync, lstatSync, symlinkSync } from 'node:fs';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -32,6 +33,26 @@ test('서버 없이 읽는 동안에는 쓰기 잠금을 쥠: 그사이 쓰려�
   assert.equal(during, 'locked');
   await acquireLock(dir, 0);
   await releaseLock(dir);
+});
+
+// git 으로 받은 보드에는 run/ 이 없음(git 에 안 실림): 서버 없이 쓰는 첫 명령이 잠금 자리를 만들고 씀.
+// run/ 이 링크면 따라가지 않고 멈추고(broken_file), 보드가 아닌 폴더에는 run/ 을 만들지 않음
+test('run/ 이 없는 보드(받은 보드)에서도 서버 없이 쓰는 첫 명령이 됨: 잠금 자리를 만듦. run/ 이 링크면 멈추고, 보드가 아닌 폴더에는 안 만듦', async () => {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  await rm(join(dir, 'run'), { recursive: true });
+  assert.match(cli('new', 'task', '받은 보드의 첫 일', '--board', dir), /^T-1 /);
+  assert.equal(lstatSync(join(dir, 'run')).isDirectory(), true);
+
+  const outside = await tempDir();
+  await rm(join(dir, 'run'), { recursive: true });
+  symlinkSync(outside, join(dir, 'run'));
+  assert.throws(() => cli('new', 'task', '링크 보드의 일', '--board', dir), (error) => error.status === 1 && /\(broken_file\)/.test(error.stderr));
+  assert.deepEqual(await readdir(outside), []);
+
+  const plain = await tempDir();
+  assert.throws(() => cli('new', 'task', '보드 아닌 폴더의 일', '--board', plain), (error) => error.status === 1);
+  assert.equal(existsSync(join(plain, 'run')), false);
 });
 
 // 명령이 서버를 찾는 길: run/server.json 의 pid 가 살아 있고 포트가 1~65535 의 정수이고,

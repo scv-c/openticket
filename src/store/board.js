@@ -597,8 +597,11 @@ export const isAlive = (pid) => {
  */
 export async function acquireLock(dir, waitMs = 10_000) {
   // run/ 은 보드 안의 진짜 폴더여야 함(아니면 broken_file). 잠금 자리의 링크는 따라가지 않고 보통 파일이 아닌 잠금처럼 지움(받은 폴더에 들어 있던 것).
-  // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄
-  const path = join(await insideBoard(dir, join(dir, 'run')), 'write.lock');
+  // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄.
+  // run/ 이 없는 보드(git 으로 받은 보드, run/ 은 git 에 안 실림)는 링크 검사 뒤에 만듦. 보드가 아닌 폴더에는 만들지 않음
+  const run = await insideBoard(dir, join(dir, 'run'));
+  if (existsSync(join(dir, 'config.json'))) await mkdir(run, { recursive: true });
+  const path = join(run, 'write.lock');
   const key = await originKey(dir);
   const deadline = Date.now() + waitMs;
   for (;;) {
@@ -630,7 +633,7 @@ export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'r
 /**
  * 읽는 명령 · 훅 글이 보드를 읽음(loadBoard). 떠 있는 서버가 없으면(run/server.json 의 pid 가 살아 있지 않음) 쓰기와 같은 잠금을 쥐고 읽음:
  * 서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 서버가 떠 있으면 서버가 잠금을 늘 쥐고 있어 그대로 읽음.
- * 잠금 자리를 쓸 수 없는 보드(run/ 이 없거나 링크, 쓸 수 없는 폴더)는 쓰는 명령도 못 써서 그대로 읽음
+ * 잠금 자리를 쓸 수 없는 보드(run/ 이 링크, 쓸 수 없는 폴더)는 쓰는 명령도 못 써서 그대로 읽음
  * @param {string} dir 보드 폴더
  * @param {(state: object) => *} [then] 잠금을 쥔 채로 할 것(점검의 파일 훑기처럼 더 읽는 것). 없으면 보드 한 판
  * @returns {Promise<*>} then 의 답. 다른 곳이 잠금을 10초 안에 안 놓으면 locked 를 던짐

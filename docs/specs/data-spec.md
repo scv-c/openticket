@@ -35,7 +35,7 @@
 
 ## Ⅱ. 폴더와 파일 구조
 ### 1. 보드 폴더 (`<프로젝트>/openticket/`, 모양은 Ⅰ의 그림)
-- `tickets/` · `images/` 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 · 그림 없이 읽고, 쓸 때(서버가 뜰 때도) 그 폴더를 만듦
+- `tickets/` · `images/` 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 · 그림 없이 읽고, 쓸 때(서버가 뜰 때도) 그 폴더를 만듦. `run/` 이 없는 보드(git 에 안 실림)는 잠금을 쥘 때 만듦(링크면 만들지 않고 `broken_file`, 보드가 아닌 폴더에는 안 만듦)
 - `run/` 안: `server.json`(떠 있는 서버의 pid, 포트, 서버가 뜰 때 만든 표 `token`), `write.lock`(쓰는 곳 하나. 글은 `<pid> <표시>`), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`, `origin.jsonl`(들어온 길의 표시)(Ⅳ-5)
 - `init` 이 보드 폴더 안 `.gitignore` 에 `run/` 과 `config.local.json` 을 적음. 프로젝트 맨 위 `.gitignore` 는 안 건드림. 도구는 git 을 부르지 않고 커밋은 사람이 함
 - 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 서버가 꺼져 있으면 읽는 명령 · 훅 글도 같은 잠금을 잠깐 쥐고 읽음(반쯤 쓴 판을 읽지 않게). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
@@ -485,7 +485,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 생김새는 화면과 같은 규칙: 가리키는 참여자의 색 테두리와 이름 꼬리표, 안 읽은 댓글 핀, 담당 색 점, 상위 일 › 번호. 어느 모양을 쓸지는 스킬이 그 환경에 있는 도구를 보고 고름(Claude 앱의 HTML · SVG 그림 도구가 있으면 `html`, 터미널이면 `text`). `--json` 이면 `{what, format, title, body}`
 
 ### 5. 서버가 꺼져 있을 때, 오류의 모양
-- 읽기(`list`, `show`, `turn`, `draw`, `events`, `people`, `doctor`, 훅 글): 파일을 직접 읽음. 결과는 같음. 쓰기와 같은 `run/write.lock` 을 잠깐 쥐고 읽음(서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 못 쥐면 `locked`, 훅 글은 아무것도 안 찍음). 잠금 자리를 쓸 수 없는 보드(`run/` 이 없거나 링크 등)는 쓰는 명령도 못 써서 그대로 읽음
+- 읽기(`list`, `show`, `turn`, `draw`, `events`, `people`, `doctor`, 훅 글): 파일을 직접 읽음. 결과는 같음. 쓰기와 같은 `run/write.lock` 을 잠깐 쥐고 읽음(서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 못 쥐면 `locked`, 훅 글은 아무것도 안 찍음). 잠금 자리를 쓸 수 없는 보드(`run/` 이 링크 등)는 쓰는 명령도 못 써서 그대로 읽음
 - 쓰기: `run/write.lock` 을 쥐고 같은 core 와 store 로 직접 씀. 기록에도 차례 번호를 이어 붙임. 잠금을 못 쥐면 `locked`
 - `point`, `url`, `wait`, `watch`: `server_down` 오류와 `openticket serve` 안내. 서버가 꺼져 있으면 열린 화면도 없음
 - 오류의 `message` 는 사람이 읽는 한 줄(화면 팝업, 명령 출력에 그대로), `details` 는 코드마다. 기계는 `code` 만 봄
