@@ -72,9 +72,9 @@ const nextSent = (count) => until(() => received[count]);
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
 const HOOK = fileURLToPath(new URL('../src/cli/hook.js', import.meta.url));
-// 이 시험 프로세스 안에 서버가 떠 있어 명령은 기다리지 않고 따로 돌림. 대화 번호의 환경 변수 둘은 비우고 시작
+// 이 시험 프로세스 안에 서버가 떠 있어 명령은 기다리지 않고 따로 돌림. 대화 번호의 환경 변수 둘과 보내기 표시는 비우고 시작
 const run = (file, args, env, input = '') => new Promise((resolve) => {
-  const child = execFile(process.execPath, [file, ...args], { encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '', OPENTICKET_SESSION: '', ...env } },
+  const child = execFile(process.execPath, [file, ...args], { encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '', OPENTICKET_SESSION: '', OPENTICKET_DELIVERY: '', ...env } },
     (error, stdout, stderr) => resolve({ status: error?.code ?? 0, stdout, stderr }));
   child.stdin.end(input);
 });
@@ -230,6 +230,70 @@ test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENT
     const hook = async (env) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), ...env }, '{}')).stdout;
     assert.match(await hook({ OPENTICKET_SESSION: 'S-bot' }), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
     assert.doesNotMatch(await hook({ OPENTICKET_SESSION: 'bad session' }), /^역할:/m);
+  } finally {
+    await server.close();
+  }
+});
+
+// 못 믿는 대화 번호(규격 Ⅴ-2): 환경 변수 둘 가운데 하나라도 꼴이 틀리면, 또는 보내기 명령이 띄운 명령(OPENTICKET_DELIVERY=1)이 번호가 없으면
+// 사람(me)으로 치지 않고 참여자 모름(--as 가 있어야 씀)
+test('못 믿는 대화 번호: 하나라도 꼴이 틀린 번호 · 번호 없는 보내기 명령은 --as 없이 못 씀(서버 · 서버 없이), 읽어도 사람의 가리키기 그대로. --as 를 붙이면 번호 없이 씀', async () => {
+  const dir = await board();
+  const { server, call, listeners } = await serve(dir, {});
+  const comment = (env, ...more) => run(MAIN, ['comment', 'T-1', '봤어요', '--note', '--board', dir, ...more], env);
+  const untrusted = [
+    { CLAUDE_CODE_SESSION_ID: 'bad session' }, { OPENTICKET_SESSION: '-x' },
+    // CLAUDE_CODE_SESSION_ID 가 틀리면 OPENTICKET_SESSION 이 맞아도 못 믿음(그 반대도)
+    { CLAUDE_CODE_SESSION_ID: 'bad session', OPENTICKET_SESSION: 'S-ok' }, { CLAUDE_CODE_SESSION_ID: 'S-ok', OPENTICKET_SESSION: 'bad session' },
+    { OPENTICKET_DELIVERY: '1' },
+  ];
+  try {
+    // 사람(번호 없는 명령)이 T-2 를 봄
+    assert.equal((await run(MAIN, ['show', 'T-2', '--board', dir], {})).status, 0);
+    for (const env of untrusted) {
+      assert.match((await comment(env)).stderr, /참여자를 모름.*\(bad_request\)/, JSON.stringify(env));
+      assert.equal((await run(MAIN, ['show', 'T-1', '--board', dir], env)).status, 0);
+      assert.equal((await call('GET', '/api/pointer')).data.me.ticket, 'T-2', JSON.stringify(env));
+      assert.equal((await comment(env, '--as', 'ai')).status, 0, JSON.stringify(env));
+    }
+    // --as 로 쓴 글은 그 역할로, 번호 없이(쓰기로 안 대화로도 안 적음)
+    const written = (await call('GET', '/api/events')).data.filter((e) => e.type === 'comment.added');
+    assert.deepEqual(written.map((e) => [e.by, e.session]), untrusted.map(() => ['ai', null]));
+    assert.deepEqual(await listeners(), []);
+  } finally {
+    await server.close();
+  }
+  for (const env of untrusted) assert.match((await comment(env)).stderr, /참여자를 모름.*\(bad_request\)/, `서버 없이 ${JSON.stringify(env)}`);
+});
+
+// 보내기로 뜬 봇 흉내: 봉투를 받으면 --as 없이 댓글을 달아 보고 그 결과(와 OPENTICKET_DELIVERY)를 파일에 한 줄. 세 번째부터는 달지 않음(고리가 돌아도 시험이 끝나게)
+const bot = join(await tempDir(), 'fake-bot.mjs');
+writeFileSync(bot, [
+  "import { appendFileSync, readFileSync } from 'node:fs';",
+  "import { spawnSync } from 'node:child_process';",
+  'const [main, dir, out] = process.argv.slice(2);',
+  "const seen = () => { try { return readFileSync(out, 'utf8').split('\\n').filter(Boolean).length; } catch { return 0; } };",
+  "process.stdin.resume().on('end', () => {",
+  "  const result = seen() < 2 ? spawnSync(process.execPath, [main, 'comment', 'T-1', '봇의 답', '--note', '--board', dir], { encoding: 'utf8' }) : { status: null, stderr: '' };",
+  "  appendFileSync(out, JSON.stringify({ delivery: process.env.OPENTICKET_DELIVERY ?? null, status: result.status, stderr: result.stderr }) + '\\n');",
+  '});',
+  '',
+].join('\n'));
+
+test('보내기 명령이 띄운 봇이 --as 없이 쓰면 거절: 사람의 글로 적혀 보내기를 다시 부르지 않음(llm 명령의 환경에 OPENTICKET_DELIVERY=1)', async () => {
+  const dir = await board();
+  const got = join(await tempDir(), 'bot-got.jsonl');
+  const { server, call } = await serve(dir, { defaultMode: 'llm', llmCommand: `"${process.execPath}" "${bot}" "${MAIN}" "${dir}" "${got}"` });
+  try {
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '봐 주세요', intent: 'ask', to: ['ai'] })).ok, true);
+    const [answer] = await until(async () => {
+      const lines = (await readFile(got, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
+      return lines.length && lines.map((line) => JSON.parse(line));
+    });
+    assert.equal(answer.delivery, '1');
+    assert.match(answer.stderr, /참여자를 모름.*\(bad_request\)/);
+    // 봇의 글은 안 적힘: 댓글은 사람의 것 하나
+    assert.deepEqual((await call('GET', '/api/events')).data.filter((e) => e.type === 'comment.added').map((e) => e.by), ['me']);
   } finally {
     await server.close();
   }

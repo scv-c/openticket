@@ -58,10 +58,11 @@ export function deliver(local, event) {
 
 // 1분 안에 안 끝나면 멈춤(안 끝나는 명령이 사람의 일마다 하나씩 쌓이지 않게). 멈춘 것도 실패로 기록에.
 // 첫 받을 역할이 이어 갈 대화의 번호는 환경 변수 OPENTICKET_SESSION 으로만(명령 줄에 섞지 않음, 없으면 안 실음).
-// 서버를 띄운 대화의 번호(CLAUDE_CODE_SESSION_ID)와 서버가 물려받은 OPENTICKET_SESSION 은 물려주지 않음
+// 서버를 띄운 대화의 번호(CLAUDE_CODE_SESSION_ID)와 서버가 물려받은 OPENTICKET_SESSION 은 물려주지 않음.
+// OPENTICKET_DELIVERY=1: 이 명령이 띄운 명령은 번호가 없어도 사람(me)으로 치지 않음(--as 가 있어야 씀, cli/client.js)
 // shortcut: 셸이 따로 띄운 손자 프로세스(`a; b` 같은 묶음 명령)는 안 멈춤, 묶음 명령을 쓰게 되면 프로세스 묶음(detached)째 멈추기
 function runCommand(command, event) {
-  const env = { ...process.env };
+  const env = { ...process.env, OPENTICKET_DELIVERY: '1' };
   delete env.CLAUDE_CODE_SESSION_ID;
   delete env.OPENTICKET_SESSION;
   const session = event.roles?.[0]?.session;

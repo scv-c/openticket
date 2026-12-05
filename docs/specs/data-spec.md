@@ -122,7 +122,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - `llm` · `api` 는 사람이 보드 폴더 밖에서 허락했을 때만 씀: `serve --allow-delivery`, 또는 환경 변수 `OPENTICKET_ALLOW_DELIVERY=1`(서버 없이 치는 명령 · 미리보기 설정). 이 파일은 남이 건넨 보드 폴더에도 들어 있을 수 있어서
   - 허락이 없으면 기본 방식과 상관없이 `llmCommand` · `apiUrl` 을 쓰지 않고 `session` 처럼 돎(그 일은 받을 역할 몫으로 남음). 둘 가운데 하나라도 걸려 있으면 서버는 뜰 때, 서버 없이 치는 명령은 사람이 쓸 때 그것과 쓰지 않는 까닭을 표준 오류에 한 줄로 찍음. 허락했고 기본 방식이 `llm` · `api` 면 뜰 때 그 명령 · 주소를 한 줄로 찍음. 이 두 줄의 명령 · 주소는 한 줄로 펴서 80자까지(Ⅴ-2 의 다듬기)
   - `defaultSession` 에 `llm` · `api` 는 못 씀(받는 곳의 이름, Ⅴ-3). 그 값이면 기본 대화가 없는 것으로 셈
-  - `llm` 명령의 환경: 서버(서버 없이 친 명령이면 그 명령)의 환경에서 `CLAUDE_CODE_SESSION_ID`(서버를 띄운 대화의 번호)와 `OPENTICKET_SESSION` 을 빼고, 첫 받을 역할이 이어 갈 대화가 있으면(Ⅴ-3 의 `roles[].session`) 그 번호를 `OPENTICKET_SESSION` 에 실음. 번호는 명령 줄에 섞지 않음(봉투는 표준 입력)
+  - `llm` 명령의 환경: 서버(서버 없이 친 명령이면 그 명령)의 환경에서 `CLAUDE_CODE_SESSION_ID`(서버를 띄운 대화의 번호)와 `OPENTICKET_SESSION` 을 빼고, 첫 받을 역할이 이어 갈 대화가 있으면(Ⅴ-3 의 `roles[].session`) 그 번호를 `OPENTICKET_SESSION` 에 실음. 번호는 명령 줄에 섞지 않음(봉투는 표준 입력). `OPENTICKET_DELIVERY=1` 도 실음: 그 명령이 띄운 명령은 대화 번호가 없어도 사람(`me`)으로 치지 않음(Ⅴ-2)
   - `deliverWake`(선택): `all`(없거나 다른 값도) · `now`. `now` 면 `llm` · `api` 로 바로 깨우는 일(댓글 · 고르기 · 승인 · 반려)만 보내고 손짓(옮기기 · 날짜 · 만들기 등)은 받을 역할 몫으로 남김(Ⅴ-3 의 보내지 않을 일). 허락했고 기본 방식이 `llm` · `api` 면 뜰 때의 한 줄 끝에 `now` 이거나 틀린 값일 때 그 말(`… · 바로 깨우는 일(댓글 · 고르기 · 승인 · 반려)만 보냄(deliverWake now)`, `… · deliverWake 는 all · now 가운데 하나라 <값> 는 all 로 읽음`)
 
 ### 2. 티켓 (화면과 명령이 주고받는 JSON)
@@ -315,7 +315,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 
 ## Ⅴ. 오가는 통신
 ### 1. 화면 ↔ 서버 (HTTP, `http://127.0.0.1:<port>`, 이 컴퓨터 안에서만)
-- 머리글: `X-Openticket-Via`(`preview`, `browser`, `cli`), `X-Openticket-Session`(세션 번호. `llm` · `api` 는 받는 곳의 이름이라 못 씀: `bad_request`), `X-Openticket-As`(참여자, 명령만). 화면은 자기 주소에 `?session=<번호>` 가 있으면 `preview`, 없으면 `browser` 로 보냄. 그 주소는 `openticket url` 이 세션 번호를 붙여 찍음(미리보기 설정의 주소에는 경로와 물음표를 못 붙여, 미리보기 창을 연 뒤 이 주소로 옮김)
+- 머리글: `X-Openticket-Via`(`preview`, `browser`, `cli`), `X-Openticket-Session`(세션 번호. `llm` · `api` 는 받는 곳의 이름이라 못 씀: `bad_request`. 명령(`cli`)의 번호가 꼴(Ⅴ-2)에 안 맞으면 번호 없이 참여자 모름으로 읽음: `--as` 로만), `X-Openticket-As`(참여자, 명령만). 화면은 자기 주소에 `?session=<번호>` 가 있으면 `preview`, 없으면 `browser` 로 보냄. 그 주소는 `openticket url` 이 세션 번호를 붙여 찍음(미리보기 설정의 주소에는 경로와 물음표를 못 붙여, 미리보기 창을 연 뒤 이 주소로 옮김)
 - 이 컴퓨터의 화면과 명령만 받음: `Host` 가 `127.0.0.1:<port>` · `localhost:<port>` 가 아니거나 `Origin` 이 그 둘이 아닌 요청은 `bad_request`(다른 사이트가 브라우저를 시켜 보내는 요청과 DNS 다시 묶기를 막음)
   - 브라우저가 붙이는 `Sec-Fetch-Site` 가 `same-origin` · `none` 이 아닌 요청도 `bad_request`(다른 출처의 페이지가 그림 · object · 틀로 시킨 것. 있는 티켓 · 그림이든 없는 것이든 같은 답). 화면 파일을 여는 맨 위 이동(`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`)만 받음. 이 머리글이 없는 요청(명령)은 `Host` 와 `Origin` 만 봄
   - 모든 답에 `Cross-Origin-Resource-Policy: same-origin`(이 머리글을 모르는 브라우저에서도 다른 출처의 페이지가 답을 불러 쓰지 못하게)
@@ -404,7 +404,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
   - 듣던 중에 끊는 일(듣던 역할이 빠짐, Ⅴ-3)은 두 모양 다 끝 줄 하나가 실패 답과 같은 `{"ok": false, "error": {code, message, details}}`(답의 상태는 이미 200). 명령은 칸이 `ok` · `error` 둘뿐인 줄만 이 오류로 보고, 찍지 않고 그 오류로 끝남(Ⅴ-5 의 모양과 종료 코드). 그 밖의 줄(기록의 봉투는 늘 `seq` 가 있음)은 어떤 칸으로 시작하든 그대로 찍음
 
 ### 2. 명령줄 ↔ 서버
-- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 그 포트의 서버가 `GET /api/health` 로 답한 `token` 이 파일의 `token` 과 같을 때만 이 보드의 서버로 봄(아니면 떠 있는 서버가 없는 것으로 보고 파일을 직접 읽고 씀, Ⅴ-5). 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 없으면 `OPENTICKET_SESSION`(Claude Code 가 아닌 도구 · 보내기 명령이 자기 대화 번호를 실음). 꼴이 `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$` 가 아니면 번호 없음. 참여자는 `--as` 또는 그 세션이 기다리기에 쓴(또는 쓰기로 안, Ⅳ-5) 역할. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데 참여자를 모르면 쓰기 명령은 `bad_request`
+- 명령은 `run/server.json` 으로 서버를 찾아 Ⅴ-1 의 주소를 부름. 그 포트의 서버가 `GET /api/health` 로 답한 `token` 이 파일의 `token` 과 같을 때만 이 보드의 서버로 봄(아니면 떠 있는 서버가 없는 것으로 보고 파일을 직접 읽고 씀, Ⅴ-5). 세션 번호는 `CLAUDE_CODE_SESSION_ID`, 없으면 `OPENTICKET_SESSION`(Claude Code 가 아닌 도구 · 보내기 명령이 자기 대화 번호를 실음). 둘 가운데 하나라도 빈 글이 아닌데 꼴이 `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$` 가 아니면 번호를 못 믿음(`CLAUDE_CODE_SESSION_ID` 가 틀리면 `OPENTICKET_SESSION` 이 맞아도): 번호 없이 서버에 `-` 로 보내고 사람(`me`)으로 치지 않음. 보내기 명령이 띄운 명령(`OPENTICKET_DELIVERY=1`, Ⅳ-1)도 번호가 없으면 같음. 참여자는 `--as` 또는 그 세션이 기다리기에 쓴(또는 쓰기로 안, Ⅳ-5) 역할. 세션 번호가 없으면(사람이 터미널에서 침) `me`, 세션 번호는 있는데(또는 못 믿는데) 참여자를 모르면 쓰기 명령은 `bad_request`(읽기는 되나 가리키기를 안 바꿈)
 - 공통 옵션: `--json`, `--as <참여자>`, `--board <폴더>`(기본: 지금 폴더에서 위로 찾음). 쓰기 명령은 모두 `--confirm <알림 종류>` 를 받음(여럿이면 되풀이)
 - 위로 찾은 보드 폴더가 링크이고 그 끝이 그 프로젝트 폴더 밖이면 읽지도 쓰지도 않고 멈춤: `보드 폴더(<경로>)가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음. 그 보드를 쓰려면 --board 로 그 자리를 직접 주세요`(`broken_file`). 훅 글은 아무것도 안 찍음. `--board` 로 준 자리가 링크이고 그 끝이 그 부모 폴더 밖이어도 같음(`serve` 포함). 프로젝트 안을 가리키는 링크와 `--board` 로 링크가 아닌 자리(풀린 자리)를 준 보드는 그대로
 
@@ -598,5 +598,5 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 판 2 에서 받는 값을 좁힌 것(파일과 JSON 의 모양은 그대로라 판 번호 그대로): `llm` · `api` 는 세션 번호로 못 씀(Ⅴ-1 · 3), `config.local.json` 의 `port` 는 0~65535 의 정수(Ⅳ-1), 머리 칸 이름으로 객체가 물려받는 이름은 못 씀(Ⅳ-3), 가리키기는 있는 티켓만(Ⅴ-1), 상위도 있는 티켓의 번호만(Ⅳ-2. 물려받는 이름이나 번호가 아닌 값은 없는 상위)
 - 판 2 에 더한 것(판 번호 그대로): 화면 · 명령에서 바꾸는 설정. `GET /api/config`, `PATCH /api/config` 의 `lang` · `levels`(이름만) · 먼저 묻기 넷 · `wake` · `check` · `content` · `dryRun` 과 답의 `changed` 새 칸 · `moved[].archived` · `tooLarge` · 까닭 이름(`details.reason`), 보드 답 `delivery` 의 `allowed` · `fileMode` · `hasLlmCommand` · `hasApiUrl`(Ⅴ-1), 명령 `config` 의 옵션 여덟과 `--lang`, `init --lang`(Ⅴ-2), `config.changed` 의 새 칸(Ⅳ-4). 옛 도구는 모르는 칸이라 무시함
 - 판 2 에 더한 것(판 번호 그대로): `PATCH /api/config` 의 `base` 와 오류 코드 `conflict`(Ⅴ-1 · Ⅴ-5), `GET /api/config` 의 `lastChange`, 티켓 답의 `brokenFile`, `turn --json` 의 `brokenFiles`, `people --json` 의 `withheld`(Ⅴ-2). 옛 도구는 모르는 칸이라 무시함(옛 서버는 `base` 를 모르는 칸으로 거절)
-- 판 2 에 더한 것(판 번호 그대로): 듣는 대화 목록의 쓰기로 안 대화(`mode` 없는 쉬는 중 줄, Ⅳ-5), 보내는 JSON 의 `roles[].session` 과 `llm` 명령의 `OPENTICKET_SESSION`, 명령 · 훅 글이 읽는 `OPENTICKET_SESSION`, `config.local.json` 의 `deliverWake`(Ⅳ-1 · Ⅴ-2 · Ⅴ-3). 옛 도구는 `mode` 없는 줄을 그대로 읽고(읽을 때의 꼴이 받음), 모르는 칸은 무시함
+- 판 2 에 더한 것(판 번호 그대로): 듣는 대화 목록의 쓰기로 안 대화(`mode` 없는 쉬는 중 줄, Ⅳ-5), 보내는 JSON 의 `roles[].session` 과 `llm` 명령의 `OPENTICKET_SESSION`, 명령 · 훅 글이 읽는 `OPENTICKET_SESSION`, 못 믿는 번호와 `llm` 명령의 `OPENTICKET_DELIVERY`, `config.local.json` 의 `deliverWake`(Ⅳ-1 · Ⅴ-2 · Ⅴ-3). 옛 도구는 `mode` 없는 줄을 그대로 읽고(읽을 때의 꼴이 받음), 모르는 칸은 무시함
   - `config.changed` 의 받는 곳을 첫 AI 역할에서 받는 곳 없이(`for` 없음)로 바꿈: 모양은 그대로라 판 번호 그대로. 옛 기록의 `for` 는 그대로 읽음

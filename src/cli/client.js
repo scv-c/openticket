@@ -14,11 +14,13 @@ import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js'
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5).
 // 이 명령을 친 대화의 번호: CLAUDE_CODE_SESSION_ID(Claude Code 가 실음), 없으면 OPENTICKET_SESSION(다른 도구 · 보내기 명령이 실음).
-// 꼴이 틀리면 번호 없음(forms.js 의 isSessionId)
-export const session = () => {
-  const id = process.env.CLAUDE_CODE_SESSION_ID || process.env.OPENTICKET_SESSION;
-  return isSessionId(id) ? id : null;
-};
+// 둘 가운데 하나라도 빈 글이 아닌데 꼴이 틀리면(forms.js 의 isSessionId) 번호를 못 믿음(unknownSession): 번호 없이, 사람(me)으로도 치지 않음.
+// 보내기 명령이 띄운 명령(OPENTICKET_DELIVERY=1)도 번호가 없으면 같음. 서버에는 못 믿는 번호를 - 로 보냄
+const givenIds = () => [process.env.CLAUDE_CODE_SESSION_ID, process.env.OPENTICKET_SESSION].filter(Boolean);
+export const unknownSession = () => givenIds().some((id) => !isSessionId(id)) || (!givenIds().length && process.env.OPENTICKET_DELIVERY === '1');
+export const session = () => (unknownSession() ? null : givenIds()[0] ?? null);
+// actorOf 에 넘길 이 명령의 자리
+const cliWho = (flags) => ({ via: 'cli', session: session(), unknown: unknownSession(), as: flags.as });
 export const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 // --from <JSON 파일 또는 -> 읽기(- 는 표준 입력)
 export const readJsonArg = (from) => JSON.parse(readFileSync(from === '-' ? 0 : from, 'utf8'));
@@ -55,7 +57,7 @@ export async function connect(flags) {
 const headers = (flags) => ({
   'content-type': 'application/json',
   'x-openticket-via': 'cli',
-  ...(session() && { 'x-openticket-session': session() }),
+  ...((session() || unknownSession()) && { 'x-openticket-session': session() ?? '-' }),
   ...(flags.as && { 'x-openticket-as': flags.as }),
 });
 
@@ -90,7 +92,7 @@ export async function call(conn, flags, method, path, body) {
  * @returns {Promise<*>} pick 의 답
  */
 export async function readDirect(conn, flags, pick) {
-  return readBoard(conn.dir, (state) => pick(state, actorOf(state, { via: 'cli', session: session(), as: flags.as }) ?? 'me'));
+  return readBoard(conn.dir, (state) => pick(state, actorOf(state, cliWho(flags)) ?? 'me'));
 }
 
 /**
@@ -113,7 +115,7 @@ export async function write(flags, method, path, body, plan, answer) {
     // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(서버가 뜰 때와 같음)
     const claimed = await claimRun(state);
     if (claimed) console.error(claimed);
-    const as = actorOf(state, { via: 'cli', session: session(), as: flags.as });
+    const as = actorOf(state, cliWho(flags));
     if (!as) fail('bad_request', t('err.cli.as'));
     // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음
     const gate = deliveryGate(state.local, deliveryAllowed());

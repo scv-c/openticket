@@ -327,13 +327,16 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     res.on('close', () => streams.delete(res));
   }
 
-  // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름)
+  // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름).
+  // 명령의 번호가 꼴(isSessionId)에 안 맞으면(명령은 못 믿는 번호를 - 로 보냄) 번호 없이, 참여자는 --as 로만(me 로 치지 않음)
   function context(req) {
     const via = req.headers['x-openticket-via'] || 'browser';
     if (!VIAS.includes(via)) fail('bad_request', t('err.http.via', { vias: VIAS.join(', ') }));
-    const session = req.headers['x-openticket-session'] || null;
-    if (session && !isSession(session)) fail('bad_request', t('err.http.session', { session }));
-    const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'] });
+    const given = req.headers['x-openticket-session'] || null;
+    if (given && !isSession(given)) fail('bad_request', t('err.http.session', { session: given }));
+    const unknown = via === 'cli' && given !== null && !isSessionId(given);
+    const session = unknown ? null : given;
+    const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'], unknown });
     return { via, session, as, by: as, at: now() };
   }
 
