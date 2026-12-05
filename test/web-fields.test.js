@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isoDate, shortDate, dueLabel, countOf, timeLabel } from '../web/model.js';
+import { setLang } from '../web/i18n.js';
 
 // 화면 모듈을 노드에서 부르려고 브라우저에만 있는 둘을 흉내(주소 · 움직임 줄이기 설정)
 globalThis.location ??= new URL('http://127.0.0.1/index.html');
@@ -60,6 +61,15 @@ test('화면이 날짜와 번호 칸을 꼴을 보고 그림: 댓글 한 건 · 
   assert.match(plain, /data-n="3"/);
   assert.match(pinHtml(person('plan'), 4, 1), /<\/span>4<span class="mark">!<\/span>$/);
   assert.equal(pinLabel(4, 1), '댓글 4개, 안 읽음 1개');
+  // 카드 · 줄의 핀: 번호와 수 사이를 쉼표로 끊음(읽어 줄 때 'T-14 1 comment' 로 붙지 않게)
+  assert.equal(pinLabel(1, 0, 'T-14'), 'T-14, 댓글 1개');
+  assert.equal(pinLabel(4, 1, 'T-14'), 'T-14, 댓글 4개, 안 읽음 1개');
+  setLang('en');
+  try {
+    assert.deepEqual([pinLabel(1, 0, 'T-14'), pinLabel(4, 1, 'T-14')], ['T-14, 1 comment', 'T-14, 4 comments, 1 unread']);
+  } finally {
+    setLang('ko');
+  }
   // 꼴이 다른 값은 글로만 남고 마크업이 되지 않음(값 속의 태그 · 따옴표가 그대로 나오지 않음)
   const raw = /<b>05|<i>3|<img|title="x/;
   for (const value of ODD) {
