@@ -134,6 +134,7 @@ export default {
     'config.check.maxBytes': 'content.maxBytes must be an integer from 1 to 64MB, in bytes',
     'config.check.debounce': 'wake.debounceMs must be an integer from 0 to 60000, in milliseconds',
     'config.check.sprints': 'sprints must be an array of {id, name, start, due}',
+    'config.check.sprintCount': 'A board can have at most {max} sprints (now {n})',
 
     'err.date.start': 'start must be a YYYY-MM-DD date (1970 to 2200) or null',
     'err.date.due': 'due must be a YYYY-MM-DD date (1970 to 2200) or null',

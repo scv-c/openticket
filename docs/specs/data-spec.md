@@ -106,7 +106,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - 두 칸은 받을 때 고침: 하는 일은 앞뒤 빈칸을 뺌, 역할 정의는 앞뒤 빈칸과 맨 앞의 `@agent-` 나, `/` 나 `@` 하나를 뺌(`/researcher-agent` · `@agent-researcher-agent` → `researcher-agent`. 대문자는 고치지 않고 거절). 설정을 읽을 때(손으로 고친 `config.json` 도) 같은 고침을 거치고, 꼴에 안 맞는 값은 그 칸만 없는 것으로 읽음(보드는 그대로 뜨고 그 값은 어디로도 전하지 않음. 다음에 설정을 쓸 때 빠짐). 칸이 없으면 지금과 같음
   - 설정 검사: 사람은 `me` 하나, 번호 겹침 · 빈 이름 없음, 색 모양, 맡기기 · 넘김의 상대, 빠지지 않은 AI 역할 하나 이상. 번호 · 이름의 모양(영어 소문자 2~16자와 못 쓰는 번호, 12자 안의 한 줄)은 `people` 로 더하거나 바꿀 때만 봄(손으로 적은 옛 번호가 있어도 보드가 그대로 뜨게)
   - 참여자는 명령 `people`(Ⅴ-2)로만 바꿈. `config --from` 의 `people` 은 모르는 칸(`invalid_field`)
-- `sprints[]`(선택): 스프린트, 기간 묶음 하나씩. 마일스톤 › epic › feature › task 나무(무엇)와 따로 '언제'를 묶음. 칸이 없거나 `null` 이면 빈 목록(스프린트를 안 쓰는 보드, 이 칸이 생기기 전의 보드는 지금과 똑같이 돎)
+- `sprints[]`(선택): 스프린트, 기간 묶음 하나씩. 마일스톤 › epic › feature › task 나무(무엇)와 따로 '언제'를 묶음. 칸이 없거나 `null` 이면 빈 목록(스프린트를 안 쓰는 보드, 이 칸이 생기기 전의 보드는 지금과 똑같이 돎). 목록은 200개까지(주 단위로 4년쯤)
   - `id`: `s1`, `s2` 처럼 `s` + 1 이상의 수(아홉 자리까지). 서버가 매김: 새 번호 = 설정 · 티켓의 `sprint` · 기록(`config.changed` 의 `sprints`)에 나온 가장 큰 수 + 1, 쓴 번호는 다시 안 씀. 번호끼리 겹치지 않음
   - `name`: 화면 글. 칸 · 단계 이름과 같은 셈(앞뒤 빈칸을 뺀 1~12자 한 줄, 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자는 못 씀). 이름끼리는 겹쳐도 됨(기간으로 가름)
   - `start` · `due`: 시작 · 끝 날짜(티켓 날짜와 같은 꼴, Ⅳ-3). 끝 날도 듦. 시작이 끝보다 늦으면 안 되고, 기간끼리 겹치지 않음(앞 스프린트의 끝 날에 다음 스프린트가 시작해도 겹침). 서버가 시작 차례로 둠
@@ -116,7 +116,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
 - `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
 - `check.everyEdits`: 기록이 이만큼 쌓일 때마다 서버가 보드를 점검(기본 10, 0 이면 끔. Ⅵ-3 의 점검). `content.maxBytes`: 그림 · 티켓 · 댓글 파일 하나의 한도(기본 1048576 바이트. 넘는 그림은 줄여 넣음, Ⅴ-1). 쓰기 요청에 든 글 하나도 이 한도까지(넘으면 `too_large`, 서버 없이 쓰는 명령도 같음)
 - 칸이 없는 설정은 기본값으로 읽음: `statuses` 는 위의 넷, `approveDone` 은 `ask`(그 칸이 생기기 전의 보드는 그때 동작 그대로), `people` 은 나와 옛 역할 넷(`plan` 기획자, `web` 웹 개발자, `server` 서버 개발자, `legal` 법무), `check` · `content` 는 위의 기본값, `sprints` 는 빈 목록. `init` 이 만드는 새 보드는 `approveDone: "notify"` 와 나 + AI, 시연 보드(`init --sample`)는 `ask` 와 옛 역할 넷
-- 꼴이 틀린 칸도 기본값으로 읽음(칸 하나 때문에 서버가 안 뜨지 않게): 칸마다 검사(`spec` · `levels` · `statuses` · `people` · `notices` · `check` · `content` · `wake` · `sprints`, Ⅵ-3 의 설정 검사와 같음)해서 틀린 칸만 위의 기본값으로 읽고, 서버는 뜰 때 칸마다 한 줄(`config.json: wake 칸을 기본값으로 읽음: …`)을 찍고 점검이 `invalid_field` 로 짚음. 알림은 종류마다 틀린 값만 기본값으로, 사람 확인 칸이 없는데 `approveDone` 이 `ask` 면 `notify`. `notices` · `wake` · `check` · `content` 가 객체가 아니면 그 칸 전체가 기본값. 역할의 `color` 가 꼴이 틀리거나 64자를 넘으면 그 칸만 뺌(`about` · `harness` 와 같음). `sprints` 는 한 줄이라도 틀리면(번호 꼴 · 겹친 번호 · 이름 · 날짜 · 기간 겹침) 빈 목록으로 읽음(그 스프린트를 가리키던 카드는 점검이 짚음)
+- 꼴이 틀린 칸도 기본값으로 읽음(칸 하나 때문에 서버가 안 뜨지 않게): 칸마다 검사(`spec` · `levels` · `statuses` · `people` · `notices` · `check` · `content` · `wake` · `sprints`, Ⅵ-3 의 설정 검사와 같음)해서 틀린 칸만 위의 기본값으로 읽고, 서버는 뜰 때 칸마다 한 줄(`config.json: wake 칸을 기본값으로 읽음: …`)을 찍고 점검이 `invalid_field` 로 짚음. 알림은 종류마다 틀린 값만 기본값으로, 사람 확인 칸이 없는데 `approveDone` 이 `ask` 면 `notify`. `notices` · `wake` · `check` · `content` 가 객체가 아니면 그 칸 전체가 기본값. 역할의 `color` 가 꼴이 틀리거나 64자를 넘으면 그 칸만 뺌(`about` · `harness` 와 같음). `sprints` 는 200개를 넘거나 한 줄이라도 틀리면(번호 꼴 · 겹친 번호 · 이름 · 날짜 · 기간 겹침) 빈 목록으로 읽음(그 스프린트를 가리키던 카드는 점검이 짚음)
   - 틀린 칸이 있는 동안은 설정을 쓰지 않음(명령 `config` · `people`, 화면의 보드 설정): `invalid_field`(`details.field` 는 `config`), 글은 `config.json 의 <칸> 칸이 틀려 설정을 쓰지 않음(먼저 그 칸을 고쳐 주세요): <까닭>`. 사람이 고친 것을 기본값으로 덮지 않게. 파일을 직접 고쳐 맞게 되면(서버가 다시 읽음) 다시 씀
   - 값의 크기: `wake.debounceMs` 0~60000 의 정수(밀리초), `check.everyEdits` 0~1000000 의 정수, `content.maxBytes` 1 ~ 64MB 의 정수(바이트), `spec` 1 이상의 정수. `config.json` 이 JSON 이 아니거나 객체가 아니면 보드를 읽지 않음(`broken_file`)
   - 쓰는 길(명령 `config`, `PATCH /api/config`, Ⅴ-1)은 더 좁게 받음: `wake.debounceMs` 0~60000, `check.everyEdits` 0~1000, `content.maxBytes` 65536~10485760 의 정수(JSON 의 정수만: 글 `"3000"` · 소수 · 음수는 거절), 먼저 묻기 넷(`cascadeDates` · `shrinkOutside` · `rejectReason` · `evidenceForReview`)은 `ask` · `off`, `approveDone` 은 셋. 손으로 고친 보드의 작은 값은 읽을 때의 범위라 그대로 뜸. `sprints` 의 줄은 `id` · `name` · `start` · `due` 만 받고, `id` 는 지금 있는 스프린트의 번호만(새 스프린트는 `id` 없이 보내면 서버가 매김)
@@ -393,7 +393,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
   - `sprints` 는 목록 통째로(Ⅳ-1): 보낸 차례와 상관없이 시작 차례로 둠. 줄마다 `{id?, name, start, due}`, 새 스프린트는 `id` 없이(서버가 매김), 있던 스프린트는 그 `id` 로(이름 · 날짜를 바꿈. 줄 안의 모르는 칸은 남김). 보내지 않은 번호의 스프린트는 뺌. 줄의 차례만 다르면 바뀐 것 없음
   - 한 번에 다 쓰거나 아무것도 안 씀. `dryRun: true` 면 같은 검사 · 같은 셈을 하고 쓰지 않음(파일 · 기록 · 화면 줄 · 점검 모두): 답은 쓴 때와 같은 답(바뀐 뒤의 값)에 `dryRun: true`, 한도를 줄일 때만 `tooLarge`(새 한도를 넘는 파일 수. 점검의 파일 훑기와 같은 재료, 링크는 셈하지 않음)
   - 점검을 켜거나(0 → 1 이상) 켠 채 `check.everyEdits` · `content.maxBytes` 를 바꾸면 그 쓰기 뒤에 바로 한 번 점검(쓰기의 답은 기다리지 않음), 끄면 보드 답의 `check` 를 비움. `config.json` 을 손으로 고쳐 다시 읽을 때도 같음(그때의 점검은 깨우지 않음)
-  - 틀리면 `invalid_field` 에 `details.field`(칸의 자리: `lang`, `levels`, `notices.cascadeDates`, `wake.debounceMs` …)와 `details.reason`(까닭 이름). 몸통이 객체가 아니면 `bad_request`. 여럿이 틀리면 몸통 모양 → 모르는 칸 → `lang` → `levels` → `statuses` → `sprints` → `notices` → 숫자 셋 → `moves` 차례의 첫 까닭 하나. `sprints` 의 까닭에는 `details.index`(보낸 목록에서 몇째 줄, 0부터)를, 기간 겹침에는 `details.other`(겹친 상대 줄)도 실음
+  - 틀리면 `invalid_field` 에 `details.field`(칸의 자리: `lang`, `levels`, `notices.cascadeDates`, `wake.debounceMs` …)와 `details.reason`(까닭 이름). 몸통이 객체가 아니면 `bad_request`. 여럿이 틀리면 몸통 모양 → 모르는 칸 → `lang` → `levels` → `statuses` → `sprints` → `notices` → 숫자 셋 → `moves` 차례의 첫 까닭 하나. `sprints` 의 까닭에는 `details.index`(보낸 목록에서 몇째 줄, 0부터. 배열이 아니거나 200개를 넘으면 없음)를, 기간 겹침에는 `details.other`(겹친 상대 줄)도 실음
   - 판을 연 때 읽은 칸 · 단계 · 스프린트를 `base: {statuses?, levels?, sprints?}` 로 보내면(화면의 칸 · 단계 · 스프린트 판, `GET /api/config` 에서 읽은 배열 그대로) 쓰기 전에 지금 설정과 견줌: `base.statuses` 는 칸마다 번호 · 이름 · 종류와 차례, `base.levels` 는 번호 · 이름과 차례, `base.sprints` 는 스프린트마다 번호 · 이름 · 시작 · 끝과 차례. 다르면 아무것도 안 쓰고 `409` `conflict`(`details.reason` 은 `columns_changed` · `levels_changed` · `sprints_changed`, 글은 `판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)`. 스프린트는 `… 다른 곳이 스프린트를 바꿔 …`). `dryRun` 도 같음. `base` 가 없으면 견주지 않음(전과 같음). 견주기는 몸통 모양 · 모르는 칸 다음, 다른 검사보다 먼저. 옛 서버는 `base` 를 모르는 칸(`unknown_field`)으로 거절
 
 | `details.reason` | 칸 | 언제 |
@@ -408,7 +408,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `out_of_range` | `wake.debounceMs` · `check.everyEdits` · `content.maxBytes` | 정수가 아니거나 범위 밖. `details.min` · `max` |
 | `moves_invalid` | `moves` | 옮길 칸이 새 설정에 없음(빠지는 칸 자신 포함), 값이 글이 아님 |
 | `moves_needed` | `moves` | 빠지는 칸의 카드(보관한 것 포함)를 옮길 곳이 없음. `details.statuses` 는 그 칸들의 번호 |
-| `sprints_invalid` | `sprints` | 배열이 아님, 줄이 객체가 아니거나 `id` · `name` · `start` · `due` 밖의 칸이 있음, 없는 번호(지금 설정에 없는 `id`), 같은 번호가 두 번, 새로 매길 번호가 번호 꼴(아홉 자리)을 넘음(받은 보드에 아주 큰 번호가 있을 때. 다시 읽지 못할 설정을 쓰지 않게) |
+| `sprints_invalid` | `sprints` | 배열이 아님, 200개를 넘음(글은 `스프린트는 200개 이하여야 함(지금 201개)`), 줄이 객체가 아니거나 `id` · `name` · `start` · `due` 밖의 칸이 있음, 없는 번호(지금 설정에 없는 `id`), 같은 번호가 두 번, 새로 매길 번호가 번호 꼴(아홉 자리)을 넘음(받은 보드에 아주 큰 번호가 있을 때. 다시 읽지 못할 설정을 쓰지 않게) |
 | `sprint_name` | `sprints` | 이름이 1~12자 한 줄이 아님(안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자가 든 이름 포함) |
 | `sprint_dates` | `sprints` | 시작 · 끝이 날짜(`YYYY-MM-DD`, 1970~2200년)가 아님, 시작이 끝보다 늦음 |
 | `sprint_overlap` | `sprints` | 다른 스프린트와 기간이 겹침(맞닿은 날도) |
@@ -590,7 +590,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | 새 역할 번호는 영어 소문자 2~16자(못 쓰는 번호 여덟), 이름은 12자 안의 한 줄. 마지막 AI 역할과 다른 역할을 맡은 역할은 못 뺌, 뺄 때는 넘겨받을 역할을 꼭. 뺀 역할로는 못 들음 | 서버(명령 `people`, 듣기) | `invalid_field` · `not_found` · `role_removed` 와 까닭 |
 | 역할의 하는 일은 한 줄 1~60자, 역할 정의는 이름 꼴(Ⅲ). 손으로 고친 값이 틀려도 보드는 뜨고 그 칸만 없는 것으로 읽음 | 서버(명령 `people`, 설정을 읽을 때) | `invalid_field`(`about_format` · `harness_format`) · 읽을 때는 그 칸만 뺌 |
 | 설정에 없는 칸의 티켓(손으로 고쳐 빠진 칸) | 서버(점검) · 화면 | 점검이 "없는 상태"를 짚고, 화면과 그리기는 맨 끝 "없는 칸"에 둠 |
-| 스프린트: 번호는 `s1` 꼴로 겹치지 않음, 이름은 12자 안의 한 줄, 시작 ≤ 끝, 기간끼리 겹치지 않음 | 서버(시작할 때, `config.json` 을 다시 읽을 때, 명령 `sprint` · `PATCH /api/config`) | 읽을 때는 그 칸을 빈 목록으로 읽고 뜸(점검이 짚음, 고칠 때까지 설정은 안 씀) · 쓸 때는 `invalid_field` 와 까닭(Ⅴ-1) |
+| 스프린트: 200개까지, 번호는 `s1` 꼴로 겹치지 않음, 이름은 12자 안의 한 줄, 시작 ≤ 끝, 기간끼리 겹치지 않음 | 서버(시작할 때, `config.json` 을 다시 읽을 때, 명령 `sprint` · `PATCH /api/config`) | 읽을 때는 그 칸을 빈 목록으로 읽고 뜸(점검이 짚음, 고칠 때까지 설정은 안 씀) · 쓸 때는 `invalid_field` 와 까닭(Ⅴ-1) |
 | 스프린트에는 task 만, 있는 스프린트만(손으로 고쳐 빠진 스프린트를 가리키는 카드 포함) | 서버(만들기 · 고치기) · 점검 | `invalid_field`(`details.field` 는 `sprint`) · 점검이 짚음 |
 | 보드 점검: 설정, 파일 모양과 값의 꼴, 칸 값, 상위 연결과 단계 차례, 날짜(시작 ≤ 마감, 상위 기간 안), 상위 고리, 그림 파일이 있는지 · WebP 인지, 파일 하나가 한도 안인지, 심볼릭 링크 | 서버(뜰 때 한 번, 기록이 `check.everyEdits` 건 쌓일 때마다, 알린 문제가 남은 동안은 쓰기마다) · 명령 `doctor` | 고치지 않고 알림(`board.checked`, 문제의 `code` 는 오류 코드와 같은 낱말) |
 | 승인하는 사람을 서버가 가리지 않음. 사람이 대화에서 한 승인을 AI 가 옮겨 적는 길(`decide` 와 같음)이 있어야 해서 | 스킬 | 기록의 `by` 로 남음 |

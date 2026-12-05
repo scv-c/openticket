@@ -24,6 +24,11 @@ const CLOCK = pathToFileURL(fileURLToPath(new URL('./fixed-clock.js', import.met
 const S1 = { id: 's1', name: '1주차', start: '2026-11-27', due: '2026-12-03' };
 const S2 = { id: 's2', name: '2주차', start: '2026-12-04', due: '2026-12-10' };
 const RLO = String.fromCodePoint(0x202e);
+// 주마다 하나씩 n개(s1 1주차 2026-01-01 ~ 2026-01-07, s2 2주차 …): 스프린트 수 한도(200)의 시험
+const day = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
+const weekly = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, name: `${i + 1}주차`, start: day(7 * i), due: day(7 * i + 6) }));
+// 쓰는 길의 새 스프린트(번호 없이)
+const unnumbered = ({ name, start, due }) => ({ name, start, due });
 const { state } = await sampleBoard();
 // 스프린트 둘이 든 보드: T-12 · T-13(보관) 은 s1, T-11 은 s2, T-14 는 s1 이지만 파일이 깨짐
 const withSprints = (board, sprints = [S1, { ...S2, goal: '로그인까지' }]) => ({
@@ -175,6 +180,17 @@ test('설정 바꾸기의 까닭: 꼴 · 번호 · 이름 · 날짜 · 겹침(de
   assert.deepEqual(refusal({ base: { sprints: 's1' } }).slice(0, 3), ['invalid_field', 'base.sprints', 'bad_shape']);
   // 스프린트가 없는 보드의 판은 빈 목록
   assert.equal(changeConfig(state, { sprints: [fresh()], base: { sprints: [] } }, ctx('me')).config.sprints[0].id, 's1');
+});
+
+test('스프린트는 200개까지: 읽을 때 · 쓸 때 200개는 받고 201개는 sprints_invalid(목록 전체의 까닭이라 index 없음)', () => {
+  const check = (sprints) => CONFIG_CHECKS.sprints({ ...state.config, sprints });
+  assert.equal(check(weekly(200)), null);
+  assert.equal(check(weekly(201)), '스프린트는 200개 이하여야 함(지금 201개)');
+  // 쓰는 길: 새 스프린트 200개는 시작 차례로 s1 ~ s200, 200개인 보드에 하나 더는 거절
+  const full = changeConfig(state, { sprints: weekly(200).map(unnumbered) }, ctx('me'));
+  assert.deepEqual(full.config.sprints, weekly(200));
+  const over = error(() => changeConfig(apply(state, full), { sprints: [...weekly(200), unnumbered(weekly(201)[200])] }, ctx('me')));
+  assert.deepEqual([over.code, over.details, over.message], ['invalid_field', { field: 'sprints', reason: 'sprints_invalid' }, '스프린트는 200개 이하여야 함(지금 201개)']);
 });
 
 test('티켓의 sprint: task 만, 있는 스프린트만. 넣기 · 바꾸기 · 빼기는 ticket.updated {fields: ["sprint"]}(사람이면 손짓, AI 면 안 깨움)', () => {
@@ -370,4 +386,46 @@ test('API: 설정 읽기 · 보드 답 · 화면 줄의 sprints, 카드의 sprin
   } finally {
     await server.close();
   }
+});
+
+test('명령 · API 의 스프린트 수 한도: 200개째 더하기는 받고, 201개째(sprint add · config --from · PATCH /api/config)는 거절하고 설정 파일은 그대로', { timeout: 60_000 }, async () => {
+  const { dir } = await sampleBoard();
+  const path = join(dir, 'config.json');
+  await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), sprints: weekly(199) }, null, 2));
+  const run = command(dir);
+  const [last, next] = weekly(201).slice(199);
+  const added = await run('sprint', 'add', last.name, '--start', last.start, '--due', last.due);
+  assert.equal(added.stdout, `설정 바꿈: 스프린트 더함 200주차(s200) ${last.start.slice(5)} ~ ${last.due.slice(5)}`);
+  const kept = await readFile(path, 'utf8');
+  const over = 'openticket: 스프린트는 200개 이하여야 함(지금 201개) (invalid_field)';
+  const refused = await run('sprint', 'add', next.name, '--start', next.start, '--due', next.due);
+  assert.deepEqual([refused.code, refused.stdout, refused.stderr], [1, '', over]);
+  const body = join(dir, '..', 'sprints.json');
+  await writeFile(body, JSON.stringify({ sprints: [...weekly(200), unnumbered(next)] }));
+  const from = await run('config', '--from', body);
+  assert.deepEqual([from.code, from.stdout, from.stderr], [1, '', over]);
+  const { server, api } = await serve(dir);
+  try {
+    const sent = await api('PATCH', '/api/config', { sprints: [...weekly(200), unnumbered(next)] });
+    assert.deepEqual([sent.status, sent.error.code, sent.error.details, sent.error.message], [400, 'invalid_field', { field: 'sprints', reason: 'sprints_invalid' }, '스프린트는 200개 이하여야 함(지금 201개)']);
+  } finally {
+    await server.close();
+  }
+  assert.equal(await readFile(path, 'utf8'), kept);
+});
+
+test('설정 파일의 스프린트가 200개를 넘으면 빈 목록으로 읽음: 점검이 짚고, 고칠 때까지 설정을 안 씀(파일은 그대로)', { timeout: 60_000 }, async () => {
+  const { dir } = await sampleBoard();
+  const path = join(dir, 'config.json');
+  await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), sprints: weekly(201) }, null, 2));
+  const kept = await readFile(path, 'utf8');
+  const board = await loadBoard(dir);
+  assert.equal(board.config.sprints, undefined);
+  assert.deepEqual(board.configProblems, [{ field: 'sprints', problem: '스프린트는 200개 이하여야 함(지금 201개)' }]);
+  const run = command(dir);
+  assert.equal((await run('sprint')).stdout, '(스프린트 없음)');
+  assert.match((await run('doctor')).stdout, /^- config\.json: sprints 칸을 기본값으로 읽음: 스프린트는 200개 이하여야 함\(지금 201개\) \[invalid_field\]$/m);
+  const refused = await run('sprint', 'add', '새 주차', '--start', '2030-01-01', '--due', '2030-01-07');
+  assert.deepEqual([refused.code, refused.stderr], [1, 'openticket: config.json 의 sprints 칸이 틀려 설정을 쓰지 않음(먼저 그 칸을 고쳐 주세요): 스프린트는 200개 이하여야 함(지금 201개) (invalid_field)']);
+  assert.equal(await readFile(path, 'utf8'), kept);
 });

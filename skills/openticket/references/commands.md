@@ -77,6 +77,7 @@
   - 기간이 겹침(`sprint_overlap`. 앞 스프린트의 끝 날에 다음이 시작해도 겹침): `openticket: 스프린트 기간이 겹침: 3주차(s3) 2026-12-11 ~ 2026-12-17 · 4주차 2026-12-17 ~ 2026-12-23 (invalid_field)`. 앞 스프린트를 늘리려면 뒤 스프린트를 먼저 미룬다(`sprint set s3 --start 2026-12-12` 뒤에 `sprint set s2 --due 2026-12-11`)
   - 시작이 끝보다 늦음(`sprint_dates`): `openticket: 스프린트의 시작(2026-12-24)이 끝(2026-12-18)보다 늦음 (invalid_field)`
   - 이름(`sprint_name`): `openticket: 스프린트 이름은 12자 안의 한 줄(안 보이는 글자 없이) (invalid_field)`
+  - 200개를 넘음(`sprints_invalid`): `openticket: 스프린트는 200개 이하여야 함(지금 201개) (invalid_field)`. 지난 스프린트를 뺄지는 사람에게 묻는다
   - 없는 번호: `openticket: 없는 스프린트: s9 (not_found)`
 - 카드는 `new` · `set` 의 `--sprint <번호|none>`, 거르기는 `list --sprint <번호|none>`(아래 '읽기' · '쓰기'). `import` 로 들여온 task 는 스프린트 없이 들어온다
 - 바꾸면 기록 `config.changed` 하나(`설정 바꿈: 스프린트 뺌 3주차(s3)`, 아무도 안 깨움). 빼기로 돌린 카드는 카드마다 `ticket.updated`(`… 스프린트 고침`)도 남는다([events.md](events.md) 의 '스프린트가 걸린 줄')
