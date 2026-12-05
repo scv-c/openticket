@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · **繁體中文** · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 3a9fe6c6102d6ec6f1f851c5c79f2a91debbdc88 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · **繁體中文** · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 6a2839de1c63591a56502e412666a8df73cafaa1 -->
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -19,7 +19,7 @@ Open ticket, Manage projects with AI!
 
 **Open ticket** 是一個讓你和 Claude Code 一起工作的任務看板。看板顯示在 Claude 桌面應用程式的預覽窗格或瀏覽器分頁裡，而你已經開著的 Claude Code 對話會在一旁監聽，隨時等著看板上的動靜。你在卡片上留言、移動卡片或修改截止日期，那個對話都會知道，所以你不必再到聊天裡說明一次剛才在畫面上做了什麼。AI 也會在看板上回應你。它透過 Open ticket 的指令工作，留言、新建的工單和狀態變更，都會隨著它的動作即時出現在你的畫面上。
 
-一個看板上只有一個人，也就是你，AI 角色則可以依需要設定，例如企劃和伺服器開發。每個角色都在各自的對話裡監聽，也可以讓一個對話代收另一個角色的訊息。你在卡片上做的事，會送到負責這張卡片的角色，或是你在留言裡指定的角色，也就總會落在已經掌握脈絡的對話裡。你和 AI 也看得到對方正在看哪張卡片（對 AI 來說，就是它最後讀過或改過的那張工單），所以不用報工單編號，一句「把這個延到星期五」就夠了。AI 需要你做決定或回答問題時，會在卡片上發問，而畫面最上方的「내 차례」（輪到我）標籤會把所有等你處理的事集中在一起。
+一個看板上只有一個人，也就是你，AI 角色則可以依需要設定，例如企劃和伺服器開發。每個角色都在各自的對話裡監聽，也可以讓一個對話代收另一個角色的訊息。你在卡片上做的事，會送到負責這張卡片的角色，或是你在留言裡指定的角色，也就總會落在已經掌握脈絡的對話裡。你和 AI 也看得到對方正在看哪張卡片（對 AI 來說，就是它最後讀過或改過的那張工單），所以不用報工單編號，一句「把這個延到星期五」就夠了。AI 需要你做決定或回答問題時，會在卡片上發問，而畫面最上方的「내 차례」（Waiting on me）標籤會把所有等你處理的事集中在一起。
 
 工單就是你專案裡 `openticket/` 資料夾中的 Markdown 檔案。你可以像對待其他程式碼一樣閱讀、diff 和 commit 它們，就算哪天不再使用 Open ticket，這些檔案也照樣能讀。Open ticket 本身只靠 Node 執行，不需要安裝任何相依套件。
 
@@ -41,7 +41,7 @@ Open ticket 也是為了越來越多人使用 AI 的方式而設計的：把工�
 
 # 快速開始
 
-你需要 Node 24 以上版本和 Claude Code。Open ticket 支援 macOS，畫面目前是韓文。先把程式碼 clone 到任意一個資料夾裡：
+你需要 Node 24 以上版本和 Claude Code。Open ticket 支援 macOS。畫面有韓文和英文兩種：新看板預設是韓文，想要英文看板，可以請 AI 建立英文看板，或是在 `openticket init` 後面加上 `--lang en`，之後也能在看板設定畫面切換。先把程式碼 clone 到任意一個資料夾裡：
 
 ```bash
 git clone https://github.com/scv-c/openticket
@@ -74,7 +74,20 @@ cd openticket
 npm run demo
 ```
 
-`npm run demo` 會在 `demo/openticket` 建立看板，接著在這個終端機裡啟動看板的伺服器。讓這個終端機保持執行（按 Ctrl+C 會停止伺服器），然後打開 <http://127.0.0.1:4519>。你應該會看到四欄共六張卡片，四欄分別是「할 일」「진행 중」「확인 필요」和「끝남」，也就是待辦、進行中、待確認和已完成。最上方的「내 차례」標籤顯示有四項，因為示範一開始就準備好一個要你做的決定、兩個要你回答的問題，以及一個已經完成、等你核准的任務 T-15。
+`npm run demo` 會在 `demo/openticket` 建立看板，接著在這個終端機裡啟動看板的伺服器。讓這個終端機保持執行（按 Ctrl+C 會停止伺服器），然後打開 <http://127.0.0.1:4519>。你應該會看到四欄共六張卡片，四欄分別是「할 일」「진행 중」「확인 필요」和「끝남」，在英文看板上分別是 To do、Doing、Review 和 Done。最上方的「내 차례」（Waiting on me）標籤顯示有四項，因為示範一開始就準備好一個要你做的決定、兩個要你回答的問題，以及一個已經完成、等你核准的任務 T-15。
+
+示範看板是韓文的。想看英文的，先執行 `node src/cli/main.js init --sample --lang en --board demo/openticket`，再執行 `npm run demo`；如果已經跑過示範，先刪除 `demo/`。
+
+<br>
+
+# 兩種用法
+
+工作可以自己放到看板上，也可以在對話裡請 AI 去做。兩種方式產生的是同一種卡片，可以在同一個看板上混用。
+
+- **在看板上**：在「할 일」（To do）欄的最後點「+ 카드 만들기」（+ Add a card），用一行寫下要做的事，再選一位負責人。選你自己並點「만들기」（Add），就是你自己的卡片。選一個 AI 角色並點「맡기기」（Hand over），卡片會連同一則請它接手的留言交給這個角色，正在監聽這個角色的對話會馬上開始做。
+- **在對話裡**：用你自己的話告訴 AI 你要什麼。它會建立卡片，或是接手已有的卡片，邊做邊把進度記在卡片上，做完後附上它檢查過的內容交上來。
+
+你在畫面上做的事，會送到負責這張卡片的 AI 角色，或是你在留言裡指定的角色。AI 做的事會立刻顯示在你的畫面上，不會喚醒任何人。
 
 <br>
 
@@ -84,7 +97,7 @@ npm run demo
 
 看板和你的對話之間，只隔著你自己電腦上的一個小伺服器。AI 開始監聽時，會讓 `openticket wait` 在背景執行，這個指令會一直等著，直到你在看板上有所動作。接著伺服器記錄下你做的事，印出一行說明，然後結束這個指令。每當對話裡的某個背景指令結束，Claude Code 就會喚醒這個對話，於是 AI 讀到那一行，用 Open ticket 指令回應，再重新開始等待；同時，伺服器會把結果顯示在你的畫面上。
 
-留言、在選項中做出的選擇和核准，都會立刻喚醒對話。移動卡片、修改日期等其他編輯，則會等你停手三秒後再一起送出，所以就算你重新排了五張卡片，AI 也只會被喚醒一次。等待本身不花任何成本，每次喚醒則是那個對話裡普通的一輪，和其他訊息一樣計入你的用量。
+留言、在選項中做出的選擇、核准和退回，都會立刻喚醒對話。移動卡片、修改日期等其他編輯，則會等你停手之後（預設三秒）再一起送出，所以就算你重新排了五張卡片，正在監聽的對話也只會被喚醒一次。如果設定了接收事件的指令或網址（見「哪些內容會離開你的電腦」），每一項變更會單獨送出。等待本身不花任何成本，每次喚醒則是那個對話裡普通的一輪，和其他訊息一樣計入你的用量。
 
 AI 做的變更從不喚醒任何人，這樣兩個 AI 角色就不會互相觸發、陷入無限迴圈。AI 角色之間還是可以在卡片上給對方留言，對方會在下次被喚醒時讀到。
 
@@ -98,7 +111,7 @@ Open ticket 不使用 MCP。MCP 讓 AI 能呼叫伺服器的工具，卻沒有�
 
 看板的伺服器只監聽 `127.0.0.1`，所以其他機器連不到它，它自己也不會往外傳送任何東西。畫面同樣不會對網際網路發出請求，連字型都跟著程式碼一起提供。不過，你的 AI 從看板讀到的內容確實會離開你的電腦：這些內容會跟對話的其他部分一起傳到你使用的 AI 服務，其中也包括 hook 在你送出的每則訊息後附上的幾行簡短說明（見「在你的專案裡使用」）。
 
-如果有些事件沒有任何正在監聽的對話來接收，你也可以讓 Open ticket 把它們轉交給 `openticket/config.local.json` 裡設定的指令或網址。它會執行那個指令，把事件以 JSON 形式從標準輸入傳進去，或是把同樣的 JSON 用 POST 送到那個網址。只有在你允許之後，它才會這麼做，方法是用 `openticket serve --allow-delivery` 啟動伺服器，或是設定 `OPENTICKET_ALLOW_DELIVERY=1`。之所以要你先允許，是因為這個檔案可能就夾在別人給你的看板資料夾裡，而裡面的指令絕不該只因為你打開了別人的看板就執行。
+如果有些事件沒有任何正在監聽的對話來接收，你也可以讓 Open ticket 把它們轉交給 `openticket/config.local.json` 裡設定的指令或網址。它會執行那個指令，把事件以 JSON 形式從標準輸入傳進去，或是把同樣的 JSON 用 POST 送到那個網址。如果事件所屬的角色在過去七天內有過對話、但現在沒有在監聽，JSON 的 `roles[].session` 裡會帶上那個對話的 ID，指令還會在環境變數 `OPENTICKET_SESSION` 裡拿到它，這樣程式就能接著那個對話繼續，而不用新開一個。請讓程式在每個寫入看板的指令上加 `--as <role>`；沒加的話，這次寫入會被拒絕，或是被當成你做的而再次送出。只有在你允許之後，它才會這麼做，方法是用 `openticket serve --allow-delivery` 啟動伺服器，或是設定 `OPENTICKET_ALLOW_DELIVERY=1`。之所以要你先允許，是因為這個檔案可能就夾在別人給你的看板資料夾裡，而裡面的指令絕不該只因為你打開了別人的看板就執行。
 
 <br>
 
@@ -118,9 +131,9 @@ AI 完成一個任務後，會把卡片連同依據一起移到待確認，依�
 
 | 畫面 | 你會看到 | |
 |---|---|---|
-| 看板 `/` | 依欄排好的卡片。在「輪到我」裡可以直接選擇、核准和回答 | <img src="../../docs/images/turn.png" width="320" alt="在看板上打開的「輪到我」面板"> |
+| 看板 `/` | 依欄排好的卡片。在「내 차례」（Waiting on me）裡可以直接選擇、核准和回答 | <img src="../../docs/images/turn.png" width="320" alt="在看板上打開的「내 차례」（Waiting on me）面板"> |
 | 工單 `/detail.html?id=T-12` | 概要、步驟、確認過和沒確認的、要做的決定、圖片、留言 | <img src="../../docs/images/detail.png" width="320" alt="工單詳情"> |
-| 時程 `/gantt.html` | 從里程碑一路到每個 task 的日期長條，僅供檢視 | <img src="../../docs/images/gantt.png" width="320" alt="時程"> |
+| 時間軸 `/gantt.html` | 從里程碑一路到每個 task 的日期長條，僅供檢視 | <img src="../../docs/images/gantt.png" width="320" alt="時間軸"> |
 | 成員 `/people.html` | 每個人和每個 AI 角色負責的卡片，以及那個 AI 是否在監聽 | <img src="../../docs/images/people.png" width="320" alt="成員"> |
 
 <br>
@@ -177,7 +190,7 @@ AI 根據你的某個 Claude Code agent 新增角色時，例如你專案的 `.c
 
 在畫面上貼上或用 `openticket attach` 附加的圖片，都會存成 WebP。WebP 的大小通常不到同一張圖存成 PNG 的一半，可以讓你 commit 的看板保持輕巧。PNG 由 Open ticket 自己轉換，不需要任何影像函式庫；如果轉換後的圖片仍然超過 1 MB 的上限，它會把圖片縮小，直到符合上限為止。JPEG 和 GIF 無法轉換，所以會說明原因並拒收；超過上限的 WebP 也一樣。
 
-因為工單都是一般檔案，人和 AI 也可以直接編輯，所以伺服器每累積 10 次修改就會檢查一次整個看板，發現問題時會通知畫面和正在監聽的 AI。你隨時可以用 `openticket doctor` 執行同樣的檢查，`openticket webp --all` 則能把看板上較舊的 PNG 圖片一次轉成 WebP。這兩個數字都是 `openticket/config.json` 裡的設定：`check.everyEdits` 就是那 10 次修改，設為 0 會關閉檢查；`content.maxBytes` 則是 1 MB 的上限。
+因為工單都是一般檔案，人和 AI 也可以直接編輯，所以伺服器每累積 10 次修改就會檢查一次整個看板，發現問題時會通知畫面和正在監聽的 AI。你隨時可以用 `openticket doctor` 執行同樣的檢查，`openticket webp --all` 則能把看板上較舊的 PNG 圖片一次轉成 WebP。這兩個數字都是 `openticket/config.json` 裡的設定：`check.everyEdits` 就是那 10 次修改，設為 0 會關閉檢查；`content.maxBytes` 則是 1 MB 的上限。可以在看板設定畫面或用 `openticket config` 修改。
 
 <details>
 <summary>資料夾結構</summary>
@@ -209,7 +222,7 @@ my-project/
 
 | 指令 | 用途 |
 |---|---|
-| `openticket init [--sample]` | 建立看板，安裝技能、預覽設定和 hook |
+| `openticket init [--sample] [--lang en]` | 建立看板，安裝技能、預覽設定和 hook。`--lang en` 會建立英文看板 |
 | `openticket survey` | 收集進行中專案的文件和 git 歷史裡的資訊，準備搬到看板上 |
 | `openticket import --from drafts.json --dry-run` | 以樹狀圖預覽多張草稿工單。拿掉 `--dry-run` 就會一次加入 |
 | `openticket serve` | 啟動本機伺服器，預設位址是 `127.0.0.1:4519`。加上 `--allow-delivery`，就允許它把事件交給 `openticket/config.local.json` 裡的指令或網址 |
@@ -218,7 +231,7 @@ my-project/
 | `openticket new task "<title>" --parent T-10` | 建立工單 |
 | `openticket set <id> --due 2026-12-11` | 修改工單的欄位：日期、負責人、摘要等 |
 | `openticket move <id> review` | 把卡片移到另一欄。`review` 就是「확인 필요」這一欄 |
-| `openticket config` | 檢視和修改看板的欄，以及做完的工作如何核准 |
+| `openticket config` | 檢視和修改看板的設定：欄、層級名稱、語言、做完的工作如何核准等 |
 | `openticket people` | 檢視、新增、重新命名或移除 AI 角色，記下角色做什麼、用哪個角色定義，也可以讓另一個角色的對話代收某個角色的訊息 |
 | `openticket comment <id> "<text>" --ask --to me` | 留言：加 `--ask` 是提問，加 `--note` 是備註 |
 | `openticket attach <id> shot.png` | 附加圖片。PNG 會轉成 WebP，並縮小到大小上限以內 |
@@ -245,12 +258,21 @@ my-project/
 - 透過 npm 安裝
 - 用觸控拖曳卡片
 - 多台電腦共用一個看板
-- 英文介面
 - 在 Claude Code 以外的 AI 工具中喚醒對話
 
 <br>
 
 # 常見問題
+
+<details><summary>工作是我自己分配，還是都交給 AI？</summary>
+
+兩種都可以。你可以用「할 일」（To do）欄最後的「+ 카드 만들기」（+ Add a card）新增卡片，自己做，或是交給某個 AI 角色；也可以在對話裡直接告訴 AI，它會建好卡片並隨時更新進度。兩種方式的工作都在同一個看板上。詳見「兩種用法」。
+</details>
+
+<details><summary>把卡片移到「진행 중」（Doing）會怎樣？</summary>
+
+如果卡片屬於某個 AI 角色，你把它從「할 일」（To do）移到這裡，這個角色就會開始工作，並在卡片上說明。用這個辦法可以啟動還在等待的 AI 卡片，例如 AI 先前規劃好的卡片。用「맡기기」（Hand over）交出的卡片不需要這一步，會馬上開始。把卡片從「확인 필요」（Review）移到「끝남」（Done）是核准；移回「진행 중」則是退回，並附上你寫的一行理由。其他移動只是讓 AI 知道，只有移動讓它拿不準時才會問，例如正在做的卡片被移回「할 일」。
+</details>
 
 <details><summary>需要註冊帳號嗎？</summary>
 
@@ -280,6 +302,16 @@ my-project/
 <details><summary>要怎麼從頭來過，或是整個移除？</summary>
 
 示範的話，刪除 `demo/`，再執行一次 `npm run demo`。你的專案的話，刪除 `openticket/`、`.claude/skills/openticket/`、`.claude/launch.json` 裡的 `openticket` 項目，以及 `.claude/settings.json` 裡的 `hook.js` 這個 hook。
+</details>
+
+<details><summary>更新 Open ticket 之後要做什麼？</summary>
+
+在 clone 下來的資料夾裡用 `git pull` 更新，然後：
+
+1. 重新啟動看板的伺服器，因為已經在執行的伺服器用的還是舊程式碼。照「要怎麼停止伺服器？」的說明停止它再重新啟動，或是請 AI 重啟。如果你在 Linux 上執行 Open ticket，請在再次使用看板之前先做這一步，因為新指令可能認不出舊伺服器留在 `openticket/run/` 裡的內容。
+2. 刪除專案裡的 `.claude/skills/openticket/`，再執行一次 `openticket init`。這會複製新的技能，看板和設定維持不變。
+
+更新後第一次啟動時，可能會印出一行說 `run/` 已重設。工單和留言維持原樣。當時還在等某個角色處理的內容仍留在看板上，但只會以數量的形式告訴 AI，而不是你的原話。
 </details>
 
 <details><summary>可以同時跑好幾個看板嗎？</summary>
