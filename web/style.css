@@ -400,6 +400,7 @@ button { cursor: pointer; }
   font-size: var(--brand-size-small); font-weight: 600; color: var(--brand-text-muted); white-space: nowrap;
 }
 .add-cancel:hover { background: color-mix(in srgb, var(--brand-text) 6%, transparent); color: var(--brand-text); }
+.add-cancel:disabled { opacity: .45; cursor: default; background: transparent; color: var(--brand-text-muted); }
 .add-route, .add-error { margin: 0; font-size: var(--brand-size-xs); line-height: 1.45; color: var(--brand-text-muted); }
 .add-error { font-weight: 600; color: var(--brand-text); }
 .add-route[hidden], .add-error[hidden] { display: none; }

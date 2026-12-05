@@ -2,7 +2,7 @@
    만들기 칸: 제목 한 줄 · 담당(나와 빼지 않은 AI 역할, 라디오 칩. 나는 고정 낱말, AI 역할은 AI 딱지) · [만들기](담당이 AI 역할이면 [맡기기]) · [그만두기],
    맡길 때만 닿는 곳 한 줄(댓글 칸과 같은 셈, 이름 꼴인 이름만 끼움). 만들기는 POST /api/tickets, 맡기기는 그 뒤에 그 역할에게 물음 댓글(POST …/comments, intent ask):
    그 역할의 대화가 바로 깨어 일을 시작함. 보낼 몸통은 model.js 의 addCardBodies.
-   만든 뒤에는 칸을 연 채 제목만 비움(잇달아 만들기). Esc · 그만두기, 빈 제목인 채 초점이 칸 밖으로 나가면 줄로 돌아감.
+   만든 뒤에는 칸을 연 채 제목만 비움(잇달아 만들기). Esc · 그만두기, 빈 제목인 채 초점이 칸 밖으로 나가면 줄로 돌아감(보내는 중에는 안 돌아감).
    Enter 는 제목 칸에서만 보냄(한글 조합 중의 Enter 는 넘김). form 을 쓰지 않음: 조합을 맺는 Enter 로 폼이 저절로 보내지지 않게 */
 import * as api from './api.js';
 import { addOwners, addOwnerChips, addRouteText, addCardBodies, addRefusalText } from './model.js';
@@ -57,6 +57,7 @@ export function mountAddCard({ board, parent, created }) {
     const go = $('.add-go');
     go.textContent = t(owner === 'me' ? 'board.add.create' : 'board.add.handOver');
     go.disabled = busy || !$('.add-title').value.trim();
+    $('.add-cancel').disabled = busy;
     const route = $('.add-route');
     route.hidden = owner === 'me';
     if (!route.hidden) {
@@ -65,7 +66,8 @@ export function mountAddCard({ board, parent, created }) {
     }
   }
 
-  /* 펴기 · 접기. 펴면 담당은 나부터, 초점은 제목 칸으로. 접을 때 focus 면 줄로 초점(편 동안 고른 담당은 잇달아 만들 때 그대로) */
+  /* 펴기 · 접기. 펴면 담당은 나부터, 초점은 제목 칸으로. 접을 때 focus 면 줄로 초점(편 동안 고른 담당은 잇달아 만들 때 그대로).
+     보내는 중에는 접지 않음(그만두기 단추도 막음): 보낸 요청의 답(거절 글)을 그릴 칸이 남게 */
   function expand() {
     open = true;
     owner = 'me';
@@ -75,8 +77,8 @@ export function mountAddCard({ board, parent, created }) {
     $('.add-title').focus();
   }
   function collapse(focus) {
+    if (busy) return;
     open = false;
-    busy = false;
     render();
     if (focus) $('.add-line').focus();
   }
