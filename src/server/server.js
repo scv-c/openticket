@@ -12,7 +12,7 @@ import { changeConfig, lastChanges, settingsOf } from '../core/config.js';
 import { planDates } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { checkBoard } from '../core/doctor.js';
-import { isCount, isTicketId } from '../core/forms.js';
+import { isCount, isSessionId, isTicketId } from '../core/forms.js';
 import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { changePeople, heldLine, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
@@ -135,6 +135,17 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     state.listeners = [...state.listeners.filter((l) => l !== old && !stale(l)), { session, ...old, ...patch }];
     saveRun('listeners', state.listeners);
     broadcast({ kind: 'listeners', listeners: listeners() });
+  }
+
+  // 쓰기로 안 대화(규격 Ⅳ-5): 이 컴퓨터의 명령으로 쓴 대화가 빼지 않은 AI 역할이면 듣는 대화 목록에 쉬는 중으로 적음(mode 없이).
+  // 목록에 없으면 한 줄, 같은 역할로 쉬는 중이면 since 만 지금으로. 듣는 중 · 적는 중이거나 다른 역할로 든 대화는 그대로(받는 곳은 깨어 있는 대화만 봄).
+  // 보내기 봉투가 이 번호로 그 역할의 대화를 이음(deliver.js)
+  function noteWriter(ctx) {
+    const person = personOf(state.config, ctx.by);
+    if (ctx.via !== 'cli' || !isSessionId(ctx.session) || person?.kind !== 'ai' || person.handover) return;
+    const known = state.listeners.find((l) => l.session === ctx.session);
+    if (known && (known.as !== ctx.by || known.state !== 'resting')) return;
+    setListener(ctx.session, known ? { since: now() } : { as: ctx.by, state: 'resting', since: now() });
   }
 
   function point(ctx, ticket) {
@@ -282,7 +293,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     const cursor = startSeq(state.events, ctx.session, state.cursors[ctx.session]?.seq, since);
     const waiter = { session: ctx.session, as: ctx.as, mode, res, cursor, json: query.get('json') === '1', timer: null };
-    const first = !waiter.json && state.listeners.find((l) => l.session === ctx.session)?.as !== ctx.as ? roleLines(ctx.as) : [];
+    // 이 역할로 들은 적이 있나: 쓰기로만 안 줄(mode 없음)은 든 적으로 치지 않음
+    const heardBefore = state.listeners.some((l) => l.session === ctx.session && l.as === ctx.as && l.mode);
+    const first = !waiter.json && !heardBefore ? roleLines(ctx.as) : [];
     res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
     if (first.length && mode === 'once') {
@@ -406,7 +419,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 쓰기 한 건: core 로 셈 → 파일에 씀 → SSE · 깨우기 → 때가 되면 점검. 명령으로 고친 AI 는 그 티켓을 가리킴(여러 장을 들여오면 안 바꿈).
-  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지
+  // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지.
+  // 명령으로 쓴 AI 역할의 대화는 쓰기로 안 대화로 적음(noteWriter, 미리 묻기는 빼고)
   async function write(req, res, ctx, id, plan, answer, read = readBody) {
     if (!ctx.as) fail('bad_request', t('err.http.as'));
     if (state.config.spec > SPEC) fail('spec_too_new', t('err.http.spec', { spec: state.config.spec }));
@@ -416,6 +430,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const planned = await plan(body);
       const before = lastSeq();
       const stamped = await commit(state, planned);
+      if (!planned.answer?.dryRun) noteWriter(ctx);
       if (every()) for (const path of pathsOf(planned)) written.add(path);
       if (planned.config) configChanged(true);
       publish(stamped);

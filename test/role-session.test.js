@@ -1,0 +1,205 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { cpSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { localStamp } from '../src/core/time.js';
+import { startServer } from '../src/server/server.js';
+import { DEFAULT_LOCAL, initBoard } from '../src/store/board.js';
+import { tempDir } from './helpers.js';
+
+// 역할의 대화를 잇는 배선(규격 Ⅳ-5 · Ⅴ-3): 명령으로 쓴 AI 역할의 대화를 듣는 대화 목록에 쉬는 중으로 적고,
+// 보내는 JSON 의 roles[].session 과 llm 명령의 환경 변수 OPENTICKET_SESSION 으로 그 번호를 넘김(받는 쪽이 있으면 잇고 없을 때만 새로 엶)
+const AT = '2026-12-05T09:00:00+09:00';
+const ticket = (id, owner) => `---\nid: ${id}\nlevel: task\ntitle: ${id} 일\nstatus: todo\nowner: ${owner}\norder: 1\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`;
+
+// 보드 하나: 나 + AI(ai), 담당 ai 인 T-1 과 담당 me 인 T-2
+async function board() {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  writeFileSync(join(dir, 'tickets', 'T-1.md'), ticket('T-1', 'ai'));
+  writeFileSync(join(dir, 'tickets', 'T-2.md'), ticket('T-2', 'me'));
+  return dir;
+}
+
+// 받는 쪽 흉내: api 는 받은 몸통을 모으고, llm 은 명령이 본 환경 변수 둘과 표준 입력의 봉투를 파일에 한 줄씩
+const received = [];
+const api = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (chunk) => (body += chunk)).on('end', () => {
+    received.push(JSON.parse(body));
+    res.writeHead(204).end();
+  });
+});
+await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
+test.after(() => new Promise((resolve) => api.close(resolve)));
+const apiUrl = `http://127.0.0.1:${api.address().port}/inbox`;
+const fake = join(await tempDir(), 'fake-llm.mjs');
+writeFileSync(fake, [
+  "import { appendFileSync } from 'node:fs';",
+  "let text = '';",
+  'process.stdin.on(\'data\', (chunk) => (text += chunk)).on(\'end\', () => appendFileSync(process.argv[2], JSON.stringify({',
+  '  OPENTICKET_SESSION: process.env.OPENTICKET_SESSION ?? null, CLAUDE_CODE_SESSION_ID: process.env.CLAUDE_CODE_SESSION_ID ?? null, envelope: JSON.parse(text),',
+  "}) + '\\n'));",
+  '',
+].join('\n'));
+
+async function serve(dir, local) {
+  writeFileSync(join(dir, 'config.local.json'), JSON.stringify({ ...DEFAULT_LOCAL, ...local }));
+  const server = await startServer({ dir, port: 0, allowDelivery: true });
+  const base = `http://127.0.0.1:${server.port}`;
+  const call = async (method, path, body, headers = {}) => (await fetch(base + path, {
+    method, headers: { 'content-type': 'application/json', 'x-openticket-via': 'browser', ...headers }, body: body && JSON.stringify(body),
+  })).json();
+  return { server, base, call, listeners: async () => (await call('GET', '/api/board')).data.listeners };
+}
+// 명령의 머리글(대화 번호 · 참여자)
+const cli = (session, as) => ({ 'x-openticket-via': 'cli', ...(session && { 'x-openticket-session': session }), ...(as && { 'x-openticket-as': as }) });
+const until = async (check) => {
+  for (let i = 0; i < 200; i++) {
+    const value = await check();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return assert.fail('기다려도 오지 않음');
+};
+// api 로 새로 온 봉투 하나(앞서 받은 수 다음)
+const nextSent = (count) => until(() => received[count]);
+
+test('쓰기로 안 대화: 명령으로 쓴 AI 역할의 대화를 쉬는 중으로 적음(mode 없음), 다시 쓰면 since 만 올림. 듣는 중 · 다른 역할로 든 대화 · 사람 · 꼴이 틀린 번호는 그대로', async () => {
+  const dir = await board();
+  const { server, base, call, listeners } = await serve(dir, {});
+  let waiting = Promise.resolve();
+  try {
+    assert.equal((await call('POST', '/api/people', { action: 'add', id: 'design', name: '디자인' })).ok, true);
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '봤어요', intent: 'note' }, cli('S-writer', 'ai'))).ok, true);
+    const [writer] = await listeners();
+    assert.deepEqual([writer.session, writer.as, writer.state, 'mode' in writer], ['S-writer', 'ai', 'resting', false]);
+    // 같은 대화가 같은 역할로 다시 쓰면 줄은 하나 그대로, since 만 지금으로
+    const hourAgo = localStamp(new Date(Date.now() - 3_600_000));
+    server.state.listeners[0] = { ...server.state.listeners[0], since: hourAgo };
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '또 봤어요', intent: 'note' }, cli('S-writer', 'ai'))).ok, true);
+    const again = await listeners();
+    assert.deepEqual([again.length, again[0].session, Date.parse(again[0].since) > Date.parse(hourAgo)], [1, 'S-writer', true]);
+
+    // 듣는 중인 대화가 쓰면 듣는 중 그대로
+    waiting = new Promise((resolve) => http.get(`${base}/api/wait`, { headers: cli('S-listen', 'ai') }, (res) => res.resume().on('end', resolve)));
+    await until(async () => (await listeners()).some((l) => l.session === 'S-listen' && l.state === 'listening'));
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '듣다가 씀', intent: 'note' }, cli('S-listen', 'ai'))).ok, true);
+    assert.equal((await listeners()).find((l) => l.session === 'S-listen').state, 'listening');
+    // 다른 역할로 든 대화는 그 역할 그대로
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '디자인으로', intent: 'note' }, cli('S-design', 'design'))).ok, true);
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: 'AI 로', intent: 'note' }, cli('S-design', 'ai'))).ok, true);
+    assert.equal((await listeners()).find((l) => l.session === 'S-design').as, 'design');
+    // 사람(화면 · 번호 없는 명령)과 꼴이 틀린 번호는 안 적음
+    const before = (await listeners()).length;
+    await call('POST', '/api/tickets/T-1/comments', { text: '사람', intent: 'note' });
+    await call('POST', '/api/tickets/T-1/comments', { text: '번호 없음', intent: 'note' }, cli(null, 'ai'));
+    await call('POST', '/api/tickets/T-1/comments', { text: '틀린 꼴', intent: 'note' }, cli('bad session', 'ai'));
+    assert.equal((await listeners()).length, before);
+  } finally {
+    await server.close();
+    await waiting;
+  }
+});
+
+test('보내는 JSON 의 roles[].session: 그 역할의 쉬는 대화 가운데 가장 늦은 것, 없으면 맡은 역할의 것. 대화 없음 · 적는 중 10분 넘음 · 꼴이 틀린 번호는 칸 없음. 받을 역할이 없는 일은 첫 AI', async () => {
+  const dir = await board();
+  const { server, call } = await serve(dir, { defaultMode: 'api', apiUrl });
+  const move = async (id, status) => {
+    const count = received.length;
+    assert.equal((await call('POST', `/api/tickets/${id}/move`, { status })).ok, true);
+    return nextSent(count);
+  };
+  try {
+    // 대화 없음: 칸 없음
+    assert.deepEqual((await move('T-1', 'doing')).roles, [{ id: 'ai', name: 'AI' }]);
+    // 쓰기로 안 대화 둘: 가장 늦게 쓴 것
+    for (const session of ['S-old', 'S-new']) await call('POST', '/api/tickets/T-1/comments', { text: session, intent: 'note' }, cli(session, 'ai'));
+    assert.deepEqual((await move('T-1', 'todo')).roles, [{ id: 'ai', name: 'AI', session: 'S-new' }]);
+    // 받을 역할이 없는 일(담당 me 카드): 받을 역할 · roles 는 첫 AI
+    const mine = await move('T-2', 'doing');
+    assert.deepEqual([mine.to, mine.for, mine.roles], ['api', ['ai'], [{ id: 'ai', name: 'AI', session: 'S-new' }]]);
+    // 맡기기: 디자인을 AI 가 맡고 디자인에는 대화가 없으면 맡은 역할(ai)의 쉬는 대화
+    await call('POST', '/api/people', { action: 'add', id: 'design', name: '디자인', host: 'ai' });
+    const made = await (async () => {
+      const count = received.length;
+      assert.equal((await call('POST', '/api/tickets', { level: 'task', title: '디자인 일', owner: 'design' })).ok, true);
+      return nextSent(count);
+    })();
+    assert.deepEqual([made.for, made.roles], [['design'], [{ id: 'design', name: '디자인', session: 'S-new' }]]);
+    // 적는 중으로 10분이 넘은 대화(쉬는 중으로 셈하나 아직 일하는 중일 수 있음) · 꼴이 틀린 번호는 안 실음
+    const old = localStamp(new Date(Date.now() - 11 * 60_000));
+    server.state.listeners = [{ session: 'S-busy', as: 'ai', mode: 'once', state: 'writing', since: old }, { session: 'bad session', as: 'ai', state: 'resting', since: old }];
+    assert.deepEqual((await move('T-1', 'doing')).roles, [{ id: 'ai', name: 'AI' }]);
+    // 기록 파일의 봉투에는 roles 가 없음
+    const logged = (await readFile(join(dir, 'events.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(logged.some((e) => 'roles' in e), false);
+  } finally {
+    await server.close();
+  }
+});
+
+test('llm 명령의 환경: OPENTICKET_SESSION 에 첫 받을 역할의 대화 번호(없으면 안 실음), 서버를 띄운 대화의 CLAUDE_CODE_SESSION_ID 는 물려주지 않음', async () => {
+  const dir = await board();
+  const got = join(await tempDir(), 'llm-got.jsonl');
+  const saved = { CLAUDE_CODE_SESSION_ID: process.env.CLAUDE_CODE_SESSION_ID, OPENTICKET_SESSION: process.env.OPENTICKET_SESSION };
+  Object.assign(process.env, { CLAUDE_CODE_SESSION_ID: 'X-starter', OPENTICKET_SESSION: 'Y-inherited' });
+  const { server, call } = await serve(dir, { defaultMode: 'llm', llmCommand: `"${process.execPath}" "${fake}" "${got}"` });
+  const lines = async () => (await readFile(got, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  try {
+    await call('POST', '/api/tickets/T-1/move', { status: 'doing' });
+    const [first] = await until(async () => ((await lines()).length === 1 ? lines() : null));
+    assert.deepEqual([first.OPENTICKET_SESSION, first.CLAUDE_CODE_SESSION_ID, first.envelope.roles], [null, null, [{ id: 'ai', name: 'AI' }]]);
+    await call('POST', '/api/tickets/T-1/comments', { text: '이 대화가 씀', intent: 'note' }, cli('S-bot', 'ai'));
+    await call('POST', '/api/tickets/T-1/move', { status: 'todo' });
+    const [, second] = await until(async () => ((await lines()).length === 2 ? lines() : null));
+    assert.deepEqual([second.OPENTICKET_SESSION, second.CLAUDE_CODE_SESSION_ID, second.envelope.roles[0].session], ['S-bot', null, 'S-bot']);
+  } finally {
+    await server.close();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('받은 폴더의 run/(이 컴퓨터의 표시가 없음): 듣는 대화 목록을 비워 남의 대화 번호가 봉투에 안 실림', async () => {
+  const mine = await board();
+  const first = await serve(mine, {});
+  try {
+    await first.call('POST', '/api/tickets/T-1/comments', { text: '남의 대화', intent: 'note' }, cli('S-foreign', 'ai'));
+    assert.equal((await first.listeners())[0]?.session, 'S-foreign');
+  } finally {
+    await first.server.close();
+  }
+
+  const copy = join(await tempDir(), 'openticket');
+  cpSync(mine, copy, { recursive: true });
+  const { server, call, listeners } = await serve(copy, { defaultMode: 'api', apiUrl });
+  try {
+    assert.deepEqual(await listeners(), []);
+    const count = received.length;
+    await call('POST', '/api/tickets/T-1/move', { status: 'doing' });
+    assert.deepEqual((await nextSent(count)).roles, [{ id: 'ai', name: 'AI' }]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('쓰기로만 안 대화가 처음 들을 때도 역할 줄을 먼저 받음(쓰기로 안 줄은 그 역할로 들은 적으로 치지 않음)', async () => {
+  const dir = await board();
+  const { server, base, call } = await serve(dir, {});
+  try {
+    assert.equal((await call('POST', '/api/people', { action: 'about', id: 'ai', about: '화면을 그림' })).ok, true);
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '씀', intent: 'note' }, cli('S-w', 'ai'))).ok, true);
+    const text = await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: cli('S-w', 'ai') }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body));
+    }));
+    assert.deepEqual(text.trim().split('\n'), ['openticket role: AI(ai) · 하는 일: 화면을 그림', 'openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait']);
+  } finally {
+    await server.close();
+  }
+});

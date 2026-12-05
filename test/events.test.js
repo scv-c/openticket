@@ -31,10 +31,10 @@ test('받는 차례: 받을 역할의 대화가 먼저(미리보기 · 기본 �
   const hosted = state.config.people.map((p) => (p.id === 'legal' ? { ...p, host: 'plan' } : p));
   assert.deepEqual(route(board([plan], {}, hosted), ctx('me'), ['legal']), ['S-plan', ['legal']]);
   assert.deepEqual(route(board([plan, legal], {}, hosted), ctx('me'), ['legal']), ['S-legal', ['legal']]);
-  // 받을 역할이 없는 일: 미리보기 → 기본 대화 → 기본 방식 → 첫 AI 역할(기획자)
+  // 받을 역할이 없는 일: 미리보기 → 기본 대화 → 기본 방식(받을 역할은 첫 AI 역할) → 첫 AI 역할(기획자)
   assert.deepEqual(route(board([legal]), ctx('me', { via: 'preview', session: 'S-x' }), []), ['S-x', []]);
   assert.deepEqual(route(board([], { defaultSession: 'S-default' }), ctx('me'), []), ['S-default', []]);
-  assert.deepEqual(route(board([], { defaultMode: 'api' }), ctx('me'), []), ['api', []]);
+  assert.deepEqual(route(board([], { defaultMode: 'api' }), ctx('me'), []), ['api', ['plan']]);
   assert.deepEqual(route(board([plan]), ctx('me'), []), ['S-plan', ['plan']]);
   // 뺀 역할은 넘겨받은 역할로. 받는 사람이 AI 둘이면 첫째의 대화가 받고 둘 다 받을 역할
   const removed = state.config.people.map((p) => (p.id === 'legal' ? { ...p, handover: 'plan' } : p));
@@ -56,7 +56,7 @@ test('llm · api 는 받는 곳의 이름이라 대화 번호로 치지 않음: 
   assert.deepEqual(route(board([listening('plan', 'api')]), ctx('me'), ['plan']), [null, ['plan']]);
   assert.deepEqual(route(board([listening('plan', 'llm'), listening('plan', 'S-plan', '2026-12-03T10:58:00+09:00')]), ctx('me'), ['plan']), ['S-plan', ['plan']]);
   assert.deepEqual(route(board([listening('plan', 'api')], { defaultMode: 'llm' }), ctx('me'), ['plan']), ['llm', ['plan']]);
-  assert.deepEqual(route(board([], { defaultSession: 'llm', defaultMode: 'api' }), ctx('me'), []), ['api', []]);
+  assert.deepEqual(route(board([], { defaultSession: 'llm', defaultMode: 'api' }), ctx('me'), []), ['api', ['plan']]);
 });
 
 test('받을 역할: 댓글은 받는 사람 가운데 AI(없으면 담당), 고르기는 올린 AI, 담당 바꿈은 새 · 옛 담당, 되돌리기 · 그 밖은 담당', () => {

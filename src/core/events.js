@@ -79,7 +79,7 @@ export const isSession = (id) => typeof id === 'string' && id !== '' && id !== '
 /**
  * 받는 곳(규격 Ⅴ-3): 받을 역할 R 마다 1 R 로 깨어 있는 대화(듣는 중 · 적는 중, 가장 최근에 건 것)
  * 2 R 을 맡은 역할로 깨어 있는 대화 3 기본 방식 llm · api 4 없음(R 몫으로 남김). 받을 역할이 여럿이면 첫째로 닿는 대화 하나가 받고,
- * 나머지 역할은 그 역할의 다음 듣기에 받음. 받을 역할이 없는 일만 미리보기 대화 → 기본 대화 → 기본 방식 → 첫 AI 역할을 R 로.
+ * 나머지 역할은 그 역할의 다음 듣기에 받음. 받을 역할이 없는 일만 미리보기 대화 → 기본 대화 → 기본 방식(받을 역할은 첫 AI 역할) → 첫 AI 역할을 R 로.
  * 대화 번호가 llm · api 면 그 대화는 건너뜀(isSession).
  * @param {object} state 보드 한 판(listeners, local 의 defaultSession · defaultMode 를 읽음)
  * @param {{via: string, session: string|null, at: string}} ctx 한 일의 자리. 미리보기(preview)에서 한 일만 그 대화가 받을 수 있음
@@ -94,8 +94,9 @@ export function routeOf(state, ctx, roles) {
   if (!roles.length) {
     if (ctx.via === 'preview' && isSession(ctx.session)) return { to: ctx.session, for: [] };
     if (isSession(state.local.defaultSession)) return { to: state.local.defaultSession, for: [] };
-    if (mode) return { to: mode, for: [] };
     const first = firstAi(state.config);
+    // 기본 방식(llm · api)으로 보내는 일도 받을 역할은 첫 AI 역할(보내는 JSON 의 roles 와 이어 갈 대화의 재료)
+    if (mode) return { to: mode, for: first ? [first] : [] };
     if (!first) return { to: null, for: [] };
     roles = [first];
   }

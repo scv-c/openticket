@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { makeEvent } from '../core/events.js';
-import { personOf, roleNotes } from '../core/people.js';
+import { isSessionId } from '../core/forms.js';
+import { hostOf, personOf, roleNotes } from '../core/people.js';
 import { lineText, printText } from '../core/text.js';
 import { t } from '../i18n.js';
 
@@ -52,11 +53,18 @@ export function deliver(local, event) {
   return Promise.resolve(null);
 }
 
-// 1분 안에 안 끝나면 멈춤(안 끝나는 명령이 사람의 일마다 하나씩 쌓이지 않게). 멈춘 것도 실패로 기록에
+// 1분 안에 안 끝나면 멈춤(안 끝나는 명령이 사람의 일마다 하나씩 쌓이지 않게). 멈춘 것도 실패로 기록에.
+// 첫 받을 역할이 이어 갈 대화의 번호는 환경 변수 OPENTICKET_SESSION 으로만(명령 줄에 섞지 않음, 없으면 안 실음).
+// 서버를 띄운 대화의 번호(CLAUDE_CODE_SESSION_ID)와 서버가 물려받은 OPENTICKET_SESSION 은 물려주지 않음
 // shortcut: 셸이 따로 띄운 손자 프로세스(`a; b` 같은 묶음 명령)는 안 멈춤, 묶음 명령을 쓰게 되면 프로세스 묶음(detached)째 멈추기
 function runCommand(command, event) {
+  const env = { ...process.env };
+  delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.OPENTICKET_SESSION;
+  const session = event.roles?.[0]?.session;
+  if (session) env.OPENTICKET_SESSION = session;
   return new Promise((resolve) => {
-    const child = spawn(command, { shell: true, stdio: ['pipe', 'ignore', 'pipe'], timeout: 60_000 });
+    const child = spawn(command, { shell: true, env, stdio: ['pipe', 'ignore', 'pipe'], timeout: 60_000 });
     let stderr = '';
     child.stderr.on('data', (chunk) => {
       stderr = (stderr + chunk).slice(-500);
@@ -86,12 +94,25 @@ export function deliveryFailed(state, event, message, at) {
   return makeEvent(state, ctx, { type: 'delivery.failed', ticket: event.ticket, data: { seq: event.seq, to: event.to, message } });
 }
 
-// 받을 역할(for)마다 {id, name, harness?, about?}: 받는 프로그램이 역할 정의를 부를 재료. 없는 칸은 뺌.
+// 그 역할이 이어 갈 대화(규격 Ⅴ-3 의 roles[].session): 그 역할로 쉬는 중인(파일의 state 가 resting) 대화 가운데 가장 늦게 쉰 것
+// (때가 같으면 목록의 뒤 것: 목록은 고친 줄을 끝으로 옮김), 없으면 그 역할을 맡은 역할의 같은 것. 꼴이 틀린 번호 · 7일 넘게 쉰 대화는 뺌
+// (적는 중으로 10분이 넘은 대화는 파일의 state 가 writing 이라 안 듦). 받은 보드의 run/ 은 읽을 때 듣는 대화 목록을 비워(들어온 길) 남의 대화 번호가 실리지 않음
+const WEEK = 7 * 86_400_000;
+function sessionOf(state, role, at) {
+  const resting = (id) => (state.listeners ?? [])
+    .filter((l) => l.as === id && l.state === 'resting' && isSessionId(l.session) && !(Date.parse(at) - Date.parse(l.since) > WEEK))
+    .reduce((best, l) => (!best || Date.parse(l.since) >= Date.parse(best.since) ? l : best), null)?.session;
+  const host = hostOf(state.config, role);
+  return resting(role) ?? (host ? resting(host) : undefined);
+}
+
+// 받을 역할(for)마다 {id, name, harness?, about?, session?}: 받는 프로그램이 역할 정의를 부르고 그 역할의 대화를 이을 재료. 없는 칸은 뺌.
 // 역할 정의 · 하는 일은 역할 줄과 같이 이 컴퓨터의 화면 · 명령에서 저장한 값만(roleNotes)
-const rolesOf = (state, event) => (event.for ?? []).map((id) => {
+const rolesOf = (state, event, at) => (event.for ?? []).map((id) => {
   const person = personOf(state.config, id);
   const { harness, about } = roleNotes(state, person);
-  return { id, name: person?.name ?? id, ...(harness && { harness }), ...(about && { about }) };
+  const session = sessionOf(state, id, at);
+  return { id, name: person?.name ?? id, ...(harness && { harness }), ...(about && { about }), ...(session && { session }) };
 });
 
 /**
@@ -104,7 +125,7 @@ const rolesOf = (state, event) => (event.for ?? []).map((id) => {
  */
 export async function deliverAll(state, stamped, at) {
   const sent = stamped.filter((e) => e.to === 'llm' || e.to === 'api');
-  const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state, event) })));
+  const messages = await Promise.all(sent.map((event) => deliver(state.local, { ...event, roles: rolesOf(state, event, at()) })));
   return sent.flatMap((event, i) => {
     if (!messages[i]) return [];
     console.error(printText(t('event.delivery.failedLine', { to: event.to, seq: event.seq, message: lineText(messages[i], 200) })));

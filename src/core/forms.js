@@ -12,6 +12,9 @@ export const isStamp = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{
 export const isTicketId = (value) => typeof value === 'string' && /^[MT]-\d+$/.test(value);
 // 1 이상의 정수: 댓글 · 그림 번호, 답글이 가리키는 번호
 export const isCount = (value) => Number.isInteger(value) && value > 0;
+// 대화 번호(세션)의 꼴: 글자 · 숫자로 시작하고 글자 · 숫자 · . _ : - 로 128자까지. 쓰기로 안 대화로 적는 번호, 보내는 봉투 · 환경 변수에 싣는 번호,
+// 명령이 환경 변수에서 읽는 번호가 모두 이 검사를 거침(셸 · 명령 줄에 섞여도 다른 뜻이 되지 않는 글자만)
+export const isSessionId = (value) => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 
 // 홀로 안 보이는 글자(정규식 글자 묶음의 안쪽): 서식 문자(폭 없는 · 방향을 바꾸는 · 꼬리표 글자), 짝 없는 대리 · 사용자 정의 글자,
 // 글자 잇기 U+034F, 한글 채움 글자, 크메르 모음 둘, 점자 빈칸, 변형 선택자(그림 글자에 붙는 U+FE0F 는 뺌)
