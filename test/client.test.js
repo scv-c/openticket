@@ -35,6 +35,15 @@ test('서버 없이 읽는 동안에는 쓰기 잠금을 쥠: 그사이 쓰려�
   await releaseLock(dir);
 });
 
+// 떠 있는 서버를 알리는 run/server.json 은 이 컴퓨터의 run/(들어온 길의 표시가 맞음)일 때만 믿음
+test('이 컴퓨터의 run/ 이 아니면 run/server.json 을 믿지 않고, 서버 없이 읽을 때처럼 잠금을 쥐고 읽음', async () => {
+  const { dir } = await sampleBoard();
+  await writeFile(join(dir, 'run', 'origin.jsonl'), '{"owner":"0"}\n');
+  await writeRun(dir, 'server', { pid: 1, port: 4519, token: 'x' });
+  const during = await readDirect({ dir, base: null }, {}, () => acquireLock(dir, 0).then(() => releaseLock(dir).then(() => 'taken'), (error) => error.code));
+  assert.equal(during, 'locked');
+});
+
 // 잠금은 반쯤 쓴 판을 피하려고 쥐는 것이라, 산 프로세스가 오래 쥐고 있으면 읽기는 짧게 기다린 뒤 잠금 없이 읽음(멈추거나 locked 로 끝나지 않음)
 test('다른 곳이 잠금을 오래 쥐고 있어도 읽는 명령 · 훅 글은 짧게 기다린 뒤 잠금 없이 읽음', async () => {
   const { dir } = await sampleBoard();

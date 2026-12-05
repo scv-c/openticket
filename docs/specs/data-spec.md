@@ -488,6 +488,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 읽기(`list`, `show`, `turn`, `draw`, `events`, `people`, `doctor`, 훅 글): 파일을 직접 읽음. 결과는 같음. 쓰기와 같은 `run/write.lock` 을 잠깐 쥐고 읽음(서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게)
   - 다른 곳이 쥐고 있으면 짧게 기다리고(명령 1.5초, 훅 글 0.3초) 그래도 못 쥐면 잠금 없이 읽음(멈추거나 `locked` 로 끝나지 않음: 잠금을 쥔 채 받는 곳으로 보내는 명령과 그 보내기가 띄운 명령, 묵은 잠금)
   - `run` 이 산 링크(폴더를 가리킴)라 잠금을 쥘 수 없는 보드도 잠금 없이 읽음(쓰는 명령은 `broken_file`). `run` 이 끊긴 링크거나 폴더가 아니면 보드를 읽지 않음(`broken_file`, Ⅱ-1)
+  - 서버가 떠 있으면(서버가 잠금을 늘 쥠) 잠금 없이 읽음. 떠 있는지는 `run/server.json` 의 pid 로 보되, 이 컴퓨터의 `run/`(Ⅳ-5 의 들어온 길의 표시가 맞음)일 때만 그 파일을 믿음
 - 쓰기: `run/write.lock` 을 쥐고 같은 core 와 store 로 직접 씀. 기록에도 차례 번호를 이어 붙임. 잠금을 못 쥐면 `locked`
 - `point`, `url`, `wait`, `watch`: `server_down` 오류와 `openticket serve` 안내. 서버가 꺼져 있으면 열린 화면도 없음
 - 오류의 `message` 는 사람이 읽는 한 줄(화면 팝업, 명령 출력에 그대로), `details` 는 코드마다. 기계는 `code` 만 봄

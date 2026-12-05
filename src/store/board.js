@@ -634,6 +634,7 @@ export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'r
 /**
  * 읽는 명령 · 훅 글이 보드를 읽음(loadBoard). 떠 있는 서버가 없으면(run/server.json 의 pid 가 살아 있지 않음) 쓰기와 같은 잠금을 쥐고 읽음:
  * 서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 서버가 떠 있으면 서버가 잠금을 늘 쥐고 있어 그대로 읽음.
+ * 서버 표(run/server.json)는 이 컴퓨터의 run/(들어온 길의 표시가 맞음)일 때만 믿음.
  * 다른 곳이 waitMs 안에 잠금을 안 놓거나(오래 걸리는 보내기, 묵은 잠금) 잠금 자리를 쓸 수 없으면(run 이 산 링크 등) 잠금 없이 읽음(멈추지 않게)
  * @param {string} dir 보드 폴더
  * @param {(state: object) => *} [then] 잠금을 쥔 채로 할 것(점검의 파일 훑기처럼 더 읽는 것). 없으면 보드 한 판
@@ -641,7 +642,8 @@ export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'r
  * @returns {Promise<*>} then 의 답
  */
 export async function readBoard(dir, then = (state) => state, waitMs = 1500) {
-  const server = await readRun(dir, 'server', null).catch(() => null);
+  const owned = await readOrigin(dir).then((origin) => origin.owned, () => false);
+  const server = owned ? await readRun(dir, 'server', null).catch(() => null) : null;
   const held = !isAlive(server?.pid) && await acquireLock(dir, waitMs).then(() => true, () => false);
   try {
     return await then(await loadBoard(dir));
