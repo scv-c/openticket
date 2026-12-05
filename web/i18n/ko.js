@@ -127,7 +127,8 @@ export default {
     'board.reject.cancel': '그만두기',
     'board.reject.send': '되돌리기',
     // 새 카드 만들기(첫 시작 전 칸 끝의 줄과 펼친 칸). 맡길 때 함께 다는 물음 댓글의 글은 그 역할이 읽음.
-    // 담당 칩의 나 · AI 딱지와 닿는 곳 한 줄에서 이름 대신 쓰는 글(고른 역할 · 그 역할을 맡은 역할)은 화면이 정한 글
+    // 담당 칩의 나 · AI 딱지와 닿는 곳 한 줄에서 이름 대신 쓰는 글(고른 역할 · 그 역할을 맡은 역할)은 화면이 정한 글.
+    // 만든 뒤 맡기기(물음 댓글)가 거절되면 거절 줄의 서버 글 앞에 madeNotHanded
     'board.add': '카드 만들기',
     'board.add.title': '무엇을 할지 한 줄로',
     'board.add.create': '만들기',
@@ -138,6 +139,7 @@ export default {
     'board.add.aiTag': 'AI',
     'board.add.route.chosen': '고른 역할',
     'board.add.route.other': '다른 역할',
+    'board.add.madeNotHanded': '{id} 카드는 만들었지만 맡기지 못했어요.',
     // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글).
     // 직접의 글은 칸 이름을 끼울 수 있을 때(이름 꼴)만 그 이름이 든 글(textColumn), 아니면 칸 이름 없는 글
     'board.start.listening': '아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.',

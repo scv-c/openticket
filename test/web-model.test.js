@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, recentReports, personOf,
   levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnLabel, addColumnText, addOwners, addCardBodies, addOwnerChips, addRouteText,
+  addRefusalText,
 } from '../web/model.js';
 import { format, setLang } from '../web/i18n.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES } from '../src/core/statuses.js';
@@ -45,6 +46,18 @@ test('새 카드 만들기: 줄은 첫 시작 전 칸, 담당은 나와 빼지 �
   state.tickets[made.id] = made;
   const comment = addComment(state, made.id, ask, ctx('me')).comment;
   assert.deepEqual([comment.intent, comment.to, comment.text], ['ask', ['plan'], '이 카드 일을 맡아 주세요.']);
+});
+
+test('새 카드 만들기의 거절 줄: 만들기가 거절되면 서버의 글, 만든 뒤 맡기기(물음 댓글)가 거절되면 카드는 만들었다는 화면의 글을 앞에', () => {
+  assert.equal(addRefusalText('제목은 한 줄로 적어 주세요.'), '제목은 한 줄로 적어 주세요.');
+  assert.equal(addRefusalText('글이 이 보드의 한도보다 커요.', 'T-7'), 'T-7 카드는 만들었지만 맡기지 못했어요. 글이 이 보드의 한도보다 커요.');
+  assert.equal(addRefusalText('', 'T-7'), 'T-7 카드는 만들었지만 맡기지 못했어요.');
+  setLang('en');
+  try {
+    assert.equal(addRefusalText('Too large for this board.', 'T-7'), "Added T-7, but couldn't hand it over. Too large for this board.");
+  } finally {
+    setLang('ko');
+  }
 });
 
 test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 이름 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면 칸 이름 없는 글', () => {

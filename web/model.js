@@ -481,6 +481,14 @@ export function addCardBodies({ title, owner, parent = null }) {
 }
 
 /**
+ * 거절 줄의 글: 서버의 거절 글. 만든 뒤 맡기기(물음 댓글)가 거절됐으면 카드는 만들어졌다는 화면의 글을 앞에.
+ * @param {string} reason 서버의 거절 글
+ * @param {string|null} [made=null] 만든 카드 번호(만들기부터 거절됐으면 null)
+ * @returns {string}
+ */
+export const addRefusalText = (reason, made = null) => [made && t('board.add.madeNotHanded', { id: made }), reason].filter(Boolean).join(' ');
+
+/**
  * '처음 해 보기' 카드의 제목(AI 가 보드 언어로 만듦): 이 제목인 카드를 그 안내 카드로 알아봄. 지금은 보드 언어의 제목만
  * @returns {string}
  */

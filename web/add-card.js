@@ -5,7 +5,7 @@
    만든 뒤에는 칸을 연 채 제목만 비움(잇달아 만들기). Esc · 그만두기, 빈 제목인 채 초점이 칸 밖으로 나가면 줄로 돌아감.
    Enter 는 제목 칸에서만 보냄(한글 조합 중의 Enter 는 넘김). form 을 쓰지 않음: 조합을 맺는 Enter 로 폼이 저절로 보내지지 않게 */
 import * as api from './api.js';
-import { addOwners, addOwnerChips, addRouteText, addCardBodies } from './model.js';
+import { addOwners, addOwnerChips, addRouteText, addCardBodies, addRefusalText } from './model.js';
 import { escapeHtml, setHtml, ICON } from './ui.js';
 import { t } from './i18n.js';
 
@@ -87,7 +87,7 @@ export function mountAddCard({ board, parent, created }) {
   };
 
   /* 만들기 · 맡기기: 만들고 나서 맡길 역할에게 물음 댓글. 제목은 만들어지면 바로 비움(맡기기가 거절돼도 같은 카드를 또 만들지 않게).
-     거절은 서버의 글을 거절 줄에 */
+     거절은 서버의 글을 거절 줄에, 만든 뒤 맡기기가 거절됐으면 카드는 만들었다는 글을 앞에(addRefusalText) */
   async function send() {
     const input = $('.add-title');
     if (busy || !input.value.trim()) return;
@@ -95,12 +95,13 @@ export function mountAddCard({ board, parent, created }) {
     busy = true;
     say('');
     render();
+    let made = null;
     try {
-      const made = await api.createTicket(ticket);
+      made = await api.createTicket(ticket);
       input.value = '';
       if (ask) await api.addComment(made.id, ask);
     } catch (error) {
-      say(error.message);
+      say(addRefusalText(error.message, made?.id));
     } finally {
       busy = false;
       if (open) {

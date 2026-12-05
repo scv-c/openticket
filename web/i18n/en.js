@@ -130,6 +130,7 @@ export default {
     'board.add.aiTag': 'AI',
     'board.add.route.chosen': 'the chosen role',
     'board.add.route.other': 'another role',
+    'board.add.madeNotHanded': "Added {id}, but couldn't hand it over.",
     'board.start.listening': "No cards yet. Answer the AI's questions in the chat, or tell it what to work on. Cards will show up here.",
     'board.start.lead': 'No cards yet. There are two ways to start.',
     'board.start.ai': 'With the AI:',
