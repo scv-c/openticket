@@ -139,9 +139,11 @@ export function mountAddCard({ board, parent, created }) {
       send();
     }
   });
-  // 빈 제목인 채 초점이 칸 밖으로 나가면 접음(상세 화면의 하위 더하기와 같음)
+  // 빈 제목인 채 초점이 칸 밖으로 나가면 접음(상세 화면의 하위 더하기와 같음).
+  // 펼 때 초점을 쥔 줄 단추가 틀로 갈리는 사이(제목 칸이 아직 없음)에도 초점 나감이 오므로 제목 칸이 있을 때만 봄
   node.addEventListener('focusout', event => {
-    if (open && !busy && !node.contains(event.relatedTarget) && !$('.add-title').value.trim()) collapse(false);
+    const title = $('.add-title');
+    if (open && !busy && title && !node.contains(event.relatedTarget) && !title.value.trim()) collapse(false);
   });
   // 듣는 대화가 바뀌면(맨 위 막대가 실시간 줄로 받음) 닿는 곳 한 줄을 다시 셈
   document.addEventListener('listeners-changed', () => { if (open) render(); });
