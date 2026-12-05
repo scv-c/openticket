@@ -1,0 +1,97 @@
+# Board tour
+
+There are four screens, Board, Ticket, Timeline and People, plus the Board settings page. All four show the same tickets and update as soon as a person or the AI changes something. The screens are made to work at narrow widths, such as the Claude desktop app's preview pane, and dark mode follows your system setting.
+
+[Image] The whole demo board (1280px): the top bar, four columns, six cards and the two lines at the bottom
+
+## Top bar
+
+| Place | What it shows | Click it to |
+|---|---|---|
+| View switcher | Board · Timeline · People | Go to that screen |
+| Looking at | The ID and title of the card you clicked last | Go to that card |
+| Waiting on me | How many things the AI is waiting on you to decide or answer | Choose, approve or answer right there |
+| Unread comments | How many comments you haven't read yet | Jump to that card's comment pin |
+| Recently finished | How many pieces of work the AI finished and moved to Done. Shown only when there are some | See them, latest first, and send any of them back |
+| Problems | How many problems the board check found. Shown only when there are some | See what's wrong |
+| AI connection chip | Whether an AI is listening to this board, in words like **AI is listening**, **2 roles listening**, **Planner is working…**, **No AI listening** or **Delivering to a command** | See how to connect, and the line to paste into a new conversation |
+| Gear button | Board settings | Open the Board settings page |
+| **?** button | Show the tour again | See the screen tour from your first visit again |
+
+## Board
+
+Work sits in columns, one card per piece of work. A new board has four columns, To do, Doing, Review and Done, and you can change their names and number in [Settings](settings.md). At the bottom of the To do column, a **+ Add a card** row lets you add a card right there; [Two ways to work](two-ways.md) shows how. Click the **Filter by parent** row above the columns to see only the cards under one parent.
+
+Each card shows its parent and ID (**Build login › T-13**), its title, a one-line summary, the owner, the due date (**Dec 10 · 5 days left**) and how many of its steps are done (**0/4**).
+
+| Mark | Meaning |
+|---|---|
+| Blue border and a **Me** tag | The card you're looking at. This is the card the AI takes "this" to mean |
+| Border in a role's color and a tag with the role's name | The card that AI role is handling |
+| Both borders on one card | You and the AI are looking at the same card |
+| Comment pin at the top right corner | The card's comments. The circle shows who started the thread, and the number is how many comments there are. Click it to open the thread. On a card with no comments, hovering over the card shows a comment button in the same place |
+| Red exclamation mark on a pin | At least one of those comments is unread |
+| Red **n days overdue** | The due date has passed |
+| **Waiting for a choice** or **Waiting for an answer** tag | The AI finished the work, but it isn't done until you choose or answer |
+| **Unknown column** at the far end (dashed) | Cards whose column name isn't in the settings. This usually happens after a file was edited by hand |
+
+Color is used only for people. You're blue, and each AI role has a color of its own. Columns and statuses are never colored.
+
+Drag a card with the mouse to move it to another column. Dragging by touch doesn't work yet. Click a card once, and it becomes the card you're looking at; double-click it to open its ticket page. Moving a card from Review to Done approves it, and moving it to Doing sends it back. By default, sending back asks you for a one-line reason, which goes to the AI that owns the card.
+
+[Image] Two cards up close: the card you're looking at (blue border, **Me** tag) and a card the AI is looking at (border in the role's color, name tag, and a comment pin with a red exclamation mark)
+
+## Ticket page
+
+This page shows everything about one card. From the top:
+
+| Part | What it shows |
+|---|---|
+| Header | Level and ID, title, summary. Click the title or a date to edit it |
+| Child tickets | The work under this card. Add it right here, with a row like **Add task** |
+| Decision needed | A choice the AI raised, with what each option is, its risk and a recommendation |
+| Steps | The lines still to do, and the ones already done |
+| Verified | What the AI verified and what it couldn't verify |
+| Images | Attached images. Drag them in, or paste them with ⌘V |
+| Overview | What, why and the scope |
+| Comments | The card's comments and the box for writing one |
+| History | Who did what, and when |
+
+The owner is shown under the header, but you don't change it on the screen. Tell the AI in the conversation, or use a command. On a wide screen, the comments and history move to a column on the right. Images can be PNG or WebP, and they're stored as WebP to keep the board folder small. An image over the size limit (1 MB by default) is shrunk to fit.
+
+[Image] Ticket page (1280px, T-12 on the demo board): Decision needed and Steps in the left column, comments in the right column
+
+## Timeline
+
+Shows dates as bars, from milestones down to tasks. It's view only, so dragging bars to change dates doesn't work yet. Finished work is hatched, overdue work has red hatching, and a milestone's target date is a diamond. Click **Today** to jump to today.
+
+## People
+
+Shows the cards owned by you and by each AI role. Your section, **Me**, is at the top, and finished work is folded away. Each AI role's section heading shows how that role's conversation is doing.
+
+| Heading text | Meaning |
+|---|---|
+| Listening | The role's conversation is waiting. Do something on the screen, and it gets it right away |
+| Working… | It's working on what it got |
+| Not listening · 3 min ago | It stopped listening. Work in the meantime is queued and goes out when it listens again |
+| No conversation | No conversation has listened as that role |
+| 2 queued | Work that came for that role and that no conversation has picked up yet |
+| Covered by AI | Another role's conversation is getting this role's work in its place |
+
+A role with no conversation has **How to connect**, where you can copy the line to paste into a new conversation. [Roles and conversations](roles.md) has the details.
+
+## Board settings
+
+Open it with the gear button at the top. Here you change Language, Roles, Columns and finished work, Ask first, and Notify and check, and you can see the settings for This computer. What you choose is saved right away. [Settings](settings.md) has the details.
+
+## The two lines at the bottom
+
+At the bottom of the four screens and the Board settings page are two lines. One tells you which folder on this computer holds the tickets as text files. The other is the copyright line.
+
+## The demo board banner
+
+The demo board has a **Demo board** banner at the top. It means that board's tickets, comments and roles are made up for the demo.
+
+## Read next
+
+To add roles and connect conversations, see [Roles and conversations](roles.md).

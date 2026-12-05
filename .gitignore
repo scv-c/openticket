@@ -1,6 +1,9 @@
 node_modules/
 demo/
 
+# 안내서 만들기의 결과(npm run site)
+_site/
+
 # 이 저장소에서 Open ticket 을 직접 써 볼 때 생기는 보드와 설정
 /openticket/
 /.claude/
