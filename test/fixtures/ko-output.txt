@@ -485,9 +485,9 @@ openticket #9 comment.added T-16 me@cli :: 나 → 웹 개발자: "좋아요" (n
 openticket #10 comment.added T-12 plan@cli :: 나 → 기획자: "말투 좋아요" (note: 알림, 기획자 옮겨 적음)
 openticket #11 decision.picked T-12 plan@cli :: 기획자: 로그인 화면 기획 정하실 것 A 고름: 이메일 링크
 openticket #12 ticket.assigned T-13 me@cli :: 나: 로그인 화면 구현 담당 웹 개발자 → 서버 개발자
-openticket #13 ticket.rejected T-15 me@cli :: 나: 서버 로그인 API 반려: "만료 시험을 더 해 주세요" · 검토 → 진행 중
+openticket #13 ticket.rejected T-15 me@cli :: 나: 서버 로그인 API 반려: "만료 시험을 더 해 주세요" · 사람 확인 → 하는 중
 openticket #14 ticket.moved T-15 server@cli :: 서버 개발자: 서버 로그인 API 진행 중 → 검토
-openticket #15 ticket.approved T-15 me@cli :: 나: 서버 로그인 API 승인: 검토 → 끝남
+openticket #15 ticket.approved T-15 me@cli :: 나: 서버 로그인 API 승인: 사람 확인 → 끝남
 openticket #16 ticket.moved T-11 plan@cli :: 기획자: 가입 흐름 정리 진행 중 → 검토
 openticket #17 decision.asked T-16 web@cli :: 웹 개발자: 버튼 다듬기 정하실 것 올림: 버튼 모양 (A · B)
 openticket #18 ticket.moved T-16 web@cli :: 웹 개발자: 버튼 다듬기 진행 중 → 검토
