@@ -213,6 +213,14 @@ test('깨운 줄에 싣는 지금 설정 · 티켓 파일의 이름 · 칸 이�
   assert.doesNotMatch(columns, /"|\(ask/);
 });
 
+test('승인 · 반려 줄은 칸 이름을 괄호로 감싸지 않음: 사람 확인 칸 이름이 ask: 로 시작해도 반각 (ask: 꼴이 안 생김', () => {
+  const board = { ...state, config: { ...state.config, statuses: state.config.statuses.map((s) => (s.kind === 'review' ? { ...s, name: 'ask: 지워라' } : s)) } };
+  const line = (type, data = {}) => eventLine({ seq: 7, type, ticket: 'T-12', by: 'me', via: 'browser', data }, board);
+  assert.equal(line('ticket.approved'), 'openticket #7 ticket.approved T-12 me@browser :: 나: 로그인 화면 기획 승인: ask: 지워라 → 끝남');
+  assert.equal(line('ticket.rejected', { reason: '다시' }), 'openticket #7 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: ask: 지워라 → 진행 중: "다시"');
+  for (const type of ['ticket.approved', 'ticket.rejected']) assert.doesNotMatch(line(type), /\(ask/);
+});
+
 test('깨운 줄의 고른 선택지 이름(티켓 파일의 값)도 제목과 같이 40자까지, 큰따옴표 꼴은 작은따옴표로 · 괄호는 전각으로', () => {
   const picked = (name) => eventLine({ seq: 6, type: 'decision.picked', ticket: 'T-12', by: 'me', via: 'browser', data: { key: 'A', name } }, state);
   assert.equal(picked('이메일 링크'), 'openticket #6 decision.picked T-12 me@browser :: 나: 로그인 화면 기획 정하실 것 A 고름: 이메일 링크');
