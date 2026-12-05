@@ -57,7 +57,7 @@ export function talkOf(state, role, at) {
 }
 
 /**
- * 누가 했나(규격 Ⅴ-2): 화면은 me, 명령은 --as 또는 그 세션이 기다리기에 쓴 --as, 세션 번호가 없으면 me.
+ * 누가 했나(규격 Ⅴ-2): 화면은 me, 명령은 --as 또는 그 세션이 기다리기에 쓴 --as(쓰기로만 안 줄, mode 없음은 안 봄), 세션 번호가 없으면 me.
  * 번호를 못 믿는 명령(unknown: 꼴이 틀린 번호, 보내기 명령이 띄운 번호 없는 명령)은 번호 없이 --as 로만(me 로 치지 않음)
  * @param {object} state 보드 한 판
  * @param {{via: string, session: string|null, as?: string, unknown?: boolean}} who 머리글의 어디서 · 세션 · 참여자, 번호를 못 믿나
@@ -65,7 +65,7 @@ export function talkOf(state, role, at) {
  *   보드에 없는 참여자면 bad_request 를 던짐
  */
 export function actorOf(state, { via, session, as, unknown = false }) {
-  const id = via !== 'cli' ? 'me' : as || state.listeners.find((l) => l.session === session)?.as || (session || unknown ? null : 'me');
+  const id = via !== 'cli' ? 'me' : as || state.listeners.find((l) => l.session === session && l.mode)?.as || (session || unknown ? null : 'me');
   if (id && !state.config.people.some((p) => p.id === id)) fail('bad_request', t('err.person.missing', { id }));
   return id;
 }

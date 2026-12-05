@@ -281,6 +281,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 계속 감시는 찍고 이어 감. --json 은 봉투만이라 안 찍음
   function listen(req, res, ctx, mode, query) {
     if (!ctx.session) fail('bad_request', t('err.wait.session'));
+    // 참여자를 모르면(--as 없이, 이 대화가 듣기를 건 적도 없음) 듣지 않음: 쓰기로만 안 줄의 역할을 지우지 않게
+    if (!ctx.as) fail('bad_request', t('err.http.as'));
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
     if (handover) {
       const [role, to] = [idText(ctx.as), idText(handover)];

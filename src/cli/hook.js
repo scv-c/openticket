@@ -67,9 +67,10 @@ export async function promptText(flags = {}) {
   setLang(langOf(config));
   // 서버가 받지 않는 설정이면(서버가 뜰 때와 같은 검사) 보드의 글을 대화에 붙이지 않음
   if (checkConfig(config)) return null;
-  // 이 대화의 번호: 훅 입력의 session_id, 없으면 명령과 같은 환경 변수 둘(CLAUDE_CODE_SESSION_ID → OPENTICKET_SESSION). 꼴이 틀리면 번호 없음
+  // 이 대화의 번호: 훅 입력의 session_id, 없으면 명령과 같은 환경 변수 둘(CLAUDE_CODE_SESSION_ID → OPENTICKET_SESSION). 꼴이 틀리면 번호 없음.
+  // 역할은 그 대화가 듣기를 건 줄에서만(쓰기로만 안 줄, mode 없음은 안 봄)
   const session = [input.session_id, process.env.CLAUDE_CODE_SESSION_ID, process.env.OPENTICKET_SESSION].find(Boolean);
-  const role = (isSessionId(session) && clip(state.listeners.find((l) => l.session === session)?.as, 64)) || undefined;
+  const role = (isSessionId(session) && clip(state.listeners.find((l) => l.session === session && l.mode)?.as, 64)) || undefined;
   // 사람이 보는 티켓: 가리키기가 tickets 에 직접 든 번호일 때만(아니면 가리키기 없음으로)
   const pointed = state.pointer.me?.ticket;
   const seen = typeof pointed === 'string' && Object.hasOwn(state.tickets, pointed) ? state.tickets[pointed] : null;
