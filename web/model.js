@@ -314,8 +314,13 @@ export const UNSAFE = new RegExp(`[\\p{Cc}\\p{Zl}\\p{Zp}${HIDDEN}]`, 'u');
 const ROLE_ID = /^[a-z]{2,16}$/;
 const UNSEEN = /\p{Cn}|[^\S ]| {2}/u;
 const isRoleId = id => typeof id === 'string' && ROLE_ID.test(id);
-const isPlainName = name => typeof name === 'string' && name !== '' && name.length <= 24 && name === name.trim() && [...name].length <= 12
+/* 이름 꼴: 복사 줄 말고도 화면 글 속에 끼우는 보드의 이름은 이 꼴일 때만 끼움 */
+export const isPlainName = name => typeof name === 'string' && name !== '' && name.length <= 24 && name === name.trim() && [...name].length <= 12
   && !UNSAFE.test(name) && !UNSEEN.test(name);
+/* 작은따옴표로 감싸 끼우는 이름(칸 · 폴더)은 받는 글자만으로 된 것만 끼움(감싼 따옴표와 이름의 글자가 섞이지 않게. 따옴표처럼 보이는 글자는
+   글꼴마다 달라 막는 목록으로는 다 못 거름). 한글은 완성형 음절(가-힣), 라틴 글자는 A-Z a-z, 숫자는 0-9 만(유니코드 글자 갈래로 넓게 받지 않음).
+   칸 이름은 그 글자와 한 칸 빈칸(이름 꼴 isPlainName 과 함께: 앞뒤 · 겹친 빈칸 없이 12자 안). 폴더 이름은 FOLDER_NAME */
+const COLUMN_LABEL = /^[가-힣A-Za-z0-9 ]+$/;
 
 /**
  * 새 대화에 넣을 한 줄. 조사는 이름 끝 글자의 받침으로("디자인(design)으로", "디자이너(design)로").
@@ -355,7 +360,7 @@ export const howtoOf = ({ role, people = [], listeners = [] }) => ({
 
 /**
  * 보드 폴더의 자리(보드 답의 place: 프로젝트 폴더 이름 · 보드 폴더 이름 · 절대 경로). 옛 서버에는 없음.
- * 글 속 폴더 자리("my-project 폴더에서 …")는 프로젝트 폴더를 알 때만 그 이름이 든 글로, 모르면(옛 서버) 폴더가 빠진 글로(열쇠 둘)
+ * 글 속 폴더 자리("'my-project' 폴더에서 …")는 folderText
  * @param {object|null} board 보드 답
  * @returns {{project: string, folder: string, path: string}|null} folder 는 "my-project/openticket". 보드 폴더 이름이 없으면 null
  */
@@ -366,6 +371,22 @@ export function placeOf(board) {
   return { project, folder: project ? `${project}/${place.board}` : place.board, path: typeof place.path === 'string' ? place.path : '' };
 }
 
+/* 글 속에 끼우는 폴더 이름(작은따옴표로 감쌈): 빈칸 없이 24자까지의 라틴 글자 · 숫자 · 한글 · 점 · 밑줄 · 붙임표만(받는 글자는 칸 이름과 같은 셈,
+   12자를 넘는 my-awesome-project 같은 흔한 이름이 빠지지 않게 24자) */
+const FOLDER_NAME = /^[가-힣A-Za-z0-9._-]{1,24}$/;
+const isFolderName = name => typeof name === 'string' && FOLDER_NAME.test(name);
+/**
+ * 폴더 자리가 있는 글("'my-project' 폴더에서 Claude Code를 열고 …"): 프로젝트 폴더 이름이 폴더 이름 꼴(isFolderName)이면 그 이름이 든 글
+ * (작은따옴표로 감쌈), 아니면 폴더가 빠진 글(모르는 옛 서버도).
+ * @param {object|null} board 보드 답
+ * @param {[string, string]} keys [폴더가 빠진 글, {project} 가 든 글]의 열쇠
+ * @returns {string}
+ */
+export const folderText = (board, [plain, named]) => {
+  const project = placeOf(board)?.project;
+  return isFolderName(project) ? t(named, { project }) : t(plain);
+};
+
 /* 보드에 놓을 카드: task 단계이고 보관하지 않은 것. 칸 안 순서(order)가 작을수록 위 */
 export function boardCards(tickets) {
   return tickets
@@ -373,9 +394,9 @@ export function boardCards(tickets) {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 
-/* 처음 한 번의 화면 안내(보드)의 장: [제목, 글] 열쇠. 가리키는 곳은 장의 key(tour.js 가 찾음) */
+/* 처음 한 번의 화면 안내(보드)의 장: [제목, 글] 열쇠(칸 장의 글은 [칸 이름 없는 글, 칸 이름이 든 글]). 가리키는 곳은 장의 key(tour.js 가 찾음) */
 const TOUR = {
-  columns: ['tour.columns.title', 'tour.columns.text'],
+  columns: ['tour.columns.title', ['tour.columns.text', 'tour.columns.textColumn']],
   card: ['tour.card.title', 'tour.card.text'],
   pin: ['tour.pin.title', 'tour.pin.text'],
   turn: ['tour.turn.title', 'tour.turn.text'],
@@ -385,6 +406,93 @@ const TOUR = {
   start: ['tour.start.title', 'tour.start.text'],
   guide: ['tour.guide.title', 'tour.guide.text'],
 };
+/* ── 새 카드 만들기(add-card.js) ── */
+
+/**
+ * 새 카드 만들기 줄이 있는 칸: 첫 시작 전 칸(서버가 새 티켓을 놓는 칸).
+ * @param {object|null} board 보드 답
+ * @returns {object|null}
+ */
+export const addColumnOf = board => firstOfKind(board, 'todo');
+/**
+ * 글 속에 끼울 그 칸의 이름: 설정의 이름이 이름 꼴(isPlainName)이고 받는 글자(COLUMN_LABEL)만으로 되었을 때만(글이 작은따옴표로 감싸 끼움).
+ * @param {object|null} board 보드 답
+ * @returns {string|null} 아니면 null
+ */
+export const addColumnLabel = board => {
+  const name = addColumnOf(board)?.name;
+  return isPlainName(name) && COLUMN_LABEL.test(name) ? name : null;
+};
+/**
+ * 새 카드 만들기 줄을 가리키는 글(빈 보드 글의 '직접', 화면 안내의 '칸' 장): 칸 이름을 끼울 수 있으면 그 이름이 든 글(작은따옴표로 감쌈),
+ * 아니면 칸 이름 없는 글.
+ * @param {object|null} board 보드 답
+ * @param {[string, string]} keys [칸 이름 없는 글, {column} 이 든 글]의 열쇠
+ * @returns {string}
+ */
+export const addColumnText = (board, [plain, named]) => {
+  const column = addColumnLabel(board);
+  return column ? t(named, { column }) : t(plain);
+};
+
+/**
+ * 담당으로 고를 사람: 나, 그다음 빼지 않은 AI 역할(설정 차례).
+ * @param {object[]} [people=[]] 보드 답의 참여자
+ * @returns {string[]} 번호들
+ */
+export const addOwners = (people = []) => ['me', ...people.filter(p => p.kind === 'ai' && !p.handover).map(p => p.id)];
+
+/**
+ * 담당 칩: 나와 AI 역할을 가르는 표시는 화면이 정한 것만 씀. 나는 고정 낱말('나')과 나의 색(설정의 이름 · 색을 쓰지 않음),
+ * AI 역할은 설정의 이름과 색에 화면이 그리는 'AI' 딱지. 이름이 딱지 글 그대로인 역할(새 보드의 첫 AI)은 딱지를 겹쳐 달지 않음
+ * @param {object[]} [people=[]] 보드 답의 참여자
+ * @returns {{id: string, name: string, color: string, tag: boolean}[]} 나 먼저, 그다음 설정 차례
+ */
+export function addOwnerChips(people = []) {
+  const tagText = t('board.add.aiTag');
+  return addOwners(people).map(id => {
+    if (id === 'me') return { id, name: t('board.add.me'), color: 'var(--brand-me)', tag: false };
+    const { name, color } = personOf(id, people);
+    return { id, name, color, tag: name !== tagText };
+  });
+}
+
+/**
+ * 맡길 때 닿는 곳 한 줄(댓글 칸과 같은 셈 routeText). 역할 이름은 끼우지 않고 늘 이름 없는 글: 고른 역할은 '고른 역할', 그 역할을 맡은 역할은
+ * '다른 역할'(이름은 바로 위 담당 칩에 보임). 줄이 그 글로 시작하면 첫 글자를 대문자로(영어).
+ * 줄 앞에는 늘 화면의 고정 글('AI 역할에게 맡겨요 · '): 이 줄이 AI 역할의 것임이 화면의 글로 보이게
+ * @param {{to: string, people?: object[], listeners?: object[], delivery?: object|null, preview?: string|null}} p 맡길 역할과 보드 답의 값
+ * @returns {string}
+ */
+export function addRouteText({ to, people = [], listeners = [], delivery = null, preview = null }) {
+  const chosen = activeRole(people, to);
+  const labels = { chosen: t('board.add.route.chosen'), other: t('board.add.route.other') };
+  const person = id => ({ name: id === chosen ? labels.chosen : labels.other });
+  const text = routeText({ to, people, listeners, delivery, person, preview });
+  const leads = Object.values(labels).some(label => text.startsWith(label));
+  return `${t('board.add.route.lead')}${t('word.sep')}${leads ? text.charAt(0).toUpperCase() + text.slice(1) : text}`;
+}
+
+/**
+ * 보낼 몸통: 만들기(POST /api/tickets, 늘 task)와 AI 역할에게 맡길 때 함께 다는 물음 댓글(POST …/comments, 그 역할의 대화가 바로 깸).
+ * @param {{title: string, owner: string, parent?: string|null}} p 적은 제목(앞뒤 빈칸은 뺌), 고른 담당, 상위 일로 거르는 중이면 그 번호
+ * @returns {{ticket: object, ask: object|null}} ask 는 담당이 나면 null
+ */
+export function addCardBodies({ title, owner, parent = null }) {
+  return {
+    ticket: { level: 'task', title: title.trim(), owner, ...(parent && { parent }) },
+    ask: owner === 'me' ? null : { text: t('board.add.ask'), intent: 'ask', to: [owner] },
+  };
+}
+
+/**
+ * 거절 줄의 글: 서버의 거절 글. 만든 뒤 맡기기(물음 댓글)가 거절됐으면 카드는 만들어졌다는 화면의 글을 앞에.
+ * @param {string} reason 서버의 거절 글
+ * @param {string|null} [made=null] 만든 카드 번호(만들기부터 거절됐으면 null)
+ * @returns {string}
+ */
+export const addRefusalText = (reason, made = null) => [made && t('board.add.madeNotHanded', { id: made }), reason].filter(Boolean).join(' ');
+
 /**
  * '처음 해 보기' 카드의 제목(AI 가 보드 언어로 만듦): 이 제목인 카드를 그 안내 카드로 알아봄. 지금은 보드 언어의 제목만
  * @returns {string}
@@ -396,11 +504,15 @@ export const guideTitle = () => t('tour.guide.card');
  * 빈 보드: 칸 · 내 차례 · AI 연결 · 담당별 · 보드 설정 · 시작하기(듣는 AI 가 있으면 다른 글).
  * 카드가 있는 보드: 카드와 칸 · 댓글 · 내 차례 · AI 연결 · 담당별 · 보드 설정, 끝나지 않은 '처음 해 보기' 카드가 있으면 그 카드 한 장 더.
  * 시연 보드는 앞의 여섯 장만(시연이라는 말은 띠가 함).
+ * 빈 보드의 칸 장의 글은 새 카드 만들기 줄이 있는 칸을 가리킴(addColumnText)
  * @param {object} board 보드 답(tickets · statuses · listeners · sample)
  * @returns {{key: string, title: string, text: string, ticket?: string}[]} key 는 가리키는 곳, ticket 은 처음 해 보기 카드의 번호
  */
 export function tourSteps(board) {
-  const step = key => ({ key, title: t(TOUR[key][0]), text: t(TOUR[key][1]) });
+  const step = key => {
+    const [title, text] = TOUR[key];
+    return { key, title: t(title), text: Array.isArray(text) ? addColumnText(board, text) : t(text) };
+  };
   const cards = boardCards(board?.tickets ?? []);
   if (!cards.length) {
     const start = step('start');

@@ -10,7 +10,7 @@
    미리 검사 · 셈 · 까닭의 글은 roles.js(역할) · config.js(설정), 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
-import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, countOf, ownEntry, shownName } from './model.js';
+import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, folderText, countOf, ownEntry, shownName } from './model.js';
 import {
   layerOf, idProblem, nameCheck, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
   removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem, NAME_MAX,
@@ -263,11 +263,10 @@ const fieldHtml = (field, label, placeholder, value = '') => {
 /* 역할 정의 · 하는 일 칸 둘(더하기 폼 · 고치기 판이 같이 씀) */
 const defFieldsHtml = (role = {}) => fieldHtml('harness', 'settings.harness', 'settings.harness.placeholder', role.harness ?? '')
   + fieldHtml('about', 'settings.about', 'settings.about.placeholder', role.about ?? '');
-/* 새 대화로 듣게 하기: 폴더 · Claude Code · 넣을 한 줄과 복사. 번호 · 이름이 받는 꼴이 아니면(listenLine) 없음 */
+/* 새 대화로 듣게 하기: 폴더(folderText) · Claude Code · 넣을 한 줄과 복사. 번호 · 이름이 받는 꼴이 아니면(listenLine) 없음 */
 const newTalkHtml = (name, id) => {
   const line = listenLine(name, id);
-  const project = placeOf(state.data)?.project;
-  return line ? `<p><b>${escapeHtml(t('settings.newTalk.label'))}</b> ${escapeHtml(t(project ? 'settings.newTalk.folder' : 'settings.newTalk', { project }))}</p>${copyLineHtml(line)}` : '';
+  return line ? `<p><b>${escapeHtml(t('settings.newTalk.label'))}</b> ${escapeHtml(folderText(state.data, ['settings.newTalk', 'settings.newTalk.folder']))}</p>${copyLineHtml(line)}` : '';
 };
 
 const PANELS = {

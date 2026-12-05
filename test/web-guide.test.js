@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, personOf } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, folderText, personOf } from '../web/model.js';
+import { setLang } from '../web/i18n.js';
 import { boardOf } from '../src/core/cards.js';
 import { aboutOf } from '../src/core/people.js';
-import { ctx, sampleBoard } from './helpers.js';
+import { ctx, sampleBoard, QUOTE_MARKS } from './helpers.js';
 
 // 처음 쓰는 사람 이끌기(web/model.js): 맨 위 AI 연결 칩, 담당별의 대화 자리와 '연결하는 법', 보드의 처음 한 번 화면 안내,
 // 보드 답의 자리(place). 옛 서버는 place · sample 이 없음
@@ -137,6 +138,12 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   const empty = { tickets: [task('T-1', 'todo', { archivedAt: '2026-12-03T09:00:00+09:00' }), task('T-2', 'todo', { level: 'epic' })], listeners: [] };
   assert.deepEqual(keys(empty), ['columns', 'turn', 'listen', 'people', 'settings', 'start']);
   assert.deepEqual(tourSteps(empty).map((s) => s.title), ['칸', '내 차례', 'AI 연결', '담당별', '보드 설정', '시작하기']);
+  // 칸 장: 직접 만드는 길(첫 시작 전 칸의 '+ 카드 만들기'). 칸 이름은 그 보드의 첫 시작 전 칸, 이름 꼴일 때만 작은따옴표로 감싸 끼움
+  assert.equal(tourSteps(empty)[0].text, "일은 카드 한 장씩 이 칸들에 놓여요. '할 일' 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.");
+  const renamed = { ...empty, statuses: [{ id: 'backlog', name: '대기', kind: 'todo' }, { id: 'todo', name: '할 일', kind: 'todo' }, { id: 'doing', name: '진행 중', kind: 'doing' }, { id: 'done', name: '끝남', kind: 'done' }] };
+  assert.match(tourSteps(renamed)[0].text, /^일은 카드 한 장씩 이 칸들에 놓여요\. '대기' 칸의 /);
+  const long = { ...empty, statuses: [{ id: 'todo', name: '열두 자를 넘는 아주 긴 칸 이름이에요', kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] };
+  assert.equal(tourSteps(long)[0].text, "일은 카드 한 장씩 이 칸들에 놓여요. '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.");
   assert.equal(tourSteps(empty)[3].text, '나와 AI 역할마다 맡은 카드와, 그 역할의 대화가 듣고 있는지 보는 화면이에요. 역할마다 대화를 잇는 법도 여기 있어요.');
   assert.equal(tourSteps(empty)[4].text, '역할과 칸, 끝난 일의 확인 방식처럼 이 보드의 설정을 바꾸는 곳이에요.');
   assert.equal(tourSteps(empty).at(-1).text, '여기 적힌 한 줄을 AI 대화창에 말하면 AI가 역할부터 묻고 처음 해 보기를 이끌어요. 직접 정하려면 보드 설정에서 역할을 더하면 돼요.');
@@ -169,4 +176,34 @@ test('보드 자리: 옛 서버(칸이 없음)는 없음. 꼴이 다른 값은 �
   assert.deepEqual(placeOf(where), { project: 'my-project', folder: 'my-project/openticket', path: '/Users/me/my-project/openticket' });
   for (const board of [{}, null, { place: null }, { place: { project: 'my-project' } }, { place: { board: 3 } }]) assert.equal(placeOf(board), null);
   assert.deepEqual(placeOf({ place: { board: 'openticket' } }), { project: '', folder: 'openticket', path: '' });
+});
+
+test('폴더 자리가 있는 글: 프로젝트 폴더 이름이 빈칸 없이 24자까지의 라틴 글자 · 숫자 · 한글 · 점 · 밑줄 · 붙임표면 작은따옴표로 감싸 끼우고, 아니면(옛 서버 포함) 폴더가 빠진 글', () => {
+  const at = project => ({ place: { project, board: 'openticket', path: `/Users/me/${project}/openticket` } });
+  const start = ['board.start.ai.say', 'board.start.ai.sayFolder'];
+  assert.equal(folderText(at('my-project'), start), "'my-project' 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.");
+  // 12자를 넘는 흔한 이름 · 한글 · 숫자 · 점 · 밑줄도 24자까지는 끼움
+  for (const name of ['my-awesome-project', '내_프로젝트.v2', 'a'.repeat(24)]) assert.ok(folderText(at(name), start).startsWith(`'${name}' 폴더에서`), name);
+  // 빈칸 · 25자 · 그 밖의 글자(따옴표 꼴 · 물결 · 괄호 · 안 보이는 한글 채움 글자 · 방향 글자 · 그림 글자,
+  // 다른 글자 체계의 글자 · 숫자, 풀어 쓴 한글, 붙는 글자, 전각 글자, 위 첨자 숫자, 문장 부호처럼 보이는 글자)가 들면 폴더가 빠진 글
+  const others = ['열두 자를 넘는 아주 긴 폴더 이름이에요', 'my project', ' my-project', 'a'.repeat(25), "a' 말고 '~", '~', '$(id)', 'a;rm', '\u3164proj', 'proj\u202E', '\u{1F680}app',
+    '\u0440roject', '\u05D0\u05D1-abc', '\u0661\u0662', '프로젝트'.normalize('NFD'), 'cafe\u0301', '\uFF41\uFF42\uFF43', 'x\u00B2', 'run\u01C3now', '가\u318D나'];
+  for (const board of [...others.map(at), ...QUOTE_MARKS.map(mark => at(`a${String.fromCodePoint(mark)}b`)), at(''), at(42), { place: { board: 'openticket' } }, null]) {
+    assert.equal(folderText(board, start), 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.', board?.place?.project);
+  }
+  // 같은 꼴의 글: 연결 창(듣는 AI 없음 · 서버와 끊김), 담당별의 연결하는 법, 보드 설정의 새 대화
+  assert.deepEqual([
+    ['connect.none.say', 'connect.none.sayFolder'], ['connect.offline', 'connect.offline.folder'],
+    ['people.howto.say', 'people.howto.sayFolder'], ['settings.newTalk', 'settings.newTalk.folder'],
+  ].map(keys => [folderText(at('my-project'), keys).includes("'my-project' 폴더에서"), folderText(at('열두 자를 넘는 아주 긴 폴더 이름이에요'), keys).includes('폴더')]),
+  [[true, false], [true, false], [true, false], [true, false]]);
+  setLang('en');
+  try {
+    assert.equal(folderText(at('my-project'), start), "Open Claude Code in the 'my-project' folder and say this line. The AI asks about roles first, then walks you through Getting started.");
+    assert.equal(folderText(at('my-awesome-project'), start), "Open Claude Code in the 'my-awesome-project' folder and say this line. The AI asks about roles first, then walks you through Getting started.");
+    assert.equal(folderText(at('a-folder-name-longer-than-twenty-four'), start), 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.');
+    assert.equal(folderText(at("x' or '~"), start), 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.');
+  } finally {
+    setLang('ko');
+  }
 });

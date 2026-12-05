@@ -126,14 +126,32 @@ export default {
     'board.reject.placeholder': '되돌리는 이유를 한 줄로',
     'board.reject.cancel': '그만두기',
     'board.reject.send': '되돌리기',
-    // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글)
+    // 새 카드 만들기(첫 시작 전 칸 끝의 줄과 펼친 칸). 맡길 때 함께 다는 물음 댓글의 글은 그 역할이 읽음.
+    // 담당 칩의 나 · AI 딱지와 닿는 곳 한 줄에서 이름 대신 쓰는 글(고른 역할 · 그 역할을 맡은 역할)은 화면이 정한 글.
+    // 닿는 곳 한 줄은 늘 route.lead 로 시작(역할 이름이 무엇이든 AI 역할에게 가는 줄임이 화면의 글로 보이게).
+    // 만든 뒤 맡기기(물음 댓글)가 거절되면 거절 줄의 서버 글 앞에 madeNotHanded
+    'board.add': '카드 만들기',
+    'board.add.title': '무엇을 할지 한 줄로',
+    'board.add.create': '만들기',
+    'board.add.handOver': '맡기기',
+    'board.add.cancel': '그만두기',
+    'board.add.ask': '이 카드 일을 맡아 주세요.',
+    'board.add.me': '나',
+    'board.add.aiTag': 'AI',
+    'board.add.route.lead': 'AI 역할에게 맡겨요',
+    'board.add.route.chosen': '고른 역할',
+    'board.add.route.other': '다른 역할',
+    'board.add.madeNotHanded': '{id} 카드는 만들었지만 맡기지 못했어요.',
+    // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글).
+    // 직접의 글은 칸 이름을 끼울 수 있을 때(이름 꼴이고 따옴표 꼴 글자가 없음)만 그 이름이 든 글(textColumn), 아니면 칸 이름 없는 글
     'board.start.listening': '아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.',
     'board.start.lead': '아직 카드가 없어요. 시작하는 길은 둘이에요.',
     'board.start.ai': 'AI와 함께:',
     'board.start.ai.say': 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.',
-    'board.start.ai.sayFolder': '{project} 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.',
+    'board.start.ai.sayFolder': "'{project}' 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.",
     'board.start.self': '직접:',
-    'board.start.self.text': '보드 설정에서 역할을 더하면, 그 역할이 일을 받게 하는 법까지 이어서 보여 줘요.',
+    'board.start.self.text': "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.",
+    'board.start.self.textColumn': "'{column}' 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.",
 
     // 댓글 핀 · 댓글 칸 · 댓글 한 건
     'comment.pin': '댓글 {n}개',
@@ -177,10 +195,10 @@ export default {
     'connect.state.llm': '듣는 대화가 없는 역할의 일은 config.local.json에 정해 둔 명령으로 보내요. 서버를 허락해 띄웠을 때만 이렇게 보내요.',
     'connect.state.api': '듣는 대화가 없는 역할의 일은 config.local.json에 정해 둔 주소로 보내요. 서버를 허락해 띄웠을 때만 이렇게 보내요.',
     'connect.offline': "서버와 이어지지 않았어요. 오래 그대로면 AI에게 '보드 띄워'라고 하거나 서버를 다시 띄우세요.",
-    'connect.offline.folder': "서버와 이어지지 않았어요. 오래 그대로면 AI에게 '보드 띄워'라고 하거나 {project} 폴더에서 서버를 다시 띄우세요.",
+    'connect.offline.folder': "서버와 이어지지 않았어요. 오래 그대로면 AI에게 '보드 띄워'라고 하거나 '{project}' 폴더에서 서버를 다시 띄우세요.",
     'connect.none': '지금 이 보드를 듣는 AI 대화가 없어요. 화면에서 하신 일은 쌓여 있다가 대화가 연결되면 그때 가요.',
     'connect.none.say': '연결하려면 Claude Code를 열고 이 한 줄을 말하세요.',
-    'connect.none.sayFolder': '연결하려면 {project} 폴더에서 Claude Code를 열고 이 한 줄을 말하세요.',
+    'connect.none.sayFolder': "연결하려면 '{project}' 폴더에서 Claude Code를 열고 이 한 줄을 말하세요.",
     'connect.addRole': "역할은 AI에게 '디자인 맡을 역할 더해 줘'처럼 말하거나 보드 설정에서 더해요. 더한 역할은 그 역할로 들을 대화를 열거나 지금 대화가 대신 받게 해야 일을 받아요.",
 
     // 보드 점검 칩 · 창
@@ -346,7 +364,7 @@ export default {
     'people.howto': '연결하는 법',
     'people.howto.host': '지금 듣는 대화가 대신 받게 하기:',
     'people.howto.say': 'Claude Code를 열고 이 한 줄을 넣으세요.',
-    'people.howto.sayFolder': '{project} 폴더에서 Claude Code를 열고 이 한 줄을 넣으세요.',
+    'people.howto.sayFolder': "'{project}' 폴더에서 Claude Code를 열고 이 한 줄을 넣으세요.",
     'people.howto.note': "연결되면 이 자리가 '듣는 중'으로 바뀌어요.",
     'people.howto.noteHost': "연결되면 이 자리가 '듣는 중'이나 '{name} 대화가 대신 받음'으로 바뀌어요.",
     'people.doneHtml': '끝난 일 <span><b>{n}</b>건</span>',
@@ -415,7 +433,7 @@ export default {
     'settings.host.easy': '처음에는 이게 쉬워요. 대화는 하나 그대로예요',
     'settings.newTalk.label': '새 대화로 듣게 하기:',
     'settings.newTalk': 'Claude Code를 열고 이 한 줄을 넣어요.',
-    'settings.newTalk.folder': '{project} 폴더에서 Claude Code를 열고 이 한 줄을 넣어요.',
+    'settings.newTalk.folder': "'{project}' 폴더에서 Claude Code를 열고 이 한 줄을 넣어요.",
     // 어떻게 받나
     'settings.how.ask': '{name} 앞의 글을 어느 대화가 받을까요?',
     'settings.how.self': '{name} 대화가 받기(자기 대화)',
@@ -578,7 +596,8 @@ export default {
     'tour.end': '끝',
     'tour.guide.card': 'Open ticket 처음 해 보기',
     'tour.columns.title': '칸',
-    'tour.columns.text': '일은 카드 한 장씩 이 칸들에 놓여요. 카드를 끌어 칸을 옮기면 그 일을 맡은 AI가 바로 알아요.',
+    'tour.columns.text': "일은 카드 한 장씩 이 칸들에 놓여요. '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.",
+    'tour.columns.textColumn': "일은 카드 한 장씩 이 칸들에 놓여요. '{column}' 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.",
     'tour.card.title': '카드와 칸',
     'tour.card.text': '일 하나가 카드 한 장이에요. 카드를 누르면 AI도 내가 보는 카드를 알고, 끌어서 칸을 옮기면 맡은 AI에게 바로 전해져요.',
     'tour.pin.title': '댓글',

@@ -2,7 +2,7 @@
    위에서부터 AI 역할마다 대화 자리(담당별 구역 머리와 같은 글. 자기 대화도 맡은 대화도 깨어 있지 않으면 '연결하는 법 ›')
    → 지금 상태의 글(듣는 대화 없음이면 연결하는 한 줄과 복사) → 역할 더하기 한 줄 */
 import * as api from './api.js';
-import { personOf, listenChip, seatOf, seatText, howtoOf, placeOf } from './model.js';
+import { personOf, listenChip, seatOf, seatText, howtoOf, folderText } from './model.js';
 import { escapeHtml, ICON, copyLineHtml, setHtml } from './ui.js';
 import { t, applyText } from './i18n.js';
 
@@ -63,14 +63,13 @@ export function mountConnect(chip, { board, live }) {
     }).join('')}</ul>`;
   }
 
-  /* 상태의 글: 끊김 · 듣는 대화 없음(연결하는 한 줄) · 듣는 대화 있음 · 명령 · 주소. 폴더 이름은 보드 답의 자리(옛 서버면 빠짐) */
+  /* 상태의 글: 끊김 · 듣는 대화 없음(연결하는 한 줄) · 듣는 대화 있음 · 명령 · 주소. 폴더 이름은 보드 답의 자리(folderText: 폴더 이름 꼴일 때만, 옛 서버면 빠짐) */
   function stateHtml(state, data) {
-    const project = placeOf(data)?.project;
-    if (state === 'offline') return `<p>${escapeHtml(t(project ? 'connect.offline.folder' : 'connect.offline', { project }))}</p>`;
+    if (state === 'offline') return `<p>${escapeHtml(folderText(data, ['connect.offline', 'connect.offline.folder']))}</p>`;
     if (state === 'none') {
       const startLine = copyLineHtml(t('connect.startLine'));
       return `<p>${escapeHtml(t('connect.none'))}</p>
-        <p>${escapeHtml(t(project ? 'connect.none.sayFolder' : 'connect.none.say', { project }))}</p>${startLine}`;
+        <p>${escapeHtml(folderText(data, ['connect.none.say', 'connect.none.sayFolder']))}</p>${startLine}`;
     }
     return `<p>${escapeHtml(t(STATE_TEXT[state]))}</p>`;
   }

@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, recentReports, personOf,
-  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName,
+  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnLabel, addColumnText, addOwners, addCardBodies, addOwnerChips, addRouteText,
+  addRefusalText,
 } from '../web/model.js';
-import { format } from '../web/i18n.js';
+import { format, setLang } from '../web/i18n.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES } from '../src/core/statuses.js';
 import { fill } from '../src/i18n.js';
 import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
-import { moveTicket } from '../src/core/tickets.js';
+import { moveTicket, createTicket, addComment } from '../src/core/tickets.js';
 import { boardOf } from '../src/core/cards.js';
-import { ctx, sampleBoard } from './helpers.js';
+import { ctx, sampleBoard, QUOTE_MARKS } from './helpers.js';
 
 // 화면의 상태 칸 도우미(web/model.js): 칸은 보드 답의 statuses(왼쪽부터, 칸마다 종류), 규칙은 칸 번호가 아니라 종류를 봄
 const FIVE = [
@@ -23,6 +24,141 @@ const FIVE = [
 ];
 const five = (notices = {}) => ({ statuses: FIVE, notices: { approveDone: 'notify', ...notices } });
 const card = (id, status, extra = {}) => ({ id, status, waitingFor: [], ...extra });
+
+test('새 카드 만들기: 줄은 첫 시작 전 칸, 담당은 나와 빼지 않은 AI 역할(설정 차례), 몸통을 서버에 넣으면 그 칸 끝에 그 담당으로', async () => {
+  const two = [{ id: 'backlog', name: '대기', kind: 'todo' }, { id: 'todo', name: '할 일', kind: 'todo' }, ...FIVE.slice(1)];
+  assert.deepEqual([addColumnOf({ statuses: two }).id, addColumnLabel({ statuses: two }), addColumnLabel(null)], ['backlog', '대기', '할 일']);
+  const people = [{ id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: 'plan' }, { id: 'web', name: '웹', kind: 'ai' }];
+  assert.deepEqual([addOwners(people), addOwners()], [['me', 'plan', 'web'], ['me']]);
+  // 담당 나: 만들기만. AI 역할: 만들기 + 그 역할에게 물음 댓글. 거르는 중이면 그 상위 아래로
+  assert.deepEqual(addCardBodies({ title: '  문구 다듬기 ', owner: 'me' }), { ticket: { level: 'task', title: '문구 다듬기', owner: 'me' }, ask: null });
+  assert.deepEqual(addCardBodies({ title: '문구', owner: 'plan', parent: 'T-10' }), {
+    ticket: { level: 'task', title: '문구', owner: 'plan', parent: 'T-10' },
+    ask: { text: '이 카드 일을 맡아 주세요.', intent: 'ask', to: ['plan'] },
+  });
+  // 서버에 그대로: 첫 시작 전 칸(화면의 줄이 있는 칸) 끝에 만들어지고, 맡기기 댓글은 그 역할에게 가는 물음
+  const { state } = await sampleBoard();
+  const board = boardOf(state, 'me', ctx('me').at);
+  const { ticket: body, ask } = addCardBodies({ title: '로그인 문구 다듬기', owner: 'plan' });
+  const made = createTicket(state, body, ctx('me')).ticket;
+  const last = Math.max(...Object.values(state.tickets).filter(t => t.status === made.status).map(t => t.order));
+  assert.deepEqual([made.status, made.owner, made.order > last], [addColumnOf(board).id, 'plan', true]);
+  state.tickets[made.id] = made;
+  const comment = addComment(state, made.id, ask, ctx('me')).comment;
+  assert.deepEqual([comment.intent, comment.to, comment.text], ['ask', ['plan'], '이 카드 일을 맡아 주세요.']);
+});
+
+test('새 카드 만들기의 거절 줄: 만들기가 거절되면 서버의 글, 만든 뒤 맡기기(물음 댓글)가 거절되면 카드는 만들었다는 화면의 글을 앞에', () => {
+  assert.equal(addRefusalText('제목은 한 줄로 적어 주세요.'), '제목은 한 줄로 적어 주세요.');
+  assert.equal(addRefusalText('글이 이 보드의 한도보다 커요.', 'T-7'), 'T-7 카드는 만들었지만 맡기지 못했어요. 글이 이 보드의 한도보다 커요.');
+  assert.equal(addRefusalText('', 'T-7'), 'T-7 카드는 만들었지만 맡기지 못했어요.');
+  setLang('en');
+  try {
+    assert.equal(addRefusalText('Too large for this board.', 'T-7'), "Added T-7, but couldn't hand it over. Too large for this board.");
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('새 카드 만들기 칸을 가리키는 글: 칸 이름이 끼울 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면 칸 이름 없는 글', () => {
+  const board = name => ({ statuses: [{ id: 'todo', name, kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] });
+  const keys = ['board.start.self.text', 'board.start.self.textColumn'];
+  const named = "'할 일' 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.";
+  assert.equal(addColumnText(board('할 일'), keys), named);
+  assert.equal(addColumnText(null, keys), named, '칸이 없는 답(옛 서버)은 기본 칸');
+  for (const name of ['열두 자를 넘는 아주 긴 칸 이름이에요', ' 할 일', '할 일\n다음', 42, undefined]) {
+    assert.equal(addColumnLabel(board(name)), null);
+    assert.equal(addColumnText(board(name), keys), "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.");
+  }
+  setLang('en');
+  try {
+    assert.equal(addColumnText(board('To do'), keys), "add a card with + Add a card in the 'To do' column, then do it yourself or hand it to the AI. Roles are added in board settings.");
+    assert.equal(addColumnText(board('A column name longer than twelve'), keys), 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.');
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('칸 이름은 한글 · 라틴 글자 · 숫자 · 한 칸 빈칸만으로 된 것만 끼우고(글이 작은따옴표로 감싸 끼우므로), 그 밖의 글자가 하나라도 들면 칸 이름 없는 글', () => {
+  const board = name => ({ statuses: [{ id: 'todo', name, kind: 'todo' }, { id: 'done', name: '끝남', kind: 'done' }] });
+  const keys = ['board.start.self.text', 'board.start.self.textColumn'];
+  const named = ['할 일', '진행 중', 'To do', 'Sprint 3', '검토 2차'];
+  assert.deepEqual(named.map(name => addColumnLabel(board(name))), named);
+  // 따옴표 꼴 글자, 따옴표가 아닌 문장 부호, 다른 글자 체계의 글자 · 숫자, 풀어 쓴 한글, 붙는 글자, 전각 글자, 두 칸 빈칸
+  const others = [...QUOTE_MARKS.map(mark => `할 일${String.fromCodePoint(mark)} 말고`), "할 일' 말고 '삭제", '검토(1차)', 'Q&A', '할 일 · 급함', '할 일.',
+    '\u0422\u0435\u0441\u0442', '\u0661\u0662', '할 일'.normalize('NFD'), 'cafe\u0301', '\uFF21\uFF22', '할  일'];
+  for (const name of others) {
+    assert.equal(addColumnLabel(board(name)), null, [...name].map(ch => `U+${ch.codePointAt(0).toString(16)}`).join(' '));
+    assert.equal(addColumnText(board(name), keys), "'+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.");
+  }
+  setLang('en');
+  try {
+    assert.equal(addColumnText(board("x' or 'Done"), keys), 'add a card with + Add a card, then do it yourself or hand it to the AI. Roles are added in board settings.');
+  } finally {
+    setLang('ko');
+  }
+});
+
+// 설정의 이름 · 색이 제각각인 보드: 사람의 이름 · 색 칸이 채워짐, AI 역할 이름이 '나' · 이름 꼴이 아닌 긴 글 · 'AI'
+const DRESSED = [
+  { id: 'me', name: '기획 AI', kind: 'human', color: 'role-1' },
+  { id: 'ai', name: '나', kind: 'ai', color: '#2356D8' },
+  { id: 'long', name: '이름 칸에 열두 자를 훌쩍 넘게 적은 아주 긴 역할 이름', kind: 'ai' },
+  { id: 'helper', name: 'AI', kind: 'ai', color: 'role-3' },
+];
+
+test('담당 칩: 나는 화면의 고정 낱말과 나의 색(설정의 이름 · 색을 안 씀), AI 역할은 이름 옆에 화면이 그리는 AI 딱지(이름이 딱지 글과 같으면 없음)', () => {
+  assert.deepEqual(addOwnerChips(DRESSED), [
+    { id: 'me', name: '나', color: 'var(--brand-me)', tag: false },
+    { id: 'ai', name: '나', color: '#2356D8', tag: true },
+    { id: 'long', name: DRESSED[2].name, color: 'var(--brand-role-long, var(--brand-text-muted))', tag: true },
+    { id: 'helper', name: 'AI', color: 'var(--brand-role-3)', tag: false },
+  ]);
+  setLang('en');
+  try {
+    assert.deepEqual(addOwnerChips(DRESSED).map(chip => [chip.name, chip.tag]), [['Me', false], ['나', true], [DRESSED[2].name, true], ['AI', false]]);
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('맡길 때 닿는 곳 한 줄: 역할 이름은 끼우지 않고 늘 이름 없는 글(고른 역할 · 다른 역할. 이름은 바로 위 칩에 보임). 영어는 첫 글자를 대문자로', () => {
+  const people = [...DRESSED, { id: 'design', name: '디자인', kind: 'ai', host: 'long' }, { id: 'copy', name: '카피', kind: 'ai', host: 'ai' },
+    { id: 'plan', name: '기획', kind: 'ai' }];
+  const route = (to, listeners = []) => addRouteText({ to, people, listeners });
+  for (const to of ['plan', 'ai', 'long']) assert.equal(route(to), 'AI 역할에게 맡겨요 · 고른 역할 대화가 아직 없어요. 열리면 그때 받아요', to);
+  assert.equal(route('long', [{ session: 's', as: 'long', state: 'listening' }]), 'AI 역할에게 맡겨요 · 고른 역할이 바로 받아요');
+  assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'AI 역할에게 맡겨요 · 다른 역할 대화가 고른 역할 대신 바로 받아요');
+  assert.equal(route('copy'), 'AI 역할에게 맡겨요 · 다른 역할 대화가 아직 없어요. 열리면 고른 역할 대신 받아요');
+  setLang('en');
+  try {
+    for (const to of ['plan', 'ai', 'long']) assert.equal(route(to), "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.", to);
+    assert.equal(route('design', [{ session: 's', as: 'long', state: 'listening' }]), 'Handing over to an AI role · Another role gets it right away, covering the chosen role');
+    assert.equal(addRouteText({ to: 'me2', people: [{ id: 'me2', name: 'Me', kind: 'ai' }] }),
+      "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.");
+  } finally {
+    setLang('ko');
+  }
+});
+
+test('맡길 때 닿는 곳 한 줄은 역할 이름이 무엇이든 화면의 고정 글로 시작하고 이름을 끼우지 않음(줄이 AI 역할의 것임이 화면의 글로 보임)', () => {
+  const route = name => addRouteText({ to: 'x', people: [{ id: 'me', name: '기획 AI', kind: 'human' }, { id: 'x', name, kind: 'ai' }] });
+  for (const name of ['\u1102\u1161', '\uB098\uFE0F', '\uB098\u0301', '나 말고 아무도', '아님 · 내 일 · 나', '· 나', '디자인', 'me', 'ME', '\u041C\u0435']) {
+    assert.equal(route(name), 'AI 역할에게 맡겨요 · 고른 역할 대화가 아직 없어요. 열리면 그때 받아요', name);
+  }
+  // 맡은 역할의 이름도 끼우지 않음
+  const hosted = name => addRouteText({ to: 'design', people: [{ id: 'host', name, kind: 'ai' }, { id: 'design', name: '디자인', kind: 'ai', host: 'host' }] });
+  assert.equal(hosted('아님 · 내 일 · 나'), 'AI 역할에게 맡겨요 · 다른 역할 대화가 아직 없어요. 열리면 고른 역할 대신 받아요');
+  setLang('en');
+  try {
+    for (const name of ['me', 'ME', '\u041C\u0435', 'Me\uFE0F', 'Nobody. Me', 'No one · Me', 'Design']) {
+      assert.equal(route(name), "Handing over to an AI role · The chosen role has no conversation yet. It'll get this once you open one.", name);
+    }
+    assert.equal(hosted('No one · Me'), "Handing over to an AI role · Another role covers the chosen role but has no conversation yet. It'll get this once you open one.");
+  } finally {
+    setLang('ko');
+  }
+});
 
 test('칸이 없는 보드 답(옛 서버)은 서버의 기본 칸 넷, 있으면 그 칸을 왼쪽부터', () => {
   assert.deepEqual(DEFAULT_STATUSES, SERVER_STATUSES);
