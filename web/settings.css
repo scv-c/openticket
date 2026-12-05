@@ -115,6 +115,9 @@
 .set-name { margin: 0; font-size: var(--brand-size-body); font-weight: 600; line-height: 1.45; }
 .set-help, .set-value { margin: 2px 0 0; font-size: var(--brand-size-small); line-height: 1.45; overflow-wrap: anywhere; }
 .set-help { color: var(--brand-text-muted); }
+/* 누가 · 언제 바꿈(사람이 아닌 참여자가 마지막으로 바꾼 묶음에만): 묶음 이름 · 값 · 풀이 아래 12px 보조 글자 한 줄, 비면 없음 */
+.set-by { margin: 4px 0 0; font-size: var(--brand-size-xs); line-height: 1.45; color: var(--brand-text-muted); overflow-wrap: anywhere; }
+.set-by:empty { display: none; }
 .set-select { width: auto; min-width: 180px; max-width: 100%; cursor: pointer; }
 .set-select:disabled { cursor: default; opacity: .5; }
 .set-panel { grid-column: 1 / -1; min-width: 0; }

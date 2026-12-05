@@ -7,9 +7,10 @@ import {
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, newColumnIds, columnsBody, columnsRule,
   nameIssue, columnIssues, removeState, addKinds, canAdd, columnsReady, levelIssues, levelsBody,
   columnsConfirm, approveConfirm, sizeConfirm, columnsDone, approveDoneText, langDone, renamedCount, configRefusal,
-  localRows, blockedText, approveHelp, heldNote, confirmWrite, sendBase,
+  localRows, blockedText, approveHelp, heldNote, confirmWrite, sendBase, CHANGE_GROUPS, foldChanges, lastChanges, changedByText,
 } from '../web/config.js';
 import { setLang } from '../web/i18n.js';
+import { personOf } from '../web/model.js';
 
 // 보드 설정 쪽의 새 구역(web/config.js): 칸 고치기의 규칙(서버 src/core/statuses.js 와 같은 표), 화면만 보는 이름 규칙, 새 칸 번호,
 // 고르는 상자의 선택지와 지금 값, 확인 창이 뜨는 조건과 글, 끝난 한 줄, 거절의 글, 주고받는 몸통의 꼴(규격의 PATCH /api/config)
@@ -344,6 +345,45 @@ test('거절의 글: 까닭 이름으로 고름, 끊기면 끊김 글, 까닭 �
   // 지금 서버는 모르는 칸을 까닭 이름 없이 거절함: 그 글을 그대로
   assert.equal(configRefusal({ code: 'invalid_field', message: '모르는 칸: wake', details: { field: 'wake' } }), '모르는 칸: wake');
   assert.equal(configRefusal({ code: 'offline', message: 'x' }), '서버와 이어지지 않아 지금은 바꿀 수 없어요.');
+});
+
+test('누가 · 언제 바꿈: 묶음마다 마지막 설정 바꿈(lastChange 가 있으면 그것, 없으면 기록), 사람이 아닌 참여자가 바꿨을 때만 한 줄', () => {
+  const changed = (seq, by, data, at = '2026-12-03T10:50:00+09:00') => ({ seq, at, type: 'config.changed', ticket: null, by, via: 'cli', data });
+  const events = [
+    changed(1, 'plan', { lang: ['ko', 'en'], statuses: [[], []] }),
+    { seq: 2, at: '2026-12-03T10:51:00+09:00', type: 'ticket.moved', ticket: 'T-1', by: 'plan', data: { from: 'todo', to: 'doing' } },
+    changed(3, 'me', { statuses: [[], []] }),
+    changed(4, 'server', { cascadeDates: ['ask', 'off'], debounceMs: [3000, 0] }),
+    changed(5, 'plan', { people: [[], []] }),
+    changed(6, null, { approveDone: ['ask', 'notify'] }),
+  ];
+  // 기록에서: 묶음에 드는 열쇠가 있는 설정 바꿈만, 뒤의 것이 이김. 나눠 읽어도 같음
+  const folded = foldChanges({}, events);
+  assert.deepEqual(Object.fromEntries(Object.entries(folded).map(([group, change]) => [group, [change.by, change.seq]])), {
+    lang: ['plan', 1], statuses: ['me', 3], asks: ['server', 4], numbers: ['server', 4], approveDone: [null, 6],
+  });
+  assert.deepEqual(foldChanges(foldChanges({}, events.slice(0, 3)), events.slice(3)), folded);
+  assert.deepEqual(Object.keys(CHANGE_GROUPS), ['lang', 'statuses', 'levels', 'approveDone', 'asks', 'numbers']);
+  // 설정 답의 lastChange 가 있으면 그것: 묶음 이름의 칸, 없으면 그 묶음의 열쇠 칸 가운데 차례 번호가 큰 것. 기록은 안 봄
+  const lastChange = { lang: { by: 'web', at: '2026-12-03T11:00:00+09:00', seq: 9 }, everyEdits: { by: 'me', at: 'x', seq: 7 }, maxBytes: { by: 'plan', at: 'y', seq: 8 } };
+  const fromServer = lastChanges({ lastChange }, folded);
+  assert.deepEqual([fromServer.lang.by, fromServer.numbers.by, fromServer.statuses, fromServer.asks], ['web', 'plan', undefined, undefined]);
+  assert.equal(lastChanges({ lang: 'ko' }, folded), folded);
+  assert.equal(lastChanges(null, folded), folded);
+  // 한 줄: 사람이 아닌 참여자만(뺀 역할 · 설정에 없는 번호도 AI 로), 나 · 누가 없음은 빈 글. 때를 모르면 때 없이
+  const people = [{ id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: 'plan' }];
+  const person = id => personOf(id, people);
+  const now = new Date('2026-12-03T11:05:00+09:00');
+  assert.equal(changedByText(folded.lang, person, now), '기획자가 바꿈 · 15분 전');
+  assert.equal(changedByText({ by: 'old', at: '2026-12-03T11:04:30+09:00' }, person, now), '옛 역할이 바꿈 · 방금');
+  assert.equal(changedByText({ by: 'server', at: 'x' }, person, now), 'server가 바꿈');
+  for (const change of [folded.statuses, folded.approveDone, { by: 'me', at: '2026-12-03T10:00:00+09:00' }, { by: '' }, undefined]) assert.equal(changedByText(change, person, now), '');
+  setLang('en');
+  try {
+    assert.equal(changedByText(folded.lang, person, now), 'Changed by 기획자 · 15 min ago');
+  } finally {
+    setLang('ko');
+  }
 });
 
 test('이 컴퓨터의 설정: 있다 · 없다와 정해진 낱말만(명령 · 주소의 글은 안 실음). 허락 칸이 없는 옛 서버는 두 줄을 뺌', () => {

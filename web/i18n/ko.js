@@ -432,6 +432,9 @@ export default {
     'settings.remove.keeps': '지난 댓글과 기록에는 {name}의 이름과 색이 남아요. 같은 번호로 다시 더하면 되살아나요.',
     'settings.removed': '{name:을/를} 뺐어요.',
     'settings.removed.cards': '{name:을/를} 뺐어요. 카드 {n}장이 {to}에게 넘어갔어요.',
+    // 설정 묶음(언어 · 칸 · 단계 · 끝난 일의 확인 · 먼저 묻기 · 알리기와 점검) 옆 한 줄: 사람이 아닌 참여자가 마지막으로 바꿨을 때만
+    'settings.changedBy': '{name:이/가} 바꿈',
+    'settings.changedByTime': '{name:이/가} 바꿈 · {time}',
     // 언어(쪽의 맨 위): 구역 제목은 그 언어를 못 읽어도 찾게 두 언어로
     'settings.lang.title': '언어 · Language',
     'settings.lang.lead': '화면과 명령의 글, AI에게 가는 글이 이 언어로 바뀌어요. 칸과 역할 이름은 처음 그대로인 것만 함께 바뀌어요.',

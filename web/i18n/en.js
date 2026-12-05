@@ -417,6 +417,8 @@ export default {
     'settings.remove.keeps': "Past comments and history keep {name}'s name and color. Adding the same ID again brings it back.",
     'settings.removed': 'Removed {name}.',
     'settings.removed.cards': { one: 'Removed {name}. {n} card reassigned to {to}.', other: 'Removed {name}. {n} cards reassigned to {to}.' },
+    'settings.changedBy': 'Changed by {name}',
+    'settings.changedByTime': 'Changed by {name} · {time}',
     'settings.lang.title': 'Language',
     'settings.lang.lead': "Screens, command output and the lines sent to the AI switch to this language. Column and role names change too, unless you've renamed them.",
     'settings.lang.label': 'Board language',

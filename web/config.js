@@ -3,7 +3,7 @@
    주고받는 꼴은 PATCH /api/config 의 몸통(보낸 칸만 바꿈, dryRun 이면 쓰지 않고 답만)과 답, GET /api/config 의 답.
    보드에서 온 글(칸 · 단계 이름)은 shownName 으로 안 보이는 글자를 빼고, 부르는 쪽이 글로만 넣음. 화면 글은 언어 묶음(settings.*) */
 import { t, LANGS } from './i18n.js';
-import { ownEntry, shownName, statusesOf } from './model.js';
+import { ownEntry, shownName, statusesOf, timeLabel } from './model.js';
 import { nameLength, NAME_MAX, unseenIssue } from './roles.js';
 
 /* ── 값 읽기 ─────────────────────────────────────────── */
@@ -450,6 +450,62 @@ export function renamedCount(changed = {}) {
 export function langDone(answer) {
   const n = renamedCount(answer?.changed);
   return [t('settings.lang.done', { lang: ownEntry(LANGS, answer?.lang) ?? String(answer?.lang) }), ...(n ? [t('settings.lang.renamed', { n })] : [])];
+}
+
+/* ── 마지막으로 바꾼 참여자 ─────────────────────────────── */
+
+/* 설정 묶음(보드 설정 쪽의 자리) → 그 묶음에 드는 바꿈의 열쇠(설정 바꿈 기록 config.changed 의 data, 바꾼 답의 changed 의 열쇠) */
+export const CHANGE_GROUPS = {
+  lang: ['lang'], statuses: ['statuses'], levels: ['levels'], approveDone: ['approveDone'], asks: ASKS, numbers: Object.keys(NUMBERS),
+};
+
+/**
+ * 기록의 설정 바꿈(config.changed)을 묶음마다 마지막 것으로 모음. 앞서 모은 것에 이어 모음(기록을 since 로 나눠 읽음).
+ * @param {object} folded 앞서 모은 것(묶음 → {by, at, seq})
+ * @param {object[]} events GET /api/events 의 답(차례 번호 차례)
+ * @returns {object} 새로 모은 것
+ */
+export function foldChanges(folded, events) {
+  const next = { ...folded };
+  for (const event of events) {
+    const data = event?.type === 'config.changed' ? event.data : null;
+    if (!data || typeof data !== 'object') continue;
+    for (const [group, keys] of Object.entries(CHANGE_GROUPS)) {
+      if (keys.some(key => Object.hasOwn(data, key))) next[group] = { by: event.by ?? null, at: event.at, seq: event.seq };
+    }
+  }
+  return next;
+}
+
+/**
+ * 묶음마다 마지막 바꿈: GET /api/config 의 lastChange 가 있으면 그것(묶음 이름의 칸, 없으면 그 묶음의 바꿈 열쇠 칸 가운데 차례 번호가 큰 것),
+ * 없으면(그 칸을 모르는 서버) 기록에서 모은 것.
+ * @param {object|null} config GET /api/config 의 답
+ * @param {object} [folded={}] foldChanges 로 모은 것
+ * @returns {Object<string, {by: string|null, at: string, seq: number}|undefined>}
+ */
+export function lastChanges(config, folded = {}) {
+  const given = config?.lastChange;
+  if (!given || typeof given !== 'object') return folded;
+  const newest = (a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0);
+  return Object.fromEntries(Object.entries(CHANGE_GROUPS).map(([group, keys]) => [group,
+    [group, ...keys].map(key => ownEntry(given, key)).filter(change => change && typeof change === 'object').sort(newest)[0]]));
+}
+
+/**
+ * 묶음 옆 한 줄: 사람이 아닌 참여자(AI 역할, 뺀 역할도)가 마지막으로 바꿨으면 "기획자가 바꿈 · 3분 전". 사람이 바꿨거나 누가 없으면 빈 글.
+ * @param {{by?: string|null, at?: string}|undefined} change 그 묶음의 마지막 바꿈
+ * @param {(id: string) => object} person 참여자(model.js 의 personOf)
+ * @param {Date} [now=new Date()]
+ * @returns {string}
+ */
+export function changedByText(change, person, now = new Date()) {
+  const by = change?.by;
+  if (typeof by !== 'string' || !by || by === 'me') return '';
+  const who = person(by);
+  if (who.kind === 'human') return '';
+  const time = timeLabel(change.at, now);
+  return time ? t('settings.changedByTime', { name: who.name, time }) : t('settings.changedBy', { name: who.name });
 }
 
 /* ── 거절의 글 ─────────────────────────────────────────── */

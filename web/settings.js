@@ -5,6 +5,7 @@
    역할 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
    설정 바꾸기는 PATCH /api/config: 고르는 것(언어 · 동그라미 · 켜고 끄기 · 고르는 상자)은 고르면 바로, 적는 것(칸 · 단계 이름)은 펼친 판의 [저장].
    카드가 옮겨 가거나 기다리던 일이 끝나는 바꿈(칸 빼기, 사람이 승인 → 자동, 한도 줄이기)은 서버에 먼저 물어(dryRun) 확인 창.
+   설정 묶음마다 사람이 아닌 참여자(AI 역할)가 마지막으로 바꿨으면 그 옆에 누가 · 언제 바꿨는지 한 줄.
    GET /api/config 가 없는 옛 서버면 새 구역은 보기만. 서버와 이어지지 않으면 바꾸는 것을 다 막고 한 줄.
    미리 검사 · 셈 · 까닭의 글은 roles.js(역할) · config.js(설정), 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
@@ -18,7 +19,7 @@ import {
   ASKS, askOn, askBody, NUMBERS, numberBody, numberChoices, settingsOf, mergeAnswer, nameOf, LEVEL_SEP, modeText, kindText,
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, isNew, columnsBody, columnIssues, removeState, addKinds, canAdd, columnsReady,
   levelIssues, levelsBody, columnsConfirm, columnsDone, approveConfirm, approveDoneText, approveHelp, heldNote, sizeConfirm, langDone, configRefusal,
-  localRows, blockedText, confirmWrite, sendBase,
+  localRows, blockedText, confirmWrite, sendBase, foldChanges, lastChanges, changedByText,
 } from './config.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
 import { bootLang, setBoardLang, t, currentLang, LANGS } from './i18n.js';
@@ -65,6 +66,8 @@ const state = {
   draft: null,     // 판에 적는 중인 것: 칸 줄들(config.js 의 draftOf) · 단계 이름들
   draftBase: null, // 판을 연 때의 칸 · 단계(그사이 다른 곳이 바꿨는지 견줌)
   draftRead: null, // 판을 연 때 읽은 값 그대로 {statuses} · {levels}: 판의 쓰기 · 미리 묻기에 base 로 실음
+  changes: {},     // 기록에서 모은 묶음마다의 마지막 설정 바꿈(config.js 의 foldChanges). lastChange 를 주는 서버면 안 씀
+  eventSeq: 0,     // 기록을 여기까지 읽음(다음에는 그 뒤만)
 };
 
 /* 보드 데이터 읽기 도우미 */
@@ -98,7 +101,7 @@ function build() {
     </header>
     <section class="settings-box lang-box" aria-labelledby="lang-title">
       <div><h3 class="box-title" id="lang-title">${escapeHtml(t('settings.lang.title'))}</h3>
-        <div class="box-lead"><p>${escapeHtml(t('settings.lang.lead'))}</p></div></div>
+        <div class="box-lead"><p>${escapeHtml(t('settings.lang.lead'))}</p></div><p class="set-by" data-by="lang"></p></div>
       <select class="field-input set-select" id="lang-select" data-set="lang" aria-label="${escapeHtml(t('settings.lang.label'))}">
         ${Object.entries(LANGS).map(([code, name]) => `<option value="${escapeHtml(code)}">${escapeHtml(name)}</option>`).join('')}</select>
       <p class="box-done" data-done="lang" role="status"></p>
@@ -119,17 +122,17 @@ function build() {
       <h3 class="box-title" id="columns-title">${escapeHtml(t('settings.columns'))}</h3>
       <ul class="set-list">
         <li class="set-row">
-          <div><p class="set-name">${escapeHtml(t('settings.columns.name'))}</p><p class="set-value" data-value="columns"></p></div>
+          <div><p class="set-name">${escapeHtml(t('settings.columns.name'))}</p><p class="set-value" data-value="columns"></p><p class="set-by" data-by="statuses"></p></div>
           <button class="chip" type="button" data-cfg="columns" aria-expanded="false" aria-controls="${id}-columns">${escapeHtml(t('settings.columns.edit'))}</button>
           <div class="set-panel" id="${id}-columns" data-panel="columns" hidden></div>
         </li>
         <li class="set-row">
-          <div><p class="set-name">${escapeHtml(t('settings.levels.name'))}</p><p class="set-value" data-value="levels"></p></div>
+          <div><p class="set-name">${escapeHtml(t('settings.levels.name'))}</p><p class="set-value" data-value="levels"></p><p class="set-by" data-by="levels"></p></div>
           <button class="chip" type="button" data-cfg="levels" aria-expanded="false" aria-controls="${id}-levels">${escapeHtml(t('settings.levels.edit'))}</button>
           <div class="set-panel" id="${id}-levels" data-panel="levels" hidden></div>
         </li>
         <li class="set-row is-stack">
-          <fieldset class="mode-list"><legend class="set-name">${escapeHtml(t('settings.approve'))}</legend>
+          <fieldset class="mode-list"><legend class="set-name">${escapeHtml(t('settings.approve'))}</legend><p class="set-by" data-by="approveDone"></p>
             ${MODES.map(mode => `<label class="aim-option mode-option"><input type="radio" name="${id}-mode" value="${mode}" data-set="approve">`
               + `<span class="mode-name">${escapeHtml(modeText(mode))}</span><span class="mode-help"></span></label>`).join('')}
           </fieldset>
@@ -140,13 +143,13 @@ function build() {
     </section>
     <section class="settings-box" aria-labelledby="ask-title">
       <h3 class="box-title" id="ask-title">${escapeHtml(t('settings.ask.title'))}</h3>
-      <div class="box-lead"><p>${escapeHtml(t('settings.ask.lead'))}</p></div>
+      <div class="box-lead"><p>${escapeHtml(t('settings.ask.lead'))}</p></div><p class="set-by" data-by="asks"></p>
       <div class="set-list">${ASKS.map(kind => `<label class="check-row"><input type="checkbox" value="${kind}" data-set="ask" aria-labelledby="${id}-${kind}" aria-describedby="${id}-${kind}-help">`
         + `<span class="set-name" id="${id}-${kind}">${escapeHtml(t(ASK_TEXT[kind][0]))}</span><span class="set-help" id="${id}-${kind}-help">${escapeHtml(t(ASK_TEXT[kind][1]))}</span></label>`).join('')}</div>
       <p class="box-done" data-done="ask" role="status"></p>
     </section>
     <section class="settings-box" aria-labelledby="wake-title">
-      <h3 class="box-title" id="wake-title">${escapeHtml(t('settings.wake.title'))}</h3>
+      <h3 class="box-title" id="wake-title">${escapeHtml(t('settings.wake.title'))}</h3><p class="set-by" data-by="numbers"></p>
       <ul class="set-list">${Object.keys(NUMBERS).map(field => `<li class="set-row">
         <div><p class="set-name" id="${id}-${field}">${escapeHtml(t(NUMBER_TEXT[field][0]))}</p><p class="set-help" id="${id}-${field}-help">${escapeHtml(t(NUMBER_TEXT[field][1]))}</p></div>
         <select class="field-input set-select" data-set="number" data-number="${field}" aria-labelledby="${id}-${field}" aria-describedby="${id}-${field}-help" hidden></select></li>`).join('')}</ul>
@@ -166,7 +169,7 @@ function build() {
     langSelect: $('#lang-select'), columns: $('[data-value="columns"]'), levels: $('[data-value="levels"]'),
     chips: { columns: $('[data-cfg="columns"]'), levels: $('[data-cfg="levels"]') }, panels: { columns: $('[data-panel="columns"]'), levels: $('[data-panel="levels"]') },
     modes: [...root.querySelectorAll('[data-set="approve"]')], modeNote: $('.mode-note'), asks: [...root.querySelectorAll('[data-set="ask"]')],
-    numbers: [...root.querySelectorAll('[data-set="number"]')], facts: $('.facts'), how: $('[data-local="how"]'),
+    numbers: [...root.querySelectorAll('[data-set="number"]')], facts: $('.facts'), how: $('[data-local="how"]'), by: [...root.querySelectorAll('[data-by]')],
   };
 }
 
@@ -177,7 +180,7 @@ function render() {
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
   el.old.hidden = !state.oldServer;
-  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderEditors, renderAsk, renderWake, renderLocal, () => topbar.render()]) safely(draw);
+  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderEditors, renderAsk, renderWake, renderChangedBy, renderLocal, () => topbar.render()]) safely(draw);
   el.more.hidden = layer === 1;
 }
 
@@ -481,6 +484,13 @@ function renderWake() {
     setHtml(select, choices.map(choice => `<option value="${choice.value}"${choice.selected ? ' selected' : ''}>${escapeHtml(choice.label)}</option>`).join(''));
     select.value = String(choices.find(choice => choice.selected).value);
   }
+}
+
+/* 설정 묶음 옆 한 줄(가장 조용하게: 12px 보조 글자): 사람이 아닌 참여자가 마지막으로 바꾼 묶음에만 "기획자가 바꿈 · 3분 전".
+   마지막 바꿈은 GET /api/config 의 lastChange, 없으면 기록에서 모은 것(config.js 의 lastChanges) */
+function renderChangedBy() {
+  const changes = lastChanges(state.config, state.changes);
+  for (const line of el.by) line.textContent = changedByText(ownEntry(changes, line.dataset.by), person);
 }
 
 /* 이 컴퓨터의 설정(보기만): 정해진 낱말과 있다 · 없다(첫 줄 아래에 파일과 다를 때의 한 줄), 바꾸는 법의 폴더 */
@@ -1160,6 +1170,7 @@ async function reload() {
   let config;
   try {
     [data, config] = await Promise.all([api.getBoard(), readConfig()]);
+    if (!config?.lastChange) await readChanges();
   } catch (error) {
     if (!state.data) root.innerHTML = `<p class="settings-wait">${escapeHtml(error.message)}</p>`;
     else showError(error);
@@ -1184,6 +1195,12 @@ async function readConfig() {
     state.oldServer = true;
     return null;
   }
+}
+/* 설정 바꿈 모으기(설정 답에 lastChange 가 없는 서버): 지난번에 읽은 뒤의 기록만 읽어 묶음마다 마지막 바꿈을 이어 모음 */
+async function readChanges() {
+  const events = await api.getEventsAfter(state.eventSeq);
+  state.eventSeq = events.reduce((last, event) => Math.max(last, Number(event?.seq) || 0), state.eventSeq);
+  state.changes = foldChanges(state.changes, events);
 }
 const scheduleReload = api.batchReads(reload);
 
