@@ -226,8 +226,10 @@ test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENT
       assert.equal((await comment(env)).status, 0, JSON.stringify(env));
     }
     assert.deepEqual((await listeners()).map((l) => [l.session, l.as, l.state]), [['S-bot', 'ai', 'resting'], ['S-claude', 'ai', 'resting']]);
-    // 훅 글: 훅 입력에 번호가 없어도 OPENTICKET_SESSION 의 대화가 듣기를 건 역할로(역할 줄이 붙음). 꼴이 틀린 번호면 역할 없음
+    // 훅 글: 훅 입력에 번호가 없어도 OPENTICKET_SESSION 의 대화가 듣기를 건 역할로(역할 줄이 붙음). 꼴이 틀린 번호면 역할 없음.
+    // 서버는 기다리기의 답을 맺은 뒤에 듣는 대화 목록을 파일에 씀: 훅이 읽는 그 파일에 듣기를 건 줄이 적힌 뒤에 훅을 돌림
     await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: cli('S-bot', 'ai') }, (res) => res.resume().on('end', resolve)));
+    await until(async () => (await loadBoard(dir)).listeners.some((l) => l.session === 'S-bot' && l.mode));
     const hook = async (env) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), ...env }, '{}')).stdout;
     assert.match(await hook({ OPENTICKET_SESSION: 'S-bot' }), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
     assert.doesNotMatch(await hook({ OPENTICKET_SESSION: 'bad session' }), /^역할:/m);
@@ -333,10 +335,11 @@ test('쓰기로만 안 대화는 보내기의 재료로만: --as 없이 쓰거�
     assert.equal((await call('GET', '/api/wait', undefined, cli('S-w'))).error?.code, 'bad_request');
     assert.match((await run(MAIN, ['comment', 'T-1', '명령', '--note', '--board', dir], { OPENTICKET_SESSION: 'S-w' })).stderr, /참여자를 모름.*\(bad_request\)/);
     assert.doesNotMatch(await hook(), /^역할:/m);
-    // 듣기를 건 뒤로는 그 역할로(처음 들으면 역할 줄만 찍고 끝남)
+    // 듣기를 건 뒤로는 그 역할로(처음 들으면 역할 줄만 찍고 끝남). 훅은 서버가 듣는 대화 목록 파일에 듣기를 건 줄을 적은 뒤에 돌림
     await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: cli('S-w', 'ai') }, (res) => res.resume().on('end', resolve)));
     assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '이제 됨', intent: 'note' }, cli('S-w'))).ok, true);
     assert.equal((await call('GET', '/api/events')).data.findLast((e) => e.type === 'comment.added').by, 'ai');
+    await until(async () => (await loadBoard(dir)).listeners.some((l) => l.session === 'S-w' && l.mode));
     assert.match(await hook(), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
   } finally {
     await server.close();
