@@ -27,18 +27,21 @@ const api = async (method, path, body, headers = BROWSER) => {
   return res.json();
 };
 const pause = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
-// 기다리기 한 번: 끝나면 찍힌 줄들. 끝나지 않고 있으면 still() 이 참
+// 기다리기 한 번: 끝나면 찍힌 줄들. 끝나지 않고 있으면 still() 이 참.
+// 20초 안에 안 끝나면 끊고 어느 기다리기였는지 글로 실패(서버가 깨우지 않아도 시험이 멈춰 있지 않게)
 function wait(headers) {
   let text = '';
   let ended = false;
-  const done = new Promise((resolve) => {
-    http.get(`${base}/api/wait`, { headers }, (res) => {
+  const done = new Promise((resolve, reject) => {
+    const stuck = (error) => reject(new Error(`기다리기(대화 ${headers['x-openticket-session']} · 역할 ${headers['x-openticket-as']})가 20초 안에 끝나지 않음: ${error.message} · 받은 글 ${JSON.stringify(text)}`));
+    http.get(`${base}/api/wait`, { headers, signal: AbortSignal.timeout(20_000) }, (res) => {
       res.on('data', (chunk) => (text += chunk));
       res.on('end', () => {
         ended = true;
         resolve(text.trim().split('\n'));
       });
-    });
+      res.on('error', stuck);
+    }).on('error', stuck);
   });
   return { done, still: () => !ended };
 }
@@ -124,15 +127,17 @@ test('흐름 한 장의 여섯 걸음: 더한 역할 앞의 글은 그 역할 �
 });
 
 // 명령 wait · watch 를 시험 프로세스 안의 서버에 붙여 돌림(기다리지 않고 돌려야 서버가 답함). 끝나면 [종료 코드, 표준 출력, 표준 오류].
-// prepare 는 서버가 뜨기 전에 보드 폴더를 고침
+// 20초 안에 안 끝나면 명령을 죽이고 어느 명령이었는지 글로 실패. prepare 는 서버가 뜨기 전에 보드 폴더를 고침
 async function ownBoard(prepare = async () => {}) {
   const own = join(await tempDir(), 'openticket');
   await initBoard(own);
   await prepare(own);
   const ownServer = await startServer({ dir: own, port: 0 });
   const call = (method, path, body, headers = BROWSER) => fetch(`http://127.0.0.1:${ownServer.port}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }).then((r) => r.json());
-  const run = (session, ...args) => new Promise((resolve) => execFile(process.execPath, [MAIN, ...args, '--board', own], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: session } },
-    (error, stdout, stderr) => resolve([error?.code ?? 0, stdout, stderr])));
+  const run = (session, ...args) => new Promise((resolve, reject) => execFile(process.execPath, [MAIN, ...args, '--board', own], { timeout: 20_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: session } },
+    (error, stdout, stderr) => (error?.killed
+      ? reject(new Error(`명령 ${args.join(' ')}(대화 ${session})이 20초 안에 끝나지 않음 · 표준 출력 ${JSON.stringify(stdout)}`))
+      : resolve([error?.code ?? 0, stdout, stderr]))));
   const listening = async (n) => {
     for (let i = 0; i < 100 && (await call('GET', '/api/board')).data.listeners.filter((l) => l.state === 'listening').length < n; i++) await pause(50);
   };
