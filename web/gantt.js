@@ -2,10 +2,13 @@
    GET /api/board 의 티켓 전부를 마일스톤 › epic › feature › task 나무로 펴고(상위는 parent, 단계 차례는 설정의 levels),
    날짜 판 위에 막대로 그림. 막대는 그 티켓의 start · due(상위도 파일에 적힌 기간 그대로, 하위에서 셈하지 않음).
    위의 칩 넷(전체 · 남은 일 · 끝난 일 · 마감 지남)으로 줄을 거름: 고른 것은 주소의 ?show= 에 남고, 맞는 줄과 그 위 상위 줄(맥락)만 그림.
+   칩 앞의 스프린트 고르기(sprint-pick.js, 스프린트가 있는 보드만)로 고른 스프린트의 task 와 그 위 상위 줄만 남기고(상태와 함께 걸림, 주소 ?sprint=),
+   그 스프린트의 기간을 날짜 쪽에 띠로 보임.
    줄을 누르면 가리키기(PUT /api/pointer), 두 번 누르면 상세. 실시간 줄(SSE)이 오면 다시 읽어 그림 */
 import * as api from './api.js';
-import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate, levelNameOf, SHOWS, showOf, showUrl, keepInTree } from './model.js';
+import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate, levelNameOf, SHOWS, showOf, showUrl, keepInTree, sprintsOf, sprintPick, sprintUrl, sprintWhen, inSprint } from './model.js';
 import { mountTopbar } from './topbar.js';
+import { mountSprintPick } from './sprint-pick.js';
 import { setupThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion, safely, mountChipRow } from './ui.js';
@@ -33,8 +36,12 @@ const state = {
   keep: null,        // 거르는 중에 남긴 번호들(맞는 티켓 + 맥락). 전체면 null
 };
 
-/* 보드 데이터 읽기 도우미. 보관한 티켓은 일정에서 뺌 */
+/* 보드 데이터 읽기 도우미. 보관한 티켓은 일정에서 뺌.
+   스프린트는 주소의 ?sprint= 로 고른 것(처음 값은 오늘이 든 스프린트, 없으면 전체. 스프린트가 없는 보드는 늘 전체) */
 const liveTickets = () => (state.data?.tickets ?? []).filter(ticket => !ticket.archivedAt);
+const sprints = () => sprintsOf(state.data);
+const sprintNow = () => sprintPick(location.search, sprints(), localDate());
+const pickedSprint = () => sprints().find(sprint => sprint.id === sprintNow()) ?? null;
 const ticketById = id => state.byId.get(id);
 const person = id => personOf(id, state.data?.people);
 const levelName = id => levelNameOf(state.data, id);
@@ -61,7 +68,7 @@ function buildTree(tickets, levels) {
   return kids;
 }
 
-/* 보이는 기간: 티켓 날짜의 처음 ~ 끝에 앞 2일 · 뒤 4일 여유. 처음 열면 오늘이 보여야 해서 오늘도 담음. 짧아도 2주.
+/* 보이는 기간: 티켓 날짜(스프린트가 있으면 그 기간도: 어느 스프린트를 골라도 머리가 그대로)의 처음 ~ 끝에 앞 2일 · 뒤 4일 여유. 처음 열면 오늘이 보여야 해서 오늘도 담음. 짧아도 2주.
    날짜 꼴이 아니거나 달력에 없는 값은 날짜 없음으로 셈(기간이 NaN 이 되어 화면이 멈추지 않게).
    날짜 칸은 하루에 하나라 기간이 CUT_YEARS 년을 넘으면(손으로 고친 파일의 아주 넓은 기간) 오늘이 가운데 오게 그만큼만 보임(cut) */
 const CUT_YEARS = 10;
@@ -140,7 +147,7 @@ function shownAs(id) {
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
-/* 쪽 그리기: 나무 · 기간과 머리, 거르는 줄, 줄, 맨 위 막대를 조각마다(보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게) */
+/* 쪽 그리기: 나무 · 기간과 머리, 거르는 줄, 줄, 스프린트 띠, 맨 위 막대를 조각마다(보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게) */
 function render() {
   if (!state.data) return;
   safely(() => {
@@ -148,7 +155,7 @@ function render() {
     state.byId = new Map(tickets.map(ticket => [ticket.id, ticket]));
     state.kids = buildTree(tickets, state.data.levels);
     // 머리(달 · 요일 글)는 기간이나 언어가 바뀔 때만 다시 세움
-    const range = { ...rangeOf(tickets, dayNo(localDate())), lang: currentLang() };
+    const range = { ...rangeOf([...tickets, ...sprints()], dayNo(localDate())), lang: currentLang() };
     if (JSON.stringify(range) !== JSON.stringify(state.range)) {
       state.range = range;
       buildFrame();
@@ -156,20 +163,36 @@ function render() {
   });
   safely(renderShows);
   safely(renderRows);
+  safely(renderBand);
   safely(() => topbar.render());
 }
 
-/* 상태로 거르는 줄: 칩 넷과 그 수(보관 안 한 티켓 전부, 모든 단계). 하나만 고름, 고른 칩은 주색 바탕.
-   마감 지남의 수는 1건부터 알림 빨강. 읽어 주는 이름은 건수까지 */
+/* 상태로 거르는 줄: 스프린트 고르기(스프린트가 있는 보드만) + 칩 넷과 그 수(보관 안 한 티켓 전부, 모든 단계. 스프린트를 골랐으면 그 스프린트의 task).
+   하나만 고름, 고른 칩은 주색 바탕. 마감 지남의 수는 1건부터 알림 빨강. 읽어 주는 이름은 건수까지 */
 function renderShows() {
-  const tickets = liveTickets();
+  const pick = sprintNow();
+  const list = sprints();
+  const tickets = liveTickets().filter(ticket => inSprint(ticket, pick, list));
   const today = todayNo();
-  paintShows(SHOWS.map(show => {
+  paintShows(picker.html() + SHOWS.map(show => {
     const { match, label, aria } = SHOW[show];
     const n = tickets.filter(ticket => match(ticket, today)).length;
     const on = state.show === show;
     return `<button class="group${on ? ' is-on' : ''}" type="button" data-show="${show}" aria-pressed="${on}" aria-label="${escapeHtml(t(aria, { n }))}">${escapeHtml(t(label))}<b${show === 'late' && n ? ' class="is-late"' : ''}>${n}</b></button>`;
   }).join(''));
+  picker.render();
+}
+
+/* 고른 스프린트의 기간 띠: 날짜 쪽의 그 날들(머리부터 판 끝까지). 전체 · 스프린트 없는 일이면 숨김. 잘린 기간(cut)이면 보이는 날 안으로 */
+function renderBand() {
+  const band = $('#band');
+  const sprint = pickedSprint();
+  const { first, days } = state.range;
+  const from = sprint ? Math.max(dayNo(sprint.start) - first, 0) : 0;
+  const to = sprint ? Math.min(dayNo(sprint.due) - first + 1, days) : 0;
+  band.hidden = to <= from;
+  band.style.setProperty('--from', from);
+  band.style.setProperty('--len', Math.max(to - from, 0));
 }
 
 /* 머리(달 · 날짜)와 날짜 바탕. 날짜 칸 수는 보이는 기간에서 정함. 기간을 잘랐으면 기간 글 뒤에 한마디 */
@@ -200,17 +223,21 @@ function buildFrame() {
 }
 
 /* 줄을 다시 그림(줄 글이 지난번과 같으면 다시 쓰지 않음: 티켓이 많을 때 통째로 다시 그리는 비용이 큼).
-   거르는 중이면 맞는 줄과 그 위 상위 줄만 남기고, 맞지 않는 상위 줄은 맥락(제목을 보조 글자로). 남은 줄이 없으면 그 거르기의 빈 자리 글.
-   초점이 줄 안에 있었으면 같은 자리로 돌려 둠 */
+   거르는 중이면(상태 · 스프린트, 둘이면 둘 다 맞는 것) 맞는 줄과 그 위 상위 줄만 남기고, 맞지 않는 상위 줄은 맥락(제목을 보조 글자로).
+   남은 줄이 없으면 그 거르기의 빈 자리 글(상태가 전체면 스프린트의 빈 자리 글). 초점이 줄 안에 있었으면 같은 자리로 돌려 둠 */
 function renderRows() {
   const active = document.activeElement;
   const focusId = rowsEl.contains(active) ? active.closest('.row')?.dataset.id : null;
   const onFold = active?.classList?.contains('fold');
-  const { match, empty } = SHOW[state.show];
+  const { match: matchShow, empty } = SHOW[state.show];
   const today = todayNo();
-  state.keep = state.show === 'all' ? null : keepInTree(state.kids, ticket => match(ticket, today));
-  const rows = treeRows(false, state.keep).map(row => ({ ...row, context: Boolean(state.keep) && !match(row.ticket, today) }));
-  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : `<p class="rows-note">${escapeHtml(t(empty))}</p>`);
+  const pick = sprintNow();
+  const list = sprints();
+  const match = ticket => matchShow(ticket, today) && inSprint(ticket, pick, list);
+  state.keep = state.show === 'all' && pick === 'all' ? null : keepInTree(state.kids, match);
+  const rows = treeRows(false, state.keep).map(row => ({ ...row, context: Boolean(state.keep) && !match(row.ticket) }));
+  const emptyKey = state.show === 'all' && pick !== 'all' ? 'gantt.empty.picked' : empty;
+  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : `<p class="rows-note">${escapeHtml(t(emptyKey))}</p>`);
   renderPresence();
   renderPins();
   placeThread();
@@ -322,7 +349,12 @@ async function reloadBoard() {
   const first = !state.data;
   state.data = data;
   render();
-  if (first) (state.show === 'late' ? scrollToEarliest : scrollToToday)('auto');
+  // 처음: 마감 지남이면 가장 이른 막대로, 오늘이 들지 않은 스프린트를 골랐으면 그 스프린트의 첫날로, 아니면 오늘로
+  if (!first) return;
+  const sprint = pickedSprint();
+  if (state.show === 'late') scrollToEarliest('auto');
+  else if (sprint && sprintWhen(sprint, localDate()) !== 'now') scrollToSprint('auto');
+  else scrollToToday('auto');
 }
 
 const scheduleReload = api.batchReads(reloadBoard);
@@ -406,11 +438,27 @@ $('#shows').addEventListener('click', event => {
   if (chip) setShow(chip.dataset.show);
 });
 
-/* 보이게 하기: 거르개에 가린 티켓이면 전체로 돌리고, 접힌 상위 일을 펴고, 막대가 화면 밖이면 옆으로 밀어 앞쪽이 보이게. pingPin 이면 핀에 빨간 고리 */
+/* 스프린트의 첫날로: 그 앞 하루를 함께 보임(마감 지남의 가장 이른 막대와 같은 자리) */
+function scrollToSprint(behavior) {
+  const sprint = pickedSprint();
+  if (sprint) scroller.scrollTo({ left: Math.max(0, (dayNo(sprint.start) - state.range.first - 1) * measure().dayWidth), behavior });
+}
+
+/* 스프린트를 고름(고르는 창): 주소에 남기고(새로 고쳐도 그대로, 다른 보기로도 따라감) 다시 그림. 스프린트면 그 첫날로 밂.
+   scroll 이 거짓이면 밀지 않음(보이게 하기가 스스로 밂) */
+function setSprint(pick, scroll = true) {
+  history.replaceState(null, '', sprintUrl(location.href, pick));
+  render();
+  if (scroll) scrollToSprint(reduceMotion ? 'auto' : 'smooth');
+}
+
+/* 보이게 하기: 거르개에 가린 티켓이면 상태를 전체로, 그래도 가렸으면(고른 스프린트 밖) 스프린트도 전체로 돌리고, 접힌 상위 일을 펴고,
+   막대가 화면 밖이면 옆으로 밀어 앞쪽이 보이게. pingPin 이면 핀에 빨간 고리 */
 function reveal(id, pingPin) {
   const ticket = ticketById(id);
   if (!ticket) return;
   if (state.keep && !state.keep.has(id)) setShow('all');
+  if (state.keep && !state.keep.has(id)) setSprint('all', false);
   let unfolded = false;
   for (const ancestor of ticket.path ?? []) if (state.folded.delete(ancestor)) unfolded = true;
   if (unfolded) renderRows();
@@ -452,8 +500,9 @@ scroller.addEventListener('scroll', () => {
 
 // 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
 bootLang();
-// 상태로 거르는 줄(ui.js 의 mountChipRow, 보드의 줄과 같음): 넘치면 옆으로 밀고 끝이 옅어짐, 다시 그려도 초점은 같은 칩에
+// 상태로 거르는 줄(ui.js 의 mountChipRow, 보드의 줄과 같음): 넘치면 옆으로 밀고 끝이 옅어짐, 다시 그려도 초점은 같은 칩에. 맨 앞에 스프린트 고르기
 const paintShows = mountChipRow($('#shows-bar'));
+const picker = mountSprintPick($('#shows-bar'), { board: () => state.data, pick: sprintNow, onPick: setSprint });
 const topbar = mountTopbar({
   board: () => state.data,
   unread: () => liveTickets().reduce((sum, ticket) => sum + (threadId() === ticket.id ? 0 : ticket.unread || 0), 0),

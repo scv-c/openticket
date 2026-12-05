@@ -103,16 +103,16 @@ export function setHtml(node, html) {
 }
 
 /**
- * 거르는 줄(보드의 상위 일로 거르는 줄 · 일정의 상태로 거르는 줄): 칩을 한 줄에 두고 좁으면 옆으로 밂(손가락 · 트랙패드 · Shift+휠 · 키보드).
+ * 거르는 줄(보드의 상위 일로 거르는 줄 · 일정의 상태로 거르는 줄 · 담당별의 스프린트 줄, 앞의 둘도 맨 앞에 스프린트 고르기): 칩을 한 줄에 두고 좁으면 옆으로 밂(손가락 · 트랙패드 · Shift+휠 · 키보드).
  * 옆으로 더 있는 쪽 끝이 옅어지고(bar 에 has-before · has-after) 마우스가 있으면 그 끝의 넘김 단추([data-step])가 보이는 폭의 4/5 씩 밂.
  * 칩 · 폭 · 글꼴이 바뀌거나 밀 때마다 양 끝을 다시 셈. 키보드로 끝의 칩에 닿으면 옅은 자리 밖까지 마저 밂(브라우저의 초점 따라가기는 옅은 자리를 모름).
- * 칩을 다시 그려도 초점은 같은 칩(data-show · data-group 이 같은 칩)에 남음: 키보드로 고른 뒤 줄의 처음으로 튀지 않게
+ * 칩을 다시 그려도 초점은 같은 칩(data-show · data-group · data-sprint 가 같은 칩. 스프린트 고르기 단추는 data-sprint)에 남음: 키보드로 고른 뒤 줄의 처음으로 튀지 않게
  * @param {HTMLElement} bar .groups-bar(안에 칩 줄 .groups 하나와 넘김 단추 둘)
  * @returns {(html: string) => void} 칩 줄 그리기(지난번과 같은 글이면 안 씀)
  */
 export function mountChipRow(bar) {
   const row = bar.querySelector('.groups');
-  const keyOf = chip => `${chip.dataset.show ?? ''}|${chip.dataset.group ?? ''}`;
+  const keyOf = chip => `${chip.dataset.show ?? ''}|${chip.dataset.group ?? ''}|${chip.dataset.sprint ?? ''}`;
   const markEdges = () => {
     const end = row.scrollWidth - row.clientWidth;
     bar.classList.toggle('has-before', row.scrollLeft > 1);

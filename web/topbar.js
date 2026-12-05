@@ -11,7 +11,7 @@
    - onHelp() 도움말 단추를 누르면(보드만. 없으면 보드로 가서 화면 안내를 띄움)
    돌려주는 것: render() 막대를 다시 그림 */
 import * as api from './api.js';
-import { personOf, countOf, listenChip, placeOf } from './model.js';
+import { personOf, countOf, listenChip, placeOf, sprintsOf, withSprint } from './model.js';
 import { escapeHtml, showError, copyOnClick, ICON, safely, setHtml } from './ui.js';
 import { mountTurns } from './turn.js';
 import { mountReports } from './report.js';
@@ -102,6 +102,16 @@ export function mountTopbar(page) {
     band.hidden = data.sample !== true;
     renderBand();
     safely(() => renderPlace(data));
+    safely(() => renderViews(data));
+  }
+
+  /* 보기 바꾸기의 주소: 주소에 고른 스프린트가 있으면 다른 보기로도 따라감(상태로 거르기 show 는 안 따라감, model.js 의 withSprint) */
+  function renderViews(data) {
+    const links = bar.querySelectorAll('.views a');
+    VIEWS.forEach(([file], i) => {
+      const href = withSprint(api.withSession(file), location.search, sprintsOf(data));
+      if (links[i] && links[i].getAttribute('href') !== href) links[i].setAttribute('href', href);
+    });
   }
 
   /* AI 연결 칩(model.js 의 listenChip): 적는 AI 는 그 역할 색 점, 듣는 대화가 있으면 번지는 점, 그 밖은 흐린 점.

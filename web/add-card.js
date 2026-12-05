@@ -14,10 +14,11 @@ import { t } from './i18n.js';
  * @param {object} options
  * @param {() => object|null} options.board 지금 보드 답(참여자 · 듣는 대화 · delivery)
  * @param {() => string|null} options.parent 상위 일로 거르는 중이면 그 번호(새 카드도 그 아래로: 거른 보드에 바로 보이게)
+ * @param {() => string|null|undefined} options.sprint 새 카드가 들 스프린트(model.js 의 newCardSprint: 번호 · null, undefined 면 싣지 않음. 거른 보드에 바로 보이게)
  * @param {() => void} options.created 만든 뒤(보드를 다시 읽게)
  * @returns {{node: HTMLElement, render: () => void}} render 는 보드 답이 바뀌면(칩 · 단추 글 · 닿는 곳을 맞춤. 적던 제목은 그대로)
  */
-export function mountAddCard({ board, parent, created }) {
+export function mountAddCard({ board, parent, sprint, created }) {
   const node = document.createElement('div');
   node.className = 'add-card';
   let open = false;
@@ -93,7 +94,7 @@ export function mountAddCard({ board, parent, created }) {
   async function send() {
     const input = $('.add-title');
     if (busy || !input.value.trim()) return;
-    const { ticket, ask } = addCardBodies({ title: input.value, owner, parent: parent() });
+    const { ticket, ask } = addCardBodies({ title: input.value, owner, parent: parent(), sprint: sprint() });
     busy = true;
     say('');
     render();

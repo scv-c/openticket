@@ -1,16 +1,17 @@
-/* openticket 보드 설정 쪽(settings.html, 맨 위 막대의 톱니 단추로 옴). 구역 여섯: 언어 · 역할 · 칸과 끝난 일 · 먼저 묻기 · 알리기와 점검 · 이 컴퓨터의 설정.
+/* openticket 보드 설정 쪽(settings.html, 맨 위 막대의 톱니 단추로 옴). 구역 일곱: 언어 · 역할 · 칸과 끝난 일 · 스프린트 · 먼저 묻기 · 알리기와 점검 · 이 컴퓨터의 설정.
    역할 구역: 살아 있는 AI 역할이 하나면 'AI 하나'의 모습(이름 바꾸기 · 역할 더하기만), 둘 이상이면 역할마다 이름 바꾸기 · 어떻게 받나 · 빼기와 '더 알아보기'.
    역할마다 이름 아래 흐린 한 줄(역할 정의 · 하는 일)과 [고치기](칸 둘). 더하기 폼에도 같은 칸 둘.
    더하면 폼 자리에 다음 걸음 상자(대신 받기 먼저, 새 대화의 한 줄 다음). 빼기는 확인 창(넘어갈 카드 · 물음, 넘겨받을 역할).
    역할 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
-   설정 바꾸기는 PATCH /api/config: 고르는 것(언어 · 동그라미 · 켜고 끄기 · 고르는 상자)은 고르면 바로, 적는 것(칸 · 단계 이름)은 펼친 판의 [저장].
-   카드가 옮겨 가거나 기다리던 일이 끝나는 바꿈(칸 빼기, 사람이 승인 → 자동, 한도 줄이기)은 서버에 먼저 물어(dryRun) 확인 창.
+   설정 바꾸기는 PATCH /api/config: 고르는 것(언어 · 동그라미 · 켜고 끄기 · 고르는 상자)은 고르면 바로, 적는 것(칸 · 단계 이름 · 스프린트)은 펼친 판의 [저장].
+   카드가 옮겨 가거나 기다리던 일이 끝나는 바꿈(칸 빼기, 스프린트 빼기, 사람이 승인 → 자동, 한도 줄이기)은 서버에 먼저 물어(dryRun) 확인 창.
+   스프린트 구역: 스프린트마다 이름 · 기간 한 줄과 판을 여는 단추(없으면 한 줄 안내와 '스프린트 더하기'). 다른 화면의 고르는 창 아래 링크(#sprints)로 오면 이 구역으로.
    설정 묶음마다 사람이 아닌 참여자(AI 역할)가 마지막으로 바꿨으면 그 옆에 누가 · 언제 바꿨는지 한 줄.
    GET /api/config 가 없는 옛 서버면 새 구역은 보기만. 서버와 이어지지 않으면 바꾸는 것을 다 막고 한 줄.
    미리 검사 · 셈 · 까닭의 글은 roles.js(역할) · config.js(설정), 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
-import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, folderText, countOf, ownEntry, shownName } from './model.js';
+import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, folderText, countOf, ownEntry, shownName, sprintsOf, sprintSpan, sprintWhen, localDate } from './model.js';
 import {
   layerOf, idProblem, nameCheck, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
   removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem, NAME_MAX,
@@ -20,8 +21,10 @@ import {
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, isNew, columnsBody, columnIssues, removeState, addKinds, canAdd, columnsReady,
   levelIssues, levelsBody, columnsConfirm, columnsDone, approveConfirm, approveDoneText, approveHelp, heldNote, sizeConfirm, langDone, configRefusal,
   localRows, blockedText, confirmWrite, sendBase, foldChanges, lastChanges, changedByText,
+  plainSprints, sprintDraftOf, addSprint, removeSprint, restoreSprint, setSprint, sprintIssues, sprintIssueText, sprintField, sprintsBody, sprintsReady,
+  sprintsConfirm, sprintsDone, sprintRefusal,
 } from './config.js';
-import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
+import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely, reduceMotion } from './ui.js';
 import { bootLang, setBoardLang, t, currentLang, LANGS } from './i18n.js';
 
 /* 줄의 단추 이름(층 1 은 이름 바꾸기만, 층 2 는 어떻게 받나 · 빼기도), 더 알아보기의 네 줄 [이름, 글] */
@@ -62,10 +65,11 @@ const state = {
   adding: false,   // 역할 더하기 폼을 폈나
   added: null,     // 다음 걸음 상자: 방금 더한 {id}
   more: false,     // 더 알아보기를 폈나
-  editor: null,    // 펼친 설정 판 'columns' | 'levels'(역할의 판과 함께 쪽 전체에서 하나)
-  draft: null,     // 판에 적는 중인 것: 칸 줄들(config.js 의 draftOf) · 단계 이름들
-  draftBase: null, // 판을 연 때의 칸 · 단계(그사이 다른 곳이 바꿨는지 견줌)
-  draftRead: null, // 판을 연 때 읽은 값 그대로 {statuses} · {levels}: 판의 쓰기 · 미리 묻기에 base 로 실음
+  editor: null,    // 펼친 설정 판 'columns' | 'levels' | 'sprints'(역할의 판과 함께 쪽 전체에서 하나)
+  draft: null,     // 판에 적는 중인 것: 칸 줄들(config.js 의 draftOf) · 단계 이름들 · 스프린트 줄들(sprintDraftOf)
+  draftBase: null, // 판을 연 때의 칸 · 단계 · 스프린트(그사이 다른 곳이 바꿨는지 견줌)
+  draftRead: null, // 판을 연 때 읽은 값 {statuses} · {levels} · {sprints}: 판의 쓰기 · 미리 묻기에 base 로 실음
+  sprintRefused: null, // 서버가 스프린트 판의 줄 하나를 짚어 거절한 것 {key, field, text}(그 줄 아래 한 줄, 판에 적으면 거둠)
   changes: {},     // 기록에서 모은 묶음마다의 마지막 설정 바꿈(config.js 의 foldChanges). lastChange 를 주는 서버면 안 씀
   eventSeq: 0,     // 기록을 여기까지 읽음(다음에는 그 뒤만)
 };
@@ -81,13 +85,19 @@ const locked = () => !state.live || state.busy;
 const settings = () => settingsOf(state.data, state.config);
 const fixed = () => locked() || state.oldServer;
 const approveMode = () => settings().notices?.approveDone ?? 'ask';
+/* 스프린트: 설정의 목록(스프린트를 모르는 서버면 null: 구역을 숨김), 바꾸기를 막을 때(새 구역처럼 + 읽기만 되는 보드: 설정 파일의 판이 이 서버보다 새 판이라
+   쓰기가 spec_too_new 로 거절됨) */
+const sprintSource = () => (Array.isArray(state.config?.sprints) ? state.config.sprints : null);
+const readOnly = () => Number(state.config?.spec) > Number(state.data?.spec);
+const sprintFixed = () => fixed() || readOnly();
 /* 이 컴퓨터의 포트: 화면 자기 주소의 것(서버는 포트를 화면으로 내보내지 않음) */
 const port = () => location.port || (location.protocol === 'https:' ? '443' : '80');
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
 /* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄 · 옛 서버 줄), 언어, 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기),
-   칸과 끝난 일(칸 · 티켓 단계 줄과 그 아래 판, 동그라미 셋), 먼저 묻기(체크 넷), 알리기와 점검(고르는 상자 셋), 이 컴퓨터의 설정(보기만).
+   칸과 끝난 일(칸 · 티켓 단계 줄과 그 아래 판, 동그라미 셋), 스프린트(머리 글 · 스프린트 줄 · 판을 여는 단추 · 판, 다른 화면의 링크가 찾는 id),
+   먼저 묻기(체크 넷), 알리기와 점검(고르는 상자 셋), 이 컴퓨터의 설정(보기만).
    구역마다 맨 아래 끝난 한 줄(data-done: 쪽 전체에서 하나만). 고정 글은 여기서, 값은 render 가 씀.
    언어가 바뀌면 다시 세움(줄 노드는 그대로 다시 꽂힘, 펼친 더하기 폼 · 설정 판은 새로 만듦) */
 function build() {
@@ -141,6 +151,14 @@ function build() {
       </ul>
       <p class="box-done" data-done="columns" role="status"></p>
     </section>
+    <section class="settings-box sprint-box" id="sprints" aria-labelledby="sprints-title" hidden>
+      <h3 class="box-title" id="sprints-title">${escapeHtml(t('settings.sprints.title'))}</h3>
+      <div class="box-lead"><p data-sprints="lead"></p></div><p class="set-by" data-by="sprints"></p>
+      <ul class="set-list sprint-items" hidden></ul>
+      <div class="sprint-foot"><button class="act" type="button" data-cfg="sprints" aria-expanded="false" aria-controls="${id}-sprints"></button></div>
+      <div class="set-panel" id="${id}-sprints" data-panel="sprints" hidden></div>
+      <p class="box-done" data-done="sprints" role="status"></p>
+    </section>
     <section class="settings-box" aria-labelledby="ask-title">
       <h3 class="box-title" id="ask-title">${escapeHtml(t('settings.ask.title'))}</h3>
       <div class="box-lead"><p>${escapeHtml(t('settings.ask.lead'))}</p></div><p class="set-by" data-by="asks"></p>
@@ -167,7 +185,9 @@ function build() {
     lang: currentLang(), offline: $('.settings-offline'), old: $('.settings-old'),
     lead: $('[data-box="roles"] .box-lead'), list: $('.role-list'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'),
     langSelect: $('#lang-select'), columns: $('[data-value="columns"]'), levels: $('[data-value="levels"]'),
-    chips: { columns: $('[data-cfg="columns"]'), levels: $('[data-cfg="levels"]') }, panels: { columns: $('[data-panel="columns"]'), levels: $('[data-panel="levels"]') },
+    sprints: $('#sprints'), sprintLead: $('[data-sprints="lead"]'), sprintItems: $('.sprint-items'), sprintFoot: $('.sprint-foot'),
+    chips: { columns: $('[data-cfg="columns"]'), levels: $('[data-cfg="levels"]'), sprints: $('[data-cfg="sprints"]') },
+    panels: { columns: $('[data-panel="columns"]'), levels: $('[data-panel="levels"]'), sprints: $('[data-panel="sprints"]') },
     modes: [...root.querySelectorAll('[data-set="approve"]')], modeNote: $('.mode-note'), asks: [...root.querySelectorAll('[data-set="ask"]')],
     numbers: [...root.querySelectorAll('[data-set="number"]')], facts: $('.facts'), how: $('[data-local="how"]'), by: [...root.querySelectorAll('[data-by]')],
   };
@@ -180,7 +200,7 @@ function render() {
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
   el.old.hidden = !state.oldServer;
-  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderEditors, renderAsk, renderWake, renderChangedBy, renderLocal, () => topbar.render()]) safely(draw);
+  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderSprints, renderEditors, renderAsk, renderWake, renderChangedBy, renderLocal, () => topbar.render()]) safely(draw);
   el.more.hidden = layer === 1;
 }
 
@@ -446,7 +466,8 @@ function renderColumns() {
   const { statuses, levels } = settings();
   el.columns.textContent = statuses.map(nameOf).join(t('word.sep'));
   el.levels.textContent = levels.map(nameOf).join(LEVEL_SEP);
-  for (const [kind, chip] of Object.entries(el.chips)) {
+  for (const kind of ['columns', 'levels']) {
+    const chip = el.chips[kind];
     chip.hidden = state.oldServer;
     chip.disabled = locked();
     chip.setAttribute('aria-expanded', String(state.editor === kind));
@@ -459,6 +480,29 @@ function renderColumns() {
     radio.closest('label').querySelector('.mode-help').textContent = approveHelp(radio.value, statuses);
   }
   el.modeNote.textContent = heldNote(statuses);
+}
+
+/* 스프린트: 머리 글(있으면 묶는 법, 없으면 한 줄 안내), 스프린트마다 한 줄(이름 · 기간 · 지금 / 지남, 서버의 차례 = 시작 차례), 판을 여는 단추(없으면 '스프린트 더하기').
+   판을 펴면 줄과 단추를 숨김(판의 줄이 같은 스프린트). 스프린트를 모르는 서버(옛 서버 포함)면 구역째 숨기고, 끊김 · 보내는 중 · 읽기만 되는 보드면 단추를 막음.
+   이름은 보드의 글이라 글로만 넣음 */
+function renderSprints() {
+  const source = sprintSource();
+  el.sprints.hidden = !source;
+  if (!source) return;
+  const sprints = sprintsOf({ sprints: source });
+  const today = localDate();
+  const open = state.editor === 'sprints';
+  el.sprintLead.textContent = t(sprints.length ? 'settings.sprints.lead' : 'settings.sprints.empty');
+  el.sprintItems.hidden = open || !sprints.length;
+  setHtml(el.sprintItems, sprints.map(sprint => {
+    const when = sprintWhen(sprint, today);
+    const note = [sprintSpan(sprint), when && t(when === 'now' ? 'sprint.now' : 'sprint.ended')].filter(Boolean).join(t('word.sep'));
+    return `<li class="sprint-item"><b>${escapeHtml(shownName(sprint.name))}</b><span>${escapeHtml(note)}</span></li>`;
+  }).join(''));
+  el.sprintFoot.hidden = open;
+  el.chips.sprints.textContent = t(sprints.length ? 'settings.sprints.edit' : 'settings.sprints.add');
+  el.chips.sprints.disabled = sprintFixed();
+  el.chips.sprints.setAttribute('aria-expanded', String(open));
 }
 
 /* 먼저 묻기: 켜고 끄기 넷(지금 도는 대로 보임) */
@@ -534,10 +578,11 @@ function showNameIssue(input, issue, sameKey) {
   line.classList.toggle('is-error', Boolean(line.textContent));
   input.setAttribute('aria-invalid', String(Boolean(line.textContent)));
 }
-/* 판을 연 때의 칸 · 단계(번호 · 이름 · 종류만)와 지금 것이 다른가 */
+/* 판을 연 때의 칸 · 단계 · 스프린트(번호 · 이름 · 종류 · 날짜만)와 지금 것이 다른가 */
 const plainColumns = statuses => statuses.map(({ id, name, kind }) => ({ id, name, kind }));
 const plainLevels = levels => levels.map(({ id, name }) => ({ id, name }));
-const changedMeanwhile = kind => JSON.stringify(state.draftBase) !== JSON.stringify(kind === 'columns' ? plainColumns(settings().statuses) : plainLevels(settings().levels));
+const PLAIN = { columns: () => plainColumns(settings().statuses), levels: () => plainLevels(settings().levels), sprints: () => plainSprints(sprintSource()) };
+const changedMeanwhile = kind => JSON.stringify(state.draftBase) !== JSON.stringify(PLAIN[kind]());
 
 const EDITORS = {
   columns: {
@@ -604,7 +649,71 @@ const EDITORS = {
       form.querySelector('[type="submit"]').disabled = changed || same || issues.some(Boolean) || locked();
     },
   },
+  sprints: {
+    /* 스프린트 판: 줄(이름 칸 · 시작 ~ 끝 · 빼기, 뺄 스프린트는 취소선과 돌아갈 카드 수 · 되살리기), 스프린트 더하기, 규칙 한 줄, 단추와 거절 줄.
+       스프린트가 없던 보드면 제목이 '스프린트 더하기' */
+    draw() {
+      const panel = el.panels.sprints;
+      panel.innerHTML = `
+        <form class="cfg-editor" data-form="sprints" novalidate aria-labelledby="${panel.id}-title">
+          <h4 class="cfg-title" id="${panel.id}-title">${escapeHtml(t(state.draftBase.length ? 'settings.sprints.edit' : 'settings.sprints.add'))}</h4>
+          <p class="cfg-lead">${escapeHtml(t('settings.sprints.editLead'))}</p>
+          ${changedHtml('settings.sprints.changed')}
+          <ul class="sprint-rows">${state.draft.map(sprintRowHtml).join('')}</ul>
+          <div class="col-foot"><button class="act" type="button" data-cfg="add-sprint">${escapeHtml(t('settings.sprints.add'))}</button></div>
+          <p class="col-rules">${escapeHtml(t('settings.sprints.rules'))}</p>
+          ${editorActionsHtml()}
+        </form>`;
+    },
+    /* 적는 동안: 줄 아래 한 줄(화면의 검사가 본 까닭, 없으면 서버가 그 줄을 짚은 거절)과 짚은 칸, 뺄 스프린트의 돌아갈 카드 수(보드의 카드),
+       그사이 바뀜(뜨면 판 아래 거절 줄은 거둠), [스프린트 더하기] · 빼기 · 되살리기 · [저장](끊김 · 보내는 중 · 읽기만 되는 보드면 막음) */
+    check() {
+      const form = panelForm('sprints');
+      const rows = state.draft;
+      const issues = sprintIssues(rows);
+      const cards = boardCards(state.data.tickets ?? []);
+      for (const node of form.querySelectorAll('.sprint-row')) {
+        const row = rows.find(item => item.key === node.dataset.key);
+        if (!row) continue;
+        if (row.removed) {
+          const n = cards.filter(card => card.sprint === row.id).length;
+          node.querySelector('.sprint-out-text').textContent = n ? t('settings.sprints.outCards', { n }) : t('settings.sprints.outEmpty');
+          continue;
+        }
+        const problem = issues.get(row.key);
+        const refused = !problem && state.sprintRefused?.key === row.key ? state.sprintRefused : null;
+        const text = problem ? sprintIssueText(row, problem, rows) : refused?.text ?? '';
+        const at = text ? (refused ? refused.field : sprintField(problem)) : '';
+        const line = node.querySelector('.field-line');
+        line.textContent = text;
+        line.classList.toggle('is-error', Boolean(text));
+        for (const input of node.querySelectorAll('[data-sprint-field]')) input.setAttribute('aria-invalid', String(at === (input.dataset.sprintField === 'name' ? 'name' : 'dates')));
+      }
+      const changed = changedMeanwhile('sprints');
+      form.querySelector('.cfg-changed').hidden = !changed;
+      if (changed) showRefusal(form, '');
+      for (const button of form.querySelectorAll('[data-cfg="add-sprint"], [data-cfg="sprint-remove"], [data-cfg="sprint-restore"]')) button.disabled = sprintFixed();
+      form.querySelector('[type="submit"]').disabled = changed || !sprintsReady(rows, state.draftBase) || sprintFixed();
+    },
+  },
 };
+
+/* 스프린트 줄 하나: 이름 칸(새 줄은 보기 글), 시작 ~ 끝 날짜 칸(서버가 받는 1970~2200년), 빼기 칩. 뺄 스프린트는 칸을 막고 취소선, 아래에 돌아갈 카드 수와 되살리기.
+   칸마다 줄 아래 한 줄을 풀이로 가리킴. 이름 · 날짜는 남이 건넨 보드의 글일 수 있어 이스케이프 */
+const DATE_RANGE = ' min="1970-01-01" max="2200-12-31"';
+function sprintRowHtml(row) {
+  const id = `f${++uid}`;
+  const off = row.removed ? ' disabled' : '';
+  const field = (slot, type, label, extra) => `<input class="field-input" type="${type}" data-sprint-field="${slot}" value="${escapeHtml(row[slot])}"`
+    + ` aria-label="${escapeHtml(t(label))}" aria-describedby="${id}-line"${extra}${off}>`;
+  const name = field('name', 'text', 'settings.sprints.name', `${row.id === null ? ` placeholder="${escapeHtml(t('settings.sprints.namePlaceholder'))}"` : ''} autocomplete="off" spellcheck="false"`);
+  const dates = `<span class="sprint-dates">${field('start', 'date', 'settings.sprints.start', DATE_RANGE)}<span aria-hidden="true">~</span>${field('due', 'date', 'settings.sprints.due', DATE_RANGE)}</span>`;
+  const tail = row.removed
+    ? `<p class="col-move sprint-out" id="${id}-line"><span class="sprint-out-text"></span><button class="link-btn" type="button" data-cfg="sprint-restore">${escapeHtml(t('settings.editor.restore'))}</button></p>`
+    : `<button class="chip" type="button" data-cfg="sprint-remove">${escapeHtml(t('settings.remove'))}</button><p class="field-line" id="${id}-line"></p>`;
+  return `<li class="sprint-row${row.removed ? ' is-out' : ''}" data-key="${escapeHtml(row.key)}">${name}${dates}${tail}</li>`;
+}
+const sprintNode = (form, key) => [...(form?.querySelectorAll('.sprint-row') ?? [])].find(node => node.dataset.key === key);
 
 /* 옮길 칸 고르기의 이름: 적은 이름, 아직 빈 새 칸이면 종류 */
 const targetName = row => (row?.name.trim() ? shownName(row.name.trim()) : kindText(row?.kind));
@@ -975,6 +1084,36 @@ async function saveLevels(form) {
   }
 }
 
+/* 스프린트 판의 [저장]: 칸 판의 저장과 같은 길(미리 물어 스프린트 없는 일로 돌아갈 카드가 있으면 확인 창, 없으면 바로 씀. 확인 창이 떠 있는 사이 돌아갈 카드가
+   달라졌으면 새 확인 창, 쓰기 직전에 스프린트가 바뀌었으면 쓰지 않음. 판을 연 때 읽은 목록을 base 로 실어 서버도 sprints_changed 로 거절).
+   되면 판을 닫고 끝난 한 줄 · 판을 여는 단추로 초점. 서버가 줄 하나를 짚은 거절(이름 · 날짜 · 겹침)은 그 줄 아래와 그 칸으로 초점, 그 밖은 판 아래 한 줄 */
+async function saveSprints(form) {
+  const rows = state.draft;
+  const base = state.draftBase;
+  if (changedMeanwhile('sprints') || !sprintsReady(rows, base) || sprintFixed()) return;
+  const body = { ...sprintsBody(rows), base: state.draftRead };
+  say('');
+  showRefusal(form, '');
+  state.sprintRefused = null;
+  try {
+    const answer = await busyWith(() => confirmWrite({
+      preview: () => preview(body),
+      contentOf: reply => { const ask = sprintsConfirm(reply, rows, base); return ask && { title: t('settings.sprints.confirmTitle'), ...ask, yes: t('settings.remove') }; },
+      ask: askYes,
+      stale: () => changedOnServer('sprints'),
+      write: () => write(body),
+    }));
+    if (answer) closeEditor(sprintsDone(answer));
+    else { render(); focusEditor('sprints'); }
+  } catch (error) {
+    state.sprintRefused = sprintRefusal(error, rows);
+    render();
+    const now = panelForm('sprints') ?? form;
+    if (!state.sprintRefused) { showRefusal(now, configRefusal(error)); return; }
+    sprintNode(now, state.sprintRefused.key)?.querySelector(`[data-sprint-field="${state.sprintRefused.field === 'name' ? 'name' : 'start'}"]`)?.focus();
+  }
+}
+
 /* ── 펴고 접기 · 초점 ─────────────────────────────────── */
 
 const focusAction = (id, act) => rows.get(id)?.querySelector(`.role-line [data-act="${act}"]`)?.focus();
@@ -1021,28 +1160,38 @@ function toggleEditor(kind) {
   if (state.editor === kind) closeEditor();
   else openEditor(kind);
 }
-/* 판 펴기(그사이 바뀐 뒤의 [다시 불러오기]도): 역할의 판은 닫고, 지금 칸 · 단계로 적기 시작(판을 새로 그림), 첫 이름 칸으로 초점 */
+/* 판 펴기(그사이 바뀐 뒤의 [다시 불러오기]도): 역할의 판은 닫고, 지금 칸 · 단계 · 스프린트로 적기 시작(판을 새로 그림), 첫 이름 칸으로 초점.
+   스프린트가 없던 보드면 새 줄 하나를 더한 채로 엶 */
 function openEditor(kind) {
   const now = settings();
   state.panel = null;
   state.editor = kind;
-  state.draftBase = kind === 'columns' ? plainColumns(now.statuses) : plainLevels(now.levels);
-  state.draftRead = kind === 'columns' ? { statuses: now.statuses } : { levels: now.levels };
-  state.draft = kind === 'columns' ? draftOf(state.draftBase) : state.draftBase.map(level => (typeof level.name === 'string' ? level.name : ''));
+  state.sprintRefused = null;
+  if (kind === 'sprints') {
+    state.draftBase = plainSprints(sprintSource());
+    state.draftRead = { sprints: state.draftBase };
+    state.draft = sprintDraftOf(state.draftBase);
+    if (!state.draft.length) state.draft = addSprint(state.draft, localDate());
+  } else {
+    state.draftBase = kind === 'columns' ? plainColumns(now.statuses) : plainLevels(now.levels);
+    state.draftRead = kind === 'columns' ? { statuses: now.statuses } : { levels: now.levels };
+    state.draft = kind === 'columns' ? draftOf(state.draftBase) : state.draftBase.map(level => (typeof level.name === 'string' ? level.name : ''));
+  }
   el.panels[kind].replaceChildren();
   say('');
   render();
   el.panels[kind].querySelector('input:not(:disabled)')?.focus();
 }
-/* 판 접기: 끝난 한 줄이 있으면 칸과 끝난 일 구역 아래에, 초점은 그 판을 연 칩 */
+/* 판 접기: 끝난 한 줄이 있으면 그 판의 구역(칸과 끝난 일 · 스프린트) 아래에, 초점은 그 판을 연 칩 · 단추 */
 function closeEditor(done = '') {
   const kind = state.editor;
   state.editor = null;
   state.draft = null;
   state.draftBase = null;
   state.draftRead = null;
+  state.sprintRefused = null;
   render();
-  if (done) say(done, 'columns');
+  if (done) say(done, kind === 'sprints' ? 'sprints' : 'columns');
   if (kind) el.chips[kind].focus();
 }
 /* 칸 판의 줄 모양을 바꾸고 다시 그림. 초점은 focus(새 줄들)가 고른 자리, 없으면 판의 첫 이름 칸 */
@@ -1074,15 +1223,42 @@ const COLUMN_ACTS = {
   },
 };
 
-/* 설정 구역의 단추(data-cfg): 판 펴기 · 접기 · 다시 불러오기, 칸 판의 줄 단추. 보내는 중 · 끊김이면 판 안의 단추는 안 먹음 */
+/* 스프린트 판의 줄 모양을 바꾸고 다시 그림(적던 값은 판의 줄에 있음, 서버가 짚은 거절은 거둠). 초점은 focus(새 판)가 고른 자리 */
+function reshapeSprints(rows, focus) {
+  state.draft = rows;
+  state.sprintRefused = null;
+  EDITORS.sprints.draw();
+  EDITORS.sprints.check();
+  focus(panelForm('sprints'))?.focus();
+}
+/* 스프린트 판의 단추: 더하기(새 줄의 이름 칸으로), 빼기(되살리기로, 새 줄이 사라지면 그 자리의 다음 줄 · 없으면 더하기로), 되살리기(빼기로) */
+const SPRINT_ACTS = {
+  'add-sprint': () => {
+    const rows = addSprint(state.draft, localDate());
+    reshapeSprints(rows, form => sprintNode(form, rows.at(-1).key)?.querySelector('[data-sprint-field="name"]'));
+  },
+  'sprint-remove': key => {
+    const at = state.draft.findIndex(row => row.key === key);
+    const rows = removeSprint(state.draft, key);
+    reshapeSprints(rows, form => sprintNode(form, key)?.querySelector('[data-cfg="sprint-restore"]')
+      ?? sprintNode(form, rows[Math.min(at, rows.length - 1)]?.key)?.querySelector('input:not(:disabled), [data-cfg="sprint-restore"]')
+      ?? form.querySelector('[data-cfg="add-sprint"]'));
+  },
+  'sprint-restore': key => reshapeSprints(restoreSprint(state.draft, key), form => sprintNode(form, key)?.querySelector('[data-cfg="sprint-remove"]')),
+};
+
+/* 설정 구역의 단추(data-cfg): 판 펴기 · 접기 · 다시 불러오기, 칸 판 · 스프린트 판의 줄 단추. 보내는 중 · 끊김(스프린트 판은 읽기만 되는 보드도)이면 판 안의 단추는 안 먹음 */
 function configClick(button) {
   const act = button.dataset.cfg;
-  if (act === 'columns' || act === 'levels') toggleEditor(act);
+  if (act === 'columns' || act === 'levels' || act === 'sprints') toggleEditor(act);
   else if (act === 'close-editor') closeEditor();
   else if (act === 'reload-editor' && state.editor) openEditor(state.editor);
   else if (Object.hasOwn(COLUMN_ACTS, act) && state.editor === 'columns' && !locked()) {
     say('');
     COLUMN_ACTS[act](button.closest('.col-row')?.dataset.key);
+  } else if (Object.hasOwn(SPRINT_ACTS, act) && state.editor === 'sprints' && !sprintFixed()) {
+    say('');
+    SPRINT_ACTS[act](button.closest('.sprint-row')?.dataset.key);
   }
 }
 
@@ -1100,7 +1276,8 @@ function configChange(input) {
   }
 }
 
-/* 판에 적기: 적은 이름을 판의 줄에 두고 검사만(다시 그리지 않음: 적던 자리 · 한글 조합이 그대로) */
+/* 판에 적기: 적은 이름 · 날짜를 판의 줄에 두고 검사만(다시 그리지 않음: 적던 자리 · 한글 조합이 그대로). 스프린트 판은 서버가 짚은 거절을 거둠 */
+const SPRINT_FIELDS = ['name', 'start', 'due'];
 function configInput(form, input) {
   if (form.dataset.form === 'columns' && input.dataset.col === 'name') {
     state.draft = setColumn(state.draft, input.closest('.col-row').dataset.key, { name: input.value });
@@ -1108,6 +1285,11 @@ function configInput(form, input) {
   } else if (form.dataset.form === 'levels' && input.dataset.level !== undefined) {
     state.draft = state.draft.map((name, i) => (i === Number(input.dataset.level) ? input.value : name));
     EDITORS.levels.check();
+  } else if (form.dataset.form === 'sprints' && SPRINT_FIELDS.includes(input.dataset.sprintField)) {
+    const slot = input.dataset.sprintField;
+    state.draft = setSprint(state.draft, input.closest('.sprint-row').dataset.key, { [slot]: input.value, ...(slot === 'name' && { typed: true }) });
+    state.sprintRefused = null;
+    EDITORS.sprints.check();
   }
 }
 
@@ -1139,6 +1321,7 @@ root.addEventListener('submit', event => {
   else if (form.dataset.form === 'how') hostRole(id, form.querySelector('input[type="radio"]:checked')?.value || null, form);
   else if (form.dataset.form === 'columns') saveColumns(form);
   else if (form.dataset.form === 'levels') saveLevels(form);
+  else if (form.dataset.form === 'sprints') saveSprints(form);
 });
 root.addEventListener('input', event => {
   const form = event.target.closest('form');
@@ -1176,10 +1359,21 @@ async function reload() {
     return;
   }
   setBoardLang(data);
+  const first = !state.data;
   state.data = data;
   state.config = config;
   render();
+  if (first) goToSprints();
 }
+
+/* 다른 화면의 고르는 창 아래 '스프린트 더하기 · 고치기 ›'(주소 #sprints)로 오면 스프린트 구역으로 가서 그 구역의 단추로 초점
+   (쪽은 보드를 읽은 뒤에 그려져 브라우저가 # 자리를 못 찾음. 담당별의 #how- 와 같은 길) */
+function goToSprints() {
+  if (location.hash !== '#sprints' || !el || el.sprints.hidden) return;
+  el.sprints.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  el.chips.sprints.focus({ preventScroll: true });
+}
+addEventListener('hashchange', () => { if (state.data) goToSprints(); });
 /* 설정 읽기: GET /api/config 가 없는 옛 서버(not_found)면 null(새 구역은 보기만). 옛 서버는 다시 이어질 때까지 묻지 않음 */
 let probeConfig = true;
 async function readConfig() {

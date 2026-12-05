@@ -1,15 +1,16 @@
-/* 보드 설정 바꾸기(보드 설정 쪽의 언어 · 칸과 끝난 일 · 먼저 묻기 · 알리기와 점검 · 이 컴퓨터의 설정): 화면용 순수 함수(DOM 도 서버도 모름).
-   칸 수 · 종류마다의 수는 서버(src/core/statuses.js 의 checkStatuses)와 같은 규칙이라 시험이 같은 표로 두 쪽을 봄. 칸 · 단계 이름의 12자 · 겹침은 화면만 봄.
+/* 보드 설정 바꾸기(보드 설정 쪽의 언어 · 칸과 끝난 일 · 스프린트 · 먼저 묻기 · 알리기와 점검 · 이 컴퓨터의 설정): 화면용 순수 함수(DOM 도 서버도 모름).
+   칸 수 · 종류마다의 수, 스프린트의 이름 · 날짜 · 겹침은 서버(src/core/statuses.js 의 checkStatuses, src/core/sprints.js 의 sprintProblem)와 같은 규칙이라
+   시험이 같은 표로 두 쪽을 봄. 칸 · 단계 이름의 12자 · 겹침은 화면만 봄.
    주고받는 꼴은 PATCH /api/config 의 몸통(보낸 칸만 바꿈, dryRun 이면 쓰지 않고 답만)과 답, GET /api/config 의 답.
-   보드에서 온 글(칸 · 단계 이름)은 shownName 으로 안 보이는 글자를 빼고, 부르는 쪽이 글로만 넣음. 화면 글은 언어 묶음(settings.*) */
+   보드에서 온 글(칸 · 단계 · 스프린트 이름)은 shownName 으로 안 보이는 글자를 빼고, 부르는 쪽이 글로만 넣음. 화면 글은 언어 묶음(settings.*) */
 import { t, LANGS } from './i18n.js';
-import { ownEntry, personOf, shownName, statusesOf, timeLabel } from './model.js';
+import { isoDate, ownEntry, personOf, shownName, sprintSpan, statusesOf, timeLabel } from './model.js';
 import { nameLength, NAME_MAX, unseenIssue } from './roles.js';
 
 /* ── 값 읽기 ─────────────────────────────────────────── */
 
 /* 설정 쪽이 쓰는 설정 칸(GET /api/config 의 답과 같은 이름) */
-const FIELDS = ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content'];
+const FIELDS = ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content', 'sprints'];
 
 /**
  * 설정 쪽이 그릴 설정: GET /api/config 의 답, 없으면(옛 서버) 보드 답의 설정 칸(숫자 셋은 모름).
@@ -279,6 +280,177 @@ export const levelIssues = names => names.map((name, i) => nameIssue(name, names
 /** 단계 몸통: 번호 · 차례 · 수는 그대로, 이름만(앞뒤 빈칸을 뺌) */
 export const levelsBody = (levels, names) => ({ levels: levels.map((level, i) => ({ id: level.id, name: String(names[i] ?? '').trim() })) });
 
+/* ── 스프린트 판 ──────────────────────────────────────── */
+
+/* 스프린트 날짜: 서버(src/core/forms.js 의 isDay)와 같은 셈. YYYY-MM-DD 이고 달력에 있는 날, 1970~2200년 */
+const isSprintDay = value => typeof value === 'string' && value.length === 10 && Boolean(isoDate(value)) && value >= '1970-01-01' && value <= '2200-12-31';
+const datedRow = row => isSprintDay(row.start) && isSprintDay(row.due) && row.start <= row.due;
+/* 'YYYY-MM-DD' 의 n 날 뒤(UTC 자정으로 읽어 서머타임에도 그 날), 두 날 사이의 날 수 */
+const dayAfter = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
+const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+/**
+ * 판을 연 때의 스프린트(번호 · 이름 · 시작 · 끝만, 서버의 차례): 그사이 바뀜을 견주고 쓰기에 base 로 실음.
+ * @param {*} sprints GET /api/config 의 sprints. 배열이 아니면 빈 목록
+ * @returns {{id: *, name: *, start: *, due: *}[]}
+ */
+export const plainSprints = sprints => (Array.isArray(sprints) ? sprints : []).map(sprint => ({ id: sprint?.id, name: sprint?.name, start: sprint?.start, due: sprint?.due }));
+
+/**
+ * 판의 줄: 스프린트마다 하나. key 는 판 안의 이름(있던 것은 번호, 새 것은 번호가 될 수 없는 '+n'), removed 는 뺄 스프린트,
+ * typed 는 이름 칸에 적은 적이 있나(갓 더한 줄의 빈 이름은 글 없이 [저장]만 막음).
+ * @param {object[]} sprints plainSprints 의 답
+ * @returns {{key: string, id: string|null, name: string, start: string, due: string, removed: boolean, typed: boolean}[]}
+ */
+export const sprintDraftOf = sprints => sprints.map(({ id, name, start, due }) => ({
+  key: id, id, name: typeof name === 'string' ? name : '', start: typeof start === 'string' ? start : '', due: typeof due === 'string' ? due : '', removed: false, typed: false,
+}));
+
+/**
+ * 스프린트 더하기: 맨 아래에 새 줄(이름 빈 칸). 기간은 가장 늦게 끝나는 스프린트의 다음 날부터(오늘이 더 늦으면 오늘부터) 그 스프린트와 같은 길이,
+ * 날짜가 맞는 스프린트가 없으면 오늘부터 7일. 그래서 처음 기간은 남는 스프린트와 겹치지 않음.
+ * @param {object[]} rows 판의 줄
+ * @param {string} today 오늘 'YYYY-MM-DD'(localDate)
+ * @returns {object[]}
+ */
+export function addSprint(rows, today) {
+  const n = Math.max(0, ...rows.filter(isNew).map(row => Number(row.key.slice(1)))) + 1;
+  const last = keptRows(rows).filter(datedRow).toSorted((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0)).at(-1);
+  const next = last && dayAfter(last.due, 1);
+  const start = next && next > today ? next : today;
+  return [...rows, { key: `+${n}`, id: null, name: '', start, due: dayAfter(start, last ? daysBetween(last.start, last.due) : 6), removed: false, typed: false }];
+}
+
+/** 빼기: 새 줄은 줄째 사라지고, 있던 스프린트는 뺄 스프린트 */
+export const removeSprint = (rows, key) => rows.flatMap(row => (row.key !== key ? [row] : isNew(row) ? [] : [{ ...row, removed: true }]));
+/** 되살리기: 뺄 스프린트를 남는 스프린트로 */
+export const restoreSprint = (rows, key) => rows.map(row => (row.key === key ? { ...row, removed: false } : row));
+/** 줄 하나 고치기: name · start · due · typed */
+export const setSprint = (rows, key, patch) => rows.map(row => (row.key === key ? { ...row, ...patch } : row));
+
+/* 줄의 까닭 → 글의 열쇠(겹침은 상대를 끼워 따로, 갓 더한 줄의 빈 이름 blank 는 글 없음). 이름의 까닭은 이름 칸을, 그 밖은 날짜 칸을 짚음 */
+const SPRINT_TEXT = { empty: 'settings.sprints.nameEmpty', unsafe: 'settings.problem.aboutUnsafe', long: 'settings.problem.tooLong', date: 'settings.sprints.dateMissing', order: 'settings.sprints.order' };
+const NAME_KINDS = ['blank', 'empty', 'unsafe', 'long'];
+/** 까닭이 짚는 칸: 'name' 이나 'dates' */
+export const sprintField = problem => (NAME_KINDS.includes(problem?.kind) ? 'name' : 'dates');
+
+/**
+ * 남는 줄마다 첫 까닭(서버 src/core/sprints.js 의 sprintProblem 과 같은 규칙): 이름(앞뒤 빈칸을 뺀 1~12자 한 줄, 안 보이는 글자 없이) → 날짜(그 꼴) →
+ * 차례(시작 ≤ 끝) → 겹침(끝 날도 기간에 듦, 맞닿은 날도 겹침). 갓 더해 아직 안 적은 줄의 빈 이름은 blank(글 없이 [저장]만 막음, 날짜 · 겹침의 까닭이 있으면 그것).
+ * 뺄 스프린트는 견주지 않음(그 기간에 새 스프린트를 넣는 것은 됨). 겹침의 상대는 날짜가 맞는 줄을 한 번만 거른 목록에서 찾음(줄이 많아도 날짜를 다시 읽지 않게).
+ * @param {object[]} rows 판의 줄
+ * @returns {Map<string, {kind: string, other?: string}|null>} 남는 줄의 key → 까닭(겹침은 상대 줄의 key), 없으면 null
+ */
+export function sprintIssues(rows) {
+  const kept = keptRows(rows);
+  const dated = kept.filter(datedRow);
+  return new Map(kept.map(row => {
+    const name = nameIssue(row.name);
+    const quiet = name === 'empty' && isNew(row) && !row.typed;
+    const dates = !isSprintDay(row.start) || !isSprintDay(row.due) ? 'date' : row.start > row.due ? 'order' : null;
+    const other = dates ? null : dated.find(item => item !== row && item.start <= row.due && row.start <= item.due);
+    const kind = (!quiet && name) || dates || (other && 'overlap') || (quiet ? 'blank' : null);
+    return [row.key, kind && { kind, ...(kind === 'overlap' && { other: other.key }) }];
+  }));
+}
+
+/**
+ * 줄 아래 한 줄의 글. 겹침은 상대 스프린트의 이름과 기간("기간이 2주차(12-04 ~ 12-10)와 겹쳐요"), 상대의 이름이 비었으면 기간만.
+ * @param {object} row 그 줄
+ * @param {{kind: string, other?: string}|null} problem sprintIssues 의 값
+ * @param {object[]} rows 판의 줄(겹친 상대를 찾음)
+ * @returns {string} 까닭이 없거나 blank 면 ''
+ */
+export function sprintIssueText(row, problem, rows) {
+  if (problem?.kind === 'overlap') {
+    const other = rows.find(item => item.key === problem.other);
+    if (!other) return '';
+    const name = shownName(other.name.trim());
+    return name ? t('settings.sprints.overlap', { name, span: sprintSpan(other) }) : t('settings.sprints.overlapUnnamed', { span: sprintSpan(other) });
+  }
+  const key = ownEntry(SPRINT_TEXT, problem?.kind);
+  return key ? t(key, { max: NAME_MAX, n: nameLength(row.name) }) : '';
+}
+
+/**
+ * 스프린트 몸통: 남는 줄(판의 차례, 새 스프린트는 번호 없이, 이름은 앞뒤 빈칸을 뺌). 서버가 시작 차례로 놓고 새 번호를 매김.
+ * @param {object[]} rows 판의 줄
+ * @returns {{sprints: {id?: string, name: string, start: string, due: string}[]}}
+ */
+export const sprintsBody = rows => ({ sprints: keptRows(rows).map(row => ({ ...(isNew(row) ? {} : { id: row.id }), name: row.name.trim(), start: row.start, due: row.due })) });
+
+/**
+ * [저장]을 누를 수 있나: 남는 줄에 까닭이 없고, 판을 연 때와 다름(이름은 앞뒤 빈칸을 빼고 견줌).
+ * @param {object[]} rows 판의 줄
+ * @param {object[]} base 판을 연 때의 스프린트(plainSprints)
+ * @returns {boolean}
+ */
+export function sprintsReady(rows, base) {
+  if ([...sprintIssues(rows).values()].some(Boolean)) return false;
+  const opened = base.map(({ id, name, start, due }) => ({ id, name: typeof name === 'string' ? name.trim() : name, start, due }));
+  return JSON.stringify(sprintsBody(rows).sprints) !== JSON.stringify(opened);
+}
+
+/* 판을 연 때의 스프린트 이름(뺄 스프린트의 확인 창): 그리는 이름, 없으면 번호 */
+const sprintNameOf = (base, id) => { const sprint = base.find(item => item.id === id); return typeof sprint?.name === 'string' ? shownName(sprint.name) : String(id ?? ''); };
+
+/**
+ * 빼기 확인 창(미리 묻기의 답에 스프린트 없는 일로 돌아갈 카드가 있을 때만): 뺄 스프린트마다 한 줄(보이는 카드 수와 번호, 보관한 카드만이면 그 수,
+ * 카드가 없으면 빼기만), 보이는 카드와 함께 돌아가는 보관한 카드, 끝에 보조 글자 한 줄.
+ * @param {{cleared?: {id: string, from: string, archived?: boolean}[]}} answer 미리 묻기의 답
+ * @param {object[]} rows 판의 줄
+ * @param {object[]} base 판을 연 때의 스프린트(뺄 스프린트의 이름)
+ * @returns {{lines: string[], note: string}|null} 돌아갈 카드가 없으면 null(창 없이 씀)
+ */
+export function sprintsConfirm(answer, rows, base) {
+  const cleared = Array.isArray(answer?.cleared) ? answer.cleared : [];
+  if (!cleared.length) return null;
+  const lines = [];
+  for (const row of rows.filter(r => r.removed)) {
+    const name = sprintNameOf(base, row.id);
+    const mine = cleared.filter(item => item?.from === row.id);
+    const shown = mine.filter(item => !item.archived).map(item => item.id);
+    const archived = mine.length - shown.length;
+    lines.push(shown.length ? t('settings.sprints.confirmCards', { name, n: shown.length, ids: idsText(shown) })
+      : archived ? t('settings.sprints.confirmArchivedOnly', { name, n: archived }) : t('settings.confirm.removeOnly', { name }));
+    if (shown.length && archived) lines.push(t('settings.sprints.confirmArchived', { n: archived }));
+  }
+  return { lines, note: t('settings.sprints.confirmNote') };
+}
+
+/**
+ * 스프린트를 바꾼 끝난 한 줄: 스프린트 없는 일로 돌아간 카드가 있으면 그 수(보관한 것도).
+ * @param {{cleared?: object[]}} answer 쓴 답
+ * @returns {string}
+ */
+export function sprintsDone(answer) {
+  const n = Array.isArray(answer?.cleared) ? answer.cleared.length : 0;
+  return [t('settings.sprints.done'), n ? t('settings.sprints.doneCleared', { n }) : ''].filter(Boolean).join(' ');
+}
+
+/* 줄 하나를 짚는 서버의 거절(details.index 는 보낸 목록 = 남는 줄의 몇째, 겹침은 details.other 도) */
+const ROW_REASONS = ['sprint_name', 'sprint_dates', 'sprint_overlap'];
+
+/**
+ * 서버가 줄 하나를 짚어 거절한 것을 그 줄 아래 한 줄로: 겹침은 상대 줄을 끼운 글, 그 밖은 화면의 검사가 같은 줄 · 같은 칸에서 본 까닭의 글
+ * (갓 더한 줄의 빈 이름도 '이름을 적어 주세요'), 그것도 없으면 서버의 글.
+ * @param {{details?: {field?: string, reason?: string, index?: number, other?: number}, message?: string}} error api.js 가 던진 오류
+ * @param {object[]} rows 보낸 판의 줄
+ * @returns {{key: string, field: 'name'|'dates', text: string}|null} 줄을 짚지 않은 거절이면 null(판 아래 한 줄로)
+ */
+export function sprintRefusal(error, rows) {
+  const { field, reason, index, other } = error?.details ?? {};
+  const kept = keptRows(rows);
+  const row = field === 'sprints' && ROW_REASONS.includes(reason) && Number.isInteger(index) ? kept[index] : null;
+  if (!row) return null;
+  const at = reason === 'sprint_name' ? 'name' : 'dates';
+  const mate = reason === 'sprint_overlap' && Number.isInteger(other) ? kept[other] : null;
+  const found = sprintIssues(rows).get(row.key);
+  const mine = found?.kind === 'blank' ? { kind: 'empty' } : found;
+  const text = mate ? sprintIssueText(row, { kind: 'overlap', other: mate.key }, rows) : mine && sprintField(mine) === at ? sprintIssueText(row, mine, rows) : '';
+  return { key: row.key, field: at, text: text || error.message || '' };
+}
+
 /* ── 확인 창과 끝난 한 줄 ─────────────────────────────── */
 
 /**
@@ -456,7 +628,7 @@ export function langDone(answer) {
 
 /* 설정 묶음(보드 설정 쪽의 자리) → 그 묶음에 드는 바꿈의 열쇠(설정 바꿈 기록 config.changed 의 data, 바꾼 답의 changed 의 열쇠) */
 export const CHANGE_GROUPS = {
-  lang: ['lang'], statuses: ['statuses'], levels: ['levels'], approveDone: ['approveDone'], asks: ASKS, numbers: Object.keys(NUMBERS),
+  lang: ['lang'], statuses: ['statuses'], levels: ['levels'], approveDone: ['approveDone'], asks: ASKS, numbers: Object.keys(NUMBERS), sprints: ['sprints'],
 };
 
 /**
@@ -524,9 +696,11 @@ const REASON = {
   statuses_invalid: 'settings.reason.columnsChanged',
   moves_invalid: 'settings.reason.columnsChanged',
   levels_invalid: 'settings.reason.levelsChanged',
+  sprints_invalid: 'settings.reason.sprintsChanged',
   // 판을 연 때 읽은 값(base)과 서버의 지금 값이 다름(409 conflict)
   columns_changed: 'settings.reason.columnsChanged',
   levels_changed: 'settings.reason.levelsChanged',
+  sprints_changed: 'settings.reason.sprintsChanged',
 };
 
 /**

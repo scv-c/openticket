@@ -2,7 +2,8 @@
    서버의 보드(GET /api/board)를 그리고, 사람이 카드를 누르고 · 옮기고 · 댓글을 달면 서버에 보냄.
    서버가 밀어 주는 실시간 줄(SSE)이 오면 보드를 다시 읽어 AI 가 한 일을 새로 고침 없이 보임(설정의 칸이 바뀌면 칸을 다시 세움).
    카드를 두 번 누르면 티켓 상세로 감. 놓을 카드가 없으면 칸 띠 위에 빈 보드 글.
-   첫 시작 전 칸의 카드 목록 끝에 새 카드 만들기 줄(add-card.js). 서버와 끊겼거나 읽기만 되는 보드면 없음.
+   거르는 줄 맨 앞의 스프린트 고르기(sprint-pick.js, 스프린트가 있는 보드만)로 고른 스프린트의 카드만 보임(주소 ?sprint=).
+   첫 시작 전 칸의 카드 목록 끝에 새 카드 만들기 줄(add-card.js, 새 카드는 고른 스프린트로). 서버와 끊겼거나 읽기만 되는 보드면 없음.
    처음 열면 화면 안내(tour.js)를 이 브라우저에서 한 번 띄우고, 도움말 단추나 다른 화면의 도움말(#tour)로 다시 띄움 */
 import * as api from './api.js';
 import { enableDrag, isDragging } from './drag.js';
@@ -11,8 +12,10 @@ import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThr
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { startTour, shouldAutoStart } from './tour.js';
 import { mountAddCard } from './add-card.js';
+import { mountSprintPick } from './sprint-pick.js';
 import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml, safely, mountChipRow } from './ui.js';
-import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderText, tourSteps, shownName, addColumnOf, addColumnText, showOf, showUrl } from './model.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderText, tourSteps, shownName, addColumnOf, addColumnText, showOf, showUrl,
+  sprintsOf, sprintPick, sprintUrl, inSprint, newCardSprint } from './model.js';
 import { bootLang, setBoardLang, applyText, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -35,17 +38,23 @@ const state = {
   readOnly: false,     // 읽기만 되는 보드(보드 폴더가 이 서버보다 새 판: 쓰기가 spec_too_new 로 거절됨)
 };
 
-/* 보드 데이터 읽기 도우미. 마감 지남은 끝남 종류가 아닌 카드의 마감이 오늘보다 앞(카드의 빨간 'n일 지남'과 같은 셈) */
+/* 보드 데이터 읽기 도우미. 마감 지남은 끝남 종류가 아닌 카드의 마감이 오늘보다 앞(카드의 빨간 'n일 지남'과 같은 셈).
+   스프린트는 주소의 ?sprint= 로 고른 것(처음 값은 오늘이 든 스프린트, 없으면 전체. 스프린트가 없는 보드는 늘 전체) */
 const ticketById = id => state.data?.tickets.find(ticket => ticket.id === id);
 const cards = () => boardCards(state.data?.tickets ?? []);
+const sprints = () => sprintsOf(state.data);
+const sprintNow = () => sprintPick(location.search, sprints(), localDate());
+const sprintCards = () => { const pick = sprintNow(); const list = sprints(); return cards().filter(card => inSprint(card, pick, list)); };
 const isLate = card => kindOf(state.data, card.status) !== 'done' && Boolean(dueLabel(card.due, localDate())?.late);
-const visibleCards = () => cards().filter(card => (state.show !== 'late' || isLate(card)) && (!state.group || parentIdOf(card) === state.group));
+const visibleCards = () => sprintCards().filter(card => (state.show !== 'late' || isLate(card)) && (!state.group || parentIdOf(card) === state.group));
 const person = id => personOf(id, state.data?.people);
 const isAi = id => Boolean(id) && person(id).kind === 'ai';
 const unreadOf = card => (threadId() === card.id ? 0 : card.unread || 0);
 
-/* 새 카드 만들기 자리(add-card.js): 상위 일로 거르는 중이면 새 카드도 그 아래로, 만든 뒤 보드를 다시 읽음 */
-const adder = mountAddCard({ board: () => state.data, parent: () => state.group, created: () => scheduleReload() });
+/* 새 카드 만들기 자리(add-card.js): 상위 일로 거르는 중이면 새 카드도 그 아래로, 스프린트를 골랐으면 그 스프린트로(model.js 의 newCardSprint), 만든 뒤 보드를 다시 읽음 */
+const adder = mountAddCard({ board: () => state.data, parent: () => state.group, sprint: () => newCardSprint(sprintNow()), created: () => scheduleReload() });
+/* 스프린트 고르기(sprint-pick.js): 거르는 줄 맨 앞의 단추와 고르는 창 */
+const picker = mountSprintPick($('#groups-bar'), { board: () => state.data, pick: sprintNow, onPick: setSprint });
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
@@ -181,10 +190,10 @@ function renderPins() {
   for (const card of cards()) paintPin(cardNodes.get(card.id), card, { person, unread: unreadOf(card), addable: true });
 }
 
-/* 상위 일로 거르는 줄: 전체 + 마감 지남(1건 이상일 때만) + 상위 일마다 하나. 숫자는 그 카드 수, 마감 지남의 수는 알림 빨강.
-   하나만 고름. 마감 지난 카드가 없어지면 전체로(주소도) */
+/* 상위 일로 거르는 줄: 스프린트 고르기(스프린트가 있는 보드만) + 전체 + 마감 지남(1건 이상일 때만) + 상위 일마다 하나.
+   칩과 숫자는 고른 스프린트의 카드로 셈, 마감 지남의 수는 알림 빨강. 하나만 고름. 마감 지난 카드가 없어지면 전체로(주소도) */
 function renderGroups() {
-  const all = cards();
+  const all = sprintCards();
   const counts = new Map();
   for (const card of all) counts.set(parentIdOf(card), (counts.get(parentIdOf(card)) ?? 0) + 1);
   const parents = state.data.tickets.filter(ticket => counts.has(ticket.id));
@@ -197,8 +206,9 @@ function renderGroups() {
   const lateChip = late
     ? `<button class="group${lateOn ? ' is-on' : ''}" type="button" data-show="late" aria-pressed="${lateOn}" aria-label="${escapeHtml(t('board.groups.lateAria', { n: late }))}">${escapeHtml(t('board.groups.late'))}<b class="is-late">${late}</b></button>`
     : '';
-  paintGroups(chip(null, t('board.groups.all'), all.length) + lateChip
+  paintGroups(picker.html() + chip(null, t('board.groups.all'), all.length) + lateChip
     + parents.map(parent => chip(parent.id, parent.title, counts.get(parent.id))).join(''));
+  picker.render();
 }
 
 /* ── 서버 읽기 ────────────────────────────────────────── */
@@ -233,15 +243,9 @@ async function reloadBoard() {
   }
 }
 
-/* 읽기만 되는 보드인지: 설정의 판(GET /api/config 의 spec)이 이 서버의 판(보드 답의 spec)보다 크면 쓰기가 spec_too_new 로 거절됨.
-   처음 읽은 뒤와 실시간 줄이 다시 이어질 때만 물음. 설정 쪽이 없는 옛 서버 · 못 읽으면 쓸 수 있는 것으로 둠 */
+/* 읽기만 되는 보드인지(api.js 의 isReadOnly): 처음 읽은 뒤와 실시간 줄이 다시 이어질 때만 물음 */
 async function probeReadOnly() {
-  try {
-    const config = await api.getConfig();
-    state.readOnly = Number(config?.spec) > Number(state.data?.spec);
-  } catch {
-    state.readOnly = false;
-  }
+  state.readOnly = await api.isReadOnly(state.data);
   render();
 }
 
@@ -419,13 +423,25 @@ function setShow(show) {
   history.replaceState(null, '', showUrl(location.href, show));
 }
 
-/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 칸 차례로), 핀에 빨간 고리. 거르개에 가린 카드면 전체로 */
+/* 스프린트를 고름(고르는 창): 주소에 남기고(새로 고쳐도 그대로, 다른 보기로도 따라감) 다시 그림 */
+function setSprint(pick) {
+  history.replaceState(null, '', sprintUrl(location.href, pick));
+  closeThread();
+  render();
+}
+
+/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 칸 차례로), 핀에 빨간 고리. 거르개에 가린 카드면 전체로(고른 스프린트 밖이면 스프린트도) */
 function nextUnread() {
   const ids = columnsOf().flatMap(col => col.cards)
     .filter(card => card.unread > 0).map(card => card.id);
   if (!ids.length) return;
   const next = ids[(ids.indexOf(state.data.pointer?.me?.ticket) + 1) % ids.length];
-  if (!visibleCards().some(card => card.id === next)) { state.group = null; setShow('all'); render(); }
+  if (!visibleCards().some(card => card.id === next)) {
+    state.group = null;
+    setShow('all');
+    if (!inSprint(ticketById(next), sprintNow(), sprints())) history.replaceState(null, '', sprintUrl(location.href, 'all'));
+    render();
+  }
   select(next);
   revealCard(next, true);
 }

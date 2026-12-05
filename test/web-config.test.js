@@ -362,7 +362,7 @@ test('누가 · 언제 바꿈: 묶음마다 마지막 설정 바꿈(lastChange �
     lang: ['plan', 1], statuses: ['me', 3], asks: ['server', 4], numbers: ['server', 4], approveDone: [null, 6],
   });
   assert.deepEqual(foldChanges(foldChanges({}, events.slice(0, 3)), events.slice(3)), folded);
-  assert.deepEqual(Object.keys(CHANGE_GROUPS), ['lang', 'statuses', 'levels', 'approveDone', 'asks', 'numbers']);
+  assert.deepEqual(Object.keys(CHANGE_GROUPS), ['lang', 'statuses', 'levels', 'approveDone', 'asks', 'numbers', 'sprints']);
   // 설정 답의 lastChange 가 있으면 그것: 묶음 이름의 칸, 없으면 그 묶음의 열쇠 칸 가운데 차례 번호가 큰 것. 기록은 안 봄
   const lastChange = { lang: { by: 'web', at: '2026-12-03T11:00:00+09:00', seq: 9 }, everyEdits: { by: 'me', at: 'x', seq: 7 }, maxBytes: { by: 'plan', at: 'y', seq: 8 } };
   const fromServer = lastChanges({ lastChange }, folded);
