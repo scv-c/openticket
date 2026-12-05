@@ -36,10 +36,17 @@ function bigBoard(size, eventCount) {
   return { config: DEFAULT_CONFIG, tickets, comments, events: lines.map((line) => JSON.parse(line)), read: {}, listeners: [], pointer: {} };
 }
 
+// 이 프로세스가 쓴 CPU 시간(ms)으로 셈: 다른 시험 파일이 함께 돌아 기계가 바빠도 기다린 시간은 안 듦. 세 번 가운데 가장 짧은 것
 const timed = (fn) => {
-  const start = performance.now();
-  const result = fn();
-  return [performance.now() - start, result];
+  let best = Infinity;
+  let result;
+  for (let i = 0; i < 3; i++) {
+    const start = process.cpuUsage();
+    result = fn();
+    const { user, system } = process.cpuUsage(start);
+    best = Math.min(best, (user + system) / 1000);
+  }
+  return [best, result];
 };
 
 // 큰 보드에서 보드 셈 · 요청 셈이 한도 안에 끝나는지 봄: 티켓 수의 제곱이나 티켓 수 × 기록 줄 수로 늘지 않게.

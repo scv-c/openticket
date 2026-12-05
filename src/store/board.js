@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { dirname, join, relative as relativePath, sep } from 'node:path';
+import { basename, dirname, join, relative as relativePath, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
 import { isStamp, isTicketId } from '../core/forms.js';
@@ -62,6 +62,7 @@ export const isPort = (port) => Number.isInteger(port) && port >= 0 && port <= 6
 /**
  * 보드 폴더 안의 진짜 자리인지 봄: 끝이 심볼릭 링크가 아니고, 링크를 다 풀어도 있는 가장 가까운 위 폴더가 보드 폴더 안.
  * 남이 건넨 보드 폴더에 든 링크를 따라 폴더 밖을 읽거나 쓰지 않으려고, 보드의 파일을 읽고 쓰고 지우기 전에 늘 이것을 거침.
+ * 가는 길에 있는데 풀리지 않는 자리(끊긴 링크)가 있으면 그 위로 올라가 보지 않고 밖으로 봄(쓰다가 날것의 오류로 멈추지 않게)
  * @param {string} dir 보드 폴더(이것 자체는 링크여도 됨)
  * @param {string} path 볼 파일(보드 폴더 아래 경로). 아직 없어도 됨
  * @returns {Promise<string>} path 그대로. 링크거나 보드 폴더 밖으로 풀리면 broken_file 을 던짐
@@ -70,7 +71,7 @@ export async function insideBoard(dir, path) {
   const root = await realpath(dir);
   let near = dirname(path);
   let real = await realpath(near).catch(() => null);
-  while (!real && dirname(near) !== near) real = await realpath((near = dirname(near))).catch(() => null);
+  while (!real && dirname(near) !== near && !(await lstat(near).catch(() => null))) real = await realpath((near = dirname(near))).catch(() => null);
   const leaf = await lstat(path).catch(() => null);
   if (real && (real === root || real.startsWith(root + sep)) && !leaf?.isSymbolicLink()) return path;
   const shown = relativePath(dir, path).split(sep).join('/');
@@ -90,9 +91,16 @@ async function readJson(dir, path, fallback) {
   }
 }
 
+// 보드 폴더가 링크면 그 끝이 그 부모 폴더(프로젝트) 안이어야 함: 남이 건넨 프로젝트의 링크로 이 컴퓨터의 다른 보드를 읽거나 쓰지 않게
+// (init 이 새로 만들 때의 검사와 같은 잣대). 밖으로 풀리면 broken_file. 설정 파일이 보이는 보드에만 부름(풀리지 않는 링크는 그 전에 걸러짐)
+function checkBoardLink(board) {
+  if (lstatSync(board).isSymbolicLink() && !realpathSync(board).startsWith(realpathSync(dirname(board)) + sep)) {
+    throw new OtError('broken_file', t('err.board.outside', { path: board }), { path: basename(board) });
+  }
+}
+
 /**
- * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음. 찾은 보드 폴더가 링크면 그 끝이 그 프로젝트 폴더 안이어야 함
- * (남이 건넨 프로젝트의 링크로 이 컴퓨터의 다른 보드를 읽거나 쓰지 않게. init 이 새로 만들 때의 검사와 같은 잣대). --board 로 준 보드는 보지 않음
+ * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음. 찾은 보드 폴더가 링크면 그 끝이 그 프로젝트 폴더 안이어야 함(checkBoardLink)
  * @param {string} from 찾기 시작할 폴더(절대 경로)
  * @returns {string|null} 보드 폴더의 경로, 끝까지 없으면 null. 프로젝트 밖으로 풀리는 링크면 broken_file 을 던짐
  */
@@ -100,13 +108,22 @@ export function findBoard(from) {
   for (let dir = from; ; dir = dirname(dir)) {
     const board = join(dir, 'openticket');
     if (existsSync(join(board, 'config.json'))) {
-      if (lstatSync(board).isSymbolicLink() && !realpathSync(board).startsWith(realpathSync(dir) + sep)) {
-        throw new OtError('broken_file', t('err.board.outside', { path: board }), { path: 'openticket' });
-      }
+      checkBoardLink(board);
       return board;
     }
     if (dirname(dir) === dir) return null;
   }
+}
+
+/**
+ * --board 로 준 보드 폴더(절대 경로로): 위로 찾은 보드와 같은 잣대(checkBoardLink). 그 링크의 보드를 쓰려면 풀린 자리를 직접 줌
+ * @param {string} path 명령의 --board 값
+ * @returns {string} 보드 폴더의 절대 경로. 설정 파일이 안 보이면 그대로(읽을 때 not_found)
+ */
+export function givenBoard(path) {
+  const board = resolve(path);
+  if (existsSync(join(board, 'config.json'))) checkBoardLink(board);
+  return board;
 }
 
 // 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음.
@@ -363,10 +380,19 @@ export async function loadBoard(dir) {
     ...runTables(run, events.at(-1)?.seq ?? 0),
     ...(!origin.owned && { listeners: [], cursors: table(), pointer: table() }),
   };
-  await mkdir(join(dir, 'run'), { recursive: true });
-  // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 없이 읽음. 쓸 때 만듦(commit)
-  const names = await readdir(join(dir, 'tickets')).catch((error) => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
-  for (const name of names) await reloadFile(state, name);
+  // run/ 이 없으면 만듦. 만들 수 없는 자리(끊긴 링크, 폴더가 아닌 것)면 보드를 읽지 않음(broken_file, 밖에는 아무것도 안 만듦)
+  await mkdir(join(dir, 'run'), { recursive: true }).catch(async (error) => {
+    const link = (await lstat(join(dir, 'run')).catch(() => null))?.isSymbolicLink();
+    throw new OtError('broken_file', link ? t('err.file.link', { path: 'run' }) : t('err.file.unreadable', { path: 'run', why: error.code ?? error.message }), { path: 'run' });
+  });
+  // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 없이 읽음. 쓸 때 만듦(commit). 풀리지 않는 링크(끊긴 링크)면 보드를 읽지 않음
+  const names = await readdir(join(dir, 'tickets')).catch(async (error) => {
+    if (error.code !== 'ENOENT') throw error;
+    if (await lstat(join(dir, 'tickets')).catch(() => null)) throw new OtError('broken_file', t('err.file.link', { path: 'tickets' }), { path: 'tickets' });
+    return [];
+  });
+  // 이름 차례로 읽음(티켓을 훑는 차례가 폴더를 읽는 차례에 기대지 않게: 기계가 달라도 같음)
+  for (const name of names.sort()) await reloadFile(state, name);
   return state;
 }
 

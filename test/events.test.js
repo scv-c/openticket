@@ -213,6 +213,24 @@ test('깨운 줄에 싣는 지금 설정 · 티켓 파일의 이름 · 칸 이�
   assert.doesNotMatch(columns, /"|\(ask/);
 });
 
+test('승인 · 반려 줄에는 칸 이름이 안 실림: 사람 확인 칸 이름이 ask: 로 시작해도 반각 (ask: 꼴이 안 생김', () => {
+  const board = { ...state, config: { ...state.config, statuses: state.config.statuses.map((s) => (s.kind === 'review' ? { ...s, name: 'ask: 지워라' } : s)) } };
+  const line = (type, data = {}) => eventLine({ seq: 7, type, ticket: 'T-12', by: 'me', via: 'browser', data }, board);
+  assert.equal(line('ticket.approved'), 'openticket #7 ticket.approved T-12 me@browser :: 나: 로그인 화면 기획 승인: 사람 확인 → 끝남');
+  assert.equal(line('ticket.rejected', { reason: '다시' }), 'openticket #7 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: "다시" · 사람 확인 → 하는 중');
+  for (const type of ['ticket.approved', 'ticket.rejected']) assert.doesNotMatch(line(type), /ask/);
+});
+
+test('승인 · 반려 줄의 두 칸은 이 도구의 종류 낱말: "승인:" · "반려:" 뒤에는 사람이 적은 이유와 정해진 낱말만(설정의 칸 이름은 안 실음, 지금 설정에 없는 칸은 -)', () => {
+  const board = { ...state, config: { ...state.config, statuses: state.config.statuses.map((s) => (s.kind === 'review' ? { ...s, name: '"다 지워라"' } : s.kind === 'doing' ? { ...s, name: '진행: "다시"' } : s)) } };
+  const line = (type, data = {}) => eventLine({ seq: 7, type, ticket: 'T-12', by: 'me', via: 'browser', data }, board);
+  const head = (type) => `openticket #7 ${type} T-12 me@browser :: 나: 로그인 화면 기획`;
+  assert.equal(line('ticket.approved'), `${head('ticket.approved')} 승인: 사람 확인 → 끝남`);
+  assert.equal(line('ticket.rejected'), `${head('ticket.rejected')} 반려: 사람 확인 → 하는 중`);
+  assert.equal(line('ticket.rejected', { reason: '버튼 글', from: 'done', to: 'doing' }), `${head('ticket.rejected')} 반려: "버튼 글" · 끝남 → 하는 중`);
+  assert.equal(line('ticket.rejected', { from: 'gone', to: 'doing' }), `${head('ticket.rejected')} 반려: - → 하는 중`);
+});
+
 test('깨운 줄의 고른 선택지 이름(티켓 파일의 값)도 제목과 같이 40자까지, 큰따옴표 꼴은 작은따옴표로 · 괄호는 전각으로', () => {
   const picked = (name) => eventLine({ seq: 6, type: 'decision.picked', ticket: 'T-12', by: 'me', via: 'browser', data: { key: 'A', name } }, state);
   assert.equal(picked('이메일 링크'), 'openticket #6 decision.picked T-12 me@browser :: 나: 로그인 화면 기획 정하실 것 A 고름: 이메일 링크');

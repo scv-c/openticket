@@ -23,8 +23,10 @@ const cap = (list, size) => (list.length > size ? [...list.slice(0, size), t('su
 
 // git 은 읽기 전용으로만(ls-files, log, branch, tag, status). 잠금 파일도 안 만들게 --no-optional-locks,
 // 한글 파일 이름이 따옴표 · 숫자로 바뀌지 않게 core.quotePath=false. 받은 프로젝트의 설정에 적힌 명령이 돌지 않게 fsmonitor · 훅 자리 · 서명 확인을 끄고
-// 빠진 객체를 받아 오지 않게(GIT_NO_LAZY_FETCH). 30초 안에 안 끝나면 멈춤. 출력은 limit 바이트까지(넘으면 실패). 저장소가 아니거나 실패하면 null
-const QUIET = ['-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
+// LFS 필터는 빈 명령으로 덮고(받는 목록의 filter.lfs.* 가 무엇을 적었든 안 돎), 빠진 객체를 받아 오지 않게(GIT_NO_LAZY_FETCH).
+// 30초 안에 안 끝나면 멈춤. 출력은 limit 바이트까지(넘으면 실패). 저장소가 아니거나 실패하면 null
+const QUIET = ['-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false',
+  '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.process=', '-c', 'filter.lfs.required=false'];
 export function git(root, args, limit = 256 << 20) {
   try {
     return execFileSync('git', ['--no-optional-locks', ...QUIET, ...args], {
@@ -37,9 +39,16 @@ export function git(root, args, limit = 256 << 20) {
 
 // 저장소의 설정(.git/config 와 그것이 불러오는 파일)의 칸이 모두 받는 목록에 있을 때만 git 을 부름: 저장소를 만들고 받아 올 때 git 이 적는 칸,
 // 가지 · 원격 · 하위 모듈의 주소와 이름, 사용자 이름 · 메일(이 칸들로는 읽기 명령이 다른 명령을 돌리거나 다른 폴더를 보지 않음).
-// 그 밖의 칸(필터, fsmonitor, 훅 자리, 다른 작업 폴더, 받아 오는 명령, 불러오기, 확장 등)이 하나라도 있으면 그 칸 이름들을 돌려주고 git 을 더 부르지 않음.
-// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음). 이름 목록은 1MB 까지: 읽기가 실패하면(넘음, 저장소가 아님 등) null 이고 부르는 쪽도 git 을 더 부르지 않음
-const KNOWN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf)|remote\..+\.(url|pushurl|fetch)|branch\..+\.(remote|merge|rebase|pushremote|description|vscode-merge-base)|submodule\..+\.(url|active)|user\.(name|email)|pull\.(rebase|ff))$/i;
+// 흔한 도구가 적는 칸도 받음: gh 의 remote.*.gh-resolved, husky 의 core.hooksPath, LFS 의 filter.lfs.* · lfs.*(훅 자리와 LFS 필터는 QUIET 가 덮음).
+// 그 밖의 칸(다른 필터, fsmonitor, 다른 작업 폴더, 받아 오는 명령, 불러오기, 확장 등)이 하나라도 있으면 그 칸 이름들을 돌려주고 git 을 더 부르지 않음.
+// 칸 이름만 읽음(설정 읽기는 명령을 돌리지 않음). 이름 목록은 1MB 까지: 읽기가 실패하면(넘음, 저장소가 아님 등) null 이고 부르는 쪽도 git 을 더 부르지 않음.
+// git 은 절 이름과 열쇠를 소문자로 찍고 아랫이름은 적힌 그대로 둠: 목록은 찍힌 꼴 그대로(대소문자를 가려) 견줌
+const KNOWN = new RegExp(`^(${[
+  'core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|hookspath)',
+  'remote\\..+\\.(url|pushurl|fetch|gh-resolved)', 'branch\\..+\\.(remote|merge|rebase|pushremote|description|vscode-merge-base)',
+  'submodule\\..+\\.(url|active)', 'user\\.(name|email)', 'pull\\.(rebase|ff)',
+  'filter\\.lfs\\.(clean|smudge|process|required)', 'lfs\\.(repositoryformatversion|.+\\.(access|locksverify))',
+].join('|')})$`);
 export function unknownConfig(root) {
   const names = git(root, ['config', '--local', '--includes', '--name-only', '--list'], 1 << 20);
   return names === null ? null : [...new Set(names.split('\n').filter((name) => name && !KNOWN.test(name)))];
@@ -53,11 +62,12 @@ function listFiles(root, board, useGit = true) {
     const files = [...new Set(listed.split('\0'))].filter((path) => path && !path.split('/').some((name, i) => skip(name, i === 0)));
     return { repo: true, files, capped: false };
   }
+  // 폴더를 걸 때는 이름 차례로(폴더를 읽는 차례는 기계마다 달라서)
   const files = [];
   const walk = (dir) => {
     let entries = [];
     try {
-      entries = readdirSync(join(root, dir), { withFileTypes: true });
+      entries = readdirSync(join(root, dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     } catch {}
     for (const entry of entries) {
       if (files.length >= LIMIT.files || skip(entry.name, !dir)) continue;
@@ -144,7 +154,7 @@ function readDocs(root, files, touched = new Map()) {
     .map((path) => ({ path, stat: realFile(top, root, path) }))
     .filter((doc) => doc.stat)
     .map(({ path, stat }) => ({ path, modified: touched.get(path) ?? localStamp(stat.mtime) }))
-    .sort((a, b) => readme(b.path) - readme(a.path) || b.modified.localeCompare(a.modified));
+    .sort((a, b) => readme(b.path) - readme(a.path) || b.modified.localeCompare(a.modified, 'en'));
   const docs = found.slice(0, LIMIT.docs)
     .map(({ path, modified }) => ({ path, modified: modified.slice(0, 10), ...outline(readFileSync(join(root, path), 'utf8')) }));
   return { docs, docsTotal: found.length };
@@ -201,7 +211,7 @@ function readGit(root, since, board) {
     first: commits.at(-1)?.date ?? null,
     last: commits[0]?.date ?? null,
     since: since ?? null,
-    weeks: [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week)).map((w) => ({
+    weeks: [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week, 'en')).map((w) => ({
       week: w.week, commits: w.commits,
       areas: [...w.areas.values()].sort((a, b) => b.commits - a.commits).map((a) => ({ ...a, subjects: cap(a.subjects, LIMIT.subjects) })),
     })),

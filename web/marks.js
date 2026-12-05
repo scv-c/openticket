@@ -60,9 +60,17 @@ export function pointTo(board, id) {
  */
 export const pinHtml = (who, count, unread, still = false) =>
   `<span class="who">${escapeHtml(who.short)}</span>${countOf(count)}${unread ? `<span class="mark${still ? ' is-still' : ''}">!</span>` : ''}`;
-export const pinLabel = (count, unread) => (unread
-  ? t('comment.pin.unread', { n: countOf(count), unread: countOf(unread) })
-  : t('comment.pin', { n: countOf(count) }));
+/**
+ * 핀의 이름(aria-label): 댓글 수 · 안 읽은 수. 카드 · 줄의 핀은 앞에 번호를 두고 쉼표로 끊음("T-14, 댓글 1개": 읽어 줄 때 번호와 수가 붙지 않게).
+ * @param {number} count 댓글 수
+ * @param {number} unread 안 읽은 댓글 수
+ * @param {string} [id] 카드 번호(상세 머리의 핀은 없음)
+ * @returns {string}
+ */
+export const pinLabel = (count, unread, id = '') => {
+  const label = unread ? t('comment.pin.unread', { n: countOf(count), unread: countOf(unread) }) : t('comment.pin', { n: countOf(count) });
+  return id ? `${id}${t('word.listSep')}${label}` : label;
+};
 
 /**
  * 댓글 핀: host 오른쪽 위에 걸림. 첫 댓글이 생기면 커지며 나타남.
@@ -88,7 +96,7 @@ export function paintPin(host, card, { person, unread, addable = false }) {
     host.append(pin);
   }
   // 이름(aria-label)은 늘 지금 언어로: 아래 속 그리기는 수 · 안 읽음 · 처음 말 건 사람이 바뀔 때만
-  pin.setAttribute('aria-label', count ? `${card.id} ${pinLabel(count, unread)}` : t('comment.pin.add', { id: card.id }));
+  pin.setAttribute('aria-label', count ? pinLabel(count, unread, card.id) : t('comment.pin.add', { id: card.id }));
   const key = `${count}|${unread}|${card.firstCommentBy ?? ''}`;
   if (pin.dataset.key === key) return;
   pin.dataset.key = key;

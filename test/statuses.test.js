@@ -102,7 +102,7 @@ test('칸 설정 검사: 3~7개, 종류마다 수(시작 전 · 하는 중 1개 
   ]);
 });
 
-test('칸 번호가 다른 보드도 종류로: 새 티켓은 첫 시작 전 칸, 명령의 상태는 칸 번호나 종류 이름, 승인 · 반려 · 되돌리기, 기록 줄은 설정의 이름', () => {
+test('칸 번호가 다른 보드도 종류로: 새 티켓은 첫 시작 전 칸, 명령의 상태는 칸 번호나 종류 이름, 승인 · 반려 · 되돌리기, 기록 줄은 설정의 이름(승인 · 반려는 종류 낱말)', () => {
   assert.equal(createTicket(own, { level: 'task', title: '새 일', parent: 'T-10' }, ctx('me')).ticket.status, 'backlog');
   assert.deepEqual(['done', 'qa', 'doing', 'later'].map((name) => findStatus(own.config, name)), ['shipped', 'qa', 'build', null]);
   const started = moveTicket(own, 'T-13', { status: 'doing' }, ctx('me'));
@@ -112,27 +112,27 @@ test('칸 번호가 다른 보드도 종류로: 새 티켓은 첫 시작 전 칸
   // 사람: 사람 확인 → 끝남은 승인, 사람 확인 → 하는 중은 반려(이유 필수)
   const approved = moveTicket(own, 'T-15', { status: 'done' }, ctx('me'));
   assert.deepEqual([approved.ticket.status, approved.ticket.doneAt, approved.events[0].type], ['shipped', '2026-12-03T11:00:00+09:00', 'ticket.approved']);
-  assert.match(eventLine({ seq: 10, ...approved.events[0] }, own), /:: 나: 서버 로그인 API 승인\(검수 → 배포됨\)$/);
+  assert.match(eventLine({ seq: 10, ...approved.events[0] }, own), /:: 나: 서버 로그인 API 승인: 사람 확인 → 끝남$/);
   assert.equal(code(() => moveTicket(own, 'T-15', { status: 'build' }, ctx('me'))), 'reason_required');
 
   // 되돌리기: 끝남 → 하는 중을 이유와 함께 옮기면 반려와 같은 기록(옮긴 칸도 실음). 이유가 없으면 그냥 옮기기
   const reverted = moveTicket(own, 'T-9', { status: 'doing', reason: '문구 하나 빠짐' }, ctx('me'));
   assert.deepEqual([reverted.ticket.status, reverted.ticket.doneAt, reverted.events[0].type, reverted.events[0].data],
     ['build', null, 'ticket.rejected', { reason: '문구 하나 빠짐', from: 'shipped', to: 'build' }]);
-  assert.match(eventLine({ seq: 11, ...reverted.events[0] }, own), /:: 나: 결제 화면 문구 반려\(배포됨 → 만드는 중\): "문구 하나 빠짐"$/);
+  assert.match(eventLine({ seq: 11, ...reverted.events[0] }, own), /:: 나: 결제 화면 문구 반려: "문구 하나 빠짐" · 끝남 → 하는 중$/);
   assert.equal(moveTicket(own, 'T-9', { status: 'doing' }, ctx('me')).events[0].type, 'ticket.moved');
   assert.equal(code(() => moveTicket(own, 'T-9', { status: 'later' }, ctx('me'))), 'invalid_field');
 });
 
-test('사람 확인에서 첫째가 아닌 하는 중 칸으로 반려해도 기록에 옮겨 간 칸이 남고, 기록 줄도 그 칸 이름', () => {
+test('사람 확인에서 첫째가 아닌 하는 중 칸으로 반려해도 기록에 옮겨 간 칸이 남고, 기록 줄은 그 칸의 종류 낱말', () => {
   const five = { ...state, config: { ...state.config, statuses: FIVE } };
   const rejected = moveTicket(five, 'T-15', { status: 'check', reason: '갱신 시험이 빠짐' }, ctx('me'));
   assert.deepEqual([rejected.ticket.status, rejected.events[0].type, rejected.events[0].data],
     ['check', 'ticket.rejected', { reason: '갱신 시험이 빠짐', from: 'review', to: 'check' }]);
-  assert.match(eventLine({ seq: 12, ...rejected.events[0] }, five), /:: 나: 서버 로그인 API 반려\(확인 필요 → 검수\): "갱신 시험이 빠짐"$/);
-  // 칸이 실리기 전의 옛 기록은 사람 확인 · 하는 중의 첫 칸 이름으로
+  assert.match(eventLine({ seq: 12, ...rejected.events[0] }, five), /:: 나: 서버 로그인 API 반려: "갱신 시험이 빠짐" · 사람 확인 → 하는 중$/);
+  // 칸이 실리기 전의 옛 기록은 사람 확인 → 하는 중
   const old = { seq: 13, type: 'ticket.rejected', ticket: 'T-15', by: 'me', via: 'browser', data: { reason: '옛 반려' } };
-  assert.match(eventLine(old, five), /반려\(확인 필요 → 진행 중\): "옛 반려"$/);
+  assert.match(eventLine(old, five), /반려: "옛 반려" · 사람 확인 → 하는 중$/);
 });
 
 test('들여오기: 초안의 상태는 칸 번호나 종류 이름, 없으면 첫 시작 전 칸, 끝남 종류면 끝난 때를 채움', () => {

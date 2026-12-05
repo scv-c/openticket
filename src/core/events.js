@@ -5,7 +5,7 @@ import { isTicketId } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
 import { idText, lineText, nameText, oneLine, sizeText } from './text.js';
-import { firstOf, statusName } from './statuses.js';
+import { KIND_LABELS, kindOf, statusName } from './statuses.js';
 
 // 고친 칸의 이름(깨운 줄): 화면과 같은 낱말(word.field.*)
 const FIELD_NAMES = {
@@ -278,9 +278,13 @@ function fullLine(event, state) {
   const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? t('word.none') : idText(id)), 12);
   const title = nameText(state.tickets[event.ticket]?.title ?? event.ticket, 40);
   const d = event.data ?? {};
-  // 칸 이름은 지금 설정의 것. 승인 · 반려의 칸은 그 종류의 첫 칸(되돌리기는 기록에 실린 칸)
+  // 칸 이름은 지금 설정의 것. 승인 · 반려의 두 칸은 칸 이름 대신 이 도구의 종류 낱말("승인:" · "반려:" 뒤에 보드의 글이 오지 않게):
+  // 기록에 실린 칸의 종류(지금 설정에 없는 칸은 -), 칸이 실리기 전의 옛 기록은 사람 확인 → 하는 중(반려)
   const column = (id) => nameText(statusName(state.config, id), 12);
-  const first = (kind) => column(firstOf(state.config, kind));
+  const kindWord = (id, kind) => {
+    const found = id === undefined ? kind : kindOf(state.config, id);
+    return Object.hasOwn(KIND_LABELS, found ?? '') ? t(KIND_LABELS[found]) : '-';
+  };
   // 댓글: 말한 사람은 data.by(옮겨 적은 답), 없으면 한 사람. 옮겨 적은 답은 꼬리에 옮겨 적은 참여자.
   // 끝 괄호는 영어 열쇠 ask · note 로 시작(AI 는 이 낱말로 물음과 알림을 가름, 뒤의 글은 읽는 글. 어느 언어의 글이든 이 낱말로 시작: test/i18n.test.js)
   const said = () => {
@@ -311,9 +315,9 @@ function fullLine(event, state) {
     'ticket.moved': () => `${title} ${column(d.from)} → ${column(d.to)}`,
     'ticket.assigned': () => t('event.assigned', { title, from: name(d.from), to: name(d.to) }),
     'ticket.reordered': () => t('event.reordered', { title }),
-    'ticket.approved': () => t('event.approved', { title, from: first('review'), to: first('done') }),
+    'ticket.approved': () => t('event.approved', { title, from: kindWord(undefined, 'review'), to: kindWord(undefined, 'done') }),
     'ticket.rejected': () => t(d.reason ? 'event.rejectedWhy' : 'event.rejected', {
-      title, from: d.from ? column(d.from) : first('review'), to: d.to ? column(d.to) : first('doing'), reason: d.reason,
+      title, from: kindWord(d.from, 'review'), to: kindWord(d.to, 'doing'), reason: d.reason,
     }),
     'config.changed': () => t('event.configChanged', {
       changes: [
@@ -325,12 +329,10 @@ function fullLine(event, state) {
       ].filter(Boolean).join(', '),
     }),
   };
-  // 보드 점검: 문제 수와 앞의 두 건(한 건은 자리와 글을 합쳐 80자까지). 0건은 앞서 알린 문제가 다 풀렸다는 알림
+  // 보드 점검: 문제 수와 읽는 길만(문제의 자리 · 글은 doctor 와 보드 답에서 봄). 0건은 앞서 알린 문제가 다 풀렸다는 알림. 수가 아니면 맨 줄
   const checked = () => {
-    if (!d.count) return t('event.checkedClear');
-    const shown = (d.problems ?? []).slice(0, 2).map((p) => lineText(`${p?.path} ${p?.message}`, 80));
-    const values = { n: d.count, problems: shown.join(' · '), more: d.count - shown.length };
-    return t(d.count > shown.length ? 'event.checkedMore' : 'event.checked', values);
+    if (!Number.isSafeInteger(d.count) || d.count < 0) throw new TypeError('count');
+    return t(d.count ? 'event.checked' : 'event.checkedClear', { n: d.count });
   };
   const text = event.type === 'comment.added' ? said()
     : event.type === 'ticket.approved' && d.auto ? t('event.autoDone', { title })

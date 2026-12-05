@@ -5,20 +5,21 @@
    역할 바꾸기는 서버의 POST /api/people(사람 me 로), 되면 답의 참여자로 바로 그리고 실시간 줄의 설정 바뀜으로 다시 읽음.
    설정 바꾸기는 PATCH /api/config: 고르는 것(언어 · 동그라미 · 켜고 끄기 · 고르는 상자)은 고르면 바로, 적는 것(칸 · 단계 이름)은 펼친 판의 [저장].
    카드가 옮겨 가거나 기다리던 일이 끝나는 바꿈(칸 빼기, 사람이 승인 → 자동, 한도 줄이기)은 서버에 먼저 물어(dryRun) 확인 창.
+   설정 묶음마다 사람이 아닌 참여자(AI 역할)가 마지막으로 바꿨으면 그 옆에 누가 · 언제 바꿨는지 한 줄.
    GET /api/config 가 없는 옛 서버면 새 구역은 보기만. 서버와 이어지지 않으면 바꾸는 것을 다 막고 한 줄.
    미리 검사 · 셈 · 까닭의 글은 roles.js(역할) · config.js(설정), 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
 import { personOf, boardCards, seatOf, seatText, listenLine, placeOf, countOf, ownEntry, shownName } from './model.js';
 import {
-  layerOf, idProblem, nameProblem, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
+  layerOf, idProblem, nameCheck, addProblem, nameLength, revivedRole, sameInitialOf, hostChoices, suggestHost,
   removeProblem, handoverOf, removeWhat, problemText, refusalText, fieldValue, harnessName, harnessProblem, aboutProblem, NAME_MAX,
 } from './roles.js';
 import {
   ASKS, askOn, askBody, NUMBERS, numberBody, numberChoices, settingsOf, mergeAnswer, nameOf, LEVEL_SEP, modeText, kindText,
   draftOf, addColumn, removeColumn, restoreColumn, moveColumn, setColumn, isNew, columnsBody, columnIssues, removeState, addKinds, canAdd, columnsReady,
   levelIssues, levelsBody, columnsConfirm, columnsDone, approveConfirm, approveDoneText, approveHelp, heldNote, sizeConfirm, langDone, configRefusal,
-  localRows, blockedText, confirmWrite,
+  localRows, blockedText, confirmWrite, sendBase, foldChanges, lastChanges, changedByText,
 } from './config.js';
 import { escapeHtml, ICON, showError, setHtml, copyLineHtml, safely } from './ui.js';
 import { bootLang, setBoardLang, t, currentLang, LANGS } from './i18n.js';
@@ -64,6 +65,9 @@ const state = {
   editor: null,    // 펼친 설정 판 'columns' | 'levels'(역할의 판과 함께 쪽 전체에서 하나)
   draft: null,     // 판에 적는 중인 것: 칸 줄들(config.js 의 draftOf) · 단계 이름들
   draftBase: null, // 판을 연 때의 칸 · 단계(그사이 다른 곳이 바꿨는지 견줌)
+  draftRead: null, // 판을 연 때 읽은 값 그대로 {statuses} · {levels}: 판의 쓰기 · 미리 묻기에 base 로 실음
+  changes: {},     // 기록에서 모은 묶음마다의 마지막 설정 바꿈(config.js 의 foldChanges). lastChange 를 주는 서버면 안 씀
+  eventSeq: 0,     // 기록을 여기까지 읽음(다음에는 그 뒤만)
 };
 
 /* 보드 데이터 읽기 도우미 */
@@ -97,7 +101,7 @@ function build() {
     </header>
     <section class="settings-box lang-box" aria-labelledby="lang-title">
       <div><h3 class="box-title" id="lang-title">${escapeHtml(t('settings.lang.title'))}</h3>
-        <div class="box-lead"><p>${escapeHtml(t('settings.lang.lead'))}</p></div></div>
+        <div class="box-lead"><p>${escapeHtml(t('settings.lang.lead'))}</p></div><p class="set-by" data-by="lang"></p></div>
       <select class="field-input set-select" id="lang-select" data-set="lang" aria-label="${escapeHtml(t('settings.lang.label'))}">
         ${Object.entries(LANGS).map(([code, name]) => `<option value="${escapeHtml(code)}">${escapeHtml(name)}</option>`).join('')}</select>
       <p class="box-done" data-done="lang" role="status"></p>
@@ -118,17 +122,17 @@ function build() {
       <h3 class="box-title" id="columns-title">${escapeHtml(t('settings.columns'))}</h3>
       <ul class="set-list">
         <li class="set-row">
-          <div><p class="set-name">${escapeHtml(t('settings.columns.name'))}</p><p class="set-value" data-value="columns"></p></div>
+          <div><p class="set-name">${escapeHtml(t('settings.columns.name'))}</p><p class="set-value" data-value="columns"></p><p class="set-by" data-by="statuses"></p></div>
           <button class="chip" type="button" data-cfg="columns" aria-expanded="false" aria-controls="${id}-columns">${escapeHtml(t('settings.columns.edit'))}</button>
           <div class="set-panel" id="${id}-columns" data-panel="columns" hidden></div>
         </li>
         <li class="set-row">
-          <div><p class="set-name">${escapeHtml(t('settings.levels.name'))}</p><p class="set-value" data-value="levels"></p></div>
+          <div><p class="set-name">${escapeHtml(t('settings.levels.name'))}</p><p class="set-value" data-value="levels"></p><p class="set-by" data-by="levels"></p></div>
           <button class="chip" type="button" data-cfg="levels" aria-expanded="false" aria-controls="${id}-levels">${escapeHtml(t('settings.levels.edit'))}</button>
           <div class="set-panel" id="${id}-levels" data-panel="levels" hidden></div>
         </li>
         <li class="set-row is-stack">
-          <fieldset class="mode-list"><legend class="set-name">${escapeHtml(t('settings.approve'))}</legend>
+          <fieldset class="mode-list"><legend class="set-name">${escapeHtml(t('settings.approve'))}</legend><p class="set-by" data-by="approveDone"></p>
             ${MODES.map(mode => `<label class="aim-option mode-option"><input type="radio" name="${id}-mode" value="${mode}" data-set="approve">`
               + `<span class="mode-name">${escapeHtml(modeText(mode))}</span><span class="mode-help"></span></label>`).join('')}
           </fieldset>
@@ -139,13 +143,13 @@ function build() {
     </section>
     <section class="settings-box" aria-labelledby="ask-title">
       <h3 class="box-title" id="ask-title">${escapeHtml(t('settings.ask.title'))}</h3>
-      <div class="box-lead"><p>${escapeHtml(t('settings.ask.lead'))}</p></div>
+      <div class="box-lead"><p>${escapeHtml(t('settings.ask.lead'))}</p></div><p class="set-by" data-by="asks"></p>
       <div class="set-list">${ASKS.map(kind => `<label class="check-row"><input type="checkbox" value="${kind}" data-set="ask" aria-labelledby="${id}-${kind}" aria-describedby="${id}-${kind}-help">`
         + `<span class="set-name" id="${id}-${kind}">${escapeHtml(t(ASK_TEXT[kind][0]))}</span><span class="set-help" id="${id}-${kind}-help">${escapeHtml(t(ASK_TEXT[kind][1]))}</span></label>`).join('')}</div>
       <p class="box-done" data-done="ask" role="status"></p>
     </section>
     <section class="settings-box" aria-labelledby="wake-title">
-      <h3 class="box-title" id="wake-title">${escapeHtml(t('settings.wake.title'))}</h3>
+      <h3 class="box-title" id="wake-title">${escapeHtml(t('settings.wake.title'))}</h3><p class="set-by" data-by="numbers"></p>
       <ul class="set-list">${Object.keys(NUMBERS).map(field => `<li class="set-row">
         <div><p class="set-name" id="${id}-${field}">${escapeHtml(t(NUMBER_TEXT[field][0]))}</p><p class="set-help" id="${id}-${field}-help">${escapeHtml(t(NUMBER_TEXT[field][1]))}</p></div>
         <select class="field-input set-select" data-set="number" data-number="${field}" aria-labelledby="${id}-${field}" aria-describedby="${id}-${field}-help" hidden></select></li>`).join('')}</ul>
@@ -165,7 +169,7 @@ function build() {
     langSelect: $('#lang-select'), columns: $('[data-value="columns"]'), levels: $('[data-value="levels"]'),
     chips: { columns: $('[data-cfg="columns"]'), levels: $('[data-cfg="levels"]') }, panels: { columns: $('[data-panel="columns"]'), levels: $('[data-panel="levels"]') },
     modes: [...root.querySelectorAll('[data-set="approve"]')], modeNote: $('.mode-note'), asks: [...root.querySelectorAll('[data-set="ask"]')],
-    numbers: [...root.querySelectorAll('[data-set="number"]')], facts: $('.facts'), how: $('[data-local="how"]'),
+    numbers: [...root.querySelectorAll('[data-set="number"]')], facts: $('.facts'), how: $('[data-local="how"]'), by: [...root.querySelectorAll('[data-by]')],
   };
 }
 
@@ -176,7 +180,7 @@ function render() {
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
   el.old.hidden = !state.oldServer;
-  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderEditors, renderAsk, renderWake, renderLocal, () => topbar.render()]) safely(draw);
+  for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderEditors, renderAsk, renderWake, renderChangedBy, renderLocal, () => topbar.render()]) safely(draw);
   el.more.hidden = layer === 1;
 }
 
@@ -323,12 +327,12 @@ const say = (text, box = 'roles') => {
   for (const line of root.querySelectorAll('[data-done]')) line.textContent = line.dataset.done === box ? text : '';
 };
 
-/* 이름 바꾸기 검사: 빈 칸이면 글 없이 단추만 막음, 넘치면 까닭. 이름이 그대로면 [저장]을 막음 */
+/* 이름 바꾸기 검사(nameCheck): 빈 칸 · 안 보이는 글자뿐이면 글 없이 단추만 막음, 넘치거나 못 넣는 글자가 섞이면 까닭. 이름이 그대로면 [저장]을 막음 */
 function checkRename(form, role) {
   const input = form.querySelector('[data-field="name"]');
-  const problem = nameProblem(input.value);
+  const problem = nameCheck(input.value);
   const count = nameLength(input.value);
-  showLine(input, problem && input.value.trim() ? problemText(problem, { count }) : '', `${count}/${NAME_MAX}`);
+  showLine(input, problem ? problemText(problem, { count }) : '', `${count}/${NAME_MAX}`);
   form.querySelector('[type="submit"]').disabled = Boolean(problem) || input.value.trim() === person(role.id).name || locked();
 }
 
@@ -411,7 +415,7 @@ const addFormHtml = () => `
     <p class="field-line">${escapeHtml(t('settings.sayToAi'))}</p>
   </form>`;
 
-/* 더하기 검사(서버와 같은 규칙): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 번호 · 이름이 빈 칸이면 글 없이 단추만 막음,
+/* 더하기 검사(서버와 같은 규칙, 이름은 안 보이는 글자도: nameCheck): 칸마다 까닭이나 안내. 뺀 역할과 같은 번호면 되살린다는 안내. 번호 · 이름이 빈 칸이면 글 없이 단추만 막음,
    역할 정의 · 하는 일은 없어도 됨. 칸에 까닭이 서면 폼 아래 서버의 거절 줄은 거둠(다른 곳에서 같은 번호를 더해 거절된 뒤 다시 읽으면 칸이 같은 까닭을 말함) */
 function checkAdd() {
   const form = el.add.querySelector('form');
@@ -420,8 +424,8 @@ function checkAdd() {
   const idIssue = idProblem(idInput.value, state.data.people);
   const revived = idIssue ? null : revivedRole(idInput.value, state.data.people);
   showLine(idInput, idIssue && idInput.value ? problemText(idIssue, { id: idInput.value }) : '', revived ? t('settings.revive', { name: revived.name }) : t('settings.id.hint'));
-  const nameIssue = nameProblem(nameInput.value);
-  showLine(nameInput, nameIssue && nameInput.value.trim() ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', t('settings.name.hint'));
+  const nameIssue = nameCheck(nameInput.value);
+  showLine(nameInput, nameIssue ? problemText(nameIssue, { count: nameLength(nameInput.value) }) : '', t('settings.name.hint'));
   const { issue: defIssue } = checkDefFields(form);
   if (idIssue || nameIssue || defIssue) showRefusal(form, '');
   form.querySelector('[type="submit"]').disabled = Boolean(idIssue || nameIssue || defIssue) || locked();
@@ -480,6 +484,13 @@ function renderWake() {
     setHtml(select, choices.map(choice => `<option value="${choice.value}"${choice.selected ? ' selected' : ''}>${escapeHtml(choice.label)}</option>`).join(''));
     select.value = String(choices.find(choice => choice.selected).value);
   }
+}
+
+/* 설정 묶음 옆 한 줄(가장 조용하게: 12px 보조 글자): 보드의 사람이 아닌 참여자가 마지막으로 바꾼 묶음에만 "기획자가 바꿈 · 3분 전"(파일에 있던 기록은 빼고).
+   마지막 바꿈은 GET /api/config 의 lastChange, 없으면 기록에서 모은 것(config.js 의 lastChanges) */
+function renderChangedBy() {
+  const changes = lastChanges(state.config, state.changes);
+  for (const line of el.by) line.textContent = changedByText(ownEntry(changes, line.dataset.by), state.data?.people);
 }
 
 /* 이 컴퓨터의 설정(보기만): 정해진 낱말과 있다 · 없다(첫 줄 아래에 파일과 다를 때의 한 줄), 바꾸는 법의 폴더 */
@@ -549,7 +560,8 @@ const EDITORS = {
           ${editorActionsHtml()}
         </form>`;
     },
-    /* 적는 동안: 이름 칸 아래 한 줄, 칸 수, 옮길 칸 고르기의 이름, 그사이 바뀜, [칸 더하기] · [저장] */
+    /* 적는 동안: 이름 칸 아래 한 줄, 칸 수, 옮길 칸 고르기의 이름, 그사이 바뀜, [칸 더하기] · [저장].
+       그사이 바뀜 줄이 뜨면 판 아래 거절 줄은 거둠(다시 불러와야 하므로 같은 말이 두 번 보이지 않게) */
     check() {
       const form = panelForm('columns');
       const draft = state.draft;
@@ -559,6 +571,7 @@ const EDITORS = {
       form.querySelector('.col-count').textContent = t('settings.editor.count', { n: draft.filter(row => !row.removed).length });
       const changed = changedMeanwhile('columns');
       form.querySelector('.cfg-changed').hidden = !changed;
+      if (changed) showRefusal(form, '');
       form.querySelector('[data-cfg="add-column"]').disabled = !canAdd(draft) || locked();
       form.querySelector('[type="submit"]').disabled = changed || !columnsReady(draft, state.draftBase) || locked();
     },
@@ -580,7 +593,7 @@ const EDITORS = {
           ${editorActionsHtml()}
         </form>`;
     },
-    /* 적는 동안: 이름 칸 아래 한 줄, 그사이 바뀜, [저장](바뀐 것이 있고 다 맞을 때만) */
+    /* 적는 동안: 이름 칸 아래 한 줄, 그사이 바뀜(뜨면 판 아래 거절 줄은 거둠), [저장](바뀐 것이 있고 다 맞을 때만) */
     check() {
       const form = panelForm('levels');
       const issues = levelIssues(state.draft);
@@ -588,6 +601,7 @@ const EDITORS = {
       const changed = changedMeanwhile('levels');
       const same = state.draft.every((name, i) => name.trim() === (typeof state.draftBase[i].name === 'string' ? state.draftBase[i].name.trim() : ''));
       form.querySelector('.cfg-changed').hidden = !changed;
+      if (changed) showRefusal(form, '');
       form.querySelector('[type="submit"]').disabled = changed || same || issues.some(Boolean) || locked();
     },
   },
@@ -645,7 +659,7 @@ async function addRole(form) {
   const id = form.querySelector('[data-field="id"]').value;
   const name = form.querySelector('[data-field="name"]').value;
   const { harness, about } = checkDefFields(form);
-  if (addProblem({ id, name, harness, about, people: state.data.people }) || locked()) return;
+  if (addProblem({ id, name, harness, about, people: state.data.people }) || nameCheck(name) || locked()) return;
   try {
     await send({ action: 'add', id, name, ...(harness && { harness }), ...(about && { about }) });
     state.adding = false;
@@ -683,7 +697,7 @@ async function defineRole(form, id) {
 /* 이름 바꾸기: 되면 판을 닫고 그 줄의 [이름 바꾸기]로 초점 */
 async function renameRole(form, id) {
   const name = form.querySelector('[data-field="name"]').value;
-  if (nameProblem(name) || locked()) return;
+  if (nameCheck(name) || locked()) return;
   try {
     await send({ action: 'rename', id, name });
     state.panel = null;
@@ -795,13 +809,14 @@ async function busyWith(task) {
     scheduleReload();
   }
 }
-/* 쓰기: 되면 답의 설정 칸을 바로 얹음(실시간 줄로 다시 읽기 전에 고른 것이 되돌아 보이지 않게). 미리 묻기는 dryRun 을 붙여 api 를 바로 부름 */
+/* 쓰기: 되면 답의 설정 칸을 바로 얹음(실시간 줄로 다시 읽기 전에 고른 것이 되돌아 보이지 않게). 미리 묻기는 dryRun 을 붙여 바로 부름.
+   판의 몸통에 실은 base 는 그것을 모르는 서버면 빼고 다시 보냄(config.js 의 sendBase) */
 async function write(body) {
-  const answer = await api.changeConfig(body);
+  const answer = await sendBase(api.changeConfig, body);
   state.config = mergeAnswer(state.config, answer);
   return answer;
 }
-const preview = body => api.changeConfig({ ...body, dryRun: true });
+const preview = body => sendBase(api.changeConfig, { ...body, dryRun: true });
 /* 판의 쓰기 직전: 서버의 설정을 다시 읽어 판을 연 때의 칸 · 단계와 다른지(확인 창이 떠 있는 사이 AI · 다른 탭이 바꾼 것을 되돌리지 않게).
    다르면 새 설정을 얹어 판 위에 '그사이 바뀜' 줄이 뜸 */
 async function changedOnServer(kind) {
@@ -918,13 +933,14 @@ function changeNumber(select) {
 }
 
 /* 칸 판의 [저장]: 미리 물어 옮겨 갈 카드가 있으면 확인 창, 없으면 바로 씀. 확인 창이 떠 있는 사이 옮겨 갈 카드가 달라졌으면 새 확인 창,
-   쓰기 직전에 칸 자체가 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄). 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
+   쓰기 직전에 칸 자체가 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄). 미리 묻기 · 쓰기에는 판을 연 때 읽은 칸(base)을 실어
+   그 뒤에 바뀐 것은 서버도 거절(columns_changed: 그사이 바뀜 글). 되면 판을 닫고 끝난 한 줄 · [칸 고치기]로 초점.
    거절은 판 아래 한 줄(판은 닫지 않고 적던 것은 그대로) */
 async function saveColumns(form) {
   const draft = state.draft;
   const base = state.draftBase;
   if (changedMeanwhile('columns') || !columnsReady(draft, base) || locked()) return;
-  const body = columnsBody(draft);
+  const body = { ...columnsBody(draft), base: state.draftRead };
   say('');
   showRefusal(form, '');
   try {
@@ -943,14 +959,15 @@ async function saveColumns(form) {
   }
 }
 
-/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 씀. 쓰기 직전에 단계가 그사이 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄) */
+/* 단계 이름 판의 [저장]: 카드가 움직이지 않아 미리 묻지 않고 씀. 쓰기 직전에 단계가 그사이 바뀌었으면 쓰지 않음(판 위에 그사이 바뀜 줄).
+   쓰기에는 판을 연 때 읽은 단계(base)를 실어 그 뒤에 바뀐 것은 서버도 거절(levels_changed: 그사이 바뀜 글) */
 async function saveLevels(form) {
   const names = state.draft;
   if (changedMeanwhile('levels') || levelIssues(names).some(Boolean) || locked()) return;
   say('');
   showRefusal(form, '');
   try {
-    const answer = await busyWith(async () => ((await changedOnServer('levels')) ? null : write(levelsBody(state.draftBase, names))));
+    const answer = await busyWith(async () => ((await changedOnServer('levels')) ? null : write({ ...levelsBody(state.draftBase, names), base: state.draftRead })));
     if (answer) closeEditor(t('settings.levels.done'));
     else { render(); focusEditor('levels'); }
   } catch (error) {
@@ -1011,6 +1028,7 @@ function openEditor(kind) {
   state.panel = null;
   state.editor = kind;
   state.draftBase = kind === 'columns' ? plainColumns(now.statuses) : plainLevels(now.levels);
+  state.draftRead = kind === 'columns' ? { statuses: now.statuses } : { levels: now.levels };
   state.draft = kind === 'columns' ? draftOf(state.draftBase) : state.draftBase.map(level => (typeof level.name === 'string' ? level.name : ''));
   el.panels[kind].replaceChildren();
   say('');
@@ -1023,6 +1041,7 @@ function closeEditor(done = '') {
   state.editor = null;
   state.draft = null;
   state.draftBase = null;
+  state.draftRead = null;
   render();
   if (done) say(done, 'columns');
   if (kind) el.chips[kind].focus();
@@ -1151,6 +1170,7 @@ async function reload() {
   let config;
   try {
     [data, config] = await Promise.all([api.getBoard(), readConfig()]);
+    if (!config?.lastChange) await readChanges();
   } catch (error) {
     if (!state.data) root.innerHTML = `<p class="settings-wait">${escapeHtml(error.message)}</p>`;
     else showError(error);
@@ -1175,6 +1195,12 @@ async function readConfig() {
     state.oldServer = true;
     return null;
   }
+}
+/* 설정 바꿈 모으기(설정 답에 lastChange 가 없는 서버): 지난번에 읽은 뒤의 기록만 읽어 묶음마다 마지막 바꿈을 이어 모음 */
+async function readChanges() {
+  const events = await api.getEventsAfter(state.eventSeq);
+  state.eventSeq = events.reduce((last, event) => Math.max(last, Number(event?.seq) || 0), state.eventSeq);
+  state.changes = foldChanges(state.changes, events);
 }
 const scheduleReload = api.batchReads(reload);
 

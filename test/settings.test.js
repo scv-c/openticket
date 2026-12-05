@@ -11,6 +11,7 @@ import { changeConfig } from '../src/core/config.js';
 import { eventLine } from '../src/core/events.js';
 import { startServer } from '../src/server/server.js';
 import { formatTicket } from '../src/store/ticket-file.js';
+import { CHANGE_GROUPS, lastChanges as screenChanges } from '../web/config.js';
 import { ctx, sampleBoard, tempDir } from './helpers.js';
 
 // 설정 2차: 화면 · 명령에서 바꾸는 설정(언어 · 단계 이름 · 먼저 묻기 넷 · 숫자 셋)과 미리 묻기(dryRun), 읽는 길 GET /api/config, 보드 답의 보내기 칸
@@ -183,7 +184,7 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
   try {
     const { ok, data } = await api('GET', '/api/config');
     assert.equal(ok, true);
-    assert.deepEqual(Object.keys(data), ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content']);
+    assert.deepEqual(Object.keys(data), ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content', 'lastChange']);
     assert.deepEqual([data.spec, data.lang, data.wake, data.check, data.content, data.notices.rejectReason], [1, 'ko', { debounceMs: 3000 }, { everyEdits: 10 }, { maxBytes: 1048576 }, 'ask']);
     const cross = await api('GET', '/api/config', undefined, { origin: 'http://evil.example' });
     assert.deepEqual([cross.status, cross.error.code], [400, 'bad_request']);
@@ -198,6 +199,73 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
   } finally {
     await server.close();
   }
+});
+
+test('GET /api/config 의 lastChange: 바꿈 열쇠(config.changed 의 data 칸 이름)마다 마지막으로 바꾼 기록 {by, at, seq}. AI 역할이 명령으로 바꾼 것도 그 역할로, 파일에 있던 기록이면 origin: file. 화면의 묶음이 그 열쇠로 읽음', async () => {
+  const { dir } = await sampleBoard();
+  // 파일에 있던 기록(이 컴퓨터의 표시 없이 덧붙인 줄): 언어를 바꿨다는 config.changed
+  const lines = (await readFile(join(dir, 'events.jsonl'), 'utf8')).split('\n').filter(Boolean);
+  const seq = (lines.length ? JSON.parse(lines.at(-1)).seq : 0) + 1;
+  const at = '2026-12-01T09:00:00+09:00';
+  await writeFile(join(dir, 'events.jsonl'), [...lines, JSON.stringify({ seq, at, type: 'config.changed', ticket: null, by: 'plan', via: 'cli', session: null, to: null, wake: 'none', data: { lang: ['ko', 'ko'] } }), ''].join('\n'));
+  const { server, api } = await serve(dir);
+  try {
+    assert.deepEqual((await api('GET', '/api/config')).data.lastChange, { lang: { by: 'plan', at, seq, origin: 'file' } });
+    const ai = { 'x-openticket-via': 'cli', 'x-openticket-as': 'plan' };
+    assert.equal((await api('PATCH', '/api/config', { notices: { rejectReason: 'off', approveDone: 'notify' }, check: { everyEdits: 5 } }, ai)).ok, true);
+    assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 }, notices: { cascadeDates: 'off' } })).ok, true);
+    assert.equal((await api('POST', '/api/people', { action: 'about', id: 'plan', about: '기획을 맡음' }, ai)).ok, true);
+    const events = (await api('GET', '/api/events')).data.filter((e) => e.type === 'config.changed');
+    const [byAi, byMe, people] = events.slice(-3).map((e) => ({ by: e.by, at: e.at, seq: e.seq }));
+    assert.deepEqual([byAi.by, byMe.by, people.by], ['plan', 'me', 'plan']);
+    const { lastChange } = (await api('GET', '/api/config')).data;
+    assert.deepEqual(lastChange, {
+      lang: { by: 'plan', at, seq, origin: 'file' }, approveDone: byAi, rejectReason: byAi, everyEdits: byAi, cascadeDates: byMe, debounceMs: byMe, people,
+    });
+    // 화면(web/config.js)의 묶음은 이 열쇠들로 읽음: 먼저 묻기 · 숫자는 그 묶음의 열쇠 가운데 나중 것. 참여자 밖의 열쇠는 모두 화면의 묶음에 듦
+    assert.deepEqual(screenChanges({ lastChange }), { lang: lastChange.lang, statuses: undefined, levels: undefined, approveDone: byAi, asks: byMe, numbers: byMe });
+    assert.deepEqual(Object.keys(lastChange).filter((key) => key !== 'people' && !Object.values(CHANGE_GROUPS).flat().includes(key)), []);
+    // 바꾼 것이 없는 쓰기(같은 값)는 기록이 없어 그대로
+    assert.equal((await api('PATCH', '/api/config', { wake: { debounceMs: 1000 } }, ai)).ok, true);
+    assert.deepEqual((await api('GET', '/api/config')).data.lastChange.debounceMs, byMe);
+  } finally {
+    await server.close();
+  }
+});
+
+test('PATCH /api/config 의 base: 판을 연 때의 칸 · 단계가 지금 설정과 다르면 쓰지 않고 409 conflict(columns_changed · levels_changed). dryRun 도 같고, base 가 없으면 전과 같음', async () => {
+  const { dir } = await sampleBoard();
+  const { server, api } = await serve(dir);
+  try {
+    const opened = (await api('GET', '/api/config')).data;
+    // 판을 연 사이 다른 곳(명령)이 칸 이름 · 단계 이름을 바꿈
+    const cli = { 'x-openticket-via': 'cli' };
+    assert.equal((await api('PATCH', '/api/config', { statuses: opened.statuses.map((s) => (s.id === 'todo' ? { ...s, name: '할 것' } : s)) }, cli)).ok, true);
+    const [config, events] = [await readFile(join(dir, 'config.json'), 'utf8'), (await api('GET', '/api/events')).data];
+    for (const extra of [{}, { dryRun: true }]) {
+      const stale = await api('PATCH', '/api/config', { statuses: opened.statuses, base: { statuses: opened.statuses }, ...extra });
+      assert.deepEqual([stale.status, stale.error.code, stale.error.details], [409, 'conflict', { reason: 'columns_changed' }]);
+      assert.equal(stale.error.message, '판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)');
+    }
+    assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
+    assert.deepEqual((await api('GET', '/api/events')).data, events);
+    // 차례만 바뀌어도 다름(번호 · 이름 · 종류 · 차례). 단계도 같은 식
+    const [first, second, ...rest] = (await api('GET', '/api/config')).data.statuses;
+    assert.equal((await api('PATCH', '/api/config', { notices: { rejectReason: 'off' }, base: { statuses: [second, first, ...rest] } })).error.details.reason, 'columns_changed');
+    assert.equal((await api('PATCH', '/api/config', { levels: levels(['목표']) }, cli)).ok, true);
+    const levelStale = await api('PATCH', '/api/config', { levels: levels(['큰 목표']), base: { levels: opened.levels } });
+    assert.deepEqual([levelStale.status, levelStale.error.code, levelStale.error.details], [409, 'conflict', { reason: 'levels_changed' }]);
+    // 지금 판을 base 로 보내면 씀. base 가 없으면 견주지 않음(전과 같음)
+    const now = (await api('GET', '/api/config')).data;
+    assert.equal((await api('PATCH', '/api/config', { levels: levels(['큰 목표']), base: { statuses: now.statuses, levels: now.levels } })).ok, true);
+    assert.equal((await api('PATCH', '/api/config', { statuses: opened.statuses })).ok, true);
+  } finally {
+    await server.close();
+  }
+  // base 의 꼴: 객체, 그 안은 statuses · levels 배열만
+  assert.deepEqual(refusal({ base: [] }), ['invalid_field', 'base', 'bad_shape']);
+  assert.deepEqual(refusal({ base: { statuses: 'todo' } }), ['invalid_field', 'base.statuses', 'bad_shape']);
+  assert.deepEqual(refusal({ base: { people: [] } }), ['invalid_field', 'base.people', 'unknown_field']);
 });
 
 test('PATCH /api/config 의 dryRun: 파일 · 기록 · 점검을 안 건드리고 답만. 한도를 줄이면 새 한도를 넘는 파일 수(tooLarge)', async () => {
@@ -231,8 +299,9 @@ test('자동 점검: 끄면 마지막 결과를 비우고(맨 위 칩이 사라�
     assert.equal((await api('PATCH', '/api/config', { check: { everyEdits: 0 } })).ok, true);
     assert.deepEqual((await api('GET', '/api/board')).data.check, { count: 0, problems: [], at: null, seq: null });
     assert.equal((await api('PATCH', '/api/config', { check: { everyEdits: 5 } })).ok, true);
+    // 다시 켠 점검이 찾은 문제는 손으로 고친 티켓 파일의 것이라 듣는 세션을 안 깨움
     const [, again] = await until(checked, (list) => list.length === 2);
-    assert.deepEqual([again.data.count, again.wake], [1, 'now']);
+    assert.deepEqual([again.data.count, again.wake], [1, 'none']);
     // 한도를 줄여 넘는 파일이 생기면 바로 점검이 짚음
     await mkdir(join(dir, 'images', 'T-12'), { recursive: true });
     await writeFile(join(dir, 'images', 'T-12', '9.webp'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(70_000)]));

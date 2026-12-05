@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileEventsOf, talkOf, waitingOf } from '../core/events.js';
 import { heldLine, hostOf, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
@@ -9,7 +9,7 @@ import { checkConfig } from '../core/tickets.js';
 import { idText, lineText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
-import { findBoard, loadBoard } from '../store/board.js';
+import { findBoard, givenBoard, loadBoard } from '../store/board.js';
 
 // 훅 글(Claude Code 의 UserPromptSubmit): 사람이 말할 때마다 표준 출력이 그 차례의 대화에 붙음.
 // 보드의 규칙 한 줄과 지금 상태 한 줄. 말할 때마다 붙으므로 400자 안, 서버에 묻지 않고 파일에서 읽음.
@@ -58,7 +58,7 @@ function piledText(state) {
  * @returns {Promise<string|null>} 보드가 없으면 null(아무것도 안 찍음)
  */
 export async function promptText(flags = {}) {
-  const dir = flags.board ? resolve(flags.board) : findBoard(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  const dir = flags.board ? givenBoard(flags.board) : findBoard(process.env.CLAUDE_PROJECT_DIR || process.cwd());
   if (!dir || !existsSync(join(dir, 'config.json'))) return null;
   const input = hookInput();
   const state = await loadBoard(dir);

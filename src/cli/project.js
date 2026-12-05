@@ -9,7 +9,7 @@ import { importTickets } from '../core/imports.js';
 import { idText, lineText, oneLine } from '../core/text.js';
 import { LANGS, t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
-import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
+import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
@@ -107,8 +107,10 @@ async function projectProblems(dir) {
   const lines = stat?.isFile() && stat.size <= 64 * 1024 ? readFileSync(path, 'utf8').split('\n').map((line) => line.trim()) : [];
   const missing = [['run/', /^\/?run(\/\**)?$/], ['config.local.json', /^\/?config\.local\.json$/]].filter(([, pattern]) => !lines.some((line) => pattern.test(line))).map(([name]) => name);
   if (missing.length) add('.gitignore', t('doctor.gitignore', { lines: missing.join(' · ') }));
-  // 200자를 넘는 되돌리는 줄은 견주지 않고 짚음
-  const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1), target))));
+  // 200자를 넘거나 대괄호 · 역슬래시가 든 되돌리는 줄은 견주지 않고 짚음(견주는 셈이 글자 묶음 · 이스케이프를 모름).
+  // 소문자로 견줌(대소문자를 가리지 않는 git 설정에서는 대소문자만 다른 줄도 같은 것을 되돌림)
+  const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || /[[\\]/.test(line)
+    || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1).toLowerCase(), target))));
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
   const unknown = unknownConfig(project);
   const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;
@@ -128,7 +130,8 @@ export const PROJECT_COMMANDS = {
     if (flags.lang !== undefined && !Object.hasOwn(LANGS, flags.lang)) {
       fail('invalid_field', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }), { field: 'lang', reason: 'lang_unknown' });
     }
-    const dir = resolve(flags.board ?? 'openticket');
+    // 이미 있는 보드 폴더가 링크면 그 끝이 프로젝트 안이어야 함(givenBoard: 위로 찾은 보드 · --board 와 같은 잣대)
+    const dir = givenBoard(flags.board ?? 'openticket');
     const project = dirname(dir);
     if (!existsSync(join(dir, 'config.json'))) {
       mkdirSync(project, { recursive: true });
@@ -172,7 +175,7 @@ export const PROJECT_COMMANDS = {
 
   // 읽기만 하는 재료 모으기. 프로젝트 맨 위는 보드 폴더의 부모, 보드가 아직 없으면 지금 폴더
   async survey(args, flags) {
-    const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    const board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
     const max = flags.max === undefined ? 400 : Number(flags.max);
     if (!Number.isInteger(max) || max < 1) fail('bad_request', t('err.cli.max', { max: flags.max }));
     if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', t('err.cli.since', { since: flags.since }));
@@ -237,7 +240,7 @@ export const PROJECT_COMMANDS = {
       return { data: result, text: lines.length ? `${t('cli.webp.summary', { converted: result.converted.length, failed: result.failed.length })}\n${lines.join('\n')}` : t('cli.webp.none') };
     }
     if (!files.length) fail('bad_request', t('cli.usage.webp'));
-    const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    const board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
     const { maxBytes } = (board ? await readConfig(board) : DEFAULT_CONFIG).content;
     const done = files.map((file) => {
       const bytes = readInput(file);

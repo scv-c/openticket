@@ -20,8 +20,9 @@ const FIELDS = ['action', 'id', 'name', 'host', 'to', 'harness', 'about'];
 
 const idProblem = (id) => t('err.people.idFormat', { reserved: RESERVED.join(' · '), id });
 const nameProblem = (id) => t('err.people.nameFormat', { id });
-// 이름 한 줄 1~12자(앞뒤 빈칸을 빼고 셈). 단계 이름(core/config.js)도 같은 셈
-export const isName = (name) => typeof name === 'string' && name.trim() !== '' && !name.includes('\n') && [...name.trim()].length <= 12;
+// 이름 한 줄 1~12자(앞뒤 빈칸을 빼고 셈). 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자(forms.js 의 UNSAFE)가 든 이름은 안 받음
+// (그런 글자만으로 된 이름은 빈 이름이라). 단계 · 칸 이름(core/config.js)도 같은 셈
+export const isName = (name) => typeof name === 'string' && name.trim() !== '' && !UNSAFE.test(name) && [...name.trim()].length <= 12;
 
 // 역할의 하는 일(about) · 역할 정의(harness), 둘 다 선택 칸. 보드는 역할 정의의 이름만 가짐(정의의 글은 쓰는 사람의 컴퓨터에만).
 // 역할 정의: 영어 소문자 · 숫자를 '-' 로 이은 이름, 플러그인 스킬이면 '플러그인:이름'(':' 하나까지), 64자 안.

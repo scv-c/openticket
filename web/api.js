@@ -54,6 +54,8 @@ export const changeConfig = body => call('PATCH', '/api/config', body);
 export const getReports = () => call('GET', '/api/reports?to=me');
 export const markReportsSeen = seq => call('POST', '/api/reports/read', { seq });
 export const getEvents = id => call('GET', `/api/events?ticket=${encodeURIComponent(id)}`);
+/* 보드 전체의 기록 가운데 차례 번호가 seq 보다 큰 것(보드 설정 쪽이 설정 바꿈을 모음) */
+export const getEventsAfter = seq => call('GET', `/api/events?since=${encodeURIComponent(seq)}`);
 export const putPointer = ticket => call('PUT', '/api/pointer', { ticket });
 
 /**

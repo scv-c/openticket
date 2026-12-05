@@ -293,6 +293,8 @@ test('날짜 규칙: 한국어는 지금 화면 글 그대로(월-일, n월, 일
   assert.equal(ko.rules.weekdays.join(''), '일월화수목금토');
   assert.deepEqual([en.rules.monthDay('2026-12-05'), en.rules.monthDay('2026-01-09T10:00:00+09:00'), en.rules.month(1)], ['Dec 5', 'Jan 9', 'Jan']);
   assert.equal(en.rules.weekdays.length, 7);
+  // 기간(일정의 머리 · 막대, 상세의 기간)의 두 날짜를 잇는 글: 한국어는 물결표, 영어는 낱말
+  assert.deepEqual([ko.text['word.rangeSep'], en.text['word.rangeSep']], [' ~ ', ' to ']);
   assert.deepEqual([monthDay('2026-12-05'), monthName(12), weekdayName(0)], ['12-05', '12월', '일']);
   setLang('en');
   try {

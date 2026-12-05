@@ -116,8 +116,11 @@ test('doctor: .gitignore 의 되돌리는 줄 견주기는 별표 · 물음표�
     return found.length > 0;
   };
   for (const line of [`!${'**'.repeat(30)}Z`, `!${'*?'.repeat(60)}Z`, `!${'*a'.repeat(60)}Z`, `!${'**/'.repeat(50)}Z`, `!${'?'.repeat(150)}`]) assert.equal(negated([line]), false, line.slice(0, 20));
-  // 보드 폴더의 것을 되돌리는 줄은 그대로 짚음: 폴더 · 그 안의 파일 · 글롭, 200자를 넘는 되돌리는 줄
-  for (const line of ['!run/', '!/run/origin.jsonl', '!*.json', '!**/run', '!r?n/', `!${'x'.repeat(201)}`]) assert.equal(negated([line]), true, line.slice(0, 20));
+  // 보드 폴더의 것을 되돌리는 줄은 그대로 짚음: 폴더 · 그 안의 파일 · 글롭, 200자를 넘는 되돌리는 줄, 대괄호 · 역슬래시가 든 되돌리는 줄(견주지 않음),
+  // 대소문자만 다른 줄(대소문자를 가리지 않는 git 설정에서는 같은 것을 되돌림)
+  for (const line of ['!run/', '!/run/origin.jsonl', '!*.json', '!**/run', '!r?n/', `!${'x'.repeat(201)}`, '!ru[n]/', '!\\run/', '!other[12]/', '!RUN/', '!Run/origin.jsonl', '!CONFIG.LOCAL.JSON']) {
+    assert.equal(negated([line]), true, line.slice(0, 20));
+  }
   assert.equal(negated(['!other/', '#!run/', '\\!run/']), false);
 });
 
@@ -190,6 +193,18 @@ test('새로 만들 보드 폴더가 링크로 프로젝트 밖을 가리키면 
   await symlink('boards/main', join(inside, 'openticket'));
   init(inside, '--no-skill', '--no-preview', '--no-hook');
   assert.ok(existsSync(join(inside, 'boards', 'main', 'config.json')));
+});
+
+test('이미 있는 보드 폴더가 링크로 프로젝트 밖의 보드를 가리키면 읽지 않고 멈춤(위로 찾은 보드 · --board 와 같은 잣대): 이 프로젝트에 아무것도 안 깖', async () => {
+  const root = await project();
+  const dir = join(root, 'project');
+  const other = join(root, 'other');
+  await mkdir(dir, { recursive: true });
+  await mkdir(other, { recursive: true });
+  init(other, '--no-skill', '--no-preview', '--no-hook');
+  await symlink('../other/openticket', join(dir, 'openticket'));
+  assert.throws(() => init(dir), (error) => error.status === 1 && /\(broken_file\)\n$/.test(error.stderr));
+  assert.equal(existsSync(join(dir, '.claude')), false);
 });
 
 test('보드 폴더를 만들 때 그 폴더에 이미 있는 파일은 덮지 않음', async () => {

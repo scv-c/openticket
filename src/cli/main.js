@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LANGS, langOf, setLang, t } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
 import { eventLine, fromFileOf, langChange, settingChanges, talkOf, waitingOf } from '../core/events.js';
 import { isLocalEvent } from '../core/origin.js';
-import { aboutText, changePeople, harnessText, personOf, rolesHeardBy, slotOf } from '../core/people.js';
+import { aboutText, changePeople, harnessText, personOf, roleNotes, rolesHeardBy, slotOf } from '../core/people.js';
 import { KINDS, KIND_LABELS, findStatus, firstOf, kindOf, statusName } from '../core/statuses.js';
 import { moveAnswer, toCards, toFull } from '../core/cards.js';
 import { changeConfig } from '../core/config.js';
@@ -18,7 +18,7 @@ import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js
 import { isStamp, isTicketId } from '../core/forms.js';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { findBoard, loadBoard, readConfig, withTooLarge } from '../store/board.js';
+import { findBoard, givenBoard, loadBoard, readConfig, withTooLarge } from '../store/board.js';
 import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
@@ -172,7 +172,9 @@ function talkFor(state, p, at) {
 // --json 의 talk: 빼지 않은 AI 역할마다 대화 상태(맡겨서 대신 받는 역할은 대신 받는 대화의 상태)
 const talksOf = (state, at) => Object.fromEntries(state.config.people.filter((p) => p.kind === 'ai' && !p.handover).map((p) => [p.id, talkFor(state, p, at).talk]));
 
-// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일
+// 보기: 뺀 역할을 뺀 참여자마다 한 줄. 대화 상태(talkFor), 그 역할 몫으로 남은 글이 있으면 쌓인 글, 줄 끝에 역할 정의와 하는 일.
+// 그 값이 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니면(역할 줄에 안 실리는 칸, roleNotes 의 withheld) 끝에 그 말(빠진 칸만)
+const HELD_NOTES = { harness: 'people.harnessHeld', about: 'people.aboutHeld' };
 function peopleText(state, at) {
   const who = (id) => `${lineText(personOf(state.config, id)?.name ?? '')}(${idText(id)})`;
   const waiting = waitingOf(state);
@@ -180,11 +182,16 @@ function peopleText(state, at) {
   return state.config.people.filter((p) => !p.handover).map((p) => {
     if (p.kind === 'human') return t('people.human', { who: who(p.id) });
     const { by, talk } = talkFor(state, p, at);
+    const { withheld } = roleNotes(state, p);
     return [`${who(p.id)} ${slotText(p)}`, by === p.id ? t(TALK_NAMES[talk]) : t('word.talk.hosted', { name: who(by) }), waiting[p.id] && t('count.queued', { n: waiting[p.id] }),
-      fromFile[p.id] && t('people.fromFile', { n: fromFile[p.id] }), harnessText(p), aboutText(p)]
+      fromFile[p.id] && t('people.fromFile', { n: fromFile[p.id] }), harnessText(p), aboutText(p),
+      withheld.length && t(withheld.length > 1 ? 'people.notesHeld' : HELD_NOTES[withheld[0]])]
       .filter(Boolean).join(' · ');
   }).join('\n');
 }
+// --json 의 withheld: 역할 정의 · 하는 일이 이 컴퓨터에서 저장한 값이 아닌 역할마다 그 칸들(없는 역할은 안 실음)
+const withheldOf = (state) => Object.fromEntries(state.config.people.filter((p) => p.kind === 'ai')
+  .map((p) => [p.id, roleNotes(state, p).withheld]).filter(([, fields]) => fields.length));
 
 // 바꾼 결과 글. 더할 때 역할 정의가 있으면 그 이름, 다른 AI 와 이름 첫 글자가 같으면(동그라미 글자가 같아짐) 한 줄 더.
 // 같은 값이라 바뀐 것이 없으면(답의 before 와 person 이 같음) 그 한 줄
@@ -267,7 +274,7 @@ const COMMANDS = {
     if (!action) {
       const state = await loadBoard((await connect(flags)).dir);
       const at = localStamp(new Date());
-      return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at) }, text: peopleText(state, at) };
+      return { data: { people: state.config.people, waiting: waitingOf(state), fromFile: fromFileOf(state), talk: talksOf(state, at), withheld: withheldOf(state) }, text: peopleText(state, at) };
     }
     // 값 하나를 바꾸는 일(맡기기 · 역할 정의 · 하는 일): 값이 없으면 --none 으로만 지움
     const one = (field) => (flags.none || value ? { action, id, [field]: flags.none ? null : value } : fail('bad_request', t('people.usage')));
@@ -310,10 +317,11 @@ const COMMANDS = {
     const ticket = conn.base
       ? await call(conn, flags, 'GET', `/api/tickets/${id}`)
       : await readDirect(conn, flags, (state, viewer) => toFull(state, state.tickets[id] ?? fail('not_found', t('err.ticket.missing', { id })), viewer));
-    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것, origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것, origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음. 깨진 파일(brokenFile)도 한 줄
     const fromFile = ticket.comments.filter((c) => c.origin === 'file');
     const notice = fromFile.length && t('cli.showFromFile', { n: fromFile.length, ns: fromFile.slice(0, 5).map((c) => `#${c.n}`).join(' · ') + (fromFile.length > 5 ? ' …' : '') });
-    return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice].filter(Boolean).join('\n') };
+    const broken = ticket.brokenFile && t('cli.showBroken', { path: lineText(ticket.brokenFile, 60) });
+    return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice, broken].filter(Boolean).join('\n') };
   },
 
   async new([level, title], flags) {
@@ -404,9 +412,12 @@ const COMMANDS = {
   // 맡은 대화는 맡긴 역할 앞의 것도 보임: 줄에 "→ 그 역할"을 붙임(답할 때 --as 그 역할로 써야 그 역할의 차례가 풀림)
   async turn(args, flags) {
     const conn = await connect(flags);
-    const { viewer, heard, requests, fromFile } = await readDirect(conn, flags, (state, who) => {
+    const { viewer, heard, requests, fromFile, broken } = await readDirect(conn, flags, (state, who) => {
       const all = listRequests(state);
-      return { viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)) };
+      return {
+        viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)),
+        broken: Object.values(state.broken).map((b) => b.path).sort(),
+      };
     });
     const mine = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
     // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고 끝에 한 줄(--json 은 맨 위 칸 fromFile 에 그 번호들).
@@ -416,9 +427,12 @@ const COMMANDS = {
     const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).map(idText).join(', ')}`);
     const line = (r) => `${t(KIND_NAMES[r.kind])} ${r.id} ${idText(r.by)}${hosted(r)}: ${oneLine(r.ask)}`;
     const notice = turnFileLine(skipped);
+    // 깨진 티켓 · 댓글 파일: 그 티켓의 차례는 앞서 성하게 읽은 판으로만 셈(빠졌을 수 있음). 끝에 한 줄(경로는 한 줄로 펴서 60자까지, --json 은 맨 위 칸 brokenFiles 에 경로들)
+    const brokenLine = broken.length && t('cli.turnBroken', { n: broken.length, paths: broken.slice(0, 3).map((path) => lineText(path, 60)).join(' · ') + (broken.length > 3 ? ' …' : '') });
+    const more = { ...(skipped.length && { fromFile: skipped.map((r) => r.id) }), ...(broken.length && { brokenFiles: broken }) };
     return {
-      data: shown, ...(skipped.length && { more: { fromFile: skipped.map((r) => r.id) } }),
-      text: [shown.map(line).join('\n') || t('cli.turnEmpty'), notice].filter(Boolean).join('\n'),
+      data: shown, ...(Object.keys(more).length && { more }),
+      text: [shown.map(line).join('\n') || t('cli.turnEmpty'), notice, brokenLine].filter(Boolean).join('\n'),
     };
   },
 
@@ -494,7 +508,7 @@ async function main(argv) {
   // 보드를 못 쓰는 까닭(프로젝트 밖으로 풀리는 링크 등)은 명령이 보드를 찾을 때 알림
   let board = null;
   try {
-    board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
   } catch {}
   const found = board && existsSync(join(board, 'config.json'));
   setLang(found ? langOf(await readConfig(board).catch(() => ({}))) : Object.hasOwn(LANGS, flags.lang) ? flags.lang : 'ko');

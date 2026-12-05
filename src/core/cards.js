@@ -68,10 +68,12 @@ export function toCard(state, ticket, viewer, kids, asks) {
   return { ...card, ...computed(state, ticket, viewer, kids, asks) };
 }
 
-// 티켓 한 장 = 파일의 모든 칸 + 댓글 + 셈한 칸. 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에는 origin: 'file'
+// 티켓 한 장 = 파일의 모든 칸 + 댓글 + 셈한 칸. 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)에는 origin: 'file'.
+// 그 티켓의 파일(티켓 · 댓글)이 깨졌으면 brokenFile 에 그 경로(그 파일은 앞서 성하게 읽은 판만 실림)
 export function toFull(state, ticket, viewer) {
   const comments = (state.comments[ticket.id] ?? []).map((c) => (isLocalComment(state, ticket.id, c) ? c : { ...c, origin: 'file' }));
-  return { ...ticket, comments, ...computed(state, ticket, viewer) };
+  const broken = state.broken?.[ticket.id]?.path;
+  return { ...ticket, comments, ...computed(state, ticket, viewer), ...(broken && { brokenFile: broken }) };
 }
 
 // 옮기기의 답(POST /api/tickets/<id>/move, 명령 move): 티켓 한 장 + 자동으로 끝났으면 auto, 머물렀으면 held(기다리는 [{id, kind}])

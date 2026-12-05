@@ -1,6 +1,5 @@
 /* 화면 글: 영어(en). 열쇠는 ko.js 와 같음(test/web-i18n.test.js). 다른 언어에 없는 열쇠도 이 묶음의 글로 보임.
-   ※ 초안: 이 파일의 영어 글은 모두 한국어 글을 옮기면서 임시로 적은 것. 화면 글을 다 옮긴 뒤 영어 글을 새로 써서 바꿈.
-     그 전에는 보드의 언어를 영어로 바꾸는 길이 없어 쓰는 사람에게 보이지 않음.
+   보드의 언어가 영어일 때(보드 설정의 언어, 명령 config --lang en · init --lang en) 화면에 보이는 글
    - Html 로 끝나는 열쇠는 한국어 글과 같은 표시(b · span · code)를 같은 차례로 담음
    rules: 조사 같은 꾸밈은 없음. 수는 { one, other } 꼴의 글로 고름 */
 
@@ -52,6 +51,7 @@ export default {
     'word.none': 'None',
     'word.sep': ' · ',
     'word.listSep': ', ',
+    'word.rangeSep': ' to ',
     'word.imageRef': 'Image {n}',
 
     // 수 · 때 · 마감
@@ -417,6 +417,8 @@ export default {
     'settings.remove.keeps': "Past comments and history keep {name}'s name and color. Adding the same ID again brings it back.",
     'settings.removed': 'Removed {name}.',
     'settings.removed.cards': { one: 'Removed {name}. {n} card reassigned to {to}.', other: 'Removed {name}. {n} cards reassigned to {to}.' },
+    'settings.changedBy': 'Changed by {name}',
+    'settings.changedByTime': 'Changed by {name} · {time}',
     'settings.lang.title': 'Language',
     'settings.lang.lead': "Screens, command output and the lines sent to the AI switch to this language. Column and role names change too, unless you've renamed them.",
     'settings.lang.label': 'Board language',

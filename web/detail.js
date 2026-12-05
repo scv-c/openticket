@@ -118,7 +118,7 @@ function factsHtml() {
   const facts = [fact('word.field.owner', ownerTag(ticket.owner))];
   if (ticket.level === 'milestone') facts.push(fact('detail.fact.target', dateHtml('due')));
   else if (isTask()) facts.push(fact('word.field.start', dateHtml('start')), fact('word.field.due', dateHtml('due')));
-  else facts.push(fact('detail.fact.period', `${dateHtml('start')}<span class="soft">~</span>${dateHtml('due')}`));
+  else facts.push(fact('detail.fact.period', `${dateHtml('start')}<span class="soft">${escapeHtml(t('word.rangeSep').trim())}</span>${dateHtml('due')}`));
 
   if (isTask()) {
     facts.push(`<div><dt>${escapeHtml(t('detail.fact.progress'))}</dt><dd class="progress"><span>${countOf(ticket.stepsDone)}/${countOf(ticket.stepsTotal)}</span>${barHtml(ticket.stepsDone, ticket.stepsTotal)}</dd></div>`);

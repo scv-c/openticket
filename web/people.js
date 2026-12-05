@@ -170,6 +170,7 @@ function renderWorkers() {
     placeNodes(section.querySelector(':scope > .cards'), active.map(cardNode));
     placeNodes(fold.querySelector('.cards'), done.map(cardNode));
   }
+  alignHeads();
   // 구역에서 빠진 카드(보관, 단계 바뀜, 담당 없음)의 노드는 버림
   if (isDragging()) return;
   for (const [id, node] of cardNodes) if (!placed.has(id)) { node.remove(); cardNodes.delete(id); }
@@ -180,6 +181,25 @@ function placeNodes(list, want) {
   const have = [...list.children];
   if (want.length !== have.length || want.some((node, i) => node !== have[i])) list.replaceChildren(...want);
 }
+
+/* 나란한 AI 구역끼리 머리 높이를 맞춤: 대화 자리가 이름 옆에 드는지(이름 길이 · 대화 상태 · 언어마다 다름)에 따라 옆 구역과 머리 높이가 어긋나지 않게.
+   위 끝이 같은 구역끼리 가장 높은 머리에 맞추고, 남는 자리는 줄 사이로 감(people.css 의 .worker-head). 머리 글 · 폭 · 글꼴이 바뀔 때마다 다시 셈 */
+function alignHeads() {
+  const heads = [...peopleEl.querySelectorAll('.worker:not(.is-human) > .worker-head')];
+  for (const head of heads) head.style.minHeight = '';
+  const rows = new Map();
+  for (const head of heads) {
+    const top = Math.round(head.getBoundingClientRect().top);
+    rows.set(top, [...(rows.get(top) ?? []), head]);
+  }
+  for (const row of rows.values()) {
+    if (row.length < 2) continue;
+    const tallest = Math.max(...row.map(head => head.getBoundingClientRect().height));
+    for (const head of row) head.style.minHeight = `${tallest}px`;
+  }
+}
+addEventListener('resize', alignHeads);
+document.fonts.addEventListener('loadingdone', alignHeads);
 
 /* 대화 자리(AI 만, model.js 의 seatOf): 그 역할로 든 대화 가운데 가장 깨어 있는 것. 적는 중(역할 색 점) · 듣는 중(번지는 점) ·
    쉬는 중(빈 점, 언제부터) · 대화 없음(7일 안에 들은 적 없음, 빈 점). 맡긴 역할(host)은 제 대화가 깨어 있지 않으면

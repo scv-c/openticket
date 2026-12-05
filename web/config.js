@@ -3,8 +3,8 @@
    주고받는 꼴은 PATCH /api/config 의 몸통(보낸 칸만 바꿈, dryRun 이면 쓰지 않고 답만)과 답, GET /api/config 의 답.
    보드에서 온 글(칸 · 단계 이름)은 shownName 으로 안 보이는 글자를 빼고, 부르는 쪽이 글로만 넣음. 화면 글은 언어 묶음(settings.*) */
 import { t, LANGS } from './i18n.js';
-import { ownEntry, shownName, statusesOf, plainText, UNSAFE } from './model.js';
-import { nameLength, NAME_MAX } from './roles.js';
+import { ownEntry, personOf, shownName, statusesOf, timeLabel } from './model.js';
+import { nameLength, NAME_MAX, unseenIssue } from './roles.js';
 
 /* ── 값 읽기 ─────────────────────────────────────────── */
 
@@ -221,17 +221,15 @@ export function columnsRule(statuses) {
 
 /**
  * 이름 하나(칸 · 단계, 화면만 봄): 앞뒤 빈칸을 뺀 1~12자(역할 이름과 같은 셈), 다른 것과 겹치지 않음.
- * 안 보이는 글자(model.js 의 plainText 가 빼는 글자)를 빼고 남는 글이 없으면 빈 이름, 못 넣는 글자(UNSAFE: 안 보이는 · 방향 · 조절 글자)가
- * 섞여 있으면 막음(빈 딱지나 겉과 다른 이름이 보드에 들지 않게)
+ * 안 보이는 글자는 역할 이름 칸과 같은 셈(roles.js 의 unseenIssue): 빼고 남는 글이 없으면 빈 이름, 못 넣는 글자가 섞여 있으면 막음
  * @param {*} name 적은 이름
  * @param {*[]} [others=[]] 견줄 다른 이름들
  * @returns {'empty'|'unsafe'|'long'|'same'|null} 빈 칸은 글 없이 [저장]만 막음
  */
 export function nameIssue(name, others = []) {
-  const raw = String(name ?? '');
-  if (!plainText(raw).trim()) return 'empty';
-  if (UNSAFE.test(raw)) return 'unsafe';
-  const text = raw.trim();
+  const unseen = unseenIssue(name);
+  if (unseen) return unseen;
+  const text = String(name ?? '').trim();
   if (nameLength(text) > NAME_MAX) return 'long';
   return others.some(other => String(other ?? '').trim() === text) ? 'same' : null;
 }
@@ -298,6 +296,24 @@ export async function confirmWrite({ preview, contentOf, ask, write, stale = asy
     if (!content || (shown && JSON.stringify(content) === JSON.stringify(shown))) return (await stale()) ? null : write();
     if (!(await ask(content))) return null;
     shown = content;
+  }
+}
+
+/**
+ * 설정 바꾸기 한 번(쓰기 · 미리 묻기). 칸 · 단계 판의 저장은 몸통에 판을 연 때 읽은 값(base: {statuses} · {levels})을 실음:
+ * 서버가 그사이 바뀐 것을 보면 409 conflict(columns_changed · levels_changed)로 거절. base 를 모르는 서버(모르는 칸으로 거절)면
+ * base 를 빼고 한 번 더 보냄(그때는 쓰기 직전의 다시 읽기만 그사이 바뀜을 막음)
+ * @param {(body: object) => Promise<object>} send PATCH /api/config
+ * @param {object} body 몸통
+ * @returns {Promise<object>} 답
+ */
+export async function sendBase(send, body) {
+  try {
+    return await send(body);
+  } catch (error) {
+    if (body.base === undefined || error?.details?.field !== 'base' || error.details.reason !== 'unknown_field') throw error;
+    const { base, ...rest } = body;
+    return send(rest);
   }
 }
 
@@ -436,6 +452,64 @@ export function langDone(answer) {
   return [t('settings.lang.done', { lang: ownEntry(LANGS, answer?.lang) ?? String(answer?.lang) }), ...(n ? [t('settings.lang.renamed', { n })] : [])];
 }
 
+/* ── 마지막으로 바꾼 참여자 ─────────────────────────────── */
+
+/* 설정 묶음(보드 설정 쪽의 자리) → 그 묶음에 드는 바꿈의 열쇠(설정 바꿈 기록 config.changed 의 data, 바꾼 답의 changed 의 열쇠) */
+export const CHANGE_GROUPS = {
+  lang: ['lang'], statuses: ['statuses'], levels: ['levels'], approveDone: ['approveDone'], asks: ASKS, numbers: Object.keys(NUMBERS),
+};
+
+/**
+ * 기록의 설정 바꿈(config.changed)을 묶음마다 마지막 것으로 모음. 앞서 모은 것에 이어 모음(기록을 since 로 나눠 읽음).
+ * 파일에 있던 기록(origin: 'file')은 그 표시를 옮겨 실음(changedByText 가 줄을 안 닮)
+ * @param {object} folded 앞서 모은 것(묶음 → {by, at, seq, origin?})
+ * @param {object[]} events GET /api/events 의 답(차례 번호 차례)
+ * @returns {object} 새로 모은 것
+ */
+export function foldChanges(folded, events) {
+  const next = { ...folded };
+  for (const event of events) {
+    const data = event?.type === 'config.changed' ? event.data : null;
+    if (!data || typeof data !== 'object') continue;
+    for (const [group, keys] of Object.entries(CHANGE_GROUPS)) {
+      if (keys.some(key => Object.hasOwn(data, key))) next[group] = { by: event.by ?? null, at: event.at, seq: event.seq, ...(event.origin === 'file' && { origin: 'file' }) };
+    }
+  }
+  return next;
+}
+
+/**
+ * 묶음마다 마지막 바꿈: GET /api/config 의 lastChange 가 있으면 그것(묶음 이름의 칸, 없으면 그 묶음의 바꿈 열쇠 칸 가운데 차례 번호가 큰 것),
+ * 없으면(그 칸을 모르는 서버) 기록에서 모은 것.
+ * @param {object|null} config GET /api/config 의 답
+ * @param {object} [folded={}] foldChanges 로 모은 것
+ * @returns {Object<string, {by: string|null, at: string, seq: number}|undefined>}
+ */
+export function lastChanges(config, folded = {}) {
+  const given = config?.lastChange;
+  if (!given || typeof given !== 'object') return folded;
+  const newest = (a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0);
+  return Object.fromEntries(Object.entries(CHANGE_GROUPS).map(([group, keys]) => [group,
+    [group, ...keys].map(key => ownEntry(given, key)).filter(change => change && typeof change === 'object').sort(newest)[0]]));
+}
+
+/**
+ * 묶음 옆 한 줄: 보드의 사람이 아닌 참여자(AI 역할, 뺀 역할도)가 마지막으로 바꿨으면 "기획자가 바꿈 · 3분 전". 사람이 바꿨거나 누가 없거나,
+ * 보드에 없는 참여자 번호거나, 파일에 있던 기록(origin: 'file', 이 컴퓨터의 화면 · 명령에서 받지 않은 것)이면 빈 글.
+ * @param {{by?: string|null, at?: string, origin?: string}|undefined} change 그 묶음의 마지막 바꿈
+ * @param {object[]} people 보드의 참여자(보드 답의 people)
+ * @param {Date} [now=new Date()]
+ * @returns {string}
+ */
+export function changedByText(change, people, now = new Date()) {
+  const by = change?.by;
+  if (typeof by !== 'string' || !by || by === 'me' || change.origin === 'file' || !(Array.isArray(people) && people.some(p => p?.id === by))) return '';
+  const who = personOf(by, people);
+  if (who.kind === 'human') return '';
+  const time = timeLabel(change.at, now);
+  return time ? t('settings.changedByTime', { name: who.name, time }) : t('settings.changedBy', { name: who.name });
+}
+
 /* ── 거절의 글 ─────────────────────────────────────────── */
 
 /* 까닭 이름(서버의 details.reason) → 화면 글. 서버의 글에는 칸 자리가 섞여 그대로 보이지 않음 */
@@ -450,6 +524,9 @@ const REASON = {
   statuses_invalid: 'settings.reason.columnsChanged',
   moves_invalid: 'settings.reason.columnsChanged',
   levels_invalid: 'settings.reason.levelsChanged',
+  // 판을 연 때 읽은 값(base)과 서버의 지금 값이 다름(409 conflict)
+  columns_changed: 'settings.reason.columnsChanged',
+  levels_changed: 'settings.reason.levelsChanged',
 };
 
 /**

@@ -7,7 +7,7 @@ import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, 
 import { actorOf, eventLine, eventsFor, isSession, listenerState, makeEvent, startSeq } from '../core/events.js';
 import { isLocalEvent } from '../core/origin.js';
 import { boardOf, moveAnswer, toFull } from '../core/cards.js';
-import { changeConfig, settingsOf } from '../core/config.js';
+import { changeConfig, lastChanges, settingsOf } from '../core/config.js';
 import { planDates } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { checkBoard } from '../core/doctor.js';
@@ -192,7 +192,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const { roles, received } = heard(waiter);
     const items = eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isLocal });
     if (!items.length) return;
-    const lines = items.map((e) => (waiter.json ? JSON.stringify(e) : eventLine(e, state)));
+    // --json 으로 깨우며 가는 점검(board.checked)의 봉투는 data 를 건수만(문제의 자리 · 글은 기록 파일 · 보드 답 · doctor 에서)
+    const envelope = (e) => (e.type === 'board.checked' ? { ...e, data: { count: e.data?.count } } : e);
+    const lines = items.map((e) => (waiter.json ? JSON.stringify(envelope(e)) : eventLine(e, state)));
     // 같은 자리의 파일에 있던 기록: 글은 싣지 않고 건수 · 차례 번호 · 읽는 길만(받은 데는 함께 올라가 다시 알리지 않음). --json 은 봉투만이라 싣지 않음
     const skipped = waiter.json ? [] : eventsFor(state.events, waiter.session, waiter.cursor, { roles, received, local: isFromFile });
     if (skipped.length) lines.push(fileLine(skipped));
@@ -318,17 +320,36 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   } : { count: 0, problems: [], at: null, seq: null };
   // 점검을 정하는 설정(주기 · 한도). 바뀌면 configChanged 가 바로 점검하거나 결과를 비움
   let checkSettings = `${every()} ${state.config.content.maxBytes}`;
+  // 점검이 깨우는 것은 이 컴퓨터의 쓰기가 만든 문제뿐: 지난 점검 뒤로 이 컴퓨터의 화면 · 명령이 쓴 파일(written, 보드 폴더에서 본 경로),
+  // 지난 점검에서 찾은 문제(lastProblems), 감시가 본 파일 바뀜의 수(fileChanges)와 지난 점검이 시작될 때의 그 수(checkedChanges)
+  let written = new Set();
+  let lastProblems = new Set(check.problems.map((p) => JSON.stringify(p)));
+  let fileChanges = 0;
+  let checkedChanges = 0;
+  const pathsOf = (plan) => [
+    ...(plan.config ? ['config.json'] : []),
+    ...(plan.tickets ?? []).map((ticket) => `tickets/${ticket.id}.md`),
+    ...(plan.comments ?? []).map(({ ticket }) => `tickets/${ticket}.comments.md`),
+    ...(plan.uploads ?? []).map(({ ticket, file }) => `images/${ticket}/${file}`),
+  ];
 
   // 점검 한 번: 지난번에 알린 것과 다를 때만 board.checked. 문제가 생기거나 바뀌면 화면에 알리고, 이 컴퓨터의 화면 · 명령으로 쓴 뒤의
-  // 점검이면(wake) 듣는 세션을 모두 깨움. 파일이 바뀐 것만으로(pull, 손으로 고침) · 뜰 때 찾은 문제는 기록과 보드 답에만(다음에 깰 때 맥락으로 감).
+  // 점검(wake)이 그 쓰기가 쓴 파일에서 새 문제를 찾았고 그사이(지난 점검이 시작된 뒤로) 파일이 바뀌지 않았으면 듣는 세션을 모두 깨움.
+  // 파일에 있던 글만으로 생긴 문제(pull, 손으로 고침, 그림 폴더에 넣은 파일)와 뜰 때 찾은 문제는 기록과 보드 답에만(다음에 깰 때 맥락으로 감).
   // 있던 문제가 다 풀리면 0건을 한 번(화면이 알림을 지우게, 좋은 소식이라 세션은 안 깨움). 처음부터 문제가 없으면 아무것도 안 남김
   async function runCheck(wake) {
+    const [mine, changes] = [written, fileChanges];
+    written = new Set();
     const files = await scanFiles(state);
     const problems = checkBoard(state, files);
+    const keys = problems.map((p) => JSON.stringify(p));
+    const fresh = problems.some((p, i) => mine.has(p.path) && !lastProblems.has(keys[i]));
+    const quiet = fileChanges !== checkedChanges;
+    [lastProblems, checkedChanges] = [new Set(keys), changes];
     const data = { count: problems.length, problems: problems.slice(0, SHOWN_PROBLEMS) };
     let { seq } = check;
     if (JSON.stringify(data) !== JSON.stringify({ count: check.count, problems: check.problems })) {
-      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: data.count && wake ? 'now' : 'none' };
+      const event = { ...makeEvent(state, { by: null, via: 'server', session: null, at: now() }, { type: 'board.checked', data }), wake: wake && fresh && !quiet ? 'now' : 'none' };
       seq = await serial(async () => {
         const stamped = await commit(state, { events: [event] });
         publish(stamped);
@@ -357,8 +378,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 쓰기 뒤의 자동 점검: 기록이 everyEdits 건 쌓일 때마다(차례 번호가 그 배수를 넘을 때), 알린 문제가 남아 있는 동안은
-  // 쓰기마다(고친 것이 바로 알림에서 빠지게). 쓰기는 점검을 기다리지 않음
+  // 쓰기마다(고친 것이 바로 알림에서 빠지게). 쓰기는 점검을 기다리지 않음. 파일이 바뀐 뒤(local 아님)면 그 수를 셈(다음 점검은 안 깨움)
   function checkSoon(before, local) {
+    if (!local) fileChanges++;
     const n = every();
     if (!n) return;
     if (waiting) {
@@ -380,6 +402,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       const planned = await plan(body);
       const before = lastSeq();
       const stamped = await commit(state, planned);
+      if (every()) for (const path of pathsOf(planned)) written.add(path);
       if (planned.config) configChanged(true);
       publish(stamped);
       // 미리 묻기(설정 바꾸기의 dryRun)는 아무것도 안 써서 점검도 안 함
@@ -428,8 +451,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       }
       return ok(res, {});
     }
-    // 설정 쪽이 읽는 설정(기본값을 채운 것, config.local.json 의 것은 없음). 바꾸기의 dryRun 은 쓰지 않고 답만(한도를 줄이면 넘는 파일 수)
-    if (route === 'GET /api/config') return ok(res, settingsOf(state.config));
+    // 설정 쪽이 읽는 설정(기본값을 채운 것, config.local.json 의 것은 없음)과 묶음마다 마지막으로 바꾼 기록(lastChange).
+    // 바꾸기의 dryRun 은 쓰지 않고 답만(한도를 줄이면 넘는 파일 수)
+    if (route === 'GET /api/config') return ok(res, { ...settingsOf(state.config), lastChange: lastChanges(state) });
     if (route === 'PATCH /api/config') return write(req, res, ctx, null, (body) => withTooLarge(state, changeConfig(state, body, ctx)), (r) => r.answer);
     // 참여자 바꾸기(명령 people): {action: add · rename · host · remove, id, name?, host?, to?}
     if (route === 'POST /api/people') return write(req, res, ctx, null, (body) => changePeople(state, body, ctx), (r) => r.answer);

@@ -310,7 +310,13 @@ test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저
   })));
   const hook = async (dir, session) => (await run(HOOK, [dirname(dir)], JSON.stringify({ session_id: session }))).stdout.trim().split('\n').slice(2, -1);
 
+  // 역할 보기(people)도 그 칸이 이 컴퓨터에서 저장한 값인지 알림: 줄 끝에 빠진 칸만, --json 은 withheld(대화 상태 토막은 빼고 견줌)
+  const people = (dir) => [cli(dir, ['people']).stdout.trim().split('\n').at(-1).replace(/ · (대화 없음|적는 중|듣는 중|쉬는 중) · /, ' · '), JSON.parse(cli(dir, ['people', '--json']).stdout).data.withheld];
+  const line = '디자인(design) 자리 2 · 역할 정의 team-designer · 하는 일: 화면을 그림';
+  assert.deepEqual(people(mine), [line, {}]);
+
   const dir = await copy();
+  assert.deepEqual(people(dir), [`${line} · 역할 정의 · 하는 일은 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)`, { design: ['harness', 'about'] }]);
   assert.deepEqual(await firstListen(dir, 'S-d'), [both, closing]);
   assert.deepEqual(await hook(dir, 'S-d'), [both]);
   // 사람이 이 컴퓨터의 명령으로 하는 일을 같은 값으로 다시 저장: 설정은 그대로, 기록에 한 줄, 그 뒤로 하는 일은 실리고 한 줄은 역할 정의만 말함
@@ -319,8 +325,10 @@ test('역할 정의 · 하는 일은 이 컴퓨터의 화면 · 명령에서 저
   assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), before);
   assert.match(cli(dir, ['events']).stdout, /config\.changed - me@cli :: 나: 설정 바꿈: 참여자 하는 일 다시 저장 디자인\(design\)$/m);
   assert.deepEqual(await hook(dir, 'S-d'), ['역할: 디자인(design) · 하는 일: 화면을 그림', harnessOnly]);
+  assert.deepEqual(people(dir), [`${line} · 역할 정의는 이 컴퓨터에서 저장한 값이 아님(역할 줄에 안 실림)`, { design: ['harness'] }]);
   assert.equal(cli(dir, ['people', 'harness', 'design', 'team-designer']).status, 0);
   assert.deepEqual(await hook(dir, 'S-d'), ['역할: 디자인(design) · 역할 정의 team-designer · 하는 일: 화면을 그림']);
+  assert.deepEqual(people(dir), [line, {}]);
   // 이미 이 컴퓨터에서 저장한 값을 또 저장하면 전과 같이 바뀐 것 없음(기록도 없음)
   assert.equal(cli(dir, ['people', 'about', 'design', '화면을 그림']).stdout, '바뀐 것 없음: 디자인(design)\n');
 
@@ -343,13 +351,51 @@ test('위로 올라가며 찾은 보드 폴더가 프로젝트 밖을 가리키�
   assert.equal(readFileSync(join(mine, 'events.jsonl'), 'utf8'), '');
   assert.equal((await run(HOOK, [got], '{}')).stdout, '');
   assert.deepEqual(['status', 'stdout', 'stderr'].map((key) => inGot('hook', 'prompt')[key]), [0, '', '']);
-  // 프로젝트 안을 가리키는 링크, --board 로 직접 준 보드는 그대로
+  // --board 로 준 자리가 그 링크여도 같음(서버 띄우기 · 훅도)
+  const given = inGot('list', '--board', 'openticket');
+  assert.equal(given.status, 1);
+  assert.match(given.stderr, /^openticket: 보드 폴더\(.*openticket\)가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음\. .* \(broken_file\)$/m);
+  assert.equal(inGot('serve', '--board', join(got, 'openticket'), '--port', '0').status, 1);
+  assert.deepEqual(['status', 'stdout'].map((key) => inGot('hook', 'prompt', '--board', 'openticket')[key]), [0, '']);
+  // 프로젝트 안을 가리키는 링크, --board 로 풀린 자리를 직접 준 보드는 그대로
   const inside = await tempDir();
   mkdirSync(join(inside, 'boards'));
   cpSync(mine, join(inside, 'boards', 'main'), { recursive: true });
   symlinkSync(join(inside, 'boards', 'main'), join(inside, 'openticket'));
   assert.equal(spawnSync(process.execPath, [MAIN, 'list'], { cwd: inside, encoding: 'utf8', env: ENV }).status, 0);
   assert.equal(inGot('list', '--board', mine).status, 0);
+});
+
+test('깨진 댓글 파일: turn · show 가 끝에 한 줄로 알림(--json 은 맨 위 칸 brokenFiles, 티켓의 brokenFile). 서버가 떠 있어도 같음', async () => {
+  const dir = await newBoard();
+  // 같은 번호를 단 댓글 둘: 깨진 파일이라 그 물음이 차례에 안 듦
+  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 1 me ${AT} {"intent":"ask","to":["ai"]}\n물음\n### 1 me ${AT} {"intent":"ask","to":["ai"]}\n또\n`);
+  const turnLine = 'openticket file: 깨진 파일 1개(tickets/T-1.comments.md) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor';
+  const showLine = 'openticket file: 깨진 파일 tickets/T-1.comments.md · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor';
+  const check = async (call) => {
+    assert.deepEqual((await call(['turn', '--as', 'ai'])).stdout.trim().split('\n'), ['지금은 내 차례가 없어요', turnLine]);
+    assert.deepEqual(JSON.parse((await call(['turn', '--as', 'ai', '--json'])).stdout).brokenFiles, ['tickets/T-1.comments.md']);
+    assert.equal((await call(['show', 'T-1'])).stdout.trim().split('\n').at(-1), showLine);
+    assert.equal(JSON.parse((await call(['show', 'T-1', '--json'])).stdout).data.brokenFile, 'tickets/T-1.comments.md');
+  };
+  await check(async (args) => cli(dir, args));
+  // 서버의 티켓 답(GET /api/tickets/T-1)에도 같은 칸
+  await serving(dir, async ({ base }) => {
+    assert.equal((await (await fetch(`${base}/api/tickets/T-1`)).json()).data.brokenFile, 'tickets/T-1.comments.md');
+    await check((args) => runCli(dir, args));
+  });
+  // 성한 보드는 그 줄도 칸도 없음
+  writeFileSync(join(dir, 'tickets', 'T-1.comments.md'), '');
+  assert.equal(cli(dir, ['show', 'T-1']).stdout.includes('openticket file:'), false);
+  assert.equal('brokenFiles' in JSON.parse(cli(dir, ['turn', '--as', 'ai', '--json']).stdout), false);
+});
+
+test('깨진 파일 줄의 경로도 다른 줄처럼 한 줄로 펴서 60자까지(아주 긴 번호의 파일 이름)', async () => {
+  const dir = await newBoard();
+  writeFileSync(join(dir, 'tickets', `T-${'9'.repeat(250)}.md`), '깨진 티켓\n');
+  const line = cli(dir, ['turn', '--as', 'ai']).stdout.trim().split('\n').at(-1);
+  assert.match(line, /^openticket file: 깨진 파일 1개\(tickets\/T-9+…\) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor$/);
+  assert.equal(line.match(/\((tickets\/[^)]*)\)/)[1].length, 60);
 });
 
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {

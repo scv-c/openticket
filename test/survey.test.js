@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.js';
@@ -110,11 +110,14 @@ test('git 이 아닌 폴더: git 절만 빠지고 나머지는 냄', async () =>
   const copy = await tempDir('openticket-survey-plain-');
   cpSync(project, copy, { recursive: true });
   rmSync(join(copy, '.git'), { recursive: true });
+  // 맨 위 파일은 이름 차례(폴더를 읽는 차례는 기계마다 달라서)
+  for (const name of ['b.txt', 'C.txt', 'a.txt']) writeFileSync(join(copy, name), 'x');
   const out = cli(copy, 'survey');
   assert.match(out, /^src\/ 파일 3 · js 3$/m);
   assert.match(out, /^== 문서 3\/3 /m);
   assert.match(out, /^== git: 저장소가 아님 ==$/m);
   assert.doesNotMatch(out, /node_modules/);
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.top, ['C.txt', 'README.md', 'a.txt', 'b.txt']);
 });
 
 test('복사해 받은 프로젝트의 git 설정에 명령을 부르는 칸(fsmonitor · 필터 등)이 있으면 git 을 부르지 않고 한 줄로 알림. 그 명령은 안 돎', async () => {
@@ -177,4 +180,45 @@ test('저장소 설정의 칸이 모두 저장소를 만들고 받아 올 때 �
   execFileSync('git', ['config', '--local', '--unset', 'remote.origin.uploadpack'], { cwd: copy, env: ENV });
   execFileSync('git', ['config', '--local', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], { cwd: copy, env: ENV });
   assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, []);
+});
+
+test('흔한 도구가 적는 칸(gh 의 remote.*.gh-resolved, husky 의 core.hooksPath, LFS 의 filter.lfs.* · lfs.*)만 더 있으면 그대로 부름. 그 필터 · 훅에 적힌 명령은 안 돎', async () => {
+  const copy = await tempDir('openticket-survey-tools-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-tools-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '*.js filter=lfs diff=lfs merge=lfs -text\n');
+  mkdirSync(join(copy, '.husky'));
+  writeFileSync(join(copy, '.husky', 'post-checkout'), `#!/bin/sh\ntouch ${join(marks, 'hook')}\n`, { mode: 0o755 });
+  const lfs = 'https://example.invalid/o/r.git/info/lfs';
+  for (const [name, value] of [
+    ['remote.origin.url', 'https://example.invalid/o/r.git'], ['remote.origin.gh-resolved', 'base'], ['core.hooksPath', '.husky'],
+    ['filter.lfs.clean', `touch ${join(marks, 'clean')}; cat`], ['filter.lfs.smudge', `touch ${join(marks, 'smudge')}; cat`],
+    ['filter.lfs.process', `touch ${join(marks, 'process')}; false`], ['filter.lfs.required', 'true'],
+    ['lfs.repositoryformatversion', '0'], [`lfs.${lfs}.access`, 'basic'], [`lfs.${lfs}.locksverify`, 'false'],
+  ]) execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed for the filter');
+  const { data } = JSON.parse(cli(copy, 'survey', '--json'));
+  assert.deepEqual([data.gitSkipped, data.gitUnreadable], [[], false]);
+  assert.ok(data.git.changes.some((line) => line.endsWith('src/app.js')), data.git.changes.join('\n'));
+  cli(copy, 'doctor');
+  assert.deepEqual(readdirSync(marks), []);
+});
+
+// git 은 설정의 절 이름과 열쇠를 소문자로 찍고 아랫이름(따옴표 안)은 적힌 그대로 둠: 받는 목록은 찍힌 꼴 그대로 견줌
+test('받는 목록은 git 이 찍은 칸 이름의 꼴 그대로 견줌: 아랫이름의 대소문자가 다른 칸은 모르는 칸. 절 · 열쇠를 대문자로 적은 아는 칸은 그대로 부름', async () => {
+  const copy = await tempDir('openticket-survey-case-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-case-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '*.js filter=LFS\n*.md filter=Lfs\n');
+  for (const [name, value] of [['filter.LFS.clean', `touch ${join(marks, 'clean')}; cat`], ['filter.Lfs.process', `touch ${join(marks, 'process')}; false`]]) {
+    execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  }
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed for the case');
+  assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, ['filter.LFS.clean', 'filter.Lfs.process']);
+  cli(copy, 'doctor');
+  assert.deepEqual(readdirSync(marks), []);
+  const upper = await tempDir('openticket-survey-upper-');
+  cpSync(project, upper, { recursive: true });
+  appendFileSync(join(upper, '.git', 'config'), '[Core]\n\tHooksPath = .husky\n[remote "Origin"]\n\tURL = https://example.invalid/o/r.git\n[Branch "Main"]\n\tRemote = Origin\n');
+  assert.deepEqual(JSON.parse(cli(upper, 'survey', '--json')).data.gitSkipped, []);
 });

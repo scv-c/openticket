@@ -81,7 +81,7 @@ export function listRequests(state) {
     }
   }
   // 오래된 것부터
-  return requests.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
+  return requests.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '', 'en'));
 }
 
 /**

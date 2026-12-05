@@ -93,7 +93,7 @@ export function checkBoard(state, files) {
     if (Number.isInteger(max) && file.size > max) add('too_large', file.path, ticket, t('doctor.tooLarge', { size: sizeText(file.size), max: sizeText(max) }));
   }
   // 파일 차례로(파일 훑기는 끝나는 차례가 매번 달라서. 같은 문제면 같은 목록이어야 자동 점검이 다시 알리지 않음)
-  return problems.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code) || a.message.localeCompare(b.message));
+  return problems.sort((a, b) => a.path.localeCompare(b.path, 'en') || a.code.localeCompare(b.code, 'en') || a.message.localeCompare(b.message, 'en'));
 }
 
 // 문제 한 줄(명령 출력, 기다리는 세션의 줄). 자리와 글은 한 줄로(파일 이름 · 설정 값이 섞여 있음)

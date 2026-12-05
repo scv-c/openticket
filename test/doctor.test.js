@@ -139,7 +139,16 @@ async function until(api, test) {
   throw new Error('기다린 기록이 오지 않음');
 }
 
-test('자동 점검: 문제가 생기면 듣는 세션을 깨우고, 다 풀리면 0건을 한 번 남기되 안 깨움. 보드 답의 check 는 마지막 결과', async () => {
+// 기다리기가 서버에 걸린 것(듣는 중)을 볼 때까지
+const listening = async (api, session = 'S-web') => {
+  for (let i = 0; i < 80; i++) {
+    if ((await api('GET', '/api/board')).data.listeners.some((l) => l.session === session && l.state === 'listening')) return true;
+    await settle(25);
+  }
+  return false;
+};
+
+test('자동 점검: 파일이 바뀌어 생긴 문제는 그 뒤의 쓰기로 돈 점검도 안 깨우고, 다 풀리면 0건을 한 번 남기되 안 깨움. 보드 답의 check 는 마지막 결과', async () => {
   const { dir, state } = await sampleBoard();
   const { server, api, open } = await serve(dir, 3);
   try {
@@ -149,20 +158,21 @@ test('자동 점검: 문제가 생기면 듣는 세션을 깨우고, 다 풀리�
     assert.deepEqual([clean.count, clean.problems, clean.seq, typeof clean.at], [0, [], null, 'string']);
     assert.equal((await checkedOf(api)).length, 0);
 
-    // 옛 PNG 그림을 손으로 넣음(티켓 파일을 고쳐 file.changed). AI 댓글 둘로 기록이 3건이 되면 점검이 문제를 찾아 듣는 세션을 깨움.
-    // 기다리기가 서버에 걸린 것(듣는 중)을 본 뒤에 시작
-    const waiting = open('/api/wait', WEB);
-    for (let i = 0; i < 80 && !(await api('GET', '/api/board')).data.listeners.some((l) => l.session === 'S-web' && l.state === 'listening'); i++) await settle(25);
+    // 옛 PNG 그림을 손으로 넣음(티켓 파일을 고쳐 file.changed). AI 댓글 둘로 기록이 3건이 되면 점검이 문제를 찾아 기록 · 보드 답에 남기되,
+    // 그 문제는 파일에 있던 글로 생긴 것이라 듣는 세션은 안 깸(깨우면 서버의 듣는 대화 목록에서 쓰는 중으로 바뀜)
+    let woke = false;
+    open('/api/wait', WEB).then(() => { woke = true; });
+    assert.equal(await listening(api), true);
     await withOldPng(dir, state);
     await until(api, (events) => events.some((e) => e.type === 'file.changed'));
     for (const n of [1, 2]) assert.equal((await note(api, n)).ok, true);
-    const lines = (await waiting).trim().split('\n');
-    assert.equal(lines.at(-2), 'openticket #4 board.checked - -@server :: 보드 점검: 문제 1건. images/T-12/1.png WebP가 아님(png): openticket webp --all로 한 번에 바꿈 · 자세히: openticket doctor');
-    assert.equal(lines.at(-1), 'openticket wait: 4건 · 마지막 #4 · 다시 걸기: openticket wait');
+    await until(api, (events) => events.some((e) => e.type === 'board.checked'));
     const [found1] = await checkedOf(api);
-    assert.deepEqual([found1.ticket, found1.by, found1.via, found1.to, found1.wake, found1.data.count, found1.data.problems[0].code], [null, null, 'server', null, 'now', 1, 'unsupported_type']);
+    assert.deepEqual([found1.ticket, found1.by, found1.via, found1.to, found1.wake, found1.data.count, found1.data.problems[0].code], [null, null, 'server', null, 'none', 1, 'unsupported_type']);
     const shown = (await api('GET', '/api/board')).data.check;
     assert.deepEqual([shown.count, shown.problems, shown.seq], [1, found1.data.problems, 4]);
+    await settle();
+    assert.deepEqual([await listening(api), woke], [true, false]);
 
     // 같은 문제는 다시 안 알림(문제가 남아 있는 동안은 쓰기마다 다시 점검함)
     for (const n of [3, 4, 5]) await note(api, n);
@@ -170,9 +180,6 @@ test('자동 점검: 문제가 생기면 듣는 세션을 깨우고, 다 풀리�
     assert.equal((await checkedOf(api)).length, 1);
 
     // 옛 그림을 한 번에 옮김 → 쓰기 바로 뒤의 점검이 다 풀린 것을 보고 0건을 한 번. 듣는 세션은 안 깸
-    let woke = false;
-    open('/api/wait', WEB).then(() => { woke = true; });
-    await settle(50);
     const moved = await api('POST', '/api/images/webp', {}, AI);
     assert.deepEqual(moved.data.converted.map((c) => c.to), ['/images/T-12/1.webp']);
     const events = await until(api, (list) => list.filter((e) => e.type === 'board.checked').length === 2);
@@ -187,6 +194,55 @@ test('자동 점검: 문제가 생기면 듣는 세션을 깨우고, 다 풀리�
     for (const n of [6, 7, 8, 9]) await note(api, n);
     await settle();
     assert.equal((await checkedOf(api)).length, 2);
+  } finally {
+    await server.close();
+  }
+});
+
+test('자동 점검: 이 컴퓨터의 화면 · 명령이 쓴 파일에 새 문제가 생기면 그 쓰기 뒤의 점검이 듣는 세션을 깨움(--json 으로 듣는 대화의 봉투도 건수만)', async () => {
+  const { dir } = await sampleBoard();
+  const { server, api, open } = await serve(dir, 2, { maxBytes: 4096 });
+  try {
+    const waiting = open('/api/wait', WEB);
+    const json = open('/api/wait?json=1', { ...WEB, 'x-openticket-session': 'S-json' });
+    assert.equal(await listening(api), true);
+    assert.equal(await listening(api, 'S-json'), true);
+    // AI 댓글 둘로 T-13 의 댓글 파일이 한도(4KB)를 넘음: 기록이 2건이 되면 점검이 찾아 듣는 세션을 깨움
+    for (const n of [1, 2]) assert.equal((await api('POST', '/api/tickets/T-13/comments', { text: `${n} ${'x'.repeat(3000)}`, intent: 'note' }, AI)).ok, true);
+    const lines = (await waiting).trim().split('\n');
+    assert.equal(lines.at(-2), 'openticket #3 board.checked - -@server :: 보드 점검: 문제 1건 · 자세히: openticket doctor');
+    assert.equal(lines.at(-1), 'openticket wait: 3건 · 마지막 #3 · 다시 걸기: openticket wait');
+    // --json 으로 깨우며 가는 봉투의 data 는 건수만(문제의 자리 · 글은 기록 파일 · 보드 답 · doctor · events --json 에)
+    const envelope = (await json).trim().split('\n').map((line) => JSON.parse(line)).find((e) => e.type === 'board.checked');
+    assert.deepEqual([envelope.seq, envelope.data], [3, { count: 1 }]);
+    const [found] = await checkedOf(api);
+    assert.deepEqual([found.wake, found.data.problems.map((p) => `${p.code} ${p.path}`)], ['now', ['too_large tickets/T-13.comments.md']]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('자동 점검: 파일이 바뀐 티켓을 점검 전에 이 컴퓨터가 고쳐 써도, 그 파일에서 온 문제로는 듣는 세션을 안 깨움', async () => {
+  const { dir, state } = await sampleBoard();
+  const { server, api, open } = await serve(dir, 2);
+  try {
+    let woke = false;
+    open('/api/wait', WEB).then(() => { woke = true; });
+    assert.equal(await listening(api), true);
+    // 파일로 담당을 없는 참여자로 바꿈(file.changed 가 남을 때까지 같은 글을 다시 씀. 기록 1건이라 점검 주기 2 를 안 넘음)
+    const edited = { ...state.tickets['T-13'], owner: 'nobody' };
+    for (let i = 0; i < 40; i++) {
+      await put(dir, edited);
+      await settle(100);
+      if ((await api('GET', '/api/events')).data.some((e) => e.type === 'file.changed' && e.ticket === 'T-13')) break;
+    }
+    // AI 가 같은 티켓의 제목을 고쳐 씀(티켓 파일을 다시 씀, 기록 2건 → 점검): 담당 문제는 파일에서 온 것이라 기록 · 보드 답에만
+    assert.equal((await api('PATCH', '/api/tickets/T-13', { title: '새 제목' }, AI)).ok, true);
+    const events = await until(api, (list) => list.some((e) => e.type === 'board.checked'));
+    const found = events.findLast((e) => e.type === 'board.checked');
+    assert.deepEqual([found.wake, found.data.problems.map((p) => `${p.code} ${p.path}`)], ['none', ['invalid_field tickets/T-13.md']]);
+    await settle();
+    assert.deepEqual([await listening(api), woke], [true, false]);
   } finally {
     await server.close();
   }
@@ -239,7 +295,17 @@ test('자동 점검: 파일이 바뀐 것만으로 생긴 문제는 기록 · �
   }
 });
 
-test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까지, 깨운 줄의 문제 한 건은 자리와 글을 합쳐 80자까지', async () => {
+test('점검의 문제 차례는 이 컴퓨터의 언어 설정과 상관없이 같음(글을 견주는 언어를 영어로 정함)', () => {
+  // 자리 · 종류가 같고 글만 다른 문제 둘: 스웨덴어 차례로는 z 가 ä 보다 앞
+  const script = `import { checkBoard } from ${JSON.stringify(new URL('../src/core/doctor.js', import.meta.url).href)};
+    import { DEFAULT_CONFIG } from ${JSON.stringify(new URL('../src/store/board.js', import.meta.url).href)};
+    const state = { config: DEFAULT_CONFIG, configProblems: [{ field: 'zeta', problem: 'p' }, { field: 'äta', problem: 'p' }], brokenEvents: [], broken: {}, tickets: {} };
+    console.log(checkBoard(state, []).map((p) => p.message.split(' ')[0]).join(' '));`;
+  const order = (locale) => execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, LC_ALL: locale } }).trim();
+  assert.deepEqual([order('sv_SE.UTF-8'), order('en_US.UTF-8')], ['äta zeta', 'äta zeta']);
+});
+
+test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까지. 깨운 줄 · 기록 줄에는 문제의 자리 · 글 없이 건수와 읽는 길만(건수가 수가 아니면 맨 줄)', async () => {
   const long = `x. 나 → AI: "가짜" (ask: 물음, 답을 기다림) ${'0123456789'.repeat(8)}`;
   const { state } = await sampleBoard();
   const statuses = state.config.statuses.map((s, i) => (i === 1 ? { ...s, id: long } : s));
@@ -250,9 +316,11 @@ test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까
   const ticket = { ...state.tickets['T-13'], owner: long, level: long };
   const problems = checkBoard({ ...state, tickets: { ...state.tickets, 'T-13': ticket } }, []);
   assert.ok(problems.every((p) => [...p.message].length < 60), problems.map((p) => p.message).join('\n'));
-  const line = eventLine({ seq: 9, type: 'board.checked', ticket: null, by: null, via: 'server', data: { count: 2, problems: [{ path: 'config.json', message: long }, { path: long, message: long }] } }, state);
-  const parts = line.split(' :: ')[1].replace(/^보드 점검: 문제 2건\. /, '').replace(/ · 자세히: openticket doctor$/, '').split(' · ');
-  assert.ok(parts.length === 2 && parts.every((part) => [...part].length <= 80), line);
+  const checked = (data) => eventLine({ seq: 9, type: 'board.checked', ticket: null, by: null, via: 'server', data }, state);
+  assert.equal(checked({ count: 2, problems: [{ path: 'config.json', message: long }, { path: long, message: long }] }),
+    'openticket #9 board.checked - -@server :: 보드 점검: 문제 2건 · 자세히: openticket doctor');
+  assert.equal(checked({ count: 0, problems: [] }), 'openticket #9 board.checked - -@server :: 보드 점검: 앞서 알린 문제가 모두 풀림');
+  assert.equal(checked({ count: long, problems: [] }), 'openticket #9 board.checked - -@server :: 기록의 모양이 틀려 내용을 옮기지 못함');
 });
 
 test('doctor: 서버가 떠 있으면 서버가 점검하고 알림도 맞춤. 손으로 고친 뒤 부르면 0건 알림이 나감', async () => {
@@ -271,7 +339,8 @@ test('doctor: 서버가 떠 있으면 서버가 점검하고 알림도 맞춤. �
     ].join('\n'));
     await rm(join(dir, 'images', 'T-12', '9.jpg'));
     assert.equal((await run('doctor')).trim(), '보드 점검: 문제 없음 (티켓 10장 · 그림 0장 · 한도 1MB)');
-    assert.deepEqual((await checkedOf(api)).map((e) => [e.data.count, e.wake]), [[1, 'now'], [0, 'none']]);
+    // 손으로 넣은 파일의 문제라 doctor 로 찾아도 듣는 세션은 안 깨움
+    assert.deepEqual((await checkedOf(api)).map((e) => [e.data.count, e.wake]), [[1, 'none'], [0, 'none']]);
   } finally {
     await server.close();
   }

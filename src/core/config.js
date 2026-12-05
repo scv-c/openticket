@@ -2,6 +2,7 @@ import { LANGS, langOf, t } from '../i18n.js';
 import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { UNSAFE } from './forms.js';
+import { isLocalEvent } from './origin.js';
 import { isName } from './people.js';
 import { pendingAsks } from './requests.js';
 import { APPROVE_MODES, DEFAULT_NAMES as STATUS_NAMES, DEFAULT_STATUSES, approveMode, checkStatuses, firstOf, kindOf, statusOf } from './statuses.js';
@@ -13,11 +14,14 @@ const isObject = (value) => Boolean(value) && typeof value === 'object' && !Arra
 const shapeOf = (statuses) => statuses.map((s) => `${s.id}:${s.kind}`).join(' ');
 
 // 쓰는 길(명령 config, PATCH /api/config)이 받는 칸. 묶음 안도 받는 칸만. 먼저 묻기 넷은 켜고 끄기(ask · off), 끝난 일의 확인은 셋.
-// 숫자는 정수와 쓰는 길의 범위(읽을 때의 범위보다 좁음: 손으로 고친 보드의 작은 값은 그대로 읽고 뜸)
-const FIELDS = ['lang', 'statuses', 'moves', 'levels', 'notices', 'wake', 'check', 'content', 'dryRun'];
+// 숫자는 정수와 쓰는 길의 범위(읽을 때의 범위보다 좁음: 손으로 고친 보드의 작은 값은 그대로 읽고 뜸).
+// base 는 쓰기 전에 견줄 판을 연 때의 칸 · 단계(base.statuses · base.levels 배열)
+const FIELDS = ['lang', 'statuses', 'moves', 'levels', 'notices', 'wake', 'check', 'content', 'dryRun', 'base'];
 const WRITE_NOTICES = { cascadeDates: ['ask', 'off'], shrinkOutside: ['ask', 'off'], rejectReason: ['ask', 'off'], evidenceForReview: ['ask', 'off'], approveDone: APPROVE_MODES };
 const NUMBERS = { debounceMs: ['wake', 0, 60_000], everyEdits: ['check', 0, 1000], maxBytes: ['content', 65_536, 10_485_760] };
-const GROUPS = { notices: Object.keys(WRITE_NOTICES), wake: ['debounceMs'], check: ['everyEdits'], content: ['maxBytes'], moves: null };
+const GROUPS = { notices: Object.keys(WRITE_NOTICES), wake: ['debounceMs'], check: ['everyEdits'], content: ['maxBytes'], moves: null, base: ['statuses', 'levels'] };
+// 판을 연 때 읽은 목록(base)이 지금 목록과 같은가: 수 · 차례와 칸마다 keys 의 값
+const sameList = (base, now, keys) => base.length === now.length && base.every((item, i) => keys.every((key) => item?.[key] === now[i][key]));
 // 언어를 바꿀 때 함께 바꾸는 처음 이름(번호 → 열쇠): 번호가 그 번호이고 이름이 옛 언어의 처음 이름 그대로인 것만(사람이 지은 이름은 그대로)
 const FIRST_NAMES = {
   statuses: STATUS_NAMES,
@@ -36,6 +40,24 @@ const refuse = (field, reason, message, more = {}) => fail('invalid_field', mess
 export const settingsOf = (config) => ({
   spec: config.spec, lang: langOf(config), levels: config.levels, statuses: config.statuses, notices: config.notices, wake: config.wake, check: config.check, content: config.content,
 });
+
+// 기록 config.changed 의 data 에 실리는 바꿈 열쇠(설정 바꾸기의 changed 와 같은 이름, 참여자 바꾸기는 people)
+const CHANGE_KEYS = ['lang', 'statuses', 'approveDone', 'levels', 'people', 'cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview', 'debounceMs', 'everyEdits', 'maxBytes'];
+/**
+ * 바꿈 열쇠마다 마지막으로 바꾼 기록(GET /api/config 의 lastChange): 그 칸을 바꾼 마지막 config.changed 의 {by, at, seq}.
+ * 이 컴퓨터의 화면 · 명령에서 받지 않은 기록(파일에 있던 것)이면 origin: 'file'. config.json 을 손으로 고친 것(file.changed)은 셈하지 않음
+ * @param {object} state 보드 한 판(기록 · 들어온 길)
+ * @returns {Object<string, {by: string|null, at: string, seq: number, origin?: 'file'}>} 바꾼 기록이 없는 열쇠는 안 실음
+ */
+export function lastChanges(state) {
+  const last = {};
+  for (const event of state.events) {
+    if (event.type !== 'config.changed' || !isObject(event.data)) continue;
+    const change = { by: event.by ?? null, at: event.at, seq: event.seq, ...(!isLocalEvent(state, event) && { origin: 'file' }) };
+    for (const key of Object.keys(event.data)) if (CHANGE_KEYS.includes(key)) last[key] = change;
+  }
+  return last;
+}
 
 // 처음 이름을 새 언어로(언어를 바꿀 때): 칸 · 단계 · 참여자마다 FIRST_NAMES 의 번호이고 이름이 옛 언어의 그 이름인 것만
 function renameFirst(config, from, to) {
@@ -69,6 +91,13 @@ export function changeConfig(state, input, ctx) {
     }
   }
   const before = state.config;
+  // 판을 연 때의 칸(번호 · 이름 · 종류 · 차례) · 단계(번호 · 이름 · 차례)가 오면 지금 설정과 견줌: 그사이 다른 곳이 바꿨으면 쓰지 않음(dryRun 도)
+  for (const [key, fields, reason, message] of [['statuses', ['id', 'name', 'kind'], 'columns_changed', 'err.config.columnsChanged'], ['levels', ['id', 'name'], 'levels_changed', 'err.config.levelsChanged']]) {
+    const base = input.base?.[key];
+    if (base === undefined) continue;
+    if (!Array.isArray(base)) refuse(`base.${key}`, 'bad_shape', t('err.config.baseShape', { field: `base.${key}` }));
+    if (!sameList(base, before[key], fields)) fail('conflict', t(message), { reason });
+  }
   const wasLang = langOf(before);
   // 언어는 목록의 값 그대로인 글만(['ko'] 같은 배열은 글로 바뀌어 목록과 맞아 보이므로 꼴부터 봄)
   if (input.lang !== undefined && !(typeof input.lang === 'string' && Object.hasOwn(LANGS, input.lang))) {

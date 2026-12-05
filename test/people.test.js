@@ -131,6 +131,24 @@ test('people add · rename · host: 자리를 매기고 기록은 config.changed
   ]);
 });
 
+test('역할 이름도 칸 · 단계 이름처럼 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자를 안 받음(더하기 · 이름 바꾸기, 까닭 name_format)', () => {
+  const reason = (fn) => {
+    try {
+      fn();
+    } catch (e) {
+      return [e.code, e.details.reason, e.message];
+    }
+    return assert.fail('오류가 나야 함');
+  };
+  for (const name of ['\u200B', '\u200B\u200B', '목\u200B표', '\u202E목표', '목표\u0007', '목\u2028표', '목\u2029표', '\u3164', '두\t칸']) {
+    for (const body of [{ action: 'add', id: 'design', name }, { action: 'rename', id: 'ai', name }]) {
+      assert.deepEqual(reason(() => changePeople(fresh, body, ctx('me'))), ['invalid_field', 'name_format', `참여자 ${body.id}의 이름은 12자 안의 한 줄 글`], JSON.stringify(body));
+    }
+  }
+  // 그림 글자에 붙는 U+FE0F 는 받음
+  assert.equal(changePeople(fresh, { action: 'rename', id: 'ai', name: 'AI\u2B50\uFE0F' }, ctx('me')).answer.person.name, 'AI\u2B50\uFE0F');
+});
+
 test('people remove: 줄은 남기고 handover. 끝나지 않은 티켓의 담당을 옮기고(아무도 안 깨움), 마지막 AI · 맡고 있는 역할은 못 뺌. 같은 번호로 다시 더하면 handover 를 지움', () => {
   // 시연 보드: 법무(legal)는 T-14(할 일) 담당. 법무를 기획자에게 넘김
   const removed = changePeople(state, { action: 'remove', id: 'legal', to: 'plan' }, ctx('plan'));
