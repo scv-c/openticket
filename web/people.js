@@ -5,7 +5,7 @@
    구역들 맨 아래에 '역할 더하기' 상자(보드 설정으로).
    카드를 다른 구역으로 끌면 담당을 바꿈(PATCH). 실시간 줄(SSE)이 오면 보드와 내 차례를 다시 읽음 */
 import * as api from './api.js';
-import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, placeOf, shownName } from './model.js';
+import { statusName, kindOf, openCounts, boardCards, parentIdOf, localDate, dueLabel, personOf, activeRole, countOf, seatOf, howtoOf, folderText, shownName } from './model.js';
 import { hostChoices, refusalText } from './roles.js';
 import { mountTopbar } from './topbar.js';
 import { turnList } from './turn.js';
@@ -230,10 +230,9 @@ function renderHowto(section, worker, seat) {
   button.setAttribute('aria-expanded', String(open));
   panel.hidden = !open;
   if (!open) return;
-  const project = placeOf(state.data)?.project;
   setHtml(panel, `
     ${host ? `<p><b>${escapeHtml(t('people.howto.host'))}</b> <button class="start-go host-btn" type="button" data-host="${escapeHtml(host)}">${escapeHtml(t('settings.host.button', { name: person(host).name }))}</button></p>` : ''}
-    ${line ? `<p><b>${escapeHtml(t('settings.newTalk.label'))}</b> ${escapeHtml(t(project ? 'people.howto.sayFolder' : 'people.howto.say', { project }))}</p>
+    ${line ? `<p><b>${escapeHtml(t('settings.newTalk.label'))}</b> ${escapeHtml(folderText(state.data, ['people.howto.say', 'people.howto.sayFolder']))}</p>
     ${copyLineHtml(line)}` : ''}
     <p class="howto-note">${escapeHtml(t(host ? 'people.howto.noteHost' : 'people.howto.note', { name: host && person(host).name }))}</p>`);
 }

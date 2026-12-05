@@ -356,7 +356,7 @@ export const howtoOf = ({ role, people = [], listeners = [] }) => ({
 
 /**
  * 보드 폴더의 자리(보드 답의 place: 프로젝트 폴더 이름 · 보드 폴더 이름 · 절대 경로). 옛 서버에는 없음.
- * 글 속 폴더 자리("my-project 폴더에서 …")는 프로젝트 폴더를 알 때만 그 이름이 든 글로, 모르면(옛 서버) 폴더가 빠진 글로(열쇠 둘)
+ * 글 속 폴더 자리("'my-project' 폴더에서 …")는 folderText
  * @param {object|null} board 보드 답
  * @returns {{project: string, folder: string, path: string}|null} folder 는 "my-project/openticket". 보드 폴더 이름이 없으면 null
  */
@@ -366,6 +366,18 @@ export function placeOf(board) {
   const project = typeof place.project === 'string' ? place.project : '';
   return { project, folder: project ? `${project}/${place.board}` : place.board, path: typeof place.path === 'string' ? place.path : '' };
 }
+
+/**
+ * 폴더 자리가 있는 글("'my-project' 폴더에서 Claude Code를 열고 …"): 프로젝트 폴더 이름이 이름 꼴(isPlainName)이면 그 이름이 든 글
+ * (작은따옴표로 감쌈), 아니면 폴더가 빠진 글(모르는 옛 서버도).
+ * @param {object|null} board 보드 답
+ * @param {[string, string]} keys [폴더가 빠진 글, {project} 가 든 글]의 열쇠
+ * @returns {string}
+ */
+export const folderText = (board, [plain, named]) => {
+  const project = placeOf(board)?.project;
+  return isPlainName(project) ? t(named, { project }) : t(plain);
+};
 
 /* 보드에 놓을 카드: task 단계이고 보관하지 않은 것. 칸 안 순서(order)가 작을수록 위 */
 export function boardCards(tickets) {

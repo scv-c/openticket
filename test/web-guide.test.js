@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, personOf } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, folderText, personOf } from '../web/model.js';
+import { setLang } from '../web/i18n.js';
 import { boardOf } from '../src/core/cards.js';
 import { aboutOf } from '../src/core/people.js';
 import { ctx, sampleBoard } from './helpers.js';
@@ -175,4 +176,26 @@ test('보드 자리: 옛 서버(칸이 없음)는 없음. 꼴이 다른 값은 �
   assert.deepEqual(placeOf(where), { project: 'my-project', folder: 'my-project/openticket', path: '/Users/me/my-project/openticket' });
   for (const board of [{}, null, { place: null }, { place: { project: 'my-project' } }, { place: { board: 3 } }]) assert.equal(placeOf(board), null);
   assert.deepEqual(placeOf({ place: { board: 'openticket' } }), { project: '', folder: 'openticket', path: '' });
+});
+
+test('폴더 자리가 있는 글: 프로젝트 폴더 이름이 이름 꼴(한 줄 12자 안)이면 작은따옴표로 감싸 끼우고, 아니면(옛 서버 포함) 폴더가 빠진 글', () => {
+  const at = project => ({ place: { project, board: 'openticket', path: `/Users/me/${project}/openticket` } });
+  const start = ['board.start.ai.say', 'board.start.ai.sayFolder'];
+  assert.equal(folderText(at('my-project'), start), "'my-project' 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.");
+  for (const board of [at('열두 자를 넘는 아주 긴 폴더 이름이에요'), at(' my-project'), at(''), { place: { board: 'openticket' } }, null]) {
+    assert.equal(folderText(board, start), 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.');
+  }
+  // 같은 꼴의 글: 연결 창(듣는 AI 없음 · 서버와 끊김), 담당별의 연결하는 법, 보드 설정의 새 대화
+  assert.deepEqual([
+    ['connect.none.say', 'connect.none.sayFolder'], ['connect.offline', 'connect.offline.folder'],
+    ['people.howto.say', 'people.howto.sayFolder'], ['settings.newTalk', 'settings.newTalk.folder'],
+  ].map(keys => [folderText(at('my-project'), keys).includes("'my-project' 폴더에서"), folderText(at('열두 자를 넘는 아주 긴 폴더 이름이에요'), keys).includes('폴더')]),
+  [[true, false], [true, false], [true, false], [true, false]]);
+  setLang('en');
+  try {
+    assert.equal(folderText(at('my-project'), start), "Open Claude Code in the 'my-project' folder and say this line. The AI asks about roles first, then walks you through Getting started.");
+    assert.equal(folderText(at('a-folder-name-longer-than-twelve'), start), 'Open Claude Code and say this line. The AI asks about roles first, then walks you through Getting started.');
+  } finally {
+    setLang('ko');
+  }
 });
