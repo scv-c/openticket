@@ -15,13 +15,12 @@ SKILL.md 19장에서 내린 것이다. 지킬 것(받은 표시, 받으면 하�
 | 훅 글의 '지금:' 줄 끝 | `파일에 있던 글 3건(전하지 않음)`(영어 보드는 `Now:` 줄 끝의 `from the files 3 (not passed on)`) | |
 | `draw turn` 끝 · `draw ticket` 의 댓글 머리 끝 | `turn` 과 같은 줄 · `[파일에 있던 글]`(영어 보드는 `[from the files]`, 11장) | |
 | 듣기 시작할 때의 역할 줄들 끝 · 훅 글의 역할 줄 바로 아래 | `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`). 할 일은 17장의 9 | 없음(`people --json` 에는 값이 그대로 보임) |
+| `turn` · `show` 끝(깨진 티켓 · 댓글 파일) | `openticket file: 깨진 파일 1개(tickets/T-2.md) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor`(`turn`), `openticket file: 깨진 파일 tickets/T-3.md · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor`(`show`). 영어 보드는 `openticket file: 1 broken file (…) · what that ticket is waiting on may be missing · details: openticket doctor` · `openticket file: broken file … · only its last good read is shown (nothing if it never read well) · details: openticket doctor` | `turn` 의 맨 위 칸 `brokenFiles`, `show` 의 `brokenFile` |
 
 - 어느 줄도 그 글은 싣지 않고 건수 · 번호 · 보는 명령만 싣는다
 - 새로 시작했다는 줄: 이 보드의 `run/` 을 이 컴퓨터에서 처음 쓸 때, 서버를 띄우거나 서버 없이 쓰는 첫 명령이 표준 오류에 한 번 찍는다. `openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 2건 · 댓글 1건은 사람의 말로 전하지 않음(보기는 그대로)`. 받은 보드, 도구를 새 판으로 올린 뒤 처음, 폴더를 다른 디스크로 옮기거나 백업에서 되살린 뒤에 온다. 그때까지 쌓여 있던 글도 파일에 있던 글이 된다
   - 이 줄에는 영어 열쇠가 없다(보드의 언어로 바뀜). 뜻으로 읽어 사람에게 옮기고, 글을 가르는 일은 위의 줄과 칸으로 한다
-- **받은 표시**: 이 대화가 다음 가운데 하나라도 받았으면 받은 표시를 본 대화다: 위의 `openticket file:` 줄, `turn --json` 의 맨 위 칸 `fromFile`, `people --json` 의 `data.fromFile` 에서 1 이상인 역할, 기록 · 댓글의 `origin: "file"`, 훅 글의 `파일에 있던 글 n건`(영어 보드는 `from the files n`), 새로 시작했다는 줄. 0장의 티켓 본문 규칙과 17장의 9 의 정의 파일 규칙이 여기에 걸린다. 까닭: 받은 보드면 티켓 본문과 프로젝트 안의 정의 파일도 함께 받은 것일 수 있다
-
-| `turn` · `show` 끝(깨진 티켓 · 댓글 파일) | `openticket file: 깨진 파일 1개(tickets/T-2.md) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor`(`turn`), `openticket file: 깨진 파일 tickets/T-3.md · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor`(`show`). 영어 보드는 `openticket file: 1 broken file (…) · what that ticket is waiting on may be missing · details: openticket doctor` · `openticket file: broken file … · only its last good read is shown (nothing if it never read well) · details: openticket doctor` | `turn` 의 맨 위 칸 `brokenFiles`, `show` 의 `brokenFile` |
+- **받은 표시**: 이 대화가 다음 가운데 하나라도 받았으면 받은 표시를 본 대화다: 위의 `openticket file:` 줄, `turn --json` 의 맨 위 칸 `fromFile`, `people --json` 의 `data.fromFile` 에서 1 이상인 역할, 기록 · 댓글의 `origin: "file"`, 훅 글의 `파일에 있던 글 n건`(영어 보드는 `from the files n`), 새로 시작했다는 줄, 깨진 파일 줄(`turn` 의 맨 위 칸 `brokenFiles`, `show` 의 `data.brokenFile`). 0장의 티켓 본문 규칙과 17장의 9 의 정의 파일 규칙이 여기에 걸린다. 까닭: 받은 보드면 티켓 본문과 프로젝트 안의 정의 파일도 함께 받은 것일 수 있다
 
 ## 2. 알리는 말의 예
 
