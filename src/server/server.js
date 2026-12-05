@@ -146,14 +146,21 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 세션 S 가 받는 역할들(듣는 역할, 그 역할이 맡은 역할, 그리로 넘겨진 뺀 역할)과 그 역할들이 받은 데까지(규격 Ⅴ-3 의 받기)
   const heard = (waiter) => ({ roles: rolesHeardBy(state.config, waiter.as), received: state.received });
 
+  // 기다리는 대화가 받을 깨우는 일(이 대화 앞, 이 대화가 받는 역할 몫). 다른 대화가 그 역할 몫으로 이미 받은 것은 빠짐
+  const owed = (waiter) => eventsFor(state.events, waiter.session, waiter.cursor, { ...heard(waiter), local: isLocal })
+    .filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+  // 미뤄 깨우기: 시계가 울릴 때 이 대화의 몫이 아직 남아 있을 때만 깨움(그사이 같은 역할의 다른 대화가 받아 갔으면 맥락 줄만으로 깨우지 않음)
+  const later = (waiter, ms) => {
+    clearTimeout(waiter.timer);
+    waiter.timer = setTimeout(() => owed(waiter).length && flush(waiter), ms);
+  };
+
   // 기다리는 대화 앞에 이미 와 있는 것(이 대화 앞, 이 대화가 받는 역할 몫)이 있으면 깨움:
   // 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 마지막 손짓에서 손이 멈춘 만큼 뒤에
   function wakeOwed(waiter) {
-    const pending = eventsFor(state.events, waiter.session, waiter.cursor, { ...heard(waiter), local: isLocal }).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+    const pending = owed(waiter);
     if (pending.some((e) => e.wake === 'now')) return flush(waiter);
-    if (!pending.length) return;
-    clearTimeout(waiter.timer);
-    waiter.timer = setTimeout(() => flush(waiter), Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
+    if (pending.length) later(waiter, Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
   }
 
   // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
@@ -237,7 +244,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       if (!waiter) continue;
       clearTimeout(waiter.timer);
       if (event.wake === 'now') flush(waiter);
-      else waiter.timer = setTimeout(() => flush(waiter), state.config.wake.debounceMs);
+      else later(waiter, state.config.wake.debounceMs);
     }
   }
 
