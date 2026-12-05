@@ -19,9 +19,10 @@
 .worker.is-human { grid-column: 1 / -1; }
 
 /* 구역 머리: 첫 줄은 색 점 · 이름 · 대화 자리(세션 상태 + 연결하는 법), 둘째 줄은 일 수 · 지금 보는 카드.
-   대화 자리가 이름 옆에 안 들면 통째로 다음 줄 오른쪽으로, 그 안에서 모자라면 연결하는 법이 아래로 */
+   대화 자리가 이름 옆에 안 들면 통째로 다음 줄 오른쪽으로, 그 안에서 모자라면 연결하는 법이 아래로.
+   나란한 구역끼리는 가장 높은 머리에 맞춤(people.js 의 alignHeads): 남는 자리는 줄 사이로 가서 이름은 위, 일 수 줄은 아래에 붙음 */
 .worker-head {
-  display: flex; flex-wrap: wrap; align-items: center;
+  display: flex; flex-wrap: wrap; align-items: center; align-content: space-between;
   gap: 4px 10px;
   padding: 10px 12px 9px;
   border-bottom: 1px solid var(--brand-line);
