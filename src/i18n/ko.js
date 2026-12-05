@@ -149,6 +149,7 @@ export default {
     'config.check.maxBytes': 'content.maxBytes는 1 이상 64MB 이하의 정수(바이트)여야 함',
     'config.check.debounce': 'wake.debounceMs는 0~60000 의 정수(밀리초)여야 함',
     'config.check.sprints': 'sprints는 {id, name, start, due}의 배열이어야 함',
+    'config.check.sprintCount': '스프린트는 {max}개 이하여야 함(지금 {n}개)',
 
     // 날짜(시작 · 마감)와 확인이 필요한 까닭
     'err.date.start': '시작은 YYYY-MM-DD 날짜(1970~2200년)나 null',

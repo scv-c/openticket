@@ -5,10 +5,11 @@ import { isName } from './people.js';
 import { idText, lineText, nameText } from './text.js';
 
 // 스프린트(규격 Ⅳ-1): 설정의 기간 목록 sprints, 줄마다 {id, name, start, due}. 번호 s1, s2 … 는 서버가 매기고(쓴 번호는 다시 안 씀),
-// 이름은 칸 · 단계 이름과 같은 한 줄 1~12자, 시작 ≤ 끝(끝 날도 듦), 기간끼리 겹치지 않음. task 의 sprint 칸이 번호로 가리킴.
-// 칸이 없으면(스프린트를 안 쓰는 보드) 빈 목록이라 지금과 똑같이 돎
+// 이름은 칸 · 단계 이름과 같은 한 줄 1~12자, 시작 ≤ 끝(끝 날도 듦), 기간끼리 겹치지 않음, 목록은 200개까지(MAX, 주 단위로 4년쯤).
+// task 의 sprint 칸이 번호로 가리킴. 칸이 없으면(스프린트를 안 쓰는 보드) 빈 목록이라 지금과 똑같이 돎
 const ID = /^s[1-9]\d{0,8}$/;
 const KEYS = ['id', 'name', 'start', 'due'];
+const MAX = 200;
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const byStart = (a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
 
@@ -35,15 +36,16 @@ const spanOf = (s) => `${nameText(s.name, 12)}${isSprintId(s.id) ? `(${s.id})` :
 /**
  * 스프린트 목록의 첫 문제. 설정을 읽을 때(old 없음)와 쓰는 길(old 는 지금 목록)이 같이 씀.
  * 읽을 때: 줄마다 번호가 s1 꼴이고 겹치지 않음, 줄 안의 모르는 칸은 둠. 쓰는 길: 줄은 id · name · start · due 만, 번호는 지금 있는 것만(새 스프린트는 번호 없이).
- * 둘 다: 이름은 isName, 시작 · 끝은 날짜(isDay)이고 시작 ≤ 끝, 기간끼리 겹치지 않음(맞닿은 날도 겹침)
+ * 둘 다: 목록은 MAX 개까지(줄을 보기 전에 셈), 이름은 isName, 시작 · 끝은 날짜(isDay)이고 시작 ≤ 끝, 기간끼리 겹치지 않음(맞닿은 날도 겹침)
  * @param {*} list 받은 sprints
  * @param {object[]|null} [old=null] 쓰는 길이면 지금 설정의 목록
  * @returns {{reason: string, message: string, index?: number, other?: number}|null} reason 은 sprints_invalid · sprint_name · sprint_dates · sprint_overlap,
- *   index 는 받은 목록에서 몇째 줄(0부터), other 는 기간이 겹친 상대 줄
+ *   index 는 받은 목록에서 몇째 줄(0부터, 배열이 아니거나 수가 넘으면 없음), other 는 기간이 겹친 상대 줄
  */
 export function sprintProblem(list, old = null) {
   const shape = old ? 'err.sprint.list' : 'config.check.sprints';
   if (!Array.isArray(list)) return { reason: 'sprints_invalid', message: t(shape) };
+  if (list.length > MAX) return { reason: 'sprints_invalid', message: t('config.check.sprintCount', { max: MAX, n: list.length }) };
   const ids = new Set();
   for (const [index, s] of list.entries()) {
     const at = (reason, key, values) => ({ reason, message: t(key, values), index });
