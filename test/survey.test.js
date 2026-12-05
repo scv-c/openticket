@@ -178,3 +178,25 @@ test('저장소 설정의 칸이 모두 저장소를 만들고 받아 올 때 �
   execFileSync('git', ['config', '--local', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], { cwd: copy, env: ENV });
   assert.deepEqual(JSON.parse(cli(copy, 'survey', '--json')).data.gitSkipped, []);
 });
+
+test('흔한 도구가 적는 칸(gh 의 remote.*.gh-resolved, husky 의 core.hooksPath, LFS 의 filter.lfs.* · lfs.*)만 더 있으면 그대로 부름. 그 필터 · 훅에 적힌 명령은 안 돎', async () => {
+  const copy = await tempDir('openticket-survey-tools-');
+  cpSync(project, copy, { recursive: true });
+  const marks = await tempDir('openticket-survey-tools-marks-');
+  writeFileSync(join(copy, '.gitattributes'), '*.js filter=lfs diff=lfs merge=lfs -text\n');
+  mkdirSync(join(copy, '.husky'));
+  writeFileSync(join(copy, '.husky', 'post-checkout'), `#!/bin/sh\ntouch ${join(marks, 'hook')}\n`, { mode: 0o755 });
+  const lfs = 'https://example.invalid/o/r.git/info/lfs';
+  for (const [name, value] of [
+    ['remote.origin.url', 'https://example.invalid/o/r.git'], ['remote.origin.gh-resolved', 'base'], ['core.hooksPath', '.husky'],
+    ['filter.lfs.clean', `touch ${join(marks, 'clean')}; cat`], ['filter.lfs.smudge', `touch ${join(marks, 'smudge')}; cat`],
+    ['filter.lfs.process', `touch ${join(marks, 'process')}; false`], ['filter.lfs.required', 'true'],
+    ['lfs.repositoryformatversion', '0'], [`lfs.${lfs}.access`, 'basic'], [`lfs.${lfs}.locksverify`, 'false'],
+  ]) execFileSync('git', ['config', '--local', name, value], { cwd: copy, env: ENV });
+  writeFileSync(join(copy, 'src', 'app.js'), 'changed for the filter');
+  const { data } = JSON.parse(cli(copy, 'survey', '--json'));
+  assert.deepEqual([data.gitSkipped, data.gitUnreadable], [[], false]);
+  assert.ok(data.git.changes.some((line) => line.endsWith('src/app.js')), data.git.changes.join('\n'));
+  cli(copy, 'doctor');
+  assert.deepEqual(readdirSync(marks), []);
+});
