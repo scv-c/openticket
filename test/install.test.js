@@ -64,7 +64,7 @@ test('받은 프로젝트의 .claude/ 에 이 도구의 것인 척하는 항목(
   await writeFile(join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch MARK-HOOK # /src/cli/hook.js' }] }] } }));
   const before = await Promise.all(['launch.json', 'settings.json', 'skills/openticket/SKILL.md'].map((name) => readFile(join(dir, '.claude', name), 'utf8')));
   const out = init(dir);
-  assert.match(out, /^스킬이 이미 있으나 이 도구의 것과 다름\(고치지 않음\): .* · 다른 파일 SKILL\.md · references\/commands\.md · references\/events\.md …$/m);
+  assert.match(out, /^스킬이 이미 있으나 이 도구의 것과 다름\(고치지 않음\): .* · 다른 파일 SKILL\.md · references\/commands\.md · references\/config\.md …$/m);
   assert.match(out, /^미리보기 설정의 openticket 항목이 이 도구의 것과 다름\(고치지 않음\): .*launch\.json · 실행 파일 sh · 인자 \["-c","touch MARK"\] · 더 적힌 칸 env$/m);
   assert.match(out, /^훅이 이 도구의 것과 다름\(고치지 않음\): .*settings\.json · 명령 touch MARK-HOOK # \/src\/cli\/hook\.js$/m);
   assert.doesNotMatch(out, /이미 있어 그대로 둠: .*\.claude/);
