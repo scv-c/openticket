@@ -1,4 +1,4 @@
-/* 보드 설정 쪽(settings.js). 한 단: 내용 폭 720px 까지 가운데(상세의 한 단과 같음), 좌우 16px(1000px 부터 24px). 구역 상자 여섯.
+/* 보드 설정 쪽(settings.js). 한 단: 내용 폭 720px 까지 가운데(상세의 한 단과 같음), 좌우 16px(1000px 부터 24px). 구역 상자 일곱.
    맨 위 막대 · 칩 · 떠 있는 창(.pop) · 복사 줄 · 오류 한 줄 · 라디오(.aim-option)는 style.css, 단추(.act) · 접기 단추(.fold-btn)는 turn.css 그대로.
    값은 토큰 이름으로만 씀. 새 색 없음 */
 .settings { display: grid; gap: 16px; max-width: 720px; margin: 0 auto; padding: 20px 16px 12px; }
@@ -188,6 +188,33 @@
 .col-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .col-count { font-size: var(--brand-size-small); color: var(--brand-text-muted); }
 .col-rules { margin: 0; font-size: var(--brand-size-xs); line-height: 1.45; color: var(--brand-text-muted); }
+
+/* 스프린트: 스프린트마다 한 줄(이름 14px · 600 + 기간 · 지금 13px 보조 글자, 칸 줄처럼 줄 사이 선), 아래에 판을 여는 단추(역할 더하기와 같은 자리).
+   링크(#sprints)로 오면 맨 위 막대 아래에 구역 머리가 보이게 */
+.sprint-box { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.sprint-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--brand-line); }
+.sprint-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.sprint-item b { font-size: var(--brand-size-body); font-weight: 600; overflow-wrap: anywhere; }
+.sprint-item span { font-size: var(--brand-size-small); color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+.sprint-foot { margin-top: 12px; }
+.sprint-box .cfg-editor { margin-top: 12px; }
+/* 스프린트 판의 줄: 이름 칸 · 시작 ~ 끝(날짜 칸 9.5em) · 빼기 칩, 줄 아래 까닭 한 줄. 열은 모든 줄이 같이 맞춤(subgrid: 빼기 칩이 없는 뺄 스프린트도).
+   560px 아래는 이름 칸 · 빼기가 한 줄, 날짜 둘이 그 아래 한 줄(반씩).
+   뺄 스프린트는 칸 글자에 취소선 · 바탕 없음, 아래에 돌아갈 카드 수와 되살리기(칸 판의 옮길 칸 줄과 같은 모양) */
+.sprint-rows { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px 8px; margin: 0; padding: 0; list-style: none; }
+.sprint-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 4px; }
+.sprint-row .field-input { min-width: 0; }
+.sprint-dates { display: flex; align-items: center; gap: 6px; color: var(--brand-text-muted); }
+.sprint-dates .field-input { width: 9.5em; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.sprint-row > .field-line, .sprint-out { grid-column: 1 / -1; }
+.sprint-row > .field-line:empty { display: none; }
+.sprint-out { margin: 0; }
+.sprint-row.is-out .field-input { color: var(--brand-text-muted); text-decoration: line-through; background: transparent; }
+@media (max-width: 559px) {
+  .sprint-rows { grid-template-columns: minmax(0, 1fr) auto; }
+  .sprint-dates { grid-column: 1 / -1; grid-row: 2; }
+  .sprint-dates .field-input { flex: 1 1 0; width: auto; padding: 0 6px; }
+}
 
 /* 이 컴퓨터의 설정(보기만): 제목 옆 '보기만' 딱지(일정의 '보기 전용'과 같은 모양), 이름표와 값, 바꾸는 법 두 줄 */
 .box-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

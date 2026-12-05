@@ -476,7 +476,8 @@ button { cursor: pointer; }
   background: var(--brand-line); pointer-events: none;
 }
 /* 고르는 창: 줄마다 라디오(보낼 곳의 라디오와 같은 동그라미) + 이름 650 · 기간과 때(보조 글자) / 카드 수(보조 글자). 줄 높이 42px 이상,
-   줄이 많으면 창 안에서 내림. 맨 아래 한 줄(스프린트를 더하고 바꾸는 곳) */
+   줄이 많으면 창 안에서 내림. 맨 아래 링크 한 줄(보드 설정의 스프린트 구역으로): 띠 전체가 누르는 자리, 글자색 600 · 마우스를 올리면 밑줄
+   (AI 연결 창의 '연결하는 법 ›'과 같은 모양), 초점 선은 창 안쪽에 */
 .sprint-pop:focus-visible { outline: none; }
 .sprint-list { max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
 .sprint-option {
@@ -491,7 +492,10 @@ button { cursor: pointer; }
 .sprint-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .sprint-line b { font-weight: 650; overflow-wrap: anywhere; }
 .sprint-line span, .sprint-count { font-size: var(--brand-size-small); color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
-.sprint-note { margin: 0; padding: 10px 14px 12px; font-size: var(--brand-size-xs); color: var(--brand-text-muted); }
+.sprint-note { margin: 0; font-size: var(--brand-size-xs); }
+.sprint-note a { display: block; padding: 10px 14px 12px; border-radius: 0 0 var(--brand-radius-lg) var(--brand-radius-lg); color: var(--brand-text); font-weight: 600; text-decoration: none; }
+.sprint-note a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sprint-note a:focus-visible { outline-offset: -3px; }
 
 /* 가리키기: 내 테두리는 진하게 + 옅은 한 겹, AI 는 그 역할 색 테두리. 둘 다면 두 겹.
    테두리 그림자는 --ring 에 담아 끄는 중 사본에도 그대로 얹음 */

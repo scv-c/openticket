@@ -1,12 +1,13 @@
 /* 스프린트 고르기(보드 · 일정 · 담당별의 거르는 줄 맨 앞): 고른 것의 이름과 기간 단추 하나, 누르면 그 아래 고르는 창.
    창: 스프린트마다(시작이 늦은 것부터, 오늘이 든 것은 '지금', 끝난 것은 '지남') · 스프린트 없는 일 · 전체(스프린트로 나누지 않음),
-   줄마다 task 카드 수(model.js 의 sprintChoices), 맨 아래 한 줄(스프린트는 대화창에서 더하고 바꿈).
-   줄은 라디오: 화살표로 옮기면 바로 거르고 창은 남음(Enter · Esc 로 닫음), 마우스 · 손가락으로 고르면 닫힘. 키보드로 열면 고른 줄로 초점.
+   줄마다 task 카드 수(model.js 의 sprintChoices), 맨 아래 링크 한 줄(보드 설정 쪽의 스프린트 구역 #sprints 로, 미리보기 창이면 그 대화를 이어 붙임).
+   줄은 라디오: 화살표로 옮기면 바로 거르고 창은 남음(Enter · Esc 로 닫음, 링크 위의 Enter 는 링크로 감), 마우스 · 손가락으로 고르면 닫힘. 키보드로 열면 고른 줄로 초점.
    고른 것은 화면이 주소의 ?sprint= 에 둠(sprintPick · sprintUrl). 스프린트가 없는 보드는 단추를 그리지 않음(html 이 빈 글).
    단추는 칩 줄(ui.js 의 mountChipRow)이 통째로 다시 쓰므로 그때그때 data-sprint 로 찾음 */
 import { sprintsOf, sprintSpan, sprintChoices, shownName, boardCards, localDate } from './model.js';
 import { escapeHtml, ICON, placePop, setHtml } from './ui.js';
 import { t, applyText } from './i18n.js';
+import { withSession } from './api.js';
 
 /**
  * 고르기 하나(화면마다 거르는 줄 하나에).
@@ -27,7 +28,8 @@ export function mountSprintPick(bar, { board, pick, onPick }) {
   pop.tabIndex = -1;
   pop.dataset.tAria = 'sprint.title';
   pop.hidden = true;
-  pop.innerHTML = '<div class="sprint-list" role="radiogroup" data-t-aria="sprint.title"></div><p class="sprint-note" data-t="sprint.note"></p>';
+  pop.innerHTML = '<div class="sprint-list" role="radiogroup" data-t-aria="sprint.title"></div>'
+    + `<p class="sprint-note"><a href="${escapeHtml(`${withSession('settings.html')}#sprints`)}" data-t="sprint.note"></a></p>`;
   applyText(pop);
   document.body.append(pop);
   const list = pop.querySelector('.sprint-list');
@@ -115,7 +117,7 @@ export function mountSprintPick(bar, { board, pick, onPick }) {
   });
   pop.addEventListener('keydown', event => {
     byPointer = false;
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.target.closest('a')) {
       event.preventDefault();
       close();
     }
