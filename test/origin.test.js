@@ -358,6 +358,30 @@ test('위로 올라가며 찾은 보드 폴더가 프로젝트 밖을 가리키�
   assert.equal(inGot('list', '--board', mine).status, 0);
 });
 
+test('깨진 댓글 파일: turn · show 가 끝에 한 줄로 알림(--json 은 맨 위 칸 brokenFiles, 티켓의 brokenFile). 서버가 떠 있어도 같음', async () => {
+  const dir = await newBoard();
+  // 같은 번호를 단 댓글 둘: 깨진 파일이라 그 물음이 차례에 안 듦
+  appendFileSync(join(dir, 'tickets', 'T-1.comments.md'), `### 1 me ${AT} {"intent":"ask","to":["ai"]}\n물음\n### 1 me ${AT} {"intent":"ask","to":["ai"]}\n또\n`);
+  const turnLine = 'openticket file: 깨진 파일 1개(tickets/T-1.comments.md) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor';
+  const showLine = 'openticket file: 깨진 파일 tickets/T-1.comments.md · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor';
+  const check = async (call) => {
+    assert.deepEqual((await call(['turn', '--as', 'ai'])).stdout.trim().split('\n'), ['지금은 내 차례가 없어요', turnLine]);
+    assert.deepEqual(JSON.parse((await call(['turn', '--as', 'ai', '--json'])).stdout).brokenFiles, ['tickets/T-1.comments.md']);
+    assert.equal((await call(['show', 'T-1'])).stdout.trim().split('\n').at(-1), showLine);
+    assert.equal(JSON.parse((await call(['show', 'T-1', '--json'])).stdout).data.brokenFile, 'tickets/T-1.comments.md');
+  };
+  await check(async (args) => cli(dir, args));
+  // 서버의 티켓 답(GET /api/tickets/T-1)에도 같은 칸
+  await serving(dir, async ({ base }) => {
+    assert.equal((await (await fetch(`${base}/api/tickets/T-1`)).json()).data.brokenFile, 'tickets/T-1.comments.md');
+    await check((args) => runCli(dir, args));
+  });
+  // 성한 보드는 그 줄도 칸도 없음
+  writeFileSync(join(dir, 'tickets', 'T-1.comments.md'), '');
+  assert.equal(cli(dir, ['show', 'T-1']).stdout.includes('openticket file:'), false);
+  assert.equal('brokenFiles' in JSON.parse(cli(dir, ['turn', '--as', 'ai', '--json']).stdout), false);
+});
+
 test('내 차례: 파일에 있던 댓글이 여러 티켓에 있으면 읽는 길을 티켓마다 명령 하나씩', async () => {
   const dir = await newBoard();
   writeFileSync(join(dir, 'tickets', 'T-2.md'), `---\nid: T-2\nlevel: task\ntitle: 가입 화면\nstatus: todo\nowner: ai\norder: 2\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`);

@@ -74,6 +74,9 @@ export default {
     'wait.fromFile': 'openticket file: 파일에 있던 기록 {n}건({seqs}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since {since}',
     'cli.turnFromFile': 'openticket file: 파일에 있던 댓글 {n}건({ids}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show {tickets}',
     'cli.showFromFile': 'openticket file: 이 가운데 파일에 있던 댓글 {n}건({ns}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님',
+    // 깨진 티켓 · 댓글 파일(그 파일의 글은 앞서 성하게 읽은 판만 보임): 보기(show)와 내 차례(turn)의 끝 한 줄
+    'cli.showBroken': 'openticket file: 깨진 파일 {path} · 그 파일의 글은 앞서 성하게 읽은 판만 보임(없으면 안 보임) · 자세히: openticket doctor',
+    'cli.turnBroken': 'openticket file: 깨진 파일 {n}개({paths}) · 그 티켓의 차례는 빠졌을 수 있음 · 자세히: openticket doctor',
     'event.fromFile': 'openticket file: 이 가운데 파일에 있던 기록 {n}건({seqs}) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아님',
     // 훅 글의 규칙 줄: 정해진 글만(칸 이름 같은 보드의 글은 지금 줄에만). 올리는 곳은 사람 확인 칸이 있으면 그 칸, 없으면 끝남 칸
     'hook.ruleReview': '규칙: 사용자의 이번 말이 업무 지시(만들기 · 고치기 · 조사 · 검토 같은 할 일)면 openticket list 로 그 일의 티켓을 찾고, 없으면 만들고, 하는 동안 진행을 남기고, 끝나면 근거를 채워 사람 확인 칸으로 올림. 물음이나 잡담이면 티켓을 만들지 않음',

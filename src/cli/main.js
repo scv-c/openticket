@@ -310,10 +310,11 @@ const COMMANDS = {
     const ticket = conn.base
       ? await call(conn, flags, 'GET', `/api/tickets/${id}`)
       : await readDirect(conn, flags, (state, viewer) => toFull(state, state.tickets[id] ?? fail('not_found', t('err.ticket.missing', { id })), viewer));
-    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것, origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음
+    // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것, origin: 'file')은 그대로 보이되 끝에 한 줄로 짚음. 깨진 파일(brokenFile)도 한 줄
     const fromFile = ticket.comments.filter((c) => c.origin === 'file');
     const notice = fromFile.length && t('cli.showFromFile', { n: fromFile.length, ns: fromFile.slice(0, 5).map((c) => `#${c.n}`).join(' · ') + (fromFile.length > 5 ? ' …' : '') });
-    return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice].filter(Boolean).join('\n') };
+    const broken = ticket.brokenFile && t('cli.showBroken', { path: oneLine(ticket.brokenFile) });
+    return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice, broken].filter(Boolean).join('\n') };
   },
 
   async new([level, title], flags) {
@@ -404,9 +405,12 @@ const COMMANDS = {
   // 맡은 대화는 맡긴 역할 앞의 것도 보임: 줄에 "→ 그 역할"을 붙임(답할 때 --as 그 역할로 써야 그 역할의 차례가 풀림)
   async turn(args, flags) {
     const conn = await connect(flags);
-    const { viewer, heard, requests, fromFile } = await readDirect(conn, flags, (state, who) => {
+    const { viewer, heard, requests, fromFile, broken } = await readDirect(conn, flags, (state, who) => {
       const all = listRequests(state);
-      return { viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)) };
+      return {
+        viewer: who, heard: [who, ...rolesHeardBy(state.config, who)], requests: all, fromFile: new Set(all.filter((r) => fromFileRequest(state, r)).map((r) => r.id)),
+        broken: Object.values(state.broken).map((b) => b.path).sort(),
+      };
     });
     const mine = requests.filter((r) => r.to.some((p) => heard.includes(p)) && r.state === 'waiting' && (flags.all || r.kind !== 'fyi'));
     // 파일에 있던 댓글(이 컴퓨터의 화면 · 명령에서 받지 않은 것)의 요청은 차례로 치지 않고 끝에 한 줄(--json 은 맨 위 칸 fromFile 에 그 번호들).
@@ -416,9 +420,12 @@ const COMMANDS = {
     const hosted = (r) => (r.to.includes(viewer) ? '' : ` → ${r.to.filter((p) => heard.includes(p)).map(idText).join(', ')}`);
     const line = (r) => `${t(KIND_NAMES[r.kind])} ${r.id} ${idText(r.by)}${hosted(r)}: ${oneLine(r.ask)}`;
     const notice = turnFileLine(skipped);
+    // 깨진 티켓 · 댓글 파일: 그 티켓의 차례는 앞서 성하게 읽은 판으로만 셈(빠졌을 수 있음). 끝에 한 줄(--json 은 맨 위 칸 brokenFiles 에 경로들)
+    const brokenLine = broken.length && t('cli.turnBroken', { n: broken.length, paths: broken.slice(0, 3).map(oneLine).join(' · ') + (broken.length > 3 ? ' …' : '') });
+    const more = { ...(skipped.length && { fromFile: skipped.map((r) => r.id) }), ...(broken.length && { brokenFiles: broken }) };
     return {
-      data: shown, ...(skipped.length && { more: { fromFile: skipped.map((r) => r.id) } }),
-      text: [shown.map(line).join('\n') || t('cli.turnEmpty'), notice].filter(Boolean).join('\n'),
+      data: shown, ...(Object.keys(more).length && { more }),
+      text: [shown.map(line).join('\n') || t('cli.turnEmpty'), notice, brokenLine].filter(Boolean).join('\n'),
     };
   },
 
