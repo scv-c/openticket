@@ -17,10 +17,10 @@ import { markListeners, tempDir, writeListeners } from './helpers.js';
 const AT = '2026-12-05T09:00:00+09:00';
 const ticket = (id, owner) => `---\nid: ${id}\nlevel: task\ntitle: ${id} 일\nstatus: todo\nowner: ${owner}\norder: 1\ncreatedAt: ${AT}\ncreatedBy: me\n---\n`;
 
-// 보드 하나: 나 + AI(ai), 담당 ai 인 T-1 과 담당 me 인 T-2
-async function board() {
+// 보드 하나: 나 + AI(ai), 담당 ai 인 T-1 과 담당 me 인 T-2. lang 을 주면 그 언어의 보드
+async function board(lang = null) {
   const dir = join(await tempDir(), 'openticket');
-  await initBoard(dir);
+  await initBoard(dir, lang);
   writeFileSync(join(dir, 'tickets', 'T-1.md'), ticket('T-1', 'ai'));
   writeFileSync(join(dir, 'tickets', 'T-2.md'), ticket('T-2', 'me'));
   return dir;
@@ -411,6 +411,33 @@ test('못 믿는 대화 번호: 하나라도 꼴이 틀린 번호 · 번호 없�
     await server.close();
   }
   for (const env of untrusted) assert.match((await comment(env)).stderr, /참여자를 모름.*\(bad_request\)/, `서버 없이 ${JSON.stringify(env)}`);
+});
+
+// 못 믿는 번호로 막힐 때의 글(규격 Ⅴ-2): 번호를 믿는데 참여자를 모를 때의 글과 따로, 까닭(꼴이 틀린 번호 · 보내기 명령 아래)과 --as(사람이면 --as me).
+// 서버의 글은 이 시험 프로세스의 언어를 바꾸므로 영어 보드를 먼저 돌려 한국어로 끝냄
+test('못 믿는 번호 · 보내기 명령 아래의 명령이 --as 없이 쓰면 그 까닭과 --as me 를 알림(서버 · 서버 없이, 영어 · 한국어). 번호를 믿는데 참여자를 모를 때는 그 글 그대로', async () => {
+  for (const [lang, said, known] of [
+    ['en', /under a delivery command \(OPENTICKET_DELIVERY=1\).*--as me.*\(bad_request\)/, /Unknown participant for this session: add --as \(bad_request\)/],
+    [null, /보내기 명령 아래\(OPENTICKET_DELIVERY=1\).*사람이면 --as me.*\(bad_request\)/, /세션 번호는 있는데 참여자를 모름: --as ?를 붙여 주세요 \(bad_request\)/],
+  ]) {
+    const dir = await board(lang);
+    const comment = (env) => run(MAIN, ['comment', 'T-1', '봤어요', '--note', '--board', dir], env);
+    const check = async (where) => {
+      for (const env of [{ OPENTICKET_DELIVERY: '1' }, { CLAUDE_CODE_SESSION_ID: 'bad session' }, { OPENTICKET_SESSION: '-x' }]) {
+        const { stderr } = await comment(env);
+        assert.match(stderr, said, `${where} ${lang} ${JSON.stringify(env)}`);
+        assert.doesNotMatch(stderr, known, `${where} ${lang} ${JSON.stringify(env)}`);
+      }
+      assert.match((await comment({ OPENTICKET_SESSION: 'S-known' })).stderr, known, `${where} ${lang}`);
+    };
+    await check('서버 없이');
+    const { server } = await serve(dir, {});
+    try {
+      await check('서버');
+    } finally {
+      await server.close();
+    }
+  }
 });
 
 // 보내기로 뜬 봇 흉내: 봉투를 받으면 --as 없이 댓글을 달아 보고 그 결과(와 OPENTICKET_DELIVERY)를 파일에 한 줄. 세 번째부터는 달지 않음(고리가 돌아도 시험이 끝나게)

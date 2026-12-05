@@ -115,8 +115,9 @@ export async function write(flags, method, path, body, plan, answer) {
     // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(서버가 뜰 때와 같음)
     const claimed = await claimRun(state);
     if (claimed) console.error(claimed);
+    // 참여자를 모르면 막음. 번호를 못 믿는 명령이면 그 까닭과 --as me 를 말하는 글(서버와 같음)
     const as = actorOf(state, cliWho(flags));
-    if (!as) fail('bad_request', t('err.cli.as'));
+    if (!as) fail('bad_request', t(unknownSession() ? 'err.cli.asUnknown' : 'err.cli.as'));
     // 서버 없이도 config.local.json 의 보내기는 허락(OPENTICKET_ALLOW_DELIVERY=1)이 있을 때만. 막혔으면 보낼 수 있던 사람에게만 까닭을 찍음
     const gate = deliveryGate(state.local, deliveryAllowed());
     state.local = gate.local;

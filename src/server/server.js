@@ -294,7 +294,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function listen(req, res, ctx, mode, query) {
     if (!ctx.session) fail('bad_request', t('err.wait.session'));
     // 참여자를 모르면(--as 없이, 이 대화가 듣기를 건 적도 없음) 듣지 않음: 쓰기로만 안 줄의 역할을 지우지 않게
-    if (!ctx.as) fail('bad_request', t('err.http.as'));
+    needActor(ctx);
     const handover = state.config.people.find((p) => p.id === ctx.as)?.handover;
     if (handover) {
       const [role, to] = [idText(ctx.as), idText(handover)];
@@ -345,7 +345,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 머리글로 누가 · 어디서: Via(preview, browser, cli), Session, As(명령만). 세션 번호로 llm · api 는 못 씀(받는 곳의 이름).
-  // 명령의 번호가 꼴(isSessionId)에 안 맞으면(명령은 못 믿는 번호를 - 로 보냄) 번호 없이, 참여자는 --as 로만(me 로 치지 않음)
+  // 명령의 번호가 꼴(isSessionId)에 안 맞으면(명령은 못 믿는 번호를 - 로 보냄) 번호 없이, 참여자는 --as 로만(me 로 치지 않음, unknown)
   function context(req) {
     const via = req.headers['x-openticket-via'] || 'browser';
     if (!VIAS.includes(via)) fail('bad_request', t('err.http.via', { vias: VIAS.join(', ') }));
@@ -354,8 +354,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const unknown = via === 'cli' && given !== null && !isSessionId(given);
     const session = unknown ? null : given;
     const as = actorOf(state, { via, session, as: req.headers['x-openticket-as'], unknown });
-    return { via, session, as, by: as, at: now() };
+    return { via, session, as, by: as, at: now(), unknown };
   }
+  // 참여자를 모르면 쓰기 · 듣기 · 가리키기를 막음. 번호를 못 믿는 명령(꼴이 틀린 번호, 보내기 명령 아래의 번호 없는 명령)이면 그 까닭과 --as me 를 말하는 글
+  const needActor = (ctx) => ctx.as || fail('bad_request', t(ctx.unknown ? 'err.http.asUnknown' : 'err.http.as'));
 
   // 보드 점검(core/doctor.js). check = 마지막 점검 결과(보드 답에 실림): count · problems 는 board.checked 의 data 와 같고,
   // at 은 마지막으로 점검한 때, seq 는 그 결과를 알린 board.checked 의 차례 번호. 처음에는 기록의 마지막 board.checked 라서
@@ -442,7 +444,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 설정을 바꾼 쓰기면 화면 줄에 config 를 먼저 보냄(뒤따르는 옮김 · 자동 승인을 새 칸으로 그리게). 몸통의 글 하나는 보드의 한도까지.
   // 명령으로 쓴 AI 역할의 대화는 쓰기로 안 대화로 적음(noteWriter, 미리 묻기는 빼고)
   async function write(req, res, ctx, id, plan, answer, read = readBody) {
-    if (!ctx.as) fail('bad_request', t('err.http.as'));
+    needActor(ctx);
     if (state.config.spec > SPEC) fail('spec_too_new', t('err.http.spec', { spec: state.config.spec }));
     const body = await read(req);
     checkTextSize(body, state.config.content.maxBytes);
@@ -547,7 +549,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     }
     if (route === 'GET /api/pointer') return ok(res, state.pointer);
     if (route === 'PUT /api/pointer') {
-      if (!ctx.as) fail('bad_request', t('err.http.as'));
+      needActor(ctx);
       const { ticket = null } = await readBody(req);
       if (ticket !== null) ticketOf(ticket);
       point(ctx, ticket);
