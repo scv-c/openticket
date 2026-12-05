@@ -8,7 +8,7 @@ import { statusName, kindOf, localDate, dueLabel, personOf, timeLabel, shortDate
 import { mountTopbar } from './topbar.js';
 import { whoIsAt, paintPresence, pinHtml, pinLabel } from './marks.js';
 import { sendWithConfirm } from './confirm.js';
-import { escapeHtml, setHtml, showError, replay, reduceMotion, safely } from './ui.js';
+import { escapeHtml, setHtml, showError, replay, reduceMotion, safely, ICON } from './ui.js';
 import { setupWork } from './detail-work.js';
 import { setupTalk } from './detail-talk.js';
 import { openQuestions } from './composer.js';
@@ -16,7 +16,6 @@ import { bootLang, setBoardLang, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const id = new URLSearchParams(location.search).get('id');
-const ICON_PLUS = '<svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 /* 상태 표시: 칸의 종류마다 하나. 색 없이 동그라미 모양으로만 가름(시작 전 빈 · 하는 중 반 · 사람 확인 점 · 끝남 체크) */
 const KIND_ICON = {
   todo: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
@@ -181,7 +180,7 @@ function renderChildren() {
   const kids = childCards();
   $('#children-count').textContent = kids.length;
   if (state.editing !== 'child') setHtml($('#children'), kids.length ? kids.map(card => `<li>${childHtml(card)}</li>`).join('') : `<li><p class="empty-line">${escapeHtml(t('detail.children.empty'))}</p></li>`);
-  setHtml($('#add-row'), addableLevels().map(level => `<button class="add-child" type="button" data-add="${escapeHtml(level.id)}">${ICON_PLUS}${escapeHtml(t('detail.child.add', { level: levelName(level.id) }))}</button>`).join(''));
+  setHtml($('#add-row'), addableLevels().map(level => `<button class="add-child" type="button" data-add="${escapeHtml(level.id)}">${ICON.plus}${escapeHtml(t('detail.child.add', { level: levelName(level.id) }))}</button>`).join(''));
 }
 
 /* 하위 한 줄: 번호 · 제목 · 핀(task) 또는 단계 딱지 / 상태 · 담당 · 마감 · 진행 / 막대 */

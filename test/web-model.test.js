@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_STATUSES, statusesOf, statusOf, kindOf, statusName, firstOfKind, boardColumns, heldLabel, openCounts, recentReports, personOf,
-  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName,
+  levelNameOf, ownEntry, HIDDEN, UNSAFE, plainText, shownName, addColumnOf, addColumnName, addOwners, addCardBodies,
 } from '../web/model.js';
 import { format } from '../web/i18n.js';
 import { DEFAULT_STATUSES as SERVER_STATUSES } from '../src/core/statuses.js';
 import { fill } from '../src/i18n.js';
 import { HIDDEN as SERVER_HIDDEN, UNSAFE as SERVER_UNSAFE } from '../src/core/forms.js';
-import { moveTicket } from '../src/core/tickets.js';
+import { moveTicket, createTicket, addComment } from '../src/core/tickets.js';
 import { boardOf } from '../src/core/cards.js';
 import { ctx, sampleBoard } from './helpers.js';
 
@@ -23,6 +23,29 @@ const FIVE = [
 ];
 const five = (notices = {}) => ({ statuses: FIVE, notices: { approveDone: 'notify', ...notices } });
 const card = (id, status, extra = {}) => ({ id, status, waitingFor: [], ...extra });
+
+test('새 카드 만들기: 줄은 첫 시작 전 칸, 담당은 나와 빼지 않은 AI 역할(설정 차례), 몸통을 서버에 넣으면 그 칸 끝에 그 담당으로', async () => {
+  const two = [{ id: 'backlog', name: '대기', kind: 'todo' }, { id: 'todo', name: '할 일', kind: 'todo' }, ...FIVE.slice(1)];
+  assert.deepEqual([addColumnOf({ statuses: two }).id, addColumnName({ statuses: two }), addColumnName(null)], ['backlog', '대기', '할 일']);
+  const people = [{ id: 'me', name: '나', kind: 'human' }, { id: 'plan', name: '기획자', kind: 'ai' }, { id: 'old', name: '옛 역할', kind: 'ai', handover: 'plan' }, { id: 'web', name: '웹', kind: 'ai' }];
+  assert.deepEqual([addOwners(people), addOwners()], [['me', 'plan', 'web'], ['me']]);
+  // 담당 나: 만들기만. AI 역할: 만들기 + 그 역할에게 물음 댓글. 거르는 중이면 그 상위 아래로
+  assert.deepEqual(addCardBodies({ title: '  문구 다듬기 ', owner: 'me' }), { ticket: { level: 'task', title: '문구 다듬기', owner: 'me' }, ask: null });
+  assert.deepEqual(addCardBodies({ title: '문구', owner: 'plan', parent: 'T-10' }), {
+    ticket: { level: 'task', title: '문구', owner: 'plan', parent: 'T-10' },
+    ask: { text: '이 카드 일을 맡아 주세요.', intent: 'ask', to: ['plan'] },
+  });
+  // 서버에 그대로: 첫 시작 전 칸(화면의 줄이 있는 칸) 끝에 만들어지고, 맡기기 댓글은 그 역할에게 가는 물음
+  const { state } = await sampleBoard();
+  const board = boardOf(state, 'me', ctx('me').at);
+  const { ticket: body, ask } = addCardBodies({ title: '로그인 문구 다듬기', owner: 'plan' });
+  const made = createTicket(state, body, ctx('me')).ticket;
+  const last = Math.max(...Object.values(state.tickets).filter(t => t.status === made.status).map(t => t.order));
+  assert.deepEqual([made.status, made.owner, made.order > last], [addColumnOf(board).id, 'plan', true]);
+  state.tickets[made.id] = made;
+  const comment = addComment(state, made.id, ask, ctx('me')).comment;
+  assert.deepEqual([comment.intent, comment.to, comment.text], ['ask', ['plan'], '이 카드 일을 맡아 주세요.']);
+});
 
 test('칸이 없는 보드 답(옛 서버)은 서버의 기본 칸 넷, 있으면 그 칸을 왼쪽부터', () => {
   assert.deepEqual(DEFAULT_STATUSES, SERVER_STATUSES);

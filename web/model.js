@@ -385,6 +385,36 @@ const TOUR = {
   start: ['tour.start.title', 'tour.start.text'],
   guide: ['tour.guide.title', 'tour.guide.text'],
 };
+/* ── 새 카드 만들기(add-card.js) ── */
+
+/**
+ * 새 카드 만들기 줄이 있는 칸: 첫 시작 전 칸(서버가 새 티켓을 놓는 칸).
+ * @param {object|null} board 보드 답
+ * @returns {object|null}
+ */
+export const addColumnOf = board => firstOfKind(board, 'todo');
+/** 그 칸의 이름(글 속 '할 일' 자리) */
+export const addColumnName = board => statusName(board, addColumnOf(board)?.id) ?? '';
+
+/**
+ * 담당으로 고를 사람: 나, 그다음 빼지 않은 AI 역할(설정 차례).
+ * @param {object[]} [people=[]] 보드 답의 참여자
+ * @returns {string[]} 번호들
+ */
+export const addOwners = (people = []) => ['me', ...people.filter(p => p.kind === 'ai' && !p.handover).map(p => p.id)];
+
+/**
+ * 보낼 몸통: 만들기(POST /api/tickets, 늘 task)와 AI 역할에게 맡길 때 함께 다는 물음 댓글(POST …/comments, 그 역할의 대화가 바로 깸).
+ * @param {{title: string, owner: string, parent?: string|null}} p 적은 제목(앞뒤 빈칸은 뺌), 고른 담당, 상위 일로 거르는 중이면 그 번호
+ * @returns {{ticket: object, ask: object|null}} ask 는 담당이 나면 null
+ */
+export function addCardBodies({ title, owner, parent = null }) {
+  return {
+    ticket: { level: 'task', title: title.trim(), owner, ...(parent && { parent }) },
+    ask: owner === 'me' ? null : { text: t('board.add.ask'), intent: 'ask', to: [owner] },
+  };
+}
+
 /**
  * '처음 해 보기' 카드의 제목(AI 가 보드 언어로 만듦): 이 제목인 카드를 그 안내 카드로 알아봄. 지금은 보드 언어의 제목만
  * @returns {string}

@@ -2,6 +2,7 @@
    서버의 보드(GET /api/board)를 그리고, 사람이 카드를 누르고 · 옮기고 · 댓글을 달면 서버에 보냄.
    서버가 밀어 주는 실시간 줄(SSE)이 오면 보드를 다시 읽어 AI 가 한 일을 새로 고침 없이 보임(설정의 칸이 바뀌면 칸을 다시 세움).
    카드를 두 번 누르면 티켓 상세로 감. 놓을 카드가 없으면 칸 띠 위에 빈 보드 글.
+   첫 시작 전 칸의 카드 목록 끝에 새 카드 만들기 줄(add-card.js). 서버와 끊겼거나 읽기만 되는 보드면 없음.
    처음 열면 화면 안내(tour.js)를 이 브라우저에서 한 번 띄우고, 도움말 단추나 다른 화면의 도움말(#tour)로 다시 띄움 */
 import * as api from './api.js';
 import { enableDrag, isDragging } from './drag.js';
@@ -9,8 +10,9 @@ import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { startTour, shouldAutoStart } from './tour.js';
+import { mountAddCard } from './add-card.js';
 import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
-import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, placeOf, tourSteps, shownName } from './model.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, placeOf, tourSteps, shownName, addColumnOf } from './model.js';
 import { bootLang, setBoardLang, applyText, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -26,7 +28,9 @@ const state = {
   group: null,         // 거르는 상위 일 번호
   reject: null,        // 이유를 기다리는 반려 {id, from, to}
   flash: new Set(),    // 다음 그리기에서 깜빡일 카드(AI 가 고침)
-  reloadWaiting: false // 끄는 중이거나 이유를 묻는 중이라 미룬 다시 읽기
+  reloadWaiting: false, // 끄는 중이거나 이유를 묻는 중이라 미룬 다시 읽기
+  live: true,          // 실시간 줄이 이어져 있나(끊기면 새 카드 만들기 줄을 숨김)
+  readOnly: false,     // 읽기만 되는 보드(보드 폴더가 이 서버보다 새 판: 쓰기가 spec_too_new 로 거절됨)
 };
 
 /* 보드 데이터 읽기 도우미 */
@@ -36,6 +40,9 @@ const visibleCards = () => cards().filter(card => !state.group || parentIdOf(car
 const person = id => personOf(id, state.data?.people);
 const isAi = id => Boolean(id) && person(id).kind === 'ai';
 const unreadOf = card => (threadId() === card.id ? 0 : card.unread || 0);
+
+/* 새 카드 만들기 자리(add-card.js): 상위 일로 거르는 중이면 새 카드도 그 아래로, 만든 뒤 보드를 다시 읽음 */
+const adder = mountAddCard({ board: () => state.data, parent: () => state.group, created: () => scheduleReload() });
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
@@ -120,7 +127,8 @@ function cardBodyHtml(card) {
 
 /* 칸마다 카드를 순서대로 꽂고 개수를 갱신. 끄는 중에는 자리를 안 바꿈.
    빠진 카드만 떼고 자리가 다른 카드만 옮김(칸을 통째로 다시 꽂으면 카드가 많을 때 스타일 셈이 큼).
-   칸 목록(번호 · 이름, "없는 칸"이 있나)은 거르기와 상관없이 카드 전부로 정함: 거를 때마다 칸이 생겼다 사라지지 않게 */
+   칸 목록(번호 · 이름, "없는 칸"이 있나)은 거르기와 상관없이 카드 전부로 정함: 거를 때마다 칸이 생겼다 사라지지 않게.
+   첫 시작 전 칸에는 카드 뒤에 새 카드 만들기 자리(빈 칸이면 '비어 있음' 대신). 끊겼거나 읽기만 되는 보드면 뺌 */
 function renderColumns() {
   cards().forEach(cardNode);
   const columns = columnsOf();
@@ -131,6 +139,8 @@ function renderColumns() {
     buildBoard(columns);
   }
   const shown = new Set(visibleCards());
+  const addTo = state.live && !state.readOnly ? addColumnOf(state.data)?.id : null;
+  if (!addTo) adder.node.remove();
   for (const col of columns) {
     const section = sectionOf(col.id);
     if (!section) continue;
@@ -139,10 +149,12 @@ function renderColumns() {
     section.querySelector('.count').textContent = inColumn.length;
     if (isDragging()) continue;
     const want = inColumn.map(card => cardNodes.get(card.id));
+    if (addTo && col.id === addTo) want.push(adder.node);
     const keep = new Set(want);
     for (const node of [...list.children]) if (!keep.has(node)) node.remove();
     want.forEach((node, i) => { if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null); });
   }
+  if (addTo) adder.render();
   // 보드에서 빠진 카드(보관, 단계 바뀜)의 노드는 버림
   const onBoard = new Set(cards().map(card => card.id));
   for (const [id, node] of cardNodes) if (!onBoard.has(id)) { node.remove(); cardNodes.delete(id); }
@@ -204,12 +216,25 @@ async function reloadBoard() {
   for (const id of state.flash) replay(cardNodes.get(id), 'is-flash');
   state.flash.clear();
   if (first) {
+    probeReadOnly();
     scrollToMine();
     // 화면 안내: 다른 화면의 도움말로 왔으면(#tour) 늘, 아니면 이 브라우저에서 처음일 때만. 주소의 #tour 는 지움(새로 고침에 다시 뜨지 않게)
     const asked = location.hash === '#tour';
     if (asked) history.replaceState(null, '', location.pathname + location.search);
     if (asked || shouldAutoStart()) openTour();
   }
+}
+
+/* 읽기만 되는 보드인지: 설정의 판(GET /api/config 의 spec)이 이 서버의 판(보드 답의 spec)보다 크면 쓰기가 spec_too_new 로 거절됨.
+   처음 읽은 뒤와 실시간 줄이 다시 이어질 때만 물음. 설정 쪽이 없는 옛 서버 · 못 읽으면 쓸 수 있는 것으로 둠 */
+async function probeReadOnly() {
+  try {
+    const config = await api.getConfig();
+    state.readOnly = Number(config?.spec) > Number(state.data?.spec);
+  } catch {
+    state.readOnly = false;
+  }
+  render();
 }
 
 /* 화면 안내를 띄움: 열린 댓글 묶음 · 되돌리는 이유 창은 닫고, 지금 보드로 장을 고름 */
@@ -256,7 +281,7 @@ board.addEventListener('keydown', event => {
 
 /* ── 옮기기 ───────────────────────────────────────────── */
 
-/* 끌 때: 커서 아래 칸(맨 위 막대 위나 보드 밖, "없는 칸"이면 없음), 빈 틀은 커서 높이에 맞는 카드 앞, 가장자리면 옆 칸으로 밂 */
+/* 끌 때: 커서 아래 칸(맨 위 막대 위나 보드 밖, "없는 칸"이면 없음), 빈 틀은 커서 높이에 맞는 카드 앞(카드 뒤면 새 카드 만들기 자리 앞), 가장자리면 옆 칸으로 밂 */
 function columnAt(x, y) {
   const area = board.getBoundingClientRect();
   const top = Math.max(area.top, $('#topbar').getBoundingClientRect().bottom);
@@ -273,11 +298,8 @@ function placeSlot(column, drag) {
     const r = node.getBoundingClientRect();
     return drag.y < r.top + r.height / 2;
   });
-  if (before) {
-    if (drag.slot.nextElementSibling !== before) list.insertBefore(drag.slot, before);
-  } else if (list.lastElementChild !== drag.slot) {
-    list.append(drag.slot);
-  }
+  const end = before ?? list.querySelector(':scope > .add-card');
+  if (drag.slot.parentNode !== list || drag.slot.nextElementSibling !== end) list.insertBefore(drag.slot, end);
 }
 function scrollEdge(drag) {
   const r = board.getBoundingClientRect();
@@ -452,6 +474,14 @@ const topbar = mountTopbar({
   onPointer: renderPresence,
   // 듣는 대화가 붙거나 떨어지면 빈 보드 글이 바뀜
   onListeners: () => { if (state.data) renderStart(); },
+  // 실시간 줄이 끊기면 새 카드 만들기 줄을 숨김. 다시 이어지면 읽기만 되는 보드인지 다시 물음(서버를 바꿔 띄웠을 수 있음)
+  onLive: live => {
+    const back = live && !state.live;
+    state.live = live;
+    if (!state.data) return;
+    render();
+    if (back) probeReadOnly();
+  },
   onHelp: () => { if (state.data) openTour(); },
 });
 // 빈 보드 글의 높이 기록(칸 띠가 꼬리말까지 첫 화면 안에 들게. 숨으면 0)
