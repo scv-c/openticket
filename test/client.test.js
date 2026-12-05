@@ -102,6 +102,29 @@ test('run 이 폴더가 아니면(보통 파일) 쓰는 명령도 읽는 명령�
   }
 });
 
+test('잠금 자리에 이 도구의 잠금 꼴(<pid> <표시 32자>, 빈 파일)이 아닌 것이 있으면 읽는 명령은 지우지 않고 잠금 없이 읽음. 쓰는 명령의 locked 글에는 묵은 잠금을 푸는 길', async () => {
+  const folder = await tempDir();
+  await writeFile(join(folder, 'config.json'), '{"name":"other-app","port":8080}\n');
+  await mkdir(join(folder, 'run'));
+  await writeFile(join(folder, 'run', 'write.lock'), '다른 프로그램의 잠금\n');
+  const read = (...args) => spawnSync(process.execPath, [MAIN, ...args, '--board', folder], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  for (const args of [['list'], ['people'], ['doctor']]) assert.equal(read(...args).status, 0, args[0]);
+  assert.equal(await readFile(join(folder, 'run', 'write.lock'), 'utf8'), '다른 프로그램의 잠금\n');
+  await rm(join(folder, 'run', 'write.lock'));
+  await mkdir(join(folder, 'run', 'write.lock'));
+  await writeFile(join(folder, 'run', 'write.lock', 'keep.txt'), '안의 파일\n');
+  assert.equal(read('list').status, 0);
+  assert.equal(await readFile(join(folder, 'run', 'write.lock', 'keep.txt'), 'utf8'), '안의 파일\n');
+
+  const { dir } = await sampleBoard();
+  await acquireLock(dir);
+  try {
+    await assert.rejects(acquireLock(dir, 0), (error) => error.code === 'locked' && error.message.endsWith('묵은 잠금(그 pid 의 프로세스가 없음)이면 run/write.lock 을 지우면 됨'));
+  } finally {
+    await releaseLock(dir);
+  }
+});
+
 test('보드가 아닌 폴더를 --board 로 주면 읽는 명령 · 쓰는 명령 모두 그 폴더에 있는 것을 건드리지 않고 not_found', async () => {
   const asFile = await tempDir();
   await mkdir(join(asFile, 'run'));

@@ -593,9 +593,12 @@ export const isAlive = (pid) => {
  * @param {string} dir 보드 폴더
  * @param {number} [waitMs=10000] 산 프로세스가 쥐고 있으면 기다리는 시간. 10초: 서버 없이 명령 여럿이 한꺼번에 써도 차례로 끝나게
  *   (명령 하나가 큰 보드를 통째로 읽는 동안 잠금을 쥠)
- * @returns {Promise<void>} 못 쥐면 locked, 보드가 아니면(config.json 이 없음) 아무것도 건드리지 않고 not_found 를 던짐. 놓는 것은 releaseLock
+ * @param {boolean} [reading=false] 읽는 쪽: 잠금 자리에 이 도구의 잠금 꼴(`<pid> <표시 32자>`, 막 만드는 중의 빈 파일)이 아닌 것이 있으면
+ *   (다른 프로그램의 것일 수 있음) 지우지 않고 쥐지도 않음
+ * @returns {Promise<boolean>} 쥐었으면 true, 읽는 쪽이 비켜 갔으면 false. 못 쥐면 locked, 보드가 아니면(config.json 이 없음) 아무것도 건드리지 않고
+ *   not_found 를 던짐. 놓는 것은 releaseLock
  */
-export async function acquireLock(dir, waitMs = 10_000) {
+export async function acquireLock(dir, waitMs = 10_000, reading = false) {
   if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', t('err.board.missing', { dir }));
   // run/ 은 보드 안의 진짜 폴더여야 함(아니면 broken_file). 잠금 자리의 링크는 따라가지 않고 보통 파일이 아닌 잠금처럼 지움(받은 폴더에 들어 있던 것).
   // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄.
@@ -610,15 +613,20 @@ export async function acquireLock(dir, waitMs = 10_000) {
   for (;;) {
     try {
       await writeFile(path, `${process.pid} ${lockMark(key, process.pid)}`, { flag: 'wx' });
-      return;
+      return true;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      // 보통 파일이 아닌 잠금(링크 · 이름 붙은 파이프 · 폴더 등)은 읽지 않고 그 자리만 지움(읽다가 멈추지 않게)
-      if (!(await lstat(path).catch(() => null))?.isFile()) {
+      const entry = await lstat(path).catch(() => null);
+      if (!entry) continue;
+      // 보통 파일이 아닌 잠금(링크 · 이름 붙은 파이프 · 폴더 등)은 읽지 않음(읽다가 멈추지 않게). 읽는 쪽은 이 도구의 꼴이 아닌 자리를 비켜 가고,
+      // 쓰는 쪽은 그 자리만 지움
+      const text = entry.isFile() ? (await readFile(path, 'utf8').catch(() => '')).trim() : null;
+      if (reading && (text === null || !/^(\d+ [0-9a-f]{32})?$/.test(text))) return false;
+      if (text === null) {
         await rm(path, { recursive: true, force: true });
         continue;
       }
-      const [pid, mark] = (await readFile(path, 'utf8').catch(() => '')).trim().split(' ');
+      const [pid, mark] = text.split(' ');
       const holder = Number(pid);
       if (mark !== lockMark(key, holder) || !isAlive(holder)) {
         await rm(path, { force: true });
@@ -637,7 +645,8 @@ export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'r
  * 읽는 명령 · 훅 글이 보드를 읽음(loadBoard). 떠 있는 서버가 없으면(run/server.json 의 pid 가 살아 있지 않음) 쓰기와 같은 잠금을 쥐고 읽음:
  * 서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 서버가 떠 있으면 서버가 잠금을 늘 쥐고 있어 그대로 읽음.
  * 서버 표(run/server.json)는 이 컴퓨터의 run/(들어온 길의 표시가 맞음)일 때만 믿음.
- * 다른 곳이 waitMs 안에 잠금을 안 놓거나(오래 걸리는 보내기, 묵은 잠금) 잠금 자리를 쓸 수 없으면(run 이 산 링크 등) 잠금 없이 읽음(멈추지 않게)
+ * 다른 곳이 waitMs 안에 잠금을 안 놓거나(오래 걸리는 보내기, 묵은 잠금), 잠금 자리를 쓸 수 없거나(run 이 산 링크 등), 잠금 자리에 이 도구의 꼴이
+ * 아닌 것이 있으면(지우지 않음, acquireLock 의 reading) 잠금 없이 읽음(멈추지 않게)
  * @param {string} dir 보드 폴더
  * @param {(state: object) => *} [then] 잠금을 쥔 채로 할 것(점검의 파일 훑기처럼 더 읽는 것). 없으면 보드 한 판
  * @param {number} [waitMs=1500] 잠금을 기다리는 시간(훅 글은 사람이 말할 때마다라 더 짧게)
@@ -646,7 +655,7 @@ export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'r
 export async function readBoard(dir, then = (state) => state, waitMs = 1500) {
   const owned = await readOrigin(dir).then((origin) => origin.owned, () => false);
   const server = owned ? await readRun(dir, 'server', null).catch(() => null) : null;
-  const held = !isAlive(server?.pid) && await acquireLock(dir, waitMs).then(() => true, () => false);
+  const held = !isAlive(server?.pid) && await acquireLock(dir, waitMs, true).catch(() => false);
   try {
     return await then(await loadBoard(dir));
   } finally {

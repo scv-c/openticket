@@ -366,7 +366,7 @@ export default {
     'err.file.idMismatch': '{path}: 파일 이름과 id가 다름({id})',
     'err.file.unreadable': '{path}: 읽지 못함({why})',
     'err.board.missing': '보드 폴더가 아님: {dir} (openticket init)',
-    'err.board.locked': '다른 곳(pid {pid})이 보드에 쓰는 중',
+    'err.board.locked': '다른 곳(pid {pid})이 보드에 쓰는 중 · 묵은 잠금(그 pid 의 프로세스가 없음)이면 run/write.lock 을 지우면 됨',
 
     // 서버: 주소 · 몸통 · 머리글의 오류, 뜰 때 찍는 깨진 파일 줄, 그림 바꾸기 스레드
     'err.http.bodySize': '몸통이 너무 큼',

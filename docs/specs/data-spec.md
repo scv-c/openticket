@@ -488,6 +488,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 읽기(`list`, `show`, `turn`, `draw`, `events`, `people`, `doctor`, 훅 글): 파일을 직접 읽음. 결과는 같음. 쓰기와 같은 `run/write.lock` 을 잠깐 쥐고 읽음(서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게)
   - 다른 곳이 쥐고 있으면 짧게 기다리고(명령 1.5초, 훅 글 0.3초) 그래도 못 쥐면 잠금 없이 읽음(멈추거나 `locked` 로 끝나지 않음: 잠금을 쥔 채 받는 곳으로 보내는 명령과 그 보내기가 띄운 명령, 묵은 잠금)
   - `run` 이 산 링크(폴더를 가리킴)라 잠금을 쥘 수 없는 보드도 잠금 없이 읽음(쓰는 명령은 `broken_file`). `run` 이 끊긴 링크거나 폴더가 아니면 보드를 읽지 않음(`broken_file`, Ⅱ-1)
+  - 잠금 자리에 이 도구의 잠금 꼴(`<pid> <표시 32자>`, 막 만드는 중의 빈 파일)이 아닌 것이 있으면(다른 프로그램의 것일 수 있음) 읽기는 지우지 않고 잠금 없이 읽음. 쓰는 명령은 지금처럼 그 자리를 넘겨받음(Ⅳ-5)
   - 서버가 떠 있으면(서버가 잠금을 늘 쥠) 잠금 없이 읽음. 떠 있는지는 `run/server.json` 의 pid 로 보되, 이 컴퓨터의 `run/`(Ⅳ-5 의 들어온 길의 표시가 맞음)일 때만 그 파일을 믿음
 - 쓰기: `run/write.lock` 을 쥐고 같은 core 와 store 로 직접 씀. 기록에도 차례 번호를 이어 붙임. 잠금을 못 쥐면 `locked`
 - `point`, `url`, `wait`, `watch`: `server_down` 오류와 `openticket serve` 안내. 서버가 꺼져 있으면 열린 화면도 없음
@@ -500,7 +501,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | `not_found` | 404 | 1 | 없는 티켓, 그림 |
 | `needs_confirm` | 409 | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) |
 | `broken_file` | 409 | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음(`details.path`, `line`) |
-| `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(쓰는 명령이 잠금을 10초 안에 못 쥠. 읽기는 잠금 없이 읽음, Ⅴ-5), 또는 서버가 이미 떠 있는데 `serve` |
+| `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(쓰는 명령이 잠금을 10초 안에 못 쥠. 글 끝에 푸는 길: 묵은 잠금이면 `run/write.lock` 을 지움. 읽기는 잠금 없이 읽음, Ⅴ-5), 또는 서버가 이미 떠 있는데 `serve` |
 | `conflict` | 409 | 1 | 판을 연 사이 다른 곳이 바꿔 쓰지 않음(설정 바꾸기의 `base`, Ⅴ-1. `details.reason` 은 `columns_changed` · `levels_changed`) |
 | `role_removed` | 409 | 1 | 뺀 역할로 듣기를 걺, 또는 듣던 역할이 빠져 기다리기 · 감시가 끊김(Ⅴ-3, `details.role` 뺀 역할 · `details.to` 넘겨받은 역할) |
 | `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
