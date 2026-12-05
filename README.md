@@ -19,7 +19,7 @@ Open ticket, Manage projects with AI!
 
 **Open ticket** is a task board that you and Claude Code work on together. The board sits in the Claude desktop app's preview pane or in a browser tab, and a Claude Code conversation you already have going listens to it, waiting for whatever happens on the board. Comment on a card, move it or change its due date, and that conversation hears about it, so you don't have to describe in the chat what you just did on the screen. The AI answers on the board as well. It works through Open ticket's commands, and its comments, new tickets and status changes appear on your screen as it makes them.
 
-A board has one person, you, and as many AI roles as you set up, say a planner and a server developer. Each role listens in a conversation of its own, or one conversation can take another role's messages. What you do on a card reaches the role that owns it, or the role you address a comment to, so it lands where the context already is. You and the AI also see which card the other is looking at (for the AI, the ticket it last read or changed), which lets "push this to Friday" work without a ticket number. When the AI needs a decision or an answer, it asks on the card, and the "내 차례" (my turn) chip at the top of the screen collects everything waiting on you.
+A board has one person, you, and as many AI roles as you set up, say a planner and a server developer. Each role listens in a conversation of its own, or one conversation can take another role's messages. What you do on a card reaches the role that owns it, or the role you address a comment to, so it lands where the context already is. You and the AI also see which card the other is looking at (for the AI, the ticket it last read or changed), which lets "push this to Friday" work without a ticket number. When the AI needs a decision or an answer, it asks on the card, and the "내 차례" (Waiting on me) chip at the top of the screen collects everything waiting on you.
 
 The tickets are Markdown files in an `openticket/` folder inside your project. You can read, diff and commit them like the rest of your code, and they stay readable if you ever stop using Open ticket. Open ticket itself runs on Node alone, without any packages to install.
 
@@ -41,7 +41,7 @@ Open ticket is also meant for the way more and more people work with AI, splitti
 
 # Quick start
 
-You need Node 24 or newer and Claude Code. Open ticket is supported on macOS, and its screens are in Korean for now. First get the code, into any folder:
+You need Node 24 or newer and Claude Code. Open ticket is supported on macOS. Its screens come in Korean and English: a new board starts in Korean unless you ask the AI for an English board or add `--lang en` to `openticket init`, and you can switch it later on the board settings screen. First get the code, into any folder:
 
 ```bash
 git clone https://github.com/scv-c/openticket
@@ -74,7 +74,20 @@ cd openticket
 npm run demo
 ```
 
-`npm run demo` creates the board in `demo/openticket` and then starts the board's server in this terminal. Leave that terminal running (Ctrl+C stops the server) and open <http://127.0.0.1:4519>. You should see six cards in four columns: "할 일", "진행 중", "확인 필요" and "끝남", which mean to do, doing, review and done. The "내 차례" chip at the top shows four items, because the demo starts with a decision for you to make, two questions for you to answer and a finished task, T-15, waiting for your approval.
+`npm run demo` creates the board in `demo/openticket` and then starts the board's server in this terminal. Leave that terminal running (Ctrl+C stops the server) and open <http://127.0.0.1:4519>. You should see six cards in four columns: "할 일", "진행 중", "확인 필요" and "끝남", which are To do, Doing, Review and Done on an English board. The "내 차례" (Waiting on me) chip at the top shows four items, because the demo starts with a decision for you to make, two questions for you to answer and a finished task, T-15, waiting for your approval.
+
+The demo board is in Korean. For the English one, run `node src/cli/main.js init --sample --lang en --board demo/openticket` before `npm run demo`, and if you have already run the demo, delete `demo/` first.
+
+<br>
+
+# Two ways to use it
+
+You can put work on the board yourself or ask the AI for it in the chat. Both make the same cards, and you can mix the two on one board.
+
+- **On the board.** At the end of the "할 일" (To do) column, click "+ 카드 만들기" (+ Add a card), write the work in one line and choose an owner. Choose yourself and click "만들기" (Add) to keep it as your own card. Choose an AI role and click "맡기기" (Hand over), and the card goes to that role with a comment asking it to take the work on. The conversation listening for that role starts on it right away.
+- **In the chat.** Tell the AI what you need in your own words. It makes the card, or picks up the one that already exists, notes its progress there as it works and hands it in with what it checked.
+
+What you do on the screen goes to the AI role that owns the card, or to the role you address a comment to. What the AI does shows up on your screen right away and wakes no one.
 
 <br>
 
@@ -84,7 +97,7 @@ npm run demo
 
 The only thing between the board and your conversation is a small server on your own computer. When the AI starts listening, it leaves `openticket wait` running in the background, and that command waits until you do something on the board. The server then records what you did, prints a line about it and ends the command. Claude Code wakes a conversation whenever one of its background commands finishes. The AI reads that line, answers with Open ticket commands and starts waiting again, while the server shows the result on your screen.
 
-Comments, picks between options and approvals wake the conversation right away. Card moves, date changes and other edits wait until you have stopped for three seconds and then arrive together, so rearranging five cards wakes the AI once. Waiting costs nothing, and each wake is an ordinary turn in that conversation that counts toward your usage like any other message.
+Comments, picks between options, approvals and send-backs wake the conversation right away. Card moves, date changes and other edits wait until you have stopped for three seconds by default and then arrive together, so rearranging five cards wakes a listening conversation once. A command or web address set up to receive events instead (see What leaves your computer) is sent each change on its own. Waiting costs nothing, and each wake is an ordinary turn in that conversation that counts toward your usage like any other message.
 
 Changes an AI makes never wake anyone, which keeps two AI roles from setting each other off in an endless loop. AI roles can still leave each other comments on cards, and the other role reads them the next time it wakes up.
 
@@ -98,7 +111,7 @@ Open ticket doesn't use MCP. MCP lets an AI call a server's tools, but it gives 
 
 The board's server listens only on `127.0.0.1`, so other machines can't reach it, and it sends nothing out by itself. The screens make no requests to the internet either, and even their font ships with the code. What your AI reads from the board does leave your computer: it goes to your AI service with the rest of the conversation, and that includes the short lines the hook adds to each message you send (see Use it in your project).
 
-You can also have Open ticket pass events to a command or a web address set in `openticket/config.local.json`, for events that no listening conversation picks up. It runs the command with the event as JSON on its standard input, or posts the same JSON to the address. It only does this after you allow it, by starting the server with `openticket serve --allow-delivery` or by setting `OPENTICKET_ALLOW_DELIVERY=1`. That file could come inside a board folder someone else gives you, and a command in it should never run just because you opened their board.
+You can also have Open ticket pass events to a command or a web address set in `openticket/config.local.json`, for events that no listening conversation picks up. It runs the command with the event as JSON on its standard input, or posts the same JSON to the address. If the role an event is for has a conversation from the past seven days that isn't listening now, the JSON carries its ID in `roles[].session`, and a command also gets it in the `OPENTICKET_SESSION` environment variable, so the program can continue that conversation instead of starting a new one. Have the program add `--as <role>` to every command that writes to the board. Without it, a write is refused or counted as yours and sent out again. Open ticket only passes events on after you allow it, by starting the server with `openticket serve --allow-delivery` or by setting `OPENTICKET_ALLOW_DELIVERY=1`. That file could come inside a board folder someone else gives you, and a command in it should never run just because you opened their board.
 
 <br>
 
@@ -118,9 +131,9 @@ All four screens show the same tickets and update as soon as anything changes.
 
 | Screen | What you see | |
 |---|---|---|
-| Board `/` | Cards by column. "My turn" lets you choose, approve and answer in place | <img src="docs/images/turn.png" width="320" alt="My turn panel open on the board"> |
+| Board `/` | Cards by column. "Waiting on me" lets you choose, approve and answer in place | <img src="docs/images/turn.png" width="320" alt="Waiting on me panel open on the board"> |
 | Ticket `/detail.html?id=T-12` | Overview, steps, what was checked and what was not, the decision to make, images, comments | <img src="docs/images/detail.png" width="320" alt="Ticket detail"> |
-| Schedule `/gantt.html` | Date bars from the milestone down to each task, view only | <img src="docs/images/gantt.png" width="320" alt="Schedule"> |
+| Timeline `/gantt.html` | Date bars from the milestone down to each task, view only | <img src="docs/images/gantt.png" width="320" alt="Timeline"> |
 | People `/people.html` | Each person and AI role with their cards, and whether that AI is listening | <img src="docs/images/people.png" width="320" alt="People"> |
 
 <br>
@@ -177,7 +190,7 @@ The board folder has its own `.gitignore`, which keeps two things out of git: `o
 
 Images you paste on the screen or attach with `openticket attach` are stored as WebP, which is usually less than half the size of the same PNG and keeps a board you commit small. Open ticket converts PNG itself, without any image library, and if a converted image is still over the 1 MB limit, it scales the image down until it fits. It can't convert JPEG or GIF and refuses them with the reason, as it does a WebP over the limit.
 
-Since the tickets are plain files that people and AIs can also edit directly, the server checks the whole board every 10 changes and tells the screen and the listening AI when something is wrong. You can run the same check at any time with `openticket doctor`, and `openticket webp --all` converts a board's older PNG images in one go. Both numbers are settings in `openticket/config.json`: `check.everyEdits` is the 10 changes, and 0 turns the check off, while `content.maxBytes` is the 1 MB limit.
+Since the tickets are plain files that people and AIs can also edit directly, the server checks the whole board every 10 changes and tells the screen and the listening AI when something is wrong. You can run the same check at any time with `openticket doctor`, and `openticket webp --all` converts a board's older PNG images in one go. Both numbers are settings in `openticket/config.json`: `check.everyEdits` is the 10 changes, and 0 turns the check off, while `content.maxBytes` is the 1 MB limit. Change them on the board settings screen or with `openticket config`.
 
 <details>
 <summary>Folder layout</summary>
@@ -209,7 +222,7 @@ The AI runs these commands, and you can run them too; from your own terminal the
 
 | Command | What it does |
 |---|---|
-| `openticket init [--sample]` | Create the board, install the skill, the preview setting and the hook |
+| `openticket init [--sample] [--lang en]` | Create the board, install the skill, the preview setting and the hook. `--lang en` makes an English board |
 | `openticket survey` | Gather what an ongoing project's docs and git history say, ready to move onto the board |
 | `openticket import --from drafts.json --dry-run` | Preview many draft tickets as a tree. Drop `--dry-run` to add them in one go |
 | `openticket serve` | Start the local server, at `127.0.0.1:4519` by default. `--allow-delivery` lets it pass events to the command or address in `openticket/config.local.json` |
@@ -218,7 +231,7 @@ The AI runs these commands, and you can run them too; from your own terminal the
 | `openticket new task "<title>" --parent T-10` | Create a ticket |
 | `openticket set <id> --due 2026-12-11` | Change a ticket's fields: dates, owner, summary and more |
 | `openticket move <id> review` | Move a card to another column. `review` is the "확인 필요" column |
-| `openticket config` | See and change the board's columns and how finished work is approved |
+| `openticket config` | See and change the board's settings: columns, level names, language, how finished work is approved and more |
 | `openticket people` | See, add, rename or remove AI roles, note what a role does and which role definition it uses, or let another role's conversation take a role's messages |
 | `openticket comment <id> "<text>" --ask --to me` | Comment as a question with `--ask` or as a note with `--note` |
 | `openticket attach <id> shot.png` | Attach an image. A PNG becomes WebP, shrunk to fit the size limit |
@@ -245,12 +258,21 @@ macOS is the supported system. Waking a conversation that is already open works 
 - Install from npm
 - Drag cards by touch
 - Share one board across several computers
-- English screens
 - Wake conversations in AI tools other than Claude Code
 
 <br>
 
 # FAQ
+
+<details><summary>Do I assign work myself, or does the AI do it all?</summary>
+
+You can do both. Add a card with "+ 카드 만들기" (+ Add a card) at the end of the "할 일" (To do) column and do it yourself or hand it to an AI role, or tell the AI in the chat and it makes the card and keeps it up to date. Either way the work is on the same board. Two ways to use it has the details.
+</details>
+
+<details><summary>What happens when I move a card to "진행 중" (Doing)?</summary>
+
+If an AI role owns the card and you move it there from "할 일" (To do), that role starts the work and says so on the card. Use this to start an AI's card that is still waiting, such as one the AI planned earlier. A card you hand over with "맡기기" (Hand over) starts right away without it. Moving a card from "확인 필요" (Review) to "끝남" (Done) approves it, and moving it back to "진행 중" sends it back with a one-line reason you write. Other moves only keep the AI informed, and it asks only when a move leaves it unsure, such as a card it was working on going back to "할 일".
+</details>
 
 <details><summary>Do I need an account?</summary>
 
@@ -280,6 +302,16 @@ If you started it, press Ctrl+C in its terminal. If the AI started it, ask the A
 <details><summary>How do I start over, or remove it?</summary>
 
 For the demo, delete `demo/` and run `npm run demo` again. For your project, delete `openticket/`, `.claude/skills/openticket/`, the `openticket` entry in `.claude/launch.json` and the `hook.js` hook in `.claude/settings.json`.
+</details>
+
+<details><summary>What do I do after updating Open ticket?</summary>
+
+Update with `git pull` in the folder you cloned, then:
+
+1. Restart the board's server, because a server that is already running keeps the old code. Stop it as described under "How do I stop the server?" and start it again, or ask the AI to restart it. If you run Open ticket on Linux, do this before you use the board again, as the new commands may not recognize what the old server keeps in `openticket/run/`.
+2. Delete `.claude/skills/openticket/` in your project and run `openticket init` again. That copies the new skill and leaves your board and settings as they are.
+
+The first start after an update can print a line saying `run/` was reset. Tickets and comments stay as they were. Anything that was still waiting for a role stays on the board, but it reaches the AI only as a count, not as your words.
 </details>
 
 <details><summary>Can I run several boards at once?</summary>
