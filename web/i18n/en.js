@@ -52,6 +52,7 @@ export default {
     'word.none': 'None',
     'word.sep': ' · ',
     'word.listSep': ', ',
+    'word.rangeSep': ' to ',
     'word.imageRef': 'Image {n}',
 
     // 수 · 때 · 마감

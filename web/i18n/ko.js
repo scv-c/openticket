@@ -1,5 +1,5 @@
 /* 화면 글: 한국어(ko). 열쇠(자리.무엇[.경우]) → 글. 열쇠는 en.js 와 같아야 함(test/web-i18n.test.js).
-   - 문장 하나가 열쇠 하나. 다른 열쇠의 글을 끼우지 않고, 갈래가 있으면 열쇠를 나눔(예외: 낱말 목록은 word.sep · word.listSep 로 이어 끼움)
+   - 문장 하나가 열쇠 하나. 다른 열쇠의 글을 끼우지 않고, 갈래가 있으면 열쇠를 나눔(예외: 낱말 목록은 word.sep · word.listSep, 날짜 범위는 word.rangeSep 으로 이어 끼움)
    - 자리표는 이름으로({name}), 받침에 맞춰 조사를 붙일 때는 {name:이/가} 처럼 꾸밈을 적음(아래 rules.mods).
      값과 조사 사이에 다른 글이 끼면 조사만 {name:~이/가}("디자인(design)으로")
    - 열쇠가 Html 로 끝나는 글만 표시(b · span · code)를 담음: tHtml 로만 부르고, 끼운 값은 이스케이프됨
@@ -53,10 +53,11 @@ export default {
     'word.approve.ask': '사람이 승인',
     'word.approve.notify': '자동으로 끝내고 보고',
     'word.approve.off': '자동으로 끝내기만',
-    // 날짜가 없을 때, 낱말 목록을 잇는 글, 글 속 그림 가리키기(화면이 이 꼴을 그림 단추로 바꿈)
+    // 날짜가 없을 때, 낱말 목록을 잇는 글, 날짜 범위의 두 날짜를 잇는 글, 글 속 그림 가리키기(화면이 이 꼴을 그림 단추로 바꿈)
     'word.none': '없음',
     'word.sep': ' · ',
     'word.listSep': ', ',
+    'word.rangeSep': ' ~ ',
     'word.imageRef': '그림 {n}',
 
     // 수 · 때 · 마감(날짜는 rules.monthDay 로 만들어 끼움)

@@ -145,7 +145,7 @@ function buildFrame() {
   const last10 = dateOf(first + days - 1);
   const label = date => (first10.slice(0, 4) === last10.slice(0, 4) ? monthDay(date) : date);
   $('#chart').style.setProperty('--days', days);
-  $('#range').textContent = `${label(first10)} ~ ${label(last10)}${cut ? ` · ${t('gantt.range.cut', { years: CUT_YEARS })}` : ''}`;
+  $('#range').textContent = `${label(first10)}${t('word.rangeSep')}${label(last10)}${cut ? ` · ${t('gantt.range.cut', { years: CUT_YEARS })}` : ''}`;
   $('#range').classList.toggle('is-cut', cut);
   $('#days').innerHTML = numbers.map((n, i) =>
     `<i class="${[isWeekend(n) && 'is-weekend', i === today && 'is-today'].filter(Boolean).join(' ')}"></i>`).join('');
@@ -199,7 +199,7 @@ function rowHtml({ ticket, depth, isGroup }) {
   const bar = barOf(ticket, first + today);
   const note = noteHtml(ticket, bar?.late ?? 0, owner);
   const short = shortDate;
-  const dates = bar ? `${short(bar.start)} ~ ${short(bar.due)}` : t('gantt.noDate');
+  const dates = bar ? `${short(bar.start)}${t('word.rangeSep')}${short(bar.due)}` : t('gantt.noDate');
   const isGoal = ticket.level === state.data.levels[0]?.id && isoDate(ticket.due);
   const goal = isGoal ? t('gantt.goal', { date: short(ticket.due) }) : '';
 
