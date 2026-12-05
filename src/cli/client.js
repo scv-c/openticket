@@ -9,7 +9,7 @@ import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { t } from '../i18n.js';
-import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, listenersFile, loadBoard, readBoard, readRun, releaseLock, writeRun } from '../store/board.js';
+import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, listenersFile, loadBoard, readBoard, readRun, releaseLock, writeListenersFile } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate, forgetResting } from '../server/deliver.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5).
@@ -130,7 +130,7 @@ export async function write(flags, method, path, body, plan, answer) {
     const before = state.listeners.length;
     const failed = await deliverAll(state, stamped, () => localStamp(new Date()), (sessions) => (state.listeners = forgetResting(state.listeners, sessions)));
     if (failed.length) await commit(state, { events: failed });
-    if (state.listeners.length < before) await writeRun(state.dir, 'listeners', listenersFile(state));
+    if (state.listeners.length < before) await writeListenersFile(state.dir, listenersFile(state));
     return answer(state, result, as);
   } finally {
     await releaseLock(conn.dir);

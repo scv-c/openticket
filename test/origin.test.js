@@ -233,7 +233,8 @@ test('표시가 생기기 전의 보드(run/ 에 표시 파일이 없음): 한 �
     const got = (await first.done).trim().split('\n');
     assert.equal(got[1], 'openticket file: 파일에 있던 기록 1건(#2) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 1');
   });
-  const marks = readFileSync(join(dir, 'run', 'origin.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  // 기록 · 댓글의 표시만 견줌(듣는 대화 목록을 쓴 차례 줄은 뺌)
+  const marks = readFileSync(join(dir, 'run', 'origin.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)).filter((m) => !('listeners' in m));
   assert.deepEqual([Object.keys(marks[0]), marks.slice(1).map((m) => m.seq ?? `${m.ticket}:${m.n}`)], [['owner'], ['T-1:2', 3]]);
 });
 

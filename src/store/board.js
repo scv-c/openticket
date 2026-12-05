@@ -6,7 +6,7 @@ import { basename, dirname, join, relative as relativePath, resolve, sep } from 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
 import { isStamp, isTicketId } from '../core/forms.js';
-import { commentMark, eventMark, listenerMark, lockMark, ownerMark } from '../core/origin.js';
+import { commentMark, eventMark, listenerMark, listenersMark, lockMark, ownerMark } from '../core/origin.js';
 import { cleanPeople } from '../core/people.js';
 import { defaultStatuses, firstOf } from '../core/statuses.js';
 import { CONFIG_CHECKS, NOTICE_VALUES } from '../core/tickets.js';
@@ -145,7 +145,7 @@ export async function initBoard(dir, lang = null) {
 }
 
 // 들어온 길의 표시(규격 Ⅳ-5, core/origin.js): run/origin.jsonl. 첫 줄은 {"owner": 표시}(이 run/ 을 이 컴퓨터가 만들었다는 표시),
-// 그 뒤는 이 컴퓨터의 서버 · 명령이 쓴 기록마다 {"seq", "mark"}, 댓글마다 {"ticket", "n", "mark"}. 덧붙이기만 함
+// 그 뒤는 이 컴퓨터의 서버 · 명령이 쓴 기록마다 {"seq", "mark"}, 댓글마다 {"ticket", "n", "mark"}, 듣는 대화 목록을 쓸 때마다 {"listeners": 차례, "mark"}. 덧붙이기만 함
 const ORIGIN = 'origin.jsonl';
 const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'received', 'seen', 'read'].map((name) => `${name}.json`)];
 
@@ -184,12 +184,13 @@ export async function originKey(dir) {
 /**
  * 들어온 길의 표시 읽기. 첫 줄의 표시가 이 컴퓨터의 열쇠와 맞을 때만 owned(이 컴퓨터의 run/). 못 읽는 줄은 건너뜀
  * @param {string} dir 보드 폴더
- * @returns {Promise<{key: Buffer, owned: boolean, events: Map<number, string>, comments: Map<string, string>, memo: WeakMap}>}
- *   events 는 차례 번호 → 표시, comments 는 'T-12:3' → 표시. 같은 번호가 또 적히면 나중 것
+ * @returns {Promise<{key: Buffer, owned: boolean, events: Map<number, string>, comments: Map<string, string>, listeners: number, memo: WeakMap}>}
+ *   events 는 차례 번호 → 표시, comments 는 'T-12:3' → 표시. 같은 번호가 또 적히면 나중 것.
+ *   listeners 는 듣는 대화 목록을 쓴 마지막 차례(표시가 맞는 차례 줄 가운데 가장 큰 것, 없으면 0)
  */
 export async function readOrigin(dir) {
   const key = await originKey(dir);
-  const origin = { key, owned: false, events: new Map(), comments: new Map(), memo: new WeakMap() };
+  const origin = { key, owned: false, events: new Map(), comments: new Map(), listeners: 0, memo: new WeakMap() };
   const path = await insideBoard(dir, join(dir, 'run', ORIGIN)).catch(() => null);
   if (!path || !(await lstat(path).catch(() => null))?.isFile()) return origin;
   const parse = (line) => {
@@ -202,12 +203,16 @@ export async function readOrigin(dir) {
   const [head, ...lines] = (await readFile(path, 'utf8').catch(() => '')).split('\n');
   if (parse(head)?.owner !== ownerMark(key)) return origin;
   origin.owned = true;
+  const turns = [];
   for (const line of lines) {
     const mark = parse(line);
     if (typeof mark?.mark !== 'string') continue;
     if (Number.isInteger(mark.seq)) origin.events.set(mark.seq, mark.mark);
     else if (isTicketId(mark.ticket) && Number.isInteger(mark.n)) origin.comments.set(`${mark.ticket}:${mark.n}`, mark.mark);
+    else if (Number.isSafeInteger(mark.listeners) && mark.listeners > 0) turns.push(mark);
   }
+  // 목록의 마지막 차례: 뒤에서부터 지금까지 찾은 것보다 큰 차례만 표시를 셈(옛 차례 줄을 덧붙여도 차례가 내려가지 않음, 보통은 한 번만 셈)
+  for (const turn of turns.reverse()) if (turn.listeners > origin.listeners && turn.mark === listenersMark(key, turn.listeners)) origin.listeners = turn.listeners;
   return origin;
 }
 
@@ -236,7 +241,7 @@ export async function claimRun(state) {
   const lastComment = (id) => Math.max(0, ...(state.comments?.[id] ?? []).map((c) => c.n));
   for (const inner of Object.values(state.read ?? {})) for (const id of Object.keys(inner)) inner[id] = Math.min(inner[id], lastComment(id));
   for (const name of ['received', 'seen', 'read']) await writeRun(state.dir, name, state[name] ?? {});
-  state.origin = { ...state.origin, owned: true, events: new Map(), comments: new Map(), memo: new WeakMap() };
+  state.origin = { ...state.origin, owned: true, events: new Map(), comments: new Map(), listeners: 0, memo: new WeakMap() };
   const comments = Object.values(state.comments ?? {}).reduce((sum, list) => sum + list.length, 0);
   return t('cli.runClaimed', { events: state.events?.length ?? 0, comments });
 }
@@ -296,8 +301,18 @@ function readEvents(text) {
 export const readRun = (dir, name, fallback) => readJson(dir, join(dir, 'run', `${name}.json`), fallback);
 export const writeRun = (dir, name, data) => writeAtomic(dir, join(dir, 'run', `${name}.json`), json(data));
 export const removeRun = async (dir, name) => rm(await insideBoard(dir, join(dir, 'run', `${name}.json`)), { force: true });
-// 듣는 대화 목록을 파일에 쓰는 꼴: 줄마다 이 컴퓨터의 표시(origin.js 의 listenerMark)를 mark 칸에. 읽을 때(loadBoard)는 표시가 맞는 줄만 믿음
-export const listenersFile = (state) => state.listeners.map((l) => ({ ...l, mark: listenerMark(state.origin.key, l) }));
+// 듣는 대화 목록을 파일에 쓰는 꼴: 쓸 때마다 차례를 하나 올려 줄마다 그 차례와 함께 맺은 이 컴퓨터의 표시(origin.js 의 listenerMark)를 mark 칸에,
+// 같은 차례의 줄(turn)은 들어온 길에 덧붙임(writeListenersFile). 읽을 때(loadBoard)는 들어온 길의 마지막 차례로 맺은 줄만 믿음
+export function listenersFile(state) {
+  const { key } = state.origin;
+  const n = ++state.origin.listeners;
+  return { lines: state.listeners.map((l) => ({ ...l, mark: listenerMark(key, n, l) })), turn: { listeners: n, mark: listenersMark(key, n) } };
+}
+// 목록 파일을 쓴 뒤 그 차례를 들어온 길에 덧붙임. 둘 사이에서 끊기면 차례가 어긋나 읽을 때 목록을 버림(듣는 대화가 없는 것으로, 해가 없음)
+export async function writeListenersFile(dir, file) {
+  await writeRun(dir, 'listeners', file.lines);
+  await appendFile(await insideBoard(dir, join(dir, 'run', ORIGIN)), `${JSON.stringify(file.turn)}\n`);
+}
 
 /**
  * 보드 설정 읽기: 없는 칸은 기본값(그 칸이 생기기 전에 만든 보드도 기본값으로 돎). 역할의 하는 일 · 역할 정의 · 색은 꼴에 맞는 값만(틀리면 그 칸만 빼고 읽음).
@@ -378,7 +393,8 @@ export async function loadBoard(dir) {
     run[name] = await readRun(dir, name, fallback).catch(() => fallback);
   }
   // 들어온 길: 이 컴퓨터의 run/ 이 아니면(표시가 없거나 맞지 않음) 듣는 대화 · 읽은 데 · 가리키기를 믿지 않고 빈 것으로(새로 시작은 쓰는 쪽이 claimRun 으로).
-  // 이 컴퓨터의 run/ 이어도 듣는 대화는 이 컴퓨터의 서버가 쓴 줄(표시가 맞는 줄)만, 표시 칸을 빼고 읽음(파일만 바뀐 줄은 버림)
+  // 이 컴퓨터의 run/ 이어도 듣는 대화는 이 컴퓨터가 마지막으로 쓴 목록의 줄(들어온 길의 마지막 차례로 맺은 표시가 맞는 줄)만, 표시 칸을 빼고 읽음
+  // (파일만 바뀐 줄, 예전에 쓴 목록을 되돌려 놓은 것은 버림). 같은 세션의 줄이 또 있으면 앞의 줄만
   const origin = await readOrigin(dir);
   const tables = runTables(run, events.at(-1)?.seq ?? 0);
   const state = {
@@ -386,7 +402,8 @@ export async function loadBoard(dir) {
     local: isPort(local.port) ? local : { ...local, port: DEFAULT_LOCAL.port },
     tickets: {}, comments: {}, broken: {}, known: new Map(), events, brokenEvents: broken, origin,
     ...tables,
-    listeners: tables.listeners.flatMap(({ mark, ...l }) => (origin.owned && mark === listenerMark(origin.key, l) ? [l] : [])),
+    listeners: tables.listeners.flatMap(({ mark, ...l }) => (origin.owned && mark === listenerMark(origin.key, origin.listeners, l) ? [l] : []))
+      .filter((l, i, kept) => kept.findIndex((other) => other.session === l.session) === i),
     ...(!origin.owned && { cursors: table(), pointer: table() }),
   };
   // run/ 이 없으면 만듦. 만들 수 없는 자리(끊긴 링크, 폴더가 아닌 것)면 보드를 읽지 않음(broken_file, 밖에는 아무것도 안 만듦)

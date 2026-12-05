@@ -22,7 +22,7 @@ import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
   acquireLock, claimRun, commit, listenersFile, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets,
-  withTooLarge, writeRun,
+  withTooLarge, writeListenersFile, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate, forgetResting } from './deliver.js';
@@ -117,8 +117,11 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const saveRun = (name, data) => {
     runWrites = runWrites.then(() => writeRun(dir, name, data)).catch((error) => console.error(error));
   };
-  // 듣는 대화 목록은 줄마다 이 컴퓨터의 표시를 붙여 씀(읽을 때 표시가 맞는 줄만 믿음)
-  const saveListeners = () => saveRun('listeners', listenersFile(state));
+  // 듣는 대화 목록은 쓸 때마다 차례를 올려 줄마다 이 컴퓨터의 표시를 붙여 씀(읽을 때 마지막 차례의 표시가 맞는 줄만 믿음)
+  const saveListeners = () => {
+    const file = listenersFile(state);
+    runWrites = runWrites.then(() => writeListenersFile(dir, file)).catch((error) => console.error(error));
+  };
 
   // 못 보내고 쌓인 것이 4MB(큰 댓글 몇 개)를 넘은 화면 줄은 읽지 않는 화면이라 끊음. 화면은 Last-Event-ID 로 다시 붙어 빠진 것을 받음
   function broadcast(message, id) {

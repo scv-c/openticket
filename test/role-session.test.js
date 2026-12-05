@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
-import { cpSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localStamp } from '../src/core/time.js';
 import { deliveryGate } from '../src/server/deliver.js';
 import { startServer } from '../src/server/server.js';
-import { DEFAULT_LOCAL, initBoard, writeRun } from '../src/store/board.js';
+import { DEFAULT_LOCAL, initBoard, loadBoard, writeRun } from '../src/store/board.js';
 import { markListeners, tempDir, writeListeners } from './helpers.js';
 
 // 역할의 대화를 잇는 배선(규격 Ⅳ-5 · Ⅴ-3): 명령으로 쓴 AI 역할의 대화를 듣는 대화 목록에 쉬는 중으로 적고,
@@ -340,6 +340,43 @@ test('듣는 대화 목록은 표시가 맞는 줄만: 파일만 바뀐 줄은 �
     // 서버가 다시 쓴 줄에는 모두 표시
     const saved = JSON.parse(await readFile(join(dir, 'run', 'listeners.json'), 'utf8'));
     assert.deepEqual(saved.map((l) => [l.session, typeof l.mark]), [['S-real', 'string'], ['S-future', 'string']]);
+  } finally {
+    await server.close();
+  }
+});
+
+// 듣는 대화 목록의 쓴 차례(규격 Ⅳ-5): 목록을 쓸 때마다 올리는 차례를 들어온 길에도 적고, 읽을 때는 마지막 차례로 맺은 줄만 믿음
+test('되돌려 놓은 옛 목록은 안 믿음: 이 컴퓨터가 예전에 쓴 목록 파일을 그대로 되돌려 놓아도(들어온 길에 옛 차례 줄을 덧붙여도) 버림. 같은 줄 두 번은 한 번만', async () => {
+  const dir = await board();
+  const path = join(dir, 'run', 'listeners.json');
+  const origin = join(dir, 'run', 'origin.jsonl');
+  const sessions = async () => (await loadBoard(dir)).listeners.map((l) => [l.session, l.as]);
+  // 예전 목록: 대화 S-flip 이 나(me)로 들음(이 컴퓨터가 쓴 것)
+  await writeListeners(dir, [{ session: 'S-flip', as: 'me', mode: 'once', state: 'resting', since: localStamp(new Date()) }]);
+  const old = await readFile(path, 'utf8');
+  const oldTurns = (await readFile(origin, 'utf8')).split('\n').filter((line) => line.includes('"listeners"'));
+  // 같은 대화가 AI 로 다시 듦(처음 들으면 역할 줄만 찍고 끝남): 서버가 목록을 다시 씀
+  const first = await serve(dir, {});
+  try {
+    assert.equal((await first.call('POST', '/api/people', { action: 'about', id: 'ai', about: '화면을 그림' })).ok, true);
+    await new Promise((resolve) => http.get(`${first.base}/api/wait`, { headers: cli('S-flip', 'ai') }, (res) => res.resume().on('end', resolve)));
+  } finally {
+    await first.server.close();
+  }
+  assert.deepEqual(await sessions(), [['S-flip', 'ai']]);
+  // 지금 목록의 줄을 두 번 적으면 한 번만
+  const current = JSON.parse(await readFile(path, 'utf8'));
+  writeFileSync(path, JSON.stringify([...current, ...current]));
+  assert.deepEqual(await sessions(), [['S-flip', 'ai']]);
+  // 옛 목록을 그대로 되돌려 놓음(git 으로 바뀌어 들어옴 등): 버림. 들어온 길에 그때의 차례 줄을 다시 덧붙여도 같음
+  writeFileSync(path, old);
+  assert.deepEqual(await sessions(), []);
+  appendFileSync(origin, oldTurns.map((line) => `${line}\n`).join(''));
+  assert.deepEqual(await sessions(), []);
+  // 다시 띄워도 그 대화가 --as 없이 쓴 글은 사람(me)으로 적히지 않음
+  const { server, call } = await serve(dir, {});
+  try {
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '--as 없이', intent: 'note' }, cli('S-flip'))).error?.code, 'bad_request');
   } finally {
     await server.close();
   }
