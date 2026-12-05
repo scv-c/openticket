@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LANGS, langOf, setLang, t } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
@@ -18,7 +18,7 @@ import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js
 import { isStamp, isTicketId } from '../core/forms.js';
 import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
-import { findBoard, loadBoard, readConfig, withTooLarge } from '../store/board.js';
+import { findBoard, givenBoard, loadBoard, readConfig, withTooLarge } from '../store/board.js';
 import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
@@ -494,7 +494,7 @@ async function main(argv) {
   // 보드를 못 쓰는 까닭(프로젝트 밖으로 풀리는 링크 등)은 명령이 보드를 찾을 때 알림
   let board = null;
   try {
-    board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
   } catch {}
   const found = board && existsSync(join(board, 'config.json'));
   setLang(found ? langOf(await readConfig(board).catch(() => ({}))) : Object.hasOwn(LANGS, flags.lang) ? flags.lang : 'ko');

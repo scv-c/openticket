@@ -1,6 +1,5 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, checkTextSize, updateTicket } from '../core/tickets.js';
 import { actorOf } from '../core/events.js';
@@ -9,7 +8,7 @@ import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { t } from '../i18n.js';
-import { acquireLock, claimRun, commit, findBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
+import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5)
@@ -34,7 +33,7 @@ export function readInput(file) {
  *   그 pid 가 죽었거나, 그 포트의 서버가 이 보드의 서버가 아니면(표가 다름) null(파일을 직접 읽고 씀)
  */
 export async function connect(flags) {
-  const dir = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+  const dir = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
   if (!dir) fail('not_found', t('err.cli.noBoard'));
   // 못 읽는 서버 표(모양이 틀림, 링크, 보통 파일이 아님)는 떠 있는 서버가 없는 것으로
   const server = await readRun(dir, 'server', null).catch(() => null);

@@ -343,7 +343,13 @@ test('위로 올라가며 찾은 보드 폴더가 프로젝트 밖을 가리키�
   assert.equal(readFileSync(join(mine, 'events.jsonl'), 'utf8'), '');
   assert.equal((await run(HOOK, [got], '{}')).stdout, '');
   assert.deepEqual(['status', 'stdout', 'stderr'].map((key) => inGot('hook', 'prompt')[key]), [0, '', '']);
-  // 프로젝트 안을 가리키는 링크, --board 로 직접 준 보드는 그대로
+  // --board 로 준 자리가 그 링크여도 같음(서버 띄우기 · 훅도)
+  const given = inGot('list', '--board', 'openticket');
+  assert.equal(given.status, 1);
+  assert.match(given.stderr, /^openticket: 보드 폴더\(.*openticket\)가 이 프로젝트 밖을 가리키는 링크라 읽지도 쓰지도 않음\. .* \(broken_file\)$/m);
+  assert.equal(inGot('serve', '--board', join(got, 'openticket'), '--port', '0').status, 1);
+  assert.deepEqual(['status', 'stdout'].map((key) => inGot('hook', 'prompt', '--board', 'openticket')[key]), [0, '']);
+  // 프로젝트 안을 가리키는 링크, --board 로 풀린 자리를 직접 준 보드는 그대로
   const inside = await tempDir();
   mkdirSync(join(inside, 'boards'));
   cpSync(mine, join(inside, 'boards', 'main'), { recursive: true });

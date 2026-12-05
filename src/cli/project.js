@@ -9,7 +9,7 @@ import { importTickets } from '../core/imports.js';
 import { idText, lineText, oneLine } from '../core/text.js';
 import { LANGS, t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
-import { DEFAULT_CONFIG, findBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
+import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, loadBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
@@ -172,7 +172,7 @@ export const PROJECT_COMMANDS = {
 
   // 읽기만 하는 재료 모으기. 프로젝트 맨 위는 보드 폴더의 부모, 보드가 아직 없으면 지금 폴더
   async survey(args, flags) {
-    const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    const board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
     const max = flags.max === undefined ? 400 : Number(flags.max);
     if (!Number.isInteger(max) || max < 1) fail('bad_request', t('err.cli.max', { max: flags.max }));
     if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', t('err.cli.since', { since: flags.since }));
@@ -237,7 +237,7 @@ export const PROJECT_COMMANDS = {
       return { data: result, text: lines.length ? `${t('cli.webp.summary', { converted: result.converted.length, failed: result.failed.length })}\n${lines.join('\n')}` : t('cli.webp.none') };
     }
     if (!files.length) fail('bad_request', t('cli.usage.webp'));
-    const board = flags.board ? resolve(flags.board) : findBoard(process.cwd());
+    const board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
     const { maxBytes } = (board ? await readConfig(board) : DEFAULT_CONFIG).content;
     const done = files.map((file) => {
       const bytes = readInput(file);

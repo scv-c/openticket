@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { dirname, join, relative as relativePath, sep } from 'node:path';
+import { basename, dirname, join, relative as relativePath, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OtError } from '../core/errors.js';
 import { isStamp, isTicketId } from '../core/forms.js';
@@ -90,9 +90,16 @@ async function readJson(dir, path, fallback) {
   }
 }
 
+// 보드 폴더가 링크면 그 끝이 그 부모 폴더(프로젝트) 안이어야 함: 남이 건넨 프로젝트의 링크로 이 컴퓨터의 다른 보드를 읽거나 쓰지 않게
+// (init 이 새로 만들 때의 검사와 같은 잣대). 밖으로 풀리면 broken_file. 설정 파일이 보이는 보드에만 부름(풀리지 않는 링크는 그 전에 걸러짐)
+function checkBoardLink(board) {
+  if (lstatSync(board).isSymbolicLink() && !realpathSync(board).startsWith(realpathSync(dirname(board)) + sep)) {
+    throw new OtError('broken_file', t('err.board.outside', { path: board }), { path: basename(board) });
+  }
+}
+
 /**
- * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음. 찾은 보드 폴더가 링크면 그 끝이 그 프로젝트 폴더 안이어야 함
- * (남이 건넨 프로젝트의 링크로 이 컴퓨터의 다른 보드를 읽거나 쓰지 않게. init 이 새로 만들 때의 검사와 같은 잣대). --board 로 준 보드는 보지 않음
+ * 지금 폴더에서 위로 올라가며 `openticket/config.json` 을 찾음. 찾은 보드 폴더가 링크면 그 끝이 그 프로젝트 폴더 안이어야 함(checkBoardLink)
  * @param {string} from 찾기 시작할 폴더(절대 경로)
  * @returns {string|null} 보드 폴더의 경로, 끝까지 없으면 null. 프로젝트 밖으로 풀리는 링크면 broken_file 을 던짐
  */
@@ -100,13 +107,22 @@ export function findBoard(from) {
   for (let dir = from; ; dir = dirname(dir)) {
     const board = join(dir, 'openticket');
     if (existsSync(join(board, 'config.json'))) {
-      if (lstatSync(board).isSymbolicLink() && !realpathSync(board).startsWith(realpathSync(dir) + sep)) {
-        throw new OtError('broken_file', t('err.board.outside', { path: board }), { path: 'openticket' });
-      }
+      checkBoardLink(board);
       return board;
     }
     if (dirname(dir) === dir) return null;
   }
+}
+
+/**
+ * --board 로 준 보드 폴더(절대 경로로): 위로 찾은 보드와 같은 잣대(checkBoardLink). 그 링크의 보드를 쓰려면 풀린 자리를 직접 줌
+ * @param {string} path 명령의 --board 값
+ * @returns {string} 보드 폴더의 절대 경로. 설정 파일이 안 보이면 그대로(읽을 때 not_found)
+ */
+export function givenBoard(path) {
+  const board = resolve(path);
+  if (existsSync(join(board, 'config.json'))) checkBoardLink(board);
+  return board;
 }
 
 // 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음.
