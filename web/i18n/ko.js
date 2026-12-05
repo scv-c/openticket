@@ -140,7 +140,7 @@ export default {
     'board.start.ai.say': 'Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.',
     'board.start.ai.sayFolder': '{project} 폴더에서 Claude Code를 열고 이 한 줄을 말하세요. AI가 역할부터 묻고 처음 해 보기를 이끌어요.',
     'board.start.self': '직접:',
-    'board.start.self.text': '보드 설정에서 역할을 더하면, 그 역할이 일을 받게 하는 법까지 이어서 보여 줘요.',
+    'board.start.self.text': "{column} 칸의 '+ 카드 만들기'로 카드를 만들어 내가 하거나 AI에게 맡겨요. 역할은 보드 설정에서 더해요.",
 
     // 댓글 핀 · 댓글 칸 · 댓글 한 건
     'comment.pin': '댓글 {n}개',
@@ -585,7 +585,7 @@ export default {
     'tour.end': '끝',
     'tour.guide.card': 'Open ticket 처음 해 보기',
     'tour.columns.title': '칸',
-    'tour.columns.text': '일은 카드 한 장씩 이 칸들에 놓여요. 카드를 끌어 칸을 옮기면 그 일을 맡은 AI가 바로 알아요.',
+    'tour.columns.text': "일은 카드 한 장씩 이 칸들에 놓여요. {column} 칸의 '+ 카드 만들기'로 직접 만들 수 있고, 끌어 칸을 옮기면 그 일을 맡은 AI가 알아요.",
     'tour.card.title': '카드와 칸',
     'tour.card.text': '일 하나가 카드 한 장이에요. 카드를 누르면 AI도 내가 보는 카드를 알고, 끌어서 칸을 옮기면 맡은 AI에게 바로 전해져요.',
     'tour.pin.title': '댓글',

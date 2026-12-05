@@ -426,11 +426,13 @@ export const guideTitle = () => t('tour.guide.card');
  * 빈 보드: 칸 · 내 차례 · AI 연결 · 담당별 · 보드 설정 · 시작하기(듣는 AI 가 있으면 다른 글).
  * 카드가 있는 보드: 카드와 칸 · 댓글 · 내 차례 · AI 연결 · 담당별 · 보드 설정, 끝나지 않은 '처음 해 보기' 카드가 있으면 그 카드 한 장 더.
  * 시연 보드는 앞의 여섯 장만(시연이라는 말은 띠가 함).
+ * 글 속 '할 일' 자리(빈 보드의 칸 장)에는 그 보드의 첫 시작 전 칸 이름(새 카드 만들기 줄이 있는 칸)
  * @param {object} board 보드 답(tickets · statuses · listeners · sample)
  * @returns {{key: string, title: string, text: string, ticket?: string}[]} key 는 가리키는 곳, ticket 은 처음 해 보기 카드의 번호
  */
 export function tourSteps(board) {
-  const step = key => ({ key, title: t(TOUR[key][0]), text: t(TOUR[key][1]) });
+  const column = addColumnName(board);
+  const step = key => ({ key, title: t(TOUR[key][0]), text: t(TOUR[key][1], { column }) });
   const cards = boardCards(board?.tickets ?? []);
   if (!cards.length) {
     const start = step('start');
