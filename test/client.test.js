@@ -92,6 +92,16 @@ test('run/ 이 없는 보드(받은 보드)에서도 서버 없이 쓰는 첫 �
   assert.equal(existsSync(join(plain, 'run')), false);
 });
 
+test('run 이 폴더가 아니면(보통 파일) 쓰는 명령도 읽는 명령처럼 깨진 파일로 멈춤(날것의 오류 없이)', async () => {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  await rm(join(dir, 'run'), { recursive: true });
+  await writeFile(join(dir, 'run'), '');
+  for (const args of [['list'], ['new', 'task', '일']]) {
+    assert.throws(() => cli(...args, '--board', dir), (error) => error.status === 1 && /\(broken_file\)\n$/.test(error.stderr), args[0]);
+  }
+});
+
 test('보드가 아닌 폴더를 --board 로 주면 읽는 명령 · 쓰는 명령 모두 그 폴더에 있는 것을 건드리지 않고 not_found', async () => {
   const asFile = await tempDir();
   await mkdir(join(asFile, 'run'));

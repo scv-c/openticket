@@ -599,9 +599,11 @@ export async function acquireLock(dir, waitMs = 10_000) {
   if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', t('err.board.missing', { dir }));
   // run/ 은 보드 안의 진짜 폴더여야 함(아니면 broken_file). 잠금 자리의 링크는 따라가지 않고 보통 파일이 아닌 잠금처럼 지움(받은 폴더에 들어 있던 것).
   // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄.
-  // run/ 이 없는 보드(git 으로 받은 보드, run/ 은 git 에 안 실림)는 링크 검사 뒤에 만듦
+  // run/ 이 없는 보드(git 으로 받은 보드, run/ 은 git 에 안 실림)는 링크 검사 뒤에 만듦. 폴더가 아닌 것이면 broken_file(loadBoard 와 같은 글)
   const run = await insideBoard(dir, join(dir, 'run'));
-  await mkdir(run, { recursive: true });
+  await mkdir(run, { recursive: true }).catch((error) => {
+    throw new OtError('broken_file', t('err.file.unreadable', { path: 'run', why: error.code ?? error.message }), { path: 'run' });
+  });
   const path = join(run, 'write.lock');
   const key = await originKey(dir);
   const deadline = Date.now() + waitMs;

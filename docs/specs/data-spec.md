@@ -35,7 +35,7 @@
 
 ## Ⅱ. 폴더와 파일 구조
 ### 1. 보드 폴더 (`<프로젝트>/openticket/`, 모양은 Ⅰ의 그림)
-- `tickets/` · `images/` 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 · 그림 없이 읽고, 쓸 때(서버가 뜰 때도) 그 폴더를 만듦. `run/` 이 없는 보드(git 에 안 실림)는 잠금을 쥘 때 만듦(링크면 만들지 않고 `broken_file`). 보드가 아닌 폴더(`config.json` 이 없음)는 잠금도 그 폴더의 것도 건드리지 않고 `not_found`(읽는 명령 · 쓰는 명령 모두)
+- `tickets/` · `images/` 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 · 그림 없이 읽고, 쓸 때(서버가 뜰 때도) 그 폴더를 만듦. `run/` 이 없는 보드(git 에 안 실림)는 잠금을 쥘 때 만듦(링크거나 폴더가 아닌 것이면 만들지 않고 `broken_file`). 보드가 아닌 폴더(`config.json` 이 없음)는 잠금도 그 폴더의 것도 건드리지 않고 `not_found`(읽는 명령 · 쓰는 명령 모두)
 - `run/` 안: `server.json`(떠 있는 서버의 pid, 포트, 서버가 뜰 때 만든 표 `token`), `write.lock`(쓰는 곳 하나. 글은 `<pid> <표시>`), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`, `origin.jsonl`(들어온 길의 표시)(Ⅳ-5)
 - `init` 이 보드 폴더 안 `.gitignore` 에 `run/` 과 `config.local.json` 을 적음. 프로젝트 맨 위 `.gitignore` 는 안 건드림. 도구는 git 을 부르지 않고 커밋은 사람이 함
 - 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 서버가 꺼져 있으면 읽는 명령 · 훅 글도 같은 잠금을 잠깐 쥐고 읽음(반쯤 쓴 판을 읽지 않게. 짧게 기다려도 못 쥐면 잠금 없이, Ⅴ-5). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
