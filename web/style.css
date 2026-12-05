@@ -448,6 +448,8 @@ button { cursor: pointer; }
   background: var(--brand-surface); font-size: var(--brand-size-small);
 }
 .group b { margin-left: 4px; font-weight: 600; color: var(--brand-text-muted); font-variant-numeric: tabular-nums; }
+/* 마감 지남의 수(보드 · 일정): 알림 빨강. 켜진 칩 위에서는 아래 줄이 칩 글자색으로 */
+.group b.is-late { color: var(--brand-alert); }
 .group.is-on { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--brand-on-primary); }
 .group.is-on b { color: inherit; }
 

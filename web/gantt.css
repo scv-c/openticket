@@ -1,5 +1,5 @@
 /* 일정 화면의 모양. 값은 토큰 이름으로만 씀.
-   맨 위 막대 · 칩 · 꼬리표 · 핀 · 떠 있는 창 · 오류 한 줄은 style.css 그대로 */
+   맨 위 막대 · 칩 · 거르는 줄(보드와 같은 .groups-bar) · 꼬리표 · 핀 · 떠 있는 창 · 오류 한 줄은 style.css 그대로 */
 
 /* 일정 위 줄: 오늘로 가기 · 보이는 기간 · 보기 전용 */
 .toolbar {
@@ -137,6 +137,8 @@
   font-size: var(--brand-size-body); font-weight: 600; line-height: 1.35;
 }
 .row.is-group .name-title { font-weight: 700; }
+/* 거른 일정의 맥락 줄: 고른 것에 맞지 않지만 아래에 맞는 줄이 있는 상위 일. 제목을 보조 글자로 */
+.row.is-context .name-title { font-weight: 500; color: var(--brand-text-muted); }
 /* 좁으면(640px 아래) 이름 칸의 담당은 색 점만 남기고, 담당 이름은 막대 옆 글로 옮김. 아주 좁으면 제목도 한 치수 줄임 */
 @media (max-width: 639px) { .name-id .owner-name { display: none; } }
 @media (max-width: 419px) { .name-title { font-size: var(--brand-size-small); } }
@@ -151,6 +153,8 @@
 .fold:hover { background: color-mix(in srgb, var(--brand-text) 8%, transparent); color: var(--brand-text); }
 .fold svg { transition: transform .15s ease; }
 .row.is-folded .fold svg { transform: rotate(-90deg); }
+/* 거르개에 하위가 다 가린 상위 일: 접기 단추 자리만 비워 둠 */
+.fold-space { flex: none; width: 16px; }
 
 /* 막대 자리: 하루 폭 = 막대 자리 폭 / 날 수. 막대는 시작 칸과 길이(날 수)로 놓음 */
 .track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
