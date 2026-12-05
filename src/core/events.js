@@ -325,12 +325,10 @@ function fullLine(event, state) {
       ].filter(Boolean).join(', '),
     }),
   };
-  // 보드 점검: 문제 수와 앞의 두 건(한 건은 자리와 글을 합쳐 80자까지). 0건은 앞서 알린 문제가 다 풀렸다는 알림
+  // 보드 점검: 문제 수와 읽는 길만(문제의 자리 · 글은 doctor 와 보드 답에서 봄). 0건은 앞서 알린 문제가 다 풀렸다는 알림. 수가 아니면 맨 줄
   const checked = () => {
-    if (!d.count) return t('event.checkedClear');
-    const shown = (d.problems ?? []).slice(0, 2).map((p) => lineText(`${p?.path} ${p?.message}`, 80));
-    const values = { n: d.count, problems: shown.join(' · '), more: d.count - shown.length };
-    return t(d.count > shown.length ? 'event.checkedMore' : 'event.checked', values);
+    if (!Number.isSafeInteger(d.count) || d.count < 0) throw new TypeError('count');
+    return t(d.count ? 'event.checked' : 'event.checkedClear', { n: d.count });
   };
   const text = event.type === 'comment.added' ? said()
     : event.type === 'ticket.approved' && d.auto ? t('event.autoDone', { title })

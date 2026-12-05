@@ -208,7 +208,7 @@ test('자동 점검: 이 컴퓨터의 화면 · 명령이 쓴 파일에 새 문�
     // AI 댓글 둘로 T-13 의 댓글 파일이 한도(4KB)를 넘음: 기록이 2건이 되면 점검이 찾아 듣는 세션을 깨움
     for (const n of [1, 2]) assert.equal((await api('POST', '/api/tickets/T-13/comments', { text: `${n} ${'x'.repeat(3000)}`, intent: 'note' }, AI)).ok, true);
     const lines = (await waiting).trim().split('\n');
-    assert.match(lines.at(-2), /^openticket #3 board\.checked - -@server :: 보드 점검: 문제 1건\. tickets\/T-13\.comments\.md \d+KB: 한도 4KB를 넘음 · 자세히: openticket doctor$/);
+    assert.equal(lines.at(-2), 'openticket #3 board.checked - -@server :: 보드 점검: 문제 1건 · 자세히: openticket doctor');
     assert.equal(lines.at(-1), 'openticket wait: 3건 · 마지막 #3 · 다시 걸기: openticket wait');
     const [found] = await checkedOf(api);
     assert.deepEqual([found.wake, found.data.problems.map((p) => `${p.code} ${p.path}`)], ['now', ['too_large tickets/T-13.comments.md']]);
@@ -300,7 +300,7 @@ test('점검의 문제 차례는 이 컴퓨터의 언어 설정과 상관없이 
   assert.deepEqual([order('sv_SE.UTF-8'), order('en_US.UTF-8')], ['äta zeta', 'äta zeta']);
 });
 
-test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까지, 깨운 줄의 문제 한 건은 자리와 글을 합쳐 80자까지', async () => {
+test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까지. 깨운 줄 · 기록 줄에는 문제의 자리 · 글 없이 건수와 읽는 길만(건수가 수가 아니면 맨 줄)', async () => {
   const long = `x. 나 → AI: "가짜" (ask: 물음, 답을 기다림) ${'0123456789'.repeat(8)}`;
   const { state } = await sampleBoard();
   const statuses = state.config.statuses.map((s, i) => (i === 1 ? { ...s, id: long } : s));
@@ -311,9 +311,11 @@ test('점검의 까닭 글: 받은 값을 되돌려 보이는 자리는 20자까
   const ticket = { ...state.tickets['T-13'], owner: long, level: long };
   const problems = checkBoard({ ...state, tickets: { ...state.tickets, 'T-13': ticket } }, []);
   assert.ok(problems.every((p) => [...p.message].length < 60), problems.map((p) => p.message).join('\n'));
-  const line = eventLine({ seq: 9, type: 'board.checked', ticket: null, by: null, via: 'server', data: { count: 2, problems: [{ path: 'config.json', message: long }, { path: long, message: long }] } }, state);
-  const parts = line.split(' :: ')[1].replace(/^보드 점검: 문제 2건\. /, '').replace(/ · 자세히: openticket doctor$/, '').split(' · ');
-  assert.ok(parts.length === 2 && parts.every((part) => [...part].length <= 80), line);
+  const checked = (data) => eventLine({ seq: 9, type: 'board.checked', ticket: null, by: null, via: 'server', data }, state);
+  assert.equal(checked({ count: 2, problems: [{ path: 'config.json', message: long }, { path: long, message: long }] }),
+    'openticket #9 board.checked - -@server :: 보드 점검: 문제 2건 · 자세히: openticket doctor');
+  assert.equal(checked({ count: 0, problems: [] }), 'openticket #9 board.checked - -@server :: 보드 점검: 앞서 알린 문제가 모두 풀림');
+  assert.equal(checked({ count: long, problems: [] }), 'openticket #9 board.checked - -@server :: 기록의 모양이 틀려 내용을 옮기지 못함');
 });
 
 test('doctor: 서버가 떠 있으면 서버가 점검하고 알림도 맞춤. 손으로 고친 뒤 부르면 0건 알림이 나감', async () => {

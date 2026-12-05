@@ -242,12 +242,8 @@ export default {
     'event.deliveryFailed': 'Couldn\'t deliver #{seq} to {to}: {message}',
     'event.checkedClear': 'Board check: the problems reported earlier are all fixed',
     'event.checked': {
-      one: 'Board check: {n} problem. {problems} · details: openticket doctor',
-      other: 'Board check: {n} problems. {problems} · details: openticket doctor',
-    },
-    'event.checkedMore': {
-      one: 'Board check: {n} problem. {problems} and {more} more · details: openticket doctor',
-      other: 'Board check: {n} problems. {problems} and {more} more · details: openticket doctor',
+      one: 'Board check: {n} problem · details: openticket doctor',
+      other: 'Board check: {n} problems · details: openticket doctor',
     },
     'event.configChanged': 'Changed settings: {changes}',
     'event.config.approveDone': 'when the AI finishes work: {modes}',
