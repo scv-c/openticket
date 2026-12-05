@@ -257,7 +257,7 @@ export default {
     'event.reordered': '{title} 칸 안 순서 바꿈',
     'event.approved': '{title} 승인: {from} → {to}',
     'event.rejected': '{title} 반려: {from} → {to}',
-    'event.rejectedWhy': '{title} 반려: {from} → {to}: "{reason}"',
+    'event.rejectedWhy': '{title} 반려: "{reason}" · {from} → {to}',
     'event.autoDone': '{title} 자동으로 끝남',
     'event.fileChanged': '파일을 직접 고침: {path}',
     'event.deliveryFailed': '#{seq} 을(를) {to} 로 보내지 못함: {message}',

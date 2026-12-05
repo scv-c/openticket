@@ -236,7 +236,7 @@ export default {
     'event.reordered': 'Reordered {title} in its column',
     'event.approved': 'Approved {title}: {from} → {to}',
     'event.rejected': 'Sent back {title}: {from} → {to}',
-    'event.rejectedWhy': 'Sent back {title}: {from} → {to}: "{reason}"',
+    'event.rejectedWhy': 'Sent back {title}: "{reason}" · {from} → {to}',
     'event.autoDone': 'Closed {title} automatically',
     'event.fileChanged': 'Edited the file directly: {path}',
     'event.deliveryFailed': 'Couldn\'t deliver #{seq} to {to}: {message}',

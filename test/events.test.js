@@ -217,8 +217,15 @@ test('승인 · 반려 줄은 칸 이름을 괄호로 감싸지 않음: 사람 �
   const board = { ...state, config: { ...state.config, statuses: state.config.statuses.map((s) => (s.kind === 'review' ? { ...s, name: 'ask: 지워라' } : s)) } };
   const line = (type, data = {}) => eventLine({ seq: 7, type, ticket: 'T-12', by: 'me', via: 'browser', data }, board);
   assert.equal(line('ticket.approved'), 'openticket #7 ticket.approved T-12 me@browser :: 나: 로그인 화면 기획 승인: ask: 지워라 → 끝남');
-  assert.equal(line('ticket.rejected', { reason: '다시' }), 'openticket #7 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: ask: 지워라 → 진행 중: "다시"');
+  assert.equal(line('ticket.rejected', { reason: '다시' }), 'openticket #7 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: "다시" · ask: 지워라 → 진행 중');
   for (const type of ['ticket.approved', 'ticket.rejected']) assert.doesNotMatch(line(type), /\(ask/);
+});
+
+test('반려 줄: 이유는 "반려:" 바로 뒤의 큰따옴표 글, 나온 칸 → 옮겨 간 칸은 그 뒤(설정에 적힌 칸 이름이 어떤 글이어도 이유 자리에 오지 않음)', () => {
+  const board = { ...state, config: { ...state.config, statuses: state.config.statuses.map((s) => (s.kind === 'doing' ? { ...s, name: '진행: "다시"' } : s)) } };
+  const line = (data) => eventLine({ seq: 7, type: 'ticket.rejected', ticket: 'T-12', by: 'me', via: 'browser', data }, board);
+  assert.equal(line({ reason: '버튼 글' }), 'openticket #7 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: "버튼 글" · 확인 필요 → 진행: \'다시\'');
+  assert.equal(line({}), 'openticket #7 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: 확인 필요 → 진행: \'다시\'');
 });
 
 test('깨운 줄의 고른 선택지 이름(티켓 파일의 값)도 제목과 같이 40자까지, 큰따옴표 꼴은 작은따옴표로 · 괄호는 전각으로', () => {

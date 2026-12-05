@@ -200,7 +200,7 @@ actorOf: [bad_request] 없는 참여자: ghost
   openticket #12 ticket.reordered T-12 me@browser :: 나: 로그인 화면 기획 칸 안 순서 바꿈
   openticket #13 ticket.approved T-12 me@browser :: 나: 로그인 화면 기획 승인: 확인 필요 → 끝남
   openticket #14 ticket.approved T-12 -@server :: 로그인 화면 기획 자동으로 끝남
-  openticket #15 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: 확인 필요 → 진행 중: "다시"
+  openticket #15 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: "다시" · 확인 필요 → 진행 중
   openticket #16 ticket.rejected T-12 me@browser :: 나: 로그인 화면 기획 반려: 확인 필요 → 진행 중
   openticket #17 comment.added T-12 plan@cli :: 기획자 → 나, 웹 개발자: "이 정도면?" (ask: 물음, 답을 기다림)
   openticket #18 comment.added T-12 me@browser :: 나: "좋아요" (note: 알림)
