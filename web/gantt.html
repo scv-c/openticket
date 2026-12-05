@@ -23,6 +23,18 @@
 <!-- 맨 위 막대: topbar.js 가 채움(네 화면 같음) -->
 <header class="topbar" id="topbar"></header>
 
+<!-- 상태로 거르는 줄(gantt.js 가 채움): 보드의 상위 일로 거르는 줄과 같은 틀. 고른 것은 주소의 ?show= 에 남음.
+     넘치면 더 있는 쪽 끝이 옅어지고, 마우스가 있으면 그 끝의 넘김 단추로 밂(키보드 · 화면 읽기는 칩으로 바로 가서 단추는 건너뜀) -->
+<div class="groups-bar" id="shows-bar">
+  <nav class="groups" id="shows" data-t-aria="gantt.show"></nav>
+  <button class="groups-step is-back" type="button" tabindex="-1" aria-hidden="true" data-step="-1">
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M6.5 2 3.5 5 6.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="groups-step is-next" type="button" tabindex="-1" aria-hidden="true" data-step="1">
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5 3.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+</div>
+
 <!-- 일정 위 줄: 오늘로 가기 · 보이는 기간 · 보기 전용 -->
 <div class="toolbar">
   <button class="today-btn" id="to-today" type="button" data-t="gantt.today"></button>

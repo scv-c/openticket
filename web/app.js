@@ -11,21 +11,23 @@ import { setupThread, toggleThread, closeThread, threadId, threadEvent, placeThr
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
 import { startTour, shouldAutoStart } from './tour.js';
 import { mountAddCard } from './add-card.js';
-import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml, safely } from './ui.js';
-import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderText, tourSteps, shownName, addColumnOf, addColumnText } from './model.js';
+import { escapeHtml, showError, placePop, growInput, submitOnEnter, replay, reduceMotion, setHtml, copyLineHtml, safely, mountChipRow } from './ui.js';
+import { boardColumns, kindOf, heldLabel, boardCards, parentIdOf, localDate, dueLabel, orderBetween, personOf, countOf, isAwake, folderText, tourSteps, shownName, addColumnOf, addColumnText, showOf, showUrl } from './model.js';
 import { bootLang, setBoardLang, applyText, t } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const board = $('#board');
-const groupsRow = $('#groups');
 const start = $('#start');
 const rejectPop = $('#reject');
 const cardNodes = new Map();
+// 상위 일로 거르는 줄(ui.js 의 mountChipRow): 넘치면 옆으로 밀고 끝이 옅어짐, 다시 그려도 초점은 같은 칩에
+const paintGroups = mountChipRow($('#groups-bar'));
 
 /* 화면 상태: 서버가 준 보드 한 판(data) + 이 화면에서만 쓰는 것 */
 const state = {
   data: null,          // GET /api/board 의 data: {levels, statuses, people, notices, tickets, pointer, listeners, myTurnCount, reportCount, lastSeq}
   group: null,         // 거르는 상위 일 번호
+  show: showOf(location.search, ['all', 'late']), // 마감 지남으로 거르나(주소 ?show=late, 새로 고쳐도 그대로). 상위 일과 함께 걸지 않음
   reject: null,        // 이유를 기다리는 반려 {id, from, to}
   flash: new Set(),    // 다음 그리기에서 깜빡일 카드(AI 가 고침)
   reloadWaiting: false, // 끄는 중이거나 이유를 묻는 중이라 미룬 다시 읽기
@@ -33,10 +35,11 @@ const state = {
   readOnly: false,     // 읽기만 되는 보드(보드 폴더가 이 서버보다 새 판: 쓰기가 spec_too_new 로 거절됨)
 };
 
-/* 보드 데이터 읽기 도우미 */
+/* 보드 데이터 읽기 도우미. 마감 지남은 끝남 종류가 아닌 카드의 마감이 오늘보다 앞(카드의 빨간 'n일 지남'과 같은 셈) */
 const ticketById = id => state.data?.tickets.find(ticket => ticket.id === id);
 const cards = () => boardCards(state.data?.tickets ?? []);
-const visibleCards = () => cards().filter(card => !state.group || parentIdOf(card) === state.group);
+const isLate = card => kindOf(state.data, card.status) !== 'done' && Boolean(dueLabel(card.due, localDate())?.late);
+const visibleCards = () => cards().filter(card => (state.show !== 'late' || isLate(card)) && (!state.group || parentIdOf(card) === state.group));
 const person = id => personOf(id, state.data?.people);
 const isAi = id => Boolean(id) && person(id).kind === 'ai';
 const unreadOf = card => (threadId() === card.id ? 0 : card.unread || 0);
@@ -128,7 +131,8 @@ function cardBodyHtml(card) {
 /* 칸마다 카드를 순서대로 꽂고 개수를 갱신. 끄는 중에는 자리를 안 바꿈.
    빠진 카드만 떼고 자리가 다른 카드만 옮김(칸을 통째로 다시 꽂으면 카드가 많을 때 스타일 셈이 큼).
    칸 목록(번호 · 이름, "없는 칸"이 있나)은 거르기와 상관없이 카드 전부로 정함: 거를 때마다 칸이 생겼다 사라지지 않게.
-   첫 시작 전 칸에는 카드 뒤에 새 카드 만들기 자리(빈 칸이면 '비어 있음' 대신). 끊겼거나 읽기만 되는 보드면 뺌 */
+   첫 시작 전 칸에는 카드 뒤에 새 카드 만들기 자리(빈 칸이면 '비어 있음' 대신). 끊겼거나 읽기만 되는 보드면 뺌.
+   마감 지남으로 거르는 중에도 뺌: 새 카드는 마감이 없어 만들자마자 거르개에 가려짐 */
 function renderColumns() {
   cards().forEach(cardNode);
   const columns = columnsOf();
@@ -139,7 +143,7 @@ function renderColumns() {
     buildBoard(columns);
   }
   const shown = new Set(visibleCards());
-  const addTo = state.live && !state.readOnly ? addColumnOf(state.data)?.id : null;
+  const addTo = state.live && !state.readOnly && state.show !== 'late' ? addColumnOf(state.data)?.id : null;
   if (!addTo) adder.node.remove();
   for (const col of columns) {
     const section = sectionOf(col.id);
@@ -177,20 +181,24 @@ function renderPins() {
   for (const card of cards()) paintPin(cardNodes.get(card.id), card, { person, unread: unreadOf(card), addable: true });
 }
 
-/* 상위 일로 거르는 줄: 전체 + 상위 일마다 하나. 숫자는 그 아래 카드 수 */
+/* 상위 일로 거르는 줄: 전체 + 마감 지남(1건 이상일 때만) + 상위 일마다 하나. 숫자는 그 카드 수, 마감 지남의 수는 알림 빨강.
+   하나만 고름. 마감 지난 카드가 없어지면 전체로(주소도) */
 function renderGroups() {
   const all = cards();
   const counts = new Map();
   for (const card of all) counts.set(parentIdOf(card), (counts.get(parentIdOf(card)) ?? 0) + 1);
   const parents = state.data.tickets.filter(ticket => counts.has(ticket.id));
+  const late = all.filter(isLate).length;
   if (state.group && !parents.some(parent => parent.id === state.group)) state.group = null;
-  const chip = (id, label, count) =>
-    `<button class="group${state.group === id ? ' is-on' : ''}" type="button" data-group="${escapeHtml(id ?? '')}" aria-pressed="${state.group === id}">${escapeHtml(label)}<b>${count}</b></button>`;
-  const html = chip(null, t('board.groups.all'), all.length)
-    + parents.map(parent => chip(parent.id, parent.title, counts.get(parent.id))).join('');
-  const groups = $('#groups');
-  if (groups.lastHtml !== html) { groups.lastHtml = html; groups.innerHTML = html; }
-  markGroupEdges();
+  if (!late) setShow('all');
+  const chip = (id, label, count, on = state.show === 'all' && state.group === id) =>
+    `<button class="group${on ? ' is-on' : ''}" type="button" data-group="${escapeHtml(id ?? '')}" aria-pressed="${on}">${escapeHtml(label)}<b>${count}</b></button>`;
+  const lateOn = state.show === 'late';
+  const lateChip = late
+    ? `<button class="group${lateOn ? ' is-on' : ''}" type="button" data-show="late" aria-pressed="${lateOn}" aria-label="${escapeHtml(t('board.groups.lateAria', { n: late }))}">${escapeHtml(t('board.groups.late'))}<b class="is-late">${late}</b></button>`
+    : '';
+  paintGroups(chip(null, t('board.groups.all'), all.length) + lateChip
+    + parents.map(parent => chip(parent.id, parent.title, counts.get(parent.id))).join(''));
 }
 
 /* ── 서버 읽기 ────────────────────────────────────────── */
@@ -394,42 +402,30 @@ document.addEventListener('pointerdown', event => { if (!rejectPop.hidden && !re
 
 /* ── 거르기 · 맨 위 막대의 칩 ─────────────────────────── */
 
+/* 칩 하나를 고름: 전체 · 마감 지남 · 상위 일 가운데 하나 */
 $('#groups').addEventListener('click', event => {
   const button = event.target.closest('.group');
   if (!button) return;
   state.group = button.dataset.group || null;
+  setShow(button.dataset.show ?? 'all');
   closeThread();
   render();
 });
 
-/* 거르기 줄의 양 끝: 옆으로 더 있는 쪽에 has-before · has-after(그 끝이 옅어지고 넘김 단추가 보임), 칩이 다 들면 둘 다 없음.
-   칩 · 폭 · 글꼴이 바뀌거나 밀 때마다 다시 셈. 넘김 단추는 보이는 폭의 4/5 씩 밂(스크롤은 브라우저 그대로) */
-function markGroupEdges() {
-  const end = groupsRow.scrollWidth - groupsRow.clientWidth;
-  groupsRow.parentElement.classList.toggle('has-before', groupsRow.scrollLeft > 1);
-  groupsRow.parentElement.classList.toggle('has-after', groupsRow.scrollLeft < end - 1);
+/* 마감 지남으로 거르기를 주소에 남김(전체면 칸을 뺌): 새로 고쳐도 그대로. 다른 보기로 가는 링크에는 붙지 않음 */
+function setShow(show) {
+  if (state.show === show) return;
+  state.show = show;
+  history.replaceState(null, '', showUrl(location.href, show));
 }
-groupsRow.addEventListener('scroll', markGroupEdges, { passive: true });
-new ResizeObserver(markGroupEdges).observe(groupsRow);
-document.fonts.addEventListener('loadingdone', markGroupEdges);
-// 키보드로 칩에 닿으면 옅은 끝에 걸리지 않게 줄 안에서 마저 밂: 브라우저의 초점 따라가기는 옅은 자리를 모름(scroll-padding 만큼 띄움)
-groupsRow.addEventListener('focusin', event => {
-  if (event.target.matches(':focus-visible')) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-});
-$('#groups-bar').addEventListener('click', event => {
-  const step = event.target.closest('[data-step]');
-  if (step) groupsRow.scrollBy({ left: Number(step.dataset.step) * groupsRow.clientWidth * .8, behavior: reduceMotion ? 'auto' : 'smooth' });
-});
-// 넘김 단추는 막대처럼 초점을 가져가지 않음(누르기 전의 초점 그대로)
-$('#groups-bar').addEventListener('mousedown', event => { if (event.target.closest('[data-step]')) event.preventDefault(); });
 
-/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 칸 차례로), 핀에 빨간 고리 */
+/* 안 읽은 댓글: 누르면 안 읽은 핀이 있는 카드로 감(여럿이면 칸 차례로), 핀에 빨간 고리. 거르개에 가린 카드면 전체로 */
 function nextUnread() {
   const ids = columnsOf().flatMap(col => col.cards)
     .filter(card => card.unread > 0).map(card => card.id);
   if (!ids.length) return;
   const next = ids[(ids.indexOf(state.data.pointer?.me?.ticket) + 1) % ids.length];
-  if (state.group && parentIdOf(ticketById(next)) !== state.group) { state.group = null; render(); }
+  if (!visibleCards().some(card => card.id === next)) { state.group = null; setShow('all'); render(); }
   select(next);
   revealCard(next, true);
 }

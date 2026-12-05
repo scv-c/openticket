@@ -1,13 +1,14 @@
 /* openticket 일정 화면(보기 전용).
    GET /api/board 의 티켓 전부를 마일스톤 › epic › feature › task 나무로 펴고(상위는 parent, 단계 차례는 설정의 levels),
    날짜 판 위에 막대로 그림. 막대는 그 티켓의 start · due(상위도 파일에 적힌 기간 그대로, 하위에서 셈하지 않음).
+   위의 칩 넷(전체 · 남은 일 · 끝난 일 · 마감 지남)으로 줄을 거름: 고른 것은 주소의 ?show= 에 남고, 맞는 줄과 그 위 상위 줄(맥락)만 그림.
    줄을 누르면 가리키기(PUT /api/pointer), 두 번 누르면 상세. 실시간 줄(SSE)이 오면 다시 읽어 그림 */
 import * as api from './api.js';
-import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate, levelNameOf } from './model.js';
+import { localDate, personOf, kindOf, statusName, shortDate, countOf, isoDate, levelNameOf, SHOWS, showOf, showUrl, keepInTree } from './model.js';
 import { mountTopbar } from './topbar.js';
 import { setupThread, toggleThread, threadId, threadEvent, placeThread } from './thread.js';
 import { whoIsAt, paintPresence, paintPin, pointTo } from './marks.js';
-import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion, safely } from './ui.js';
+import { escapeHtml, ICON, setHtml, showError, replay, reduceMotion, safely, mountChipRow } from './ui.js';
 import { bootLang, setBoardLang, t, monthDay, monthName, weekdayName, currentLang } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -28,6 +29,8 @@ const state = {
   range: null,       // 보이는 기간 {first: 첫날 번호, days: 날 수, today: 오늘 칸}
   folded: new Set(), // 접은 상위 일
   byId: new Map(),   // 번호 → 보관 안 한 티켓(그릴 때마다 새로 만듦)
+  show: showOf(location.search), // 상태로 거르기(SHOWS 가운데 하나, 주소 ?show=)
+  keep: null,        // 거르는 중에 남긴 번호들(맞는 티켓 + 맥락). 전체면 null
 };
 
 /* 보드 데이터 읽기 도우미. 보관한 티켓은 일정에서 뺌 */
@@ -83,25 +86,44 @@ function clipBar(from, span, over, days) {
   return [start, end - start, Math.max(Math.min(from + span + over, days) - end, 0)];
 }
 
-/* 막대: 시작 ~ 마감(한쪽만 있으면 그날 하루). 날짜가 둘 다 없으면(날짜 꼴이 아닌 값도) null.
-   late: 끝나지 않았고(끝남 종류의 칸이 아님) 마감이 오늘보다 앞이면 지난 날 수 */
+/* 마감 지남: 끝나지 않았고(끝남 종류의 칸이 아님) 마감이 오늘(날 번호)보다 앞이면 지난 날 수, 아니면 0.
+   막대의 빨간 빗금과 '마감 지남' 칩이 같은 셈 */
+function lateDays(ticket, today) {
+  const dueOn = isoDate(ticket.due);
+  return !isDone(ticket) && dueOn && dayNo(dueOn) < today ? today - dayNo(dueOn) : 0;
+}
+
+/* 막대: 시작 ~ 마감(한쪽만 있으면 그날 하루). 날짜가 둘 다 없으면(날짜 꼴이 아닌 값도) null. late 는 마감이 지난 날 수 */
 function barOf(ticket, today) {
   const [startOn, dueOn] = [isoDate(ticket.start), isoDate(ticket.due)];
   const start = startOn ?? dueOn;
   const due = dueOn ?? startOn;
   if (!start) return null;
-  const late = !isDone(ticket) && dueOn && dayNo(dueOn) < today ? today - dayNo(dueOn) : 0;
-  return { start, due, late };
+  return { start, due, late: lateDays(ticket, today) };
 }
 
-/* 나무를 위에서부터 펼친 줄 목록. 접힌 상위 일의 하위는 뺌(all 이면 다 넣음) */
-function treeRows(all = false) {
+/* 상태로 거르기(칩 차례는 SHOWS): 맞는 티켓(today 는 오늘의 날 번호), 칩 글 · 읽어 주는 이름(건수까지) · 남은 줄이 없을 때의 글 */
+const SHOW = {
+  all: { match: () => true, label: 'gantt.show.all', aria: 'gantt.show.allAria', empty: 'gantt.empty' },
+  open: { match: ticket => !isDone(ticket), label: 'gantt.show.open', aria: 'gantt.show.openAria', empty: 'gantt.empty.open' },
+  done: { match: ticket => isDone(ticket), label: 'gantt.show.done', aria: 'gantt.show.doneAria', empty: 'gantt.empty.done' },
+  late: { match: (ticket, today) => lateDays(ticket, today) > 0, label: 'gantt.show.late', aria: 'gantt.show.lateAria', empty: 'gantt.empty.late' },
+};
+/* 오늘의 날 번호(보이는 기간을 셀 때의 오늘: 막대와 같은 날) */
+const todayNo = () => state.range.first + state.range.today;
+
+/* 나무를 위에서부터 펼친 줄 목록. 접힌 상위 일의 하위는 뺌(all 이면 다 넣음).
+   keep 이 있으면(상태로 거르는 중) 그 안의 티켓만: 맞는 티켓과 그 위 상위 일이라 나무가 끊기지 않음.
+   상위 일의 모양(isGroup)은 거르기와 상관없이, 접기 단추(canFold)는 남은 하위가 있을 때만 */
+function treeRows(all = false, keep = null) {
   const rows = [];
   const walk = (parent, depth) => {
     for (const ticket of state.kids.get(parent) ?? []) {
+      if (keep && !keep.has(ticket.id)) continue;
       const isGroup = state.kids.has(ticket.id);
-      rows.push({ ticket, depth, isGroup });
-      if (isGroup && (all || !state.folded.has(ticket.id))) walk(ticket.id, depth + 1);
+      const canFold = isGroup && (!keep || state.kids.get(ticket.id).some(kid => keep.has(kid.id)));
+      rows.push({ ticket, depth, isGroup, canFold });
+      if (canFold && (all || !state.folded.has(ticket.id))) walk(ticket.id, depth + 1);
     }
   };
   walk(null, 0);
@@ -118,7 +140,7 @@ function shownAs(id) {
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
-/* 쪽 그리기: 나무 · 기간과 머리, 줄, 맨 위 막대를 조각마다(보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게) */
+/* 쪽 그리기: 나무 · 기간과 머리, 거르는 줄, 줄, 맨 위 막대를 조각마다(보드의 값 하나로 한 조각이 던져도 다른 조각은 그려지게) */
 function render() {
   if (!state.data) return;
   safely(() => {
@@ -132,8 +154,22 @@ function render() {
       buildFrame();
     }
   });
+  safely(renderShows);
   safely(renderRows);
   safely(() => topbar.render());
+}
+
+/* 상태로 거르는 줄: 칩 넷과 그 수(보관 안 한 티켓 전부, 모든 단계). 하나만 고름, 고른 칩은 주색 바탕.
+   마감 지남의 수는 1건부터 알림 빨강. 읽어 주는 이름은 건수까지 */
+function renderShows() {
+  const tickets = liveTickets();
+  const today = todayNo();
+  paintShows(SHOWS.map(show => {
+    const { match, label, aria } = SHOW[show];
+    const n = tickets.filter(ticket => match(ticket, today)).length;
+    const on = state.show === show;
+    return `<button class="group${on ? ' is-on' : ''}" type="button" data-show="${show}" aria-pressed="${on}" aria-label="${escapeHtml(t(aria, { n }))}">${escapeHtml(t(label))}<b${show === 'late' && n ? ' class="is-late"' : ''}>${n}</b></button>`;
+  }).join(''));
 }
 
 /* 머리(달 · 날짜)와 날짜 바탕. 날짜 칸 수는 보이는 기간에서 정함. 기간을 잘랐으면 기간 글 뒤에 한마디 */
@@ -164,13 +200,17 @@ function buildFrame() {
 }
 
 /* 줄을 다시 그림(줄 글이 지난번과 같으면 다시 쓰지 않음: 티켓이 많을 때 통째로 다시 그리는 비용이 큼).
+   거르는 중이면 맞는 줄과 그 위 상위 줄만 남기고, 맞지 않는 상위 줄은 맥락(제목을 보조 글자로). 남은 줄이 없으면 그 거르기의 빈 자리 글.
    초점이 줄 안에 있었으면 같은 자리로 돌려 둠 */
 function renderRows() {
   const active = document.activeElement;
   const focusId = rowsEl.contains(active) ? active.closest('.row')?.dataset.id : null;
   const onFold = active?.classList?.contains('fold');
-  const rows = treeRows();
-  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : `<p class="rows-note">${escapeHtml(t('gantt.empty'))}</p>`);
+  const { match, empty } = SHOW[state.show];
+  const today = todayNo();
+  state.keep = state.show === 'all' ? null : keepInTree(state.kids, ticket => match(ticket, today));
+  const rows = treeRows(false, state.keep).map(row => ({ ...row, context: Boolean(state.keep) && !match(row.ticket, today) }));
+  setHtml(rowsEl, rows.length ? rows.map(rowHtml).join('') : `<p class="rows-note">${escapeHtml(t(empty))}</p>`);
   renderPresence();
   renderPins();
   placeThread();
@@ -190,8 +230,8 @@ function noteHtml(ticket, late, owner) {
 }
 
 /* 줄 하나: 이름 칸(접기 단추 · 단계 · 번호 · 담당 · 제목) + 막대 자리(막대 · 꼬리표 · 옆 글 · 마일스톤 목표).
-   마감 지남의 빨간 빗금은 task 막대에만(상위 막대는 옆 글로만 알림) */
-function rowHtml({ ticket, depth, isGroup }) {
+   마감 지남의 빨간 빗금은 task 막대에만(상위 막대는 옆 글로만 알림). 접기 단추는 접을 하위가 남은 줄에만(canFold), 맥락 줄은 is-context */
+function rowHtml({ ticket, depth, isGroup, canFold, context }) {
   const { first, today } = state.range;
   const folded = state.folded.has(ticket.id);
   const level = levelName(ticket.level);
@@ -225,17 +265,18 @@ function rowHtml({ ticket, depth, isGroup }) {
         <div class="tags"></div>
       </div>${tail}`;
   }
-  const fold = isGroup
+  // 거르개에 하위가 다 가린 상위 일은 단추 없이 그 자리만 비움(거르기를 바꿔도 제목이 옆으로 움직이지 않게)
+  const fold = canFold
     ? `<button class="fold" type="button" aria-label="${escapeHtml(t(folded ? 'gantt.unfold' : 'gantt.fold', { title: ticket.title }))}" aria-expanded="${!folded}">${ICON.chevron}</button>`
-    : '';
+    : isGroup ? '<span class="fold-space"></span>' : '';
   const ownerHtml = owner
     ? `<span class="owner" style="--owner:${escapeHtml(owner.color)}"><i></i><span class="owner-name">${escapeHtml(owner.name)}</span></span>`
     : '';
   const done = isDone(ticket);
   const label = `${level} ${ticket.id} ${ticket.title}${owner ? `, ${owner.name}` : ''}, ${dates}${isGoal ? `, ${goal}` : ''}${done ? `, ${statusName(state.data, ticket.status)}` : ''}`;
   return `
-    <div class="row${isGroup ? ' is-group' : ''}${folded ? ' is-folded' : ''}${done ? ' is-done' : ''}" data-id="${escapeHtml(ticket.id)}" role="treeitem" tabindex="0"
-         aria-level="${depth + 1}"${isGroup ? ` aria-expanded="${!folded}"` : ''} aria-label="${escapeHtml(label)}" style="--depth:${depth}">
+    <div class="row${isGroup ? ' is-group' : ''}${folded ? ' is-folded' : ''}${done ? ' is-done' : ''}${context ? ' is-context' : ''}" data-id="${escapeHtml(ticket.id)}" role="treeitem" tabindex="0"
+         aria-level="${depth + 1}"${canFold ? ` aria-expanded="${!folded}"` : ''} aria-label="${escapeHtml(label)}" style="--depth:${depth}">
       <div class="name"><div class="name-box" title="${escapeHtml(`${level} · ${ticket.id} ${ticket.title}${owner ? ` · ${owner.name}` : ''}`)}">
         ${fold}<div class="name-text"><div class="name-id"><span class="level">${escapeHtml(level)}</span><span class="sep">·</span>${escapeHtml(ticket.id)}${ownerHtml}</div><div class="name-title">${escapeHtml(ticket.title)}</div></div>
       </div></div>
@@ -281,7 +322,7 @@ async function reloadBoard() {
   const first = !state.data;
   state.data = data;
   render();
-  if (first) scrollToToday('auto');
+  if (first) (state.show === 'late' ? scrollToEarliest : scrollToToday)('auto');
 }
 
 const scheduleReload = api.batchReads(reloadBoard);
@@ -316,19 +357,19 @@ rowsEl.addEventListener('dblclick', event => {
   if (row && !event.target.closest('.pin, .fold')) location.href = api.detailUrl(row.dataset.id);
 });
 
-/* 글쇠: Enter · Space 가리키기, ← → 접고 펴기, ↑ ↓ 줄 옮기기 */
+/* 글쇠: Enter · Space 가리키기, ← → 접고 펴기(접기 단추가 있는 줄만), ↑ ↓ 줄 옮기기 */
 rowsEl.addEventListener('keydown', event => {
   const row = event.target;
   if (!row.classList?.contains('row')) return;
   const id = row.dataset.id;
   const rows = [...rowsEl.querySelectorAll('.row')];
   const at = rows.indexOf(row);
-  const isGroup = row.classList.contains('is-group');
+  const canFold = Boolean(row.querySelector('.fold'));
   if (event.key === 'Enter' || event.key === ' ') select(id);
   else if (event.key === 'ArrowDown') rows[at + 1]?.focus();
   else if (event.key === 'ArrowUp') rows[at - 1]?.focus();
-  else if (event.key === 'ArrowRight' && isGroup && state.folded.has(id)) toggleFold(id);
-  else if (event.key === 'ArrowLeft' && isGroup && !state.folded.has(id)) toggleFold(id);
+  else if (event.key === 'ArrowRight' && canFold && state.folded.has(id)) toggleFold(id);
+  else if (event.key === 'ArrowLeft' && canFold && !state.folded.has(id)) toggleFold(id);
   else return;
   event.preventDefault();
 });
@@ -346,10 +387,30 @@ function scrollToToday(behavior) {
 }
 $('#to-today').addEventListener('click', () => scrollToToday(reduceMotion ? 'auto' : 'smooth'));
 
-/* 보이게 하기: 접힌 상위 일을 펴고, 막대가 화면 밖이면 옆으로 밀어 앞쪽이 보이게. pingPin 이면 핀에 빨간 고리 */
+/* 마감 지남을 고르면: 맞는 줄(맥락 줄은 빼고) 가운데 가장 이른 막대가 첫 칸 다음에 오게(그 앞 하루를 함께 보임). 막대가 없으면 오늘로 */
+function scrollToEarliest(behavior) {
+  const froms = [...rowsEl.querySelectorAll('.row:not(.is-context) .span')].map(span => Number(span.style.getPropertyValue('--from')));
+  if (!froms.length) return scrollToToday(behavior);
+  scroller.scrollTo({ left: Math.max(0, (froms.reduce((a, b) => Math.min(a, b)) - 1) * measure().dayWidth), behavior });
+}
+
+/* 상태로 거르기를 바꿈: 주소에 남기고(전체면 칸을 뺌, 새로 고쳐도 그대로) 다시 그림. 마감 지남이면 가장 이른 막대로 밂 */
+function setShow(show) {
+  state.show = show;
+  history.replaceState(null, '', showUrl(location.href, show));
+  render();
+  if (show === 'late') scrollToEarliest(reduceMotion ? 'auto' : 'smooth');
+}
+$('#shows').addEventListener('click', event => {
+  const chip = event.target.closest('[data-show]');
+  if (chip) setShow(chip.dataset.show);
+});
+
+/* 보이게 하기: 거르개에 가린 티켓이면 전체로 돌리고, 접힌 상위 일을 펴고, 막대가 화면 밖이면 옆으로 밀어 앞쪽이 보이게. pingPin 이면 핀에 빨간 고리 */
 function reveal(id, pingPin) {
   const ticket = ticketById(id);
   if (!ticket) return;
+  if (state.keep && !state.keep.has(id)) setShow('all');
   let unfolded = false;
   for (const ancestor of ticket.path ?? []) if (state.folded.delete(ancestor)) unfolded = true;
   if (unfolded) renderRows();
@@ -391,6 +452,8 @@ scroller.addEventListener('scroll', () => {
 
 // 첫 그리기 전에 정적 글을 채움(보드 답이 오면 그 보드의 언어로 맞춤)
 bootLang();
+// 상태로 거르는 줄(ui.js 의 mountChipRow, 보드의 줄과 같음): 넘치면 옆으로 밀고 끝이 옅어짐, 다시 그려도 초점은 같은 칩에
+const paintShows = mountChipRow($('#shows-bar'));
 const topbar = mountTopbar({
   board: () => state.data,
   unread: () => liveTickets().reduce((sum, ticket) => sum + (threadId() === ticket.id ? 0 : ticket.unread || 0), 0),

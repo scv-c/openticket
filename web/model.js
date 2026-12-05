@@ -526,6 +526,57 @@ export function tourSteps(board) {
 /* 상위 일 번호: 위로 가는 길(path)의 마지막 = 바로 위 티켓 */
 export const parentIdOf = card => card.path?.at(-1) ?? card.parent ?? null;
 
+/* ── 상태로 거르기(일정의 칩 넷 · 보드의 마감 지남): 고른 것은 주소의 ?show= 에만 둠(브라우저 저장소는 쓰지 않음) ── */
+
+/* 일정이 받는 낱말(칩 차례). 전체(all)는 주소에 칸을 두지 않음 */
+export const SHOWS = ['all', 'open', 'done', 'late'];
+
+/**
+ * 주소의 거르기: 정해 둔 낱말만 받고, 없거나 그 밖의 값(대소문자가 다른 것 포함)은 전체. 값은 화면에 찍지 않고 고르는 데만 씀.
+ * @param {string} search 주소의 물음 칸(location.search)
+ * @param {string[]} [shows=SHOWS] 이 화면이 받는 낱말(보드는 ['all', 'late'])
+ * @returns {string} shows 가운데 하나
+ */
+export function showOf(search, shows = SHOWS) {
+  const show = new URLSearchParams(search).get('show');
+  return shows.includes(show) ? show : 'all';
+}
+
+/**
+ * 거르기를 담은 주소(history.replaceState 에 줌): 전체면 show 칸을 빼고, 그 밖의 칸(session)과 # 은 그대로.
+ * @param {string} href 지금 주소(location.href)
+ * @param {string} show
+ * @returns {string} 경로 · 물음 칸 · #
+ */
+export function showUrl(href, show) {
+  const url = new URL(href);
+  if (show === 'all') url.searchParams.delete('show');
+  else url.searchParams.set('show', show);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * 나무 거르기(일정): 맞는 티켓과, 아래에 맞는 티켓이 있는 상위 일(맥락)만 남김. 남긴 것끼리 나무가 끊기지 않음.
+ * @param {Map<string|null, object[]>} kids 상위 번호(맨 위는 null) → 하위 티켓들
+ * @param {(ticket: object) => boolean} matches 고른 것에 맞나
+ * @returns {Set<string>} 남길 번호들
+ */
+export function keepInTree(kids, matches) {
+  const keep = new Set();
+  const walk = parent => {
+    let any = false;
+    for (const ticket of kids.get(parent) ?? []) {
+      if (walk(ticket.id) || matches(ticket)) {
+        keep.add(ticket.id);
+        any = true;
+      }
+    }
+    return any;
+  };
+  walk(null);
+  return keep;
+}
+
 /**
  * 지역 날짜(브라우저의 시간대).
  * @param {Date} [time=new Date()]
