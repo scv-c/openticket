@@ -15,7 +15,7 @@ import { call, connect, readDirect, readInput, readJsonArg, session, write } fro
 import { promptText } from './hook.js';
 import { hookDiffers, inProject, installHook, installPreview, installSkill, previewDiffers, skillDiffers } from './install.js';
 import { writeSample } from './sample.js';
-import { git, survey, unknownConfig } from './survey.js';
+import { survey, trackedIn } from './survey.js';
 
 // 프로젝트에 깔고 옮겨 오고 돌보는 명령: init(보드 · 스킬 · 미리보기 · 훅), hook prompt(말할 때마다 대화에 붙는 글, hook.js),
 // survey(이미 진행 중인 프로젝트를 옮길 재료), import(초안 여러 장을 한 번에), doctor(보드 점검), webp(그림을 WebP 로)
@@ -112,9 +112,7 @@ async function projectProblems(dir) {
   const negated = lines.filter((line) => line.startsWith('!') && (line.length > 200 || /[[\\]/.test(line)
     || ['run/', 'run/origin.jsonl', 'config.local.json'].some((target) => ignoreMatches(line.slice(1).toLowerCase(), target))));
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
-  const unknown = unknownConfig(project);
-  const tracked = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', `${basename(dir)}/run`, `${basename(dir)}/config.local.json`]) : null;
-  const files = (tracked ?? '').split('\0').filter(Boolean);
+  const files = trackedIn(dir, ['run', 'config.local.json']) ?? [];
   if (files.length) add('.gitignore', t('doctor.tracked', { paths: lineText(`${files.slice(0, 3).join(' · ')}${files.length > 3 ? ' …' : ''}`, 120) }));
   for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project)], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
     if (what.length) add(item, t('doctor.claudeDiffers', { what: what.join(' · ') }));

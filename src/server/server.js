@@ -24,6 +24,7 @@ import {
   acquireLock, claimRun, commit, listenersFile, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets,
   withTooLarge, writeListenersFile, writeRun,
 } from '../store/board.js';
+import { distrustTracked } from '../cli/survey.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate, forgetResting } from './deliver.js';
 import { SAME_ORIGIN, listenFrom, ok, readBody, readImage, send, serveImage, servePage } from './http.js';
@@ -92,6 +93,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     throw error;
   });
   if (claimed) console.error(claimed);
+  // run/ 을 git 이 따라가면 읽은 듣는 대화 목록을 믿지 않고 빈 것으로 시작함(뜰 때 다시 쓰는 목록도 빈 것이라 그 뒤의 훅 글도 그것을 읽음). 한 줄로 알림
+  const tracked = distrustTracked(state);
+  if (tracked) console.error(tracked);
   // 이 컴퓨터의 화면 · 명령에서 받은 기록만 사람의 글로 전하고 깨움. 파일에 있던 기록은 깨운 줄 끝에 건수 한 줄로만
   const isLocal = (event) => isLocalEvent(state, event);
   const isFromFile = (event) => !isLocalEvent(state, event);

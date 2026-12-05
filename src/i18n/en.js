@@ -89,6 +89,7 @@ export default {
     'event.keptAbout': 'saved what {who} does again',
     'event.keptHarness': 'saved the agent or skill of {who} again',
     'cli.runClaimed': 'openticket: run/ has no mark from this computer (a board you received, or the first run after an update), so it was reset: listening conversations, read positions, pointers and the server note. Events ({events}) and comments ({comments}) already in the files still show, but aren\'t passed on as a person\'s words',
+    'cli.runTracked': 'openticket: git tracks run/ (a pull can bring old files back), so the list of listening conversations isn\'t trusted and is read as empty. Remove it with git rm -r --cached and keep a run/ line in .gitignore · details: openticket doctor',
     'init.skillDiffers': 'The skill already exists but differs from the one this tool installs (left as is): {path} · {what}',
     'init.previewDiffers': 'The openticket preview entry differs from the one this tool installs (left as is): {path} · {what}',
     'init.hookDiffers': 'The hook differs from the one this tool installs (left as is): {path} · {what}',

@@ -11,6 +11,7 @@ import { localStamp } from '../core/time.js';
 import { t } from '../i18n.js';
 import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, listenersFile, loadBoard, readBoard, readRun, releaseLock, writeListenersFile } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate, forgetResting } from '../server/deliver.js';
+import { distrustTracked } from './survey.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5).
 // 이 명령을 친 대화의 번호: CLAUDE_CODE_SESSION_ID(Claude Code 가 실음), 없으면 OPENTICKET_SESSION(다른 도구 · 보내기 명령이 실음).
@@ -115,6 +116,12 @@ export async function write(flags, method, path, body, plan, answer) {
     // 들어온 길: 이 컴퓨터의 표시가 없는 run/ 이면 새로 시작하고 한 줄로 알림(서버가 뜰 때와 같음)
     const claimed = await claimRun(state);
     if (claimed) console.error(claimed);
+    // run/ 을 git 이 따라가면 듣는 대화 목록을 믿지 않고 빈 목록으로 다시 씀(서버가 뜰 때와 같음. 그 뒤의 훅 글도 그것을 읽음)
+    const tracked = distrustTracked(state);
+    if (tracked) {
+      console.error(tracked);
+      await writeListenersFile(state.dir, listenersFile(state));
+    }
     // 참여자를 모르면 막음. 번호를 못 믿는 명령이면 그 까닭과 --as me 를 말하는 글(서버와 같음)
     const as = actorOf(state, cliWho(flags));
     if (!as) fail('bad_request', t(unknownSession() ? 'err.cli.asUnknown' : 'err.cli.as'));

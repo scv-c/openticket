@@ -97,6 +97,8 @@ export default {
     'event.keptAbout': '하는 일 다시 저장 {who}',
     'event.keptHarness': '역할 정의 다시 저장 {who}',
     'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
+    // 서버가 뜰 때 · 서버 없이 쓰는 명령: run/ 을 git 이 따라가 듣는 대화 목록을 믿지 않음
+    'cli.runTracked': 'openticket: git 이 따라가는 run/ 이라(pull 로 예전 파일이 되돌아올 수 있음) 듣는 대화 목록을 믿지 않고 빈 것으로 읽음. git rm -r --cached 로 빼고 .gitignore 에 run/ 줄을 두세요 · 자세히: openticket doctor',
     // init 과 점검: 프로젝트의 .claude/ 에 이미 있는 항목이 이 도구가 까는 것과 다름(고치지 않음), 보드 폴더의 .gitignore
     'init.skillDiffers': '스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): {path} · {what}',
     'init.previewDiffers': '미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): {path} · {what}',

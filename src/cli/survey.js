@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, extname, join, sep } from 'node:path';
+import { basename, dirname, extname, join, sep } from 'node:path';
 import { oneLine } from '../core/text.js';
 import { t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
@@ -52,6 +52,27 @@ const KNOWN = new RegExp(`^(${[
 export function unknownConfig(root) {
   const names = git(root, ['config', '--local', '--includes', '--name-only', '--list'], 1 << 20);
   return names === null ? null : [...new Set(names.split('\n').filter((name) => name && !KNOWN.test(name)))];
+}
+
+// 보드 폴더 안에서 git 이 따라가는 파일(names 는 보드 폴더에서 본 이름, 답은 프로젝트에서 본 경로). git 은 보드 폴더의 부모(프로젝트)에서
+// 저장소 설정이 받는 목록의 칸뿐일 때만 부름. 부르지 않았거나(저장소가 아님, git 이 없음, 모르는 칸) 실패하면 null
+export function trackedIn(dir, names) {
+  const project = dirname(dir);
+  const unknown = unknownConfig(project);
+  const listed = unknown && !unknown.length ? git(project, ['ls-files', '-z', '--', ...names.map((name) => `${basename(dir)}/${name}`)]) : null;
+  return listed === null ? null : listed.split('\0').filter(Boolean);
+}
+
+/**
+ * run/ 을 git 이 따라가면 읽은 듣는 대화 목록을 믿지 않고 빈 것으로(규격 Ⅳ-5: 이 컴퓨터만의 자리가 아니라 pull 로 바뀜).
+ * 서버가 뜰 때와 서버 없이 쓰는 명령이 부름. 목록이 비었으면 git 을 부르지 않음(훅 글은 말할 때마다 돌아 부르지 않음)
+ * @param {object} state 보드 한 판(loadBoard)
+ * @returns {string|null} 목록을 믿지 않았으면 알릴 한 줄
+ */
+export function distrustTracked(state) {
+  if (!state.listeners.length || !trackedIn(state.dir, ['run'])?.length) return null;
+  state.listeners = [];
+  return t('cli.runTracked');
 }
 
 // 파일 목록(뿌리에서 본 경로). git 저장소면 git 이 아는 것(무시 목록을 따름), 아니면(또는 git 을 부르지 않을 때) 폴더를 걸음. 숨은 것 · 빌드 · 흔적 · 보드 폴더는 뺌

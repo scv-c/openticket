@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -412,6 +412,68 @@ test('되돌려 놓은 옛 목록은 안 믿음: 이 컴퓨터가 예전에 쓴 
   } finally {
     await server.close();
   }
+});
+
+// git 이 따라가는 run/(규격 Ⅳ-5): 서버가 뜰 때 · 서버 없이 쓰는 명령은 읽은 듣는 대화 목록을 믿지 않고 한 줄로 알림. 따라가지 않으면 지금 그대로
+test('run/ 을 git 이 따라가면 서버가 뜰 때 · 서버 없이 쓰는 명령은 듣는 대화 목록을 믿지 않음(봉투 · --as 없는 쓰기 · 뜬 뒤의 훅 글). 한 줄로 알림', async () => {
+  const dir = await board();
+  const project = dirname(dir);
+  const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (...args) => execFileSync('git', args, { cwd: project, env: ENV });
+  const NOTICE = 'openticket: git 이 따라가는 run/ 이라(pull 로 예전 파일이 되돌아올 수 있음) 듣는 대화 목록을 믿지 않고 빈 것으로 읽음. '
+    + 'git rm -r --cached 로 빼고 .gitignore 에 run/ 줄을 두세요 · 자세히: openticket doctor';
+  const noticed = (lines) => lines.filter((line) => line === NOTICE).length;
+  const first = await serve(dir, {});
+  try {
+    assert.equal((await first.call('POST', '/api/people', { action: 'about', id: 'ai', about: '화면을 그림' })).ok, true);
+  } finally {
+    await first.server.close();
+  }
+  // 이 컴퓨터가 쓴 목록: 대화 S-me 는 나(me)로, S-ai 는 ai 로 들음
+  const since = localStamp(new Date());
+  const plant = () => writeListeners(dir, [{ session: 'S-me', as: 'me', mode: 'once', state: 'resting', since }, { session: 'S-ai', as: 'ai', mode: 'once', state: 'resting', since }]);
+  await plant();
+  const write = (text) => run(MAIN, ['comment', 'T-1', text, '--note', '--board', dir], { OPENTICKET_SESSION: 'S-me' });
+  const hook = async () => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: project, OPENTICKET_SESSION: 'S-ai' }, '{}')).stdout;
+  const lastBy = async () => JSON.parse((await readFile(join(dir, 'events.jsonl'), 'utf8')).trim().split('\n').at(-1)).by;
+  assert.match(await hook(), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
+
+  // 저장소여도 run/ 을 따라가지 않으면(보드 폴더의 .gitignore) 지금 그대로: --as 없이 쓴 글은 그 대화가 든 역할로
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'board');
+  const kept = await write('따라가지 않음');
+  assert.deepEqual([kept.status, kept.stderr], [0, '']);
+  assert.equal(await lastBy(), 'me');
+
+  // run/ 의 두 파일을 억지로 따라가게 함. 서버: 뜰 때 한 줄, 목록은 빈 것으로(봉투에 대화 번호 없음, --as 없는 쓰기는 참여자 모름)
+  git('add', '-f', 'openticket/run/listeners.json', 'openticket/run/origin.jsonl');
+  git('commit', '-q', '-m', 'run');
+  const said = [];
+  const print = console.error;
+  console.error = (line) => said.push(String(line));
+  const { server, call, listeners } = await serve(dir, { defaultMode: 'api', apiUrl }).finally(() => (console.error = print));
+  try {
+    assert.equal(noticed(said), 1);
+    assert.deepEqual(await listeners(), []);
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '--as 없이', intent: 'note' }, cli('S-me'))).error?.code, 'bad_request');
+    const count = received.length;
+    await call('POST', '/api/tickets/T-1/move', { status: 'doing' });
+    assert.deepEqual((await nextSent(count)).roles, [{ id: 'ai', name: 'AI', about: '화면을 그림' }]);
+  } finally {
+    await server.close();
+  }
+  // 뜰 때 빈 목록으로 다시 써서 훅 글도 역할 줄 없음
+  assert.doesNotMatch(await hook(), /^역할:/m);
+
+  // 목록이 다시 그 모양이어도(훅 글은 git 을 부르지 않아 그대로 읽음) 서버 없이 쓰는 명령은 믿지 않음(참여자를 모름) + 한 줄, 빈 목록으로 다시 씀
+  await plant();
+  assert.match(await hook(), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
+  const direct = await write('따라감');
+  assert.equal(direct.status, 2);
+  assert.equal(noticed(direct.stderr.split('\n')), 1);
+  assert.match(direct.stderr, /참여자를 모름.*\(bad_request\)/);
+  assert.doesNotMatch(await hook(), /^역할:/m);
 });
 
 // 못 믿는 대화 번호(규격 Ⅴ-2): 환경 변수 둘 가운데 하나라도 꼴이 틀리면, 또는 보내기 명령이 띄운 명령(OPENTICKET_DELIVERY=1)이 번호가 없으면
