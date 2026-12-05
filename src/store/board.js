@@ -634,14 +634,15 @@ export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'r
 /**
  * 읽는 명령 · 훅 글이 보드를 읽음(loadBoard). 떠 있는 서버가 없으면(run/server.json 의 pid 가 살아 있지 않음) 쓰기와 같은 잠금을 쥐고 읽음:
  * 서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 서버가 떠 있으면 서버가 잠금을 늘 쥐고 있어 그대로 읽음.
- * 잠금 자리를 쓸 수 없는 보드(run/ 이 링크, 쓸 수 없는 폴더)는 쓰는 명령도 못 써서 그대로 읽음
+ * 다른 곳이 waitMs 안에 잠금을 안 놓거나(오래 걸리는 보내기, 묵은 잠금) 잠금 자리를 쓸 수 없으면(run 이 산 링크 등) 잠금 없이 읽음(멈추지 않게)
  * @param {string} dir 보드 폴더
  * @param {(state: object) => *} [then] 잠금을 쥔 채로 할 것(점검의 파일 훑기처럼 더 읽는 것). 없으면 보드 한 판
- * @returns {Promise<*>} then 의 답. 다른 곳이 잠금을 10초 안에 안 놓으면 locked 를 던짐
+ * @param {number} [waitMs=1500] 잠금을 기다리는 시간(훅 글은 사람이 말할 때마다라 더 짧게)
+ * @returns {Promise<*>} then 의 답
  */
-export async function readBoard(dir, then = (state) => state) {
+export async function readBoard(dir, then = (state) => state, waitMs = 1500) {
   const server = await readRun(dir, 'server', null).catch(() => null);
-  const held = !isAlive(server?.pid) && await acquireLock(dir).then(() => true, (error) => (error.code === 'locked' ? Promise.reject(error) : false));
+  const held = !isAlive(server?.pid) && await acquireLock(dir, waitMs).then(() => true, () => false);
   try {
     return await then(await loadBoard(dir));
   } finally {

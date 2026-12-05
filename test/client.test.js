@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, symlinkSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { connect, readDirect } from '../src/cli/client.js';
-import { startServer } from '../src/server/server.js';
-import { acquireLock, initBoard, readRun, releaseLock, writeRun } from '../src/store/board.js';
+import { shellWord, startServer } from '../src/server/server.js';
+import { DEFAULT_LOCAL, acquireLock, initBoard, readRun, releaseLock, writeRun } from '../src/store/board.js';
 import { sampleBoard, tempDir } from './helpers.js';
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -33,6 +33,34 @@ test('서버 없이 읽는 동안에는 쓰기 잠금을 쥠: 그사이 쓰려�
   assert.equal(during, 'locked');
   await acquireLock(dir, 0);
   await releaseLock(dir);
+});
+
+// 잠금은 반쯤 쓴 판을 피하려고 쥐는 것이라, 산 프로세스가 오래 쥐고 있으면 읽기는 짧게 기다린 뒤 잠금 없이 읽음(멈추거나 locked 로 끝나지 않음)
+test('다른 곳이 잠금을 오래 쥐고 있어도 읽는 명령 · 훅 글은 짧게 기다린 뒤 잠금 없이 읽음', async () => {
+  const { dir } = await sampleBoard();
+  await acquireLock(dir);
+  try {
+    const run = (...args) => spawnSync(process.execPath, [MAIN, ...args, '--board', dir], { encoding: 'utf8', input: '{}', timeout: 30_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+    const list = run('list');
+    assert.deepEqual([list.status, /^T-12 /m.test(list.stdout)], [0, true], list.stderr);
+    assert.match(run('hook', 'prompt').stdout, /^Open ticket: /);
+  } finally {
+    await releaseLock(dir);
+  }
+});
+
+// 서버 없이 쓰는 명령은 잠금을 쥔 채 받는 곳(llm)으로 보냄: 그 명령이 띄운 쪽도 같은 보드를 읽음
+test('서버 없이 보내는 명령이 잠금을 쥔 채 보내기를 기다리는 동안, 보내기가 띄운 명령도 같은 보드를 읽음', async () => {
+  const dir = join(await tempDir(), 'openticket');
+  await initBoard(dir);
+  const listed = join(await tempDir(), 'listed.txt');
+  const command = `${shellWord(process.execPath)} ${shellWord(MAIN)} list --board ${shellWord(dir)} > ${shellWord(listed)}`;
+  await writeFile(join(dir, 'config.local.json'), JSON.stringify({ ...DEFAULT_LOCAL, defaultMode: 'llm', llmCommand: command }));
+  const made = spawnSync(process.execPath, [MAIN, 'new', 'task', '보낼 일', '--board', dir], {
+    encoding: 'utf8', timeout: 60_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '', OPENTICKET_ALLOW_DELIVERY: '1' },
+  });
+  assert.equal(made.status, 0, made.stderr);
+  assert.match(await readFile(listed, 'utf8'), /^T-1 \[[^\]]+\] 보낼 일 · /m);
 });
 
 // git 으로 받은 보드에는 run/ 이 없음(git 에 안 실림): 서버 없이 쓰는 첫 명령이 잠금 자리를 만들고 씀.

@@ -61,7 +61,7 @@ export async function promptText(flags = {}) {
   const dir = flags.board ? givenBoard(flags.board) : findBoard(process.env.CLAUDE_PROJECT_DIR || process.cwd());
   if (!dir || !existsSync(join(dir, 'config.json'))) return null;
   const input = hookInput();
-  const state = await readBoard(dir);
+  const state = await readBoard(dir, undefined, 300);
   const { config } = state;
   setLang(langOf(config));
   // 서버가 받지 않는 설정이면(서버가 뜰 때와 같은 검사) 보드의 글을 대화에 붙이지 않음

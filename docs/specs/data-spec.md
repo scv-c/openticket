@@ -38,7 +38,7 @@
 - `tickets/` · `images/` 가 없는 보드(빈 폴더는 git 이 안 실음)는 티켓 · 그림 없이 읽고, 쓸 때(서버가 뜰 때도) 그 폴더를 만듦. `run/` 이 없는 보드(git 에 안 실림)는 잠금을 쥘 때 만듦(링크면 만들지 않고 `broken_file`). 보드가 아닌 폴더(`config.json` 이 없음)는 잠금도 그 폴더의 것도 건드리지 않고 `not_found`(읽는 명령 · 쓰는 명령 모두)
 - `run/` 안: `server.json`(떠 있는 서버의 pid, 포트, 서버가 뜰 때 만든 표 `token`), `write.lock`(쓰는 곳 하나. 글은 `<pid> <표시>`), `pointer.json`, `listeners.json`, `cursors.json`, `read.json`, `seen.json`, `received.json`, `origin.jsonl`(들어온 길의 표시)(Ⅳ-5)
 - `init` 이 보드 폴더 안 `.gitignore` 에 `run/` 과 `config.local.json` 을 적음. 프로젝트 맨 위 `.gitignore` 는 안 건드림. 도구는 git 을 부르지 않고 커밋은 사람이 함
-- 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 서버가 꺼져 있으면 읽는 명령 · 훅 글도 같은 잠금을 잠깐 쥐고 읽음(반쯤 쓴 판을 읽지 않게). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
+- 쓰기는 늘 한 곳: 서버가 떠 있으면 서버가 `write.lock` 을 쥐고 혼자 씀, 꺼져 있으면 명령이 잠깐 쥐고 씀(Ⅴ-5). 서버가 꺼져 있으면 읽는 명령 · 훅 글도 같은 잠금을 잠깐 쥐고 읽음(반쯤 쓴 판을 읽지 않게. 짧게 기다려도 못 쥐면 잠금 없이, Ⅴ-5). 파일은 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꿈(끊겨도 반쪽 파일 없음). `events.jsonl` 과 댓글 파일은 덧붙이기만
 - `tickets/` 를 사람이나 AI 가 직접 고치면 서버가 폴더 감시로 알아채고 다시 읽음. 모양이 틀리면 마지막 성한 판을 쓰고 화면에 오류(같은 깨짐은 한 번만 알림)
   - 서버는 감시가 듣기 시작한 것을 본 뒤에 뜸: 지켜보는 폴더(`tickets/`, 보드 폴더)에 빈 폴더 `.openticket-watch` 를 잠깐 만들고 지워 그 알림이 오면 듣는 중(2초 안에 안 오면 그냥 뜸). 그때 `tickets/` 와 `config.json` 을 한 번 훑어, 보드를 읽은 뒤 감시가 듣기 전에 고친 것(새로 생기거나 지운 파일도)도 받음. 뜬 뒤의 손 고침은 놓치지 않음
 - `config.json` 도 같음: 직접 고치면 다시 읽고 설정 검사(Ⅵ-3, 맡기기 · 넘김 포함). 틀리면 마지막 성한 판을 쓰고 화면에 오류, 맞으면 화면 줄에 `config` 와 기록 `file.changed {path: "config.json"}`. 다시 읽기만 함: 설정에서 빠진 칸의 티켓을 옮기거나 사람 확인 칸의 일을 끝내지 않음(빠진 칸의 티켓은 점검이 짚고, 옮기고 끝내는 것은 명령 `config`)
@@ -485,7 +485,9 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 - 생김새는 화면과 같은 규칙: 가리키는 참여자의 색 테두리와 이름 꼬리표, 안 읽은 댓글 핀, 담당 색 점, 상위 일 › 번호. 어느 모양을 쓸지는 스킬이 그 환경에 있는 도구를 보고 고름(Claude 앱의 HTML · SVG 그림 도구가 있으면 `html`, 터미널이면 `text`). `--json` 이면 `{what, format, title, body}`
 
 ### 5. 서버가 꺼져 있을 때, 오류의 모양
-- 읽기(`list`, `show`, `turn`, `draw`, `events`, `people`, `doctor`, 훅 글): 파일을 직접 읽음. 결과는 같음. 쓰기와 같은 `run/write.lock` 을 잠깐 쥐고 읽음(서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 못 쥐면 `locked`, 훅 글은 아무것도 안 찍음). 잠금 자리를 쓸 수 없는 보드(`run/` 이 링크 등)는 쓰는 명령도 못 써서 그대로 읽음
+- 읽기(`list`, `show`, `turn`, `draw`, `events`, `people`, `doctor`, 훅 글): 파일을 직접 읽음. 결과는 같음. 쓰기와 같은 `run/write.lock` 을 잠깐 쥐고 읽음(서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게)
+  - 다른 곳이 쥐고 있으면 짧게 기다리고(명령 1.5초, 훅 글 0.3초) 그래도 못 쥐면 잠금 없이 읽음(멈추거나 `locked` 로 끝나지 않음: 잠금을 쥔 채 받는 곳으로 보내는 명령과 그 보내기가 띄운 명령, 묵은 잠금)
+  - `run` 이 산 링크(폴더를 가리킴)라 잠금을 쥘 수 없는 보드도 잠금 없이 읽음(쓰는 명령은 `broken_file`). `run` 이 끊긴 링크거나 폴더가 아니면 보드를 읽지 않음(`broken_file`, Ⅱ-1)
 - 쓰기: `run/write.lock` 을 쥐고 같은 core 와 store 로 직접 씀. 기록에도 차례 번호를 이어 붙임. 잠금을 못 쥐면 `locked`
 - `point`, `url`, `wait`, `watch`: `server_down` 오류와 `openticket serve` 안내. 서버가 꺼져 있으면 열린 화면도 없음
 - 오류의 `message` 는 사람이 읽는 한 줄(화면 팝업, 명령 출력에 그대로), `details` 는 코드마다. 기계는 `code` 만 봄
@@ -497,7 +499,7 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
 | `not_found` | 404 | 1 | 없는 티켓, 그림 |
 | `needs_confirm` | 409 | 3 | 사람의 확인이 필요함(`details.kinds`, `details.changes`) |
 | `broken_file` | 409 | 1 | 티켓 파일 모양이 틀려 고쳐 쓸 수 없음(`details.path`, `line`) |
-| `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(잠금을 10초 안에 못 쥠. 서버 없이 읽을 때도), 또는 서버가 이미 떠 있는데 `serve` |
+| `locked` | 409 | 1 | 다른 곳이 보드에 쓰는 중(쓰는 명령이 잠금을 10초 안에 못 쥠. 읽기는 잠금 없이 읽음, Ⅴ-5), 또는 서버가 이미 떠 있는데 `serve` |
 | `conflict` | 409 | 1 | 판을 연 사이 다른 곳이 바꿔 쓰지 않음(설정 바꾸기의 `base`, Ⅴ-1. `details.reason` 은 `columns_changed` · `levels_changed`) |
 | `role_removed` | 409 | 1 | 뺀 역할로 듣기를 걺, 또는 듣던 역할이 빠져 기다리기 · 감시가 끊김(Ⅴ-3, `details.role` 뺀 역할 · `details.to` 넘겨받은 역할) |
 | `reason_required`, `level_not_allowed`, `leaf_level` | 422 | 1 | 반려 이유 없음, 단계 차례에 안 맞는 상위, task 아래에 달려 함 |
