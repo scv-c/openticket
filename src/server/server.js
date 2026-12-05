@@ -17,6 +17,7 @@ import { addImage, convertImages } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { changePeople, heldLine, personOf, roleNotes, rolesHeardBy } from '../core/people.js';
 import { fromFileRequest, listReports, listRequests } from '../core/requests.js';
+import { sprintsOf } from '../core/sprints.js';
 import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
@@ -184,7 +185,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (pending.length) later(waiter, Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
   }
 
-  // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
+  // 설정이 바뀜(명령 config · people · sprint, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸 · 스프린트를 다시 세움(보드 답의 설정 칸과 같은 모양).
   // 뺀 역할로 듣던 대화는 오류 한 줄(role_removed, 오류의 모양 그대로. 글에 다시 걸 역할)로 끊음(그 대화의 듣기는 쉬는 중으로).
   // 글과 details 의 역할 번호는 역할 줄처럼 번호 꼴이 아니면 -.
   // 명령은 이 줄을 찍지 않고 그 오류로 끝남. 맡기기 · 빼기로 기다리는 대화가 받는 역할이 늘었을 수 있어, 그 역할 몫으로 남은 글이 있으면 깨움.
@@ -200,7 +201,7 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const { levels, statuses, people, notices } = state.config;
     const lang = langOf(state.config);
     setLang(lang);
-    broadcast({ kind: 'config', config: { levels, statuses, people, notices, lang } });
+    broadcast({ kind: 'config', config: { levels, statuses, people, notices, lang, sprints: sprintsOf(state.config) } });
     const handover = (role) => people.find((p) => p.id === role)?.handover;
     for (const waiter of [...waiters.values()].filter((w) => handover(w.as))) {
       waiters.delete(waiter.session);

@@ -184,7 +184,7 @@ test('GET /api/config: 설정 쪽이 읽는 칸(기본값을 채운 것). 이 �
   try {
     const { ok, data } = await api('GET', '/api/config');
     assert.equal(ok, true);
-    assert.deepEqual(Object.keys(data), ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content', 'lastChange']);
+    assert.deepEqual(Object.keys(data), ['spec', 'lang', 'levels', 'statuses', 'notices', 'wake', 'check', 'content', 'sprints', 'lastChange']);
     assert.deepEqual([data.spec, data.lang, data.wake, data.check, data.content, data.notices.rejectReason], [1, 'ko', { debounceMs: 3000 }, { everyEdits: 10 }, { maxBytes: 1048576 }, 'ask']);
     const cross = await api('GET', '/api/config', undefined, { origin: 'http://evil.example' });
     assert.deepEqual([cross.status, cross.error.code], [400, 'bad_request']);

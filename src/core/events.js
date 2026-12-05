@@ -1,7 +1,7 @@
 import { t } from '../i18n.js';
 import { fail } from './errors.js';
 import { changesText, spanText } from './dates.js';
-import { isTicketId } from './forms.js';
+import { isDay, isTicketId } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { activeRole, firstAi, harnessOf, hostOf, receivingRoles } from './people.js';
 import { idText, lineText, nameText, oneLine, sizeText } from './text.js';
@@ -11,6 +11,7 @@ import { KIND_LABELS, kindOf, statusName } from './statuses.js';
 const FIELD_NAMES = {
   title: 'word.field.title', summary: 'word.field.summary', owner: 'word.field.owner', parent: 'word.field.parent', overview: 'word.field.overview',
   steps: 'word.field.steps', checks: 'word.field.checks', progress: 'word.field.progress', blocked: 'word.field.blocked', images: 'word.field.images',
+  sprint: 'word.field.sprint',
 };
 
 // 사람이 했을 때의 깨움 등급(규격 Ⅳ-4 표). 표에 없는 종류는 안 깨움
@@ -232,8 +233,26 @@ function keptText(d) {
   return [t(NOTE_KEYS[d.kept.field], { who: `${nameText(person?.name ?? idText(d.kept.id), 12)}(${idText(d.kept.id)})` })];
 }
 
-// 설정 바꿈(config.changed 의 data, 바꾼 답의 changed)의 토막: 언어 · 단계 이름(바뀐 단계만) · 먼저 묻기 넷 · 깨우기 지연 · 자동 점검 · 한도.
-// 깨운 줄과 명령 config 의 바꾼 줄이 같이 씀. 기록의 값은 줄에 싣는 꼴로(이름은 12자 nameText, 그 밖의 값은 20자 lineText)
+// 스프린트 바뀜([전, 후])을 바뀐 스프린트마다 한 토막: 바뀐 뒤 목록의 차례로 더함 · 고침(바뀐 뒤의 이름과 기간), 끝에 뺌.
+// 기록의 값은 줄에 싣는 꼴로(이름은 12자 nameText, 번호는 번호 꼴, 날짜는 날짜 꼴일 때만 월-일. 아니면 -)
+function sprintChanges([before, after]) {
+  const list = (side) => (Array.isArray(side) ? side.filter((s) => s && typeof s === 'object') : []);
+  const [was, now] = [list(before), list(after)];
+  const who = (s) => `${nameText(s.name ?? '', 12)}(${idText(s.id)})`;
+  const day = (date) => (isDay(date) ? date.slice(5) : '-');
+  const span = (s) => `${day(s.start)} ~ ${day(s.due)}`;
+  return [
+    ...now.flatMap((s) => {
+      const old = was.find((o) => o.id === s.id);
+      if (old && ['name', 'start', 'due'].every((key) => old[key] === s[key])) return [];
+      return [t(old ? 'event.sprint.changed' : 'event.sprint.added', { who: who(s), span: span(s) })];
+    }),
+    ...was.filter((o) => !now.some((s) => s.id === o.id)).map((o) => t('event.sprint.removed', { who: who(o) })),
+  ];
+}
+
+// 설정 바꿈(config.changed 의 data, 바꾼 답의 changed)의 토막: 언어 · 단계 이름(바뀐 단계만) · 먼저 묻기 넷 · 깨우기 지연 · 자동 점검 · 한도 · 스프린트.
+// 깨운 줄과 명령 config · sprint 의 바꾼 줄이 같이 씀. 기록의 값은 줄에 싣는 꼴로(이름은 12자 nameText, 그 밖의 값은 20자 lineText)
 const valueText = (value) => lineText(String(value), 20);
 const twoValues = (pair, show = valueText) => pair.map(show).join(' → ');
 export const langChange = (d) => (Array.isArray(d.lang) ? [t('event.config.lang', { langs: twoValues(d.lang) })] : []);
@@ -246,6 +265,7 @@ export function settingChanges(d) {
     Array.isArray(d.debounceMs) && t('event.config.debounce', { values: twoValues(d.debounceMs, (ms) => `${valueText(ms)}ms`) }),
     Array.isArray(d.everyEdits) && t('event.config.everyEdits', { values: twoValues(d.everyEdits) }),
     Array.isArray(d.maxBytes) && t('event.config.maxBytes', { values: twoValues(d.maxBytes, (n) => (Number.isInteger(n) ? sizeText(n) : valueText(n))) }),
+    Array.isArray(d.sprints) && t('event.config.sprints', { changes: sprintChanges(d.sprints).join(', ') }),
   ].filter(Boolean);
 }
 

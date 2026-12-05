@@ -15,8 +15,9 @@ import { changesText } from '../core/dates.js';
 import { askDecision, pickDecision } from '../core/decisions.js';
 import { addImage, sizeText, toWebp } from '../core/images.js';
 import { fromFileRequest, listRequests, turnFileLine } from '../core/requests.js';
+import { sprintOf, sprintOn, sprintText, sprintsOf } from '../core/sprints.js';
 import { isStamp, isTicketId } from '../core/forms.js';
-import { blockText, idText, jsonText, lineText, oneLine, printText } from '../core/text.js';
+import { blockText, idText, jsonText, lineText, nameText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { findBoard, givenBoard, readBoard, readConfig, withTooLarge } from '../store/board.js';
 import { startServer } from '../server/server.js';
@@ -41,17 +42,21 @@ const OPTIONS = {
   all: { type: 'boolean' }, format: { type: 'string' }, 'approve-done': { type: 'string' }, host: { type: 'string' }, none: { type: 'boolean' },
   'allow-delivery': { type: 'boolean' }, harness: { type: 'string' }, about: { type: 'string' }, lang: { type: 'string' },
   'cascade-dates': { type: 'string' }, 'shrink-outside': { type: 'string' }, 'reject-reason': { type: 'string' }, 'evidence-for-review': { type: 'string' },
-  'debounce-ms': { type: 'string' }, 'every-edits': { type: 'string' }, 'max-bytes': { type: 'string' },
+  'debounce-ms': { type: 'string' }, 'every-edits': { type: 'string' }, 'max-bytes': { type: 'string' }, sprint: { type: 'string' },
 };
 
 const ticketId = (id) => (/^[MT]-\d+$/.test(id ?? '') ? id : fail('bad_request', t('err.cli.ticketId', { id: id ?? t('cli.missing') })));
 
 // 칸 이름은 보드 설정의 것(config.json 을 바로 읽음)
 const configOf = async (flags) => readConfig((await connect(flags)).dir);
+// 이 컴퓨터의 오늘(오늘이 든 스프린트를 고를 때)
+const today = () => localStamp(new Date()).slice(0, 10);
 
-// 보드 파일의 글을 줄에 실을 때: 한 줄 칸은 한 줄로(oneLine), 참여자 번호는 번호 꼴(idText), 여러 줄 칸은 둘째 줄부터 들여 씀(지어낸 줄이 머리 줄처럼 보이지 않게)
+// 보드 파일의 글을 줄에 실을 때: 한 줄 칸은 한 줄로(oneLine), 참여자 번호는 번호 꼴(idText), 여러 줄 칸은 둘째 줄부터 들여 씀(지어낸 줄이 머리 줄처럼 보이지 않게).
+// 스프린트에 든 티켓은 줄 끝에 ' · 스프린트 2주차(s2)'(이름은 줄에 싣는 꼴, sprintText)
+const sprintPart = (config, id) => (id ? ` · ${t('cli.sprint', { sprint: sprintText(config, id) })}` : '');
 const cardLine = (c, config) => `${c.id} [${lineText(statusName(config, c.status))}] ${oneLine(c.title)} · ${c.owner == null ? t('cli.noOwner') : idText(c.owner)} · ${c.stepsDone}/${c.stepsTotal}`
-  + `${c.path.length ? ` · ${c.path.join(' › ')}` : ''}${c.unread ? ` · ${t('cli.unread', { n: c.unread })}` : ''}`;
+  + `${c.path.length ? ` · ${c.path.join(' › ')}` : ''}${c.unread ? ` · ${t('cli.unread', { n: c.unread })}` : ''}${sprintPart(config, c.sprint)}`;
 const indented = (label, text) => {
   const [first, ...rest] = blockText(text).split('\n');
   return [`${label}${first}`, ...rest.map((line) => `  ${line}`)];
@@ -62,7 +67,7 @@ function ticketText(ticket, config) {
   const lines = [
     `${ticket.id} ${oneLine(ticket.title)}`,
     `${oneLine(ticket.level)} · ${lineText(statusName(config, ticket.status))} · ${t('cli.owner', { owner })}${ticket.path.length ? ` · ${t('cli.parentPath', { path: ticket.path.join(' › ') })}` : ''}`
-      + `${ticket.start || ticket.due ? ` · ${ticket.start ?? '?'} ~ ${ticket.due ?? '?'}` : ''}`,
+      + `${ticket.start || ticket.due ? ` · ${ticket.start ?? '?'} ~ ${ticket.due ?? '?'}` : ''}${sprintPart(config, ticket.sprint)}`,
   ];
   if (ticket.summary) lines.push(t('cli.summary', { summary: oneLine(ticket.summary), by: idText(ticket.summaryBy) }));
   if (ticket.overview) lines.push(...Object.entries(ticket.overview).map(([key, text]) => `${key}: ${oneLine(text)}`));
@@ -116,8 +121,8 @@ function settingsText(config) {
   ];
 }
 
-// 바꾼 결과 글: 무엇이 바뀌었나(깨운 줄과 같은 토막), 새 칸, 언어를 바꾸며 함께 바꾼 처음 이름, 옮긴 티켓, 자동으로 바꾸며 끝낸 일과 머문 일.
-// 미리 묻기(--dry-run)는 첫 줄만 다르고, 한도를 줄이면 넘는 파일 수
+// 바꾼 결과 글: 무엇이 바뀌었나(깨운 줄과 같은 토막), 새 칸, 언어를 바꾸며 함께 바꾼 처음 이름, 옮긴 티켓, 스프린트 없는 일로 돌린 티켓, 자동으로 바꾸며 끝낸 일과 머문 일.
+// 미리 묻기(--dry-run)는 첫 줄과 스프린트 없는 일로 돌릴 티켓 줄이 다르고, 한도를 줄이면 넘는 파일 수
 function configChangedText(a) {
   const { statuses, approveDone } = a.changed;
   if (!Object.keys(a.changed).length) return [t('config.unchanged'), columnsText(a.statuses), modeText(a.notices.approveDone)].join('\n');
@@ -136,6 +141,7 @@ function configChangedText(a) {
     statuses && columnsText(a.statuses),
     renamed.length && t('config.renamed', { n: renamed.length, names: renamed.join(' · ') }),
     a.moved.length && t('config.moved', { n: a.moved.length, list: a.moved.map((m) => `${m.id} ${m.from} → ${m.to}`).join(', ') }),
+    a.cleared?.length && t(a.dryRun ? 'config.clearedPlanned' : 'config.cleared', { n: a.cleared.length, list: a.cleared.map((c) => c.id).join(', ') }),
     a.done.length && t(a.notices.approveDone === 'notify' ? 'config.closedNotify' : 'config.closed', { review: name('review'), n: a.done.length, done: name('done'), list: a.done.join(', ') }),
     a.held.length && t('config.held', { n: a.held.length, list: a.held.map((h) => `${h.id}(${h.waiting.map((r) => `${t(KIND_NAMES[r.kind])} ${r.id}`).join(', ')})`).join(' · ') }),
     Number.isInteger(a.tooLarge) && t('config.tooLarge', { n: a.tooLarge }),
@@ -157,6 +163,16 @@ function configBody(flags) {
     else body[group] = { ...body[group], [field]: group === 'notices' || !/^-?\d+$/.test(value) ? value : Number(value) };
   }
   return body;
+}
+
+// 설정 바꾸기(명령 config · sprint): 서버가 떠 있으면 서버가 쓰고 화면이 바로 따라옴. --dry-run 은 쓰지 않고 바뀔 것만,
+// 서버가 꺼져 있으면 보드를 직접 읽어 같은 셈(잠금 · 들어온 길 표시 없이)
+async function patchConfig(flags, body) {
+  if (!flags['dry-run']) return write(flags, 'PATCH', '/api/config', body, (state, ctx) => changeConfig(state, body, ctx), (state, r) => r.answer);
+  const conn = await connect(flags);
+  const dry = { ...body, dryRun: true };
+  return conn.base ? call(conn, flags, 'PATCH', '/api/config', dry)
+    : (await readDirect(conn, flags, (state, by) => withTooLarge(state, changeConfig(state, dry, { by, via: 'cli', session: session(), at: localStamp(new Date()) })))).answer;
 }
 
 // 역할 글(people): 색 자리, 대화 상태(화면과 같은 낱말)
@@ -254,18 +270,41 @@ const COMMANDS = {
         text: [sample && t('config.sampleLine'), columnsText(statuses), modeText(notices.approveDone), ...(known ? settingsText(config) : [])].filter(Boolean).join('\n'),
       };
     }
-    // 미리 보기: 쓰지 않고 바뀔 것만. 서버가 꺼져 있으면 보드를 직접 읽어 같은 셈(잠금 · 들어온 길 표시 없이)
-    if (flags['dry-run']) {
-      const conn = await connect(flags);
-      const dry = { ...body, dryRun: true };
-      const answer = conn.base ? await call(conn, flags, 'PATCH', '/api/config', dry)
-        : (await readDirect(conn, flags, (state, by) => withTooLarge(state, changeConfig(state, dry, { by, via: 'cli', session: session(), at: localStamp(new Date()) })))).answer;
-      return { data: answer, text: configChangedText(answer) };
-    }
-    const answer = await write(flags, 'PATCH', '/api/config', body, (state, ctx) => changeConfig(state, body, ctx), (state, r) => r.answer);
-    // 언어를 바꿨으면 쓴 뒤의 글은 새 언어로
-    if (answer.changed.lang) setLang(answer.lang);
+    const answer = await patchConfig(flags, body);
+    // 언어를 바꿨으면 쓴 뒤의 글은 새 언어로(미리 보기는 그대로)
+    if (answer.changed.lang && !flags['dry-run']) setLang(answer.lang);
     return { data: answer, text: configChangedText(answer) };
+  },
+
+  // 스프린트 보기 · 더하기 · 고치기 · 빼기(규격 Ⅴ-2). 보기와 지금 목록은 설정 파일에서 바로 읽음(오늘이 든 스프린트는 끝에 지금).
+  // 바꾸기는 설정 바꾸기(PATCH /api/config)의 sprints 통째로, 읽은 목록을 판(base)으로: 그사이 다른 곳이 바꿨으면 쓰지 않음(conflict)
+  async sprint([action, arg], flags) {
+    const config = await configOf(flags);
+    const sprints = sprintsOf(config);
+    if (!action) {
+      const current = sprintOn(config, today())?.id ?? null;
+      const line = (s) => `${s.id} ${nameText(s.name, 12)} ${s.start} ~ ${s.due}${s.id === current ? ` · ${t('cli.sprintNow')}` : ''}`;
+      return { data: { sprints, current }, text: sprints.map(line).join('\n') || t('cli.noSprints') };
+    }
+    const opened = sprints.map(({ id, name, start, due }) => ({ id, name, start, due }));
+    const usage = () => fail('bad_request', t('cli.usage.sprint'));
+    const known = () => (opened.some((s) => s.id === arg) ? arg : fail('not_found', t('err.sprint.missing', { id: lineText(arg, 20) })));
+    const lists = {
+      add: () => [...opened, defined({ name: arg, start: flags.start, due: flags.due })],
+      set: () => {
+        const patch = defined({ name: flags.name, start: flags.start, due: flags.due });
+        if (!Object.keys(patch).length) usage();
+        const id = known();
+        return opened.map((s) => (s.id === id ? { ...s, ...patch } : s));
+      },
+      remove: () => {
+        const id = known();
+        return opened.filter((s) => s.id !== id);
+      },
+    };
+    if (!Object.hasOwn(lists, action) || !arg) usage();
+    const answer = await patchConfig(flags, { sprints: lists[action](), base: { sprints: opened } });
+    return { data: answer, text: Object.keys(answer.changed).length ? configChangedText(answer) : t('config.unchanged') };
   },
 
   // 역할 보기 · 바꾸기(규격 Ⅴ-2): 보기는 파일에서 바로 셈. 바꾸기는 더하기 · 이름 바꾸기 · 맡기기 · 맡김 풀기 · 역할 정의 · 하는 일(--none 은 지움) · 빼기,
@@ -299,15 +338,17 @@ const COMMANDS = {
     return { data: { url }, text: url };
   },
 
-  // --status 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두)
+  // --status 는 칸 번호, 또는 종류 이름(그 종류의 칸 모두). --sprint 는 스프린트 번호(설정에 없으면 new 와 같은 글로 거절), none 이면 스프린트 없는 일
   async list(args, flags) {
     const conn = await connect(flags);
     const config = await readConfig(conn.dir);
+    if (![undefined, 'none'].includes(flags.sprint) && !sprintOf(config, flags.sprint)) fail('invalid_field', t('err.sprint.missing', { id: lineText(flags.sprint, 20) }), { field: 'sprint' });
     // 보관한 티켓은 보드 답에서 빠지므로 파일에서 바로 읽음
     const cards = flags.archived ? await readDirect(conn, flags, (state, viewer) => toCards(state, viewer, true))
       : conn.base ? (await call(conn, flags, 'GET', '/api/board')).tickets : await readDirect(conn, flags, toCards);
     const status = (c) => flags.status === undefined || (KINDS.includes(flags.status) ? kindOf(config, c.status) === flags.status : c.status === flags.status);
-    const shown = cards.filter((c) => status(c) && ['owner', 'level', 'parent'].every((key) => flags[key] === undefined || c[key] === flags[key]));
+    const sprint = (c) => flags.sprint === undefined || (c.sprint ?? null) === (flags.sprint === 'none' ? null : flags.sprint);
+    const shown = cards.filter((c) => status(c) && sprint(c) && ['owner', 'level', 'parent'].every((key) => flags[key] === undefined || c[key] === flags[key]));
     return { data: shown, text: shown.map((c) => cardLine(c, config)).join('\n') || t('cli.noTickets') };
   },
 
@@ -324,27 +365,33 @@ const COMMANDS = {
     return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice, broken].filter(Boolean).join('\n') };
   },
 
+  // task 는 --sprint 가 없으면 오늘이 든 스프린트로(없으면 스프린트 없는 일), --sprint none 이면 스프린트 없는 일. 든 스프린트는 답 줄 끝에
   async new([level, title], flags) {
     if (!level || !title) fail('bad_request', 'new <level> <title>');
-    const body = defined({ level, title, parent: flags.parent, owner: flags.owner, start: flags.start, due: flags.due, confirm: flags.confirm });
+    const config = await configOf(flags);
+    const sprint = flags.sprint === 'none' ? undefined : flags.sprint ?? (level === 'task' ? sprintOn(config, today())?.id : undefined);
+    const body = defined({ level, title, parent: flags.parent, owner: flags.owner, start: flags.start, due: flags.due, sprint, confirm: flags.confirm });
     const ticket = await write(flags, 'POST', '/api/tickets', body,
       (state, ctx) => createTicket(state, body, ctx), (state, r, viewer) => toFull(state, r.ticket, viewer));
-    return { data: ticket, text: t('cli.created', { id: ticket.id, title: oneLine(ticket.title) }) };
+    return { data: ticket, text: `${t('cli.created', { id: ticket.id, title: oneLine(ticket.title) })}${sprintPart(config, ticket.sprint)}` };
   },
 
+  // --sprint none 은 스프린트에서 뺌. 스프린트를 고쳤으면(--from 의 sprint 도) 답 줄 끝에 든 스프린트(new 와 같은 토막), 뺐으면 스프린트 없음
   async set([id], flags) {
     ticketId(id);
     const from = flags.from === undefined ? {} : readJsonArg(flags.from);
+    const sprint = flags.sprint === 'none' ? null : flags.sprint;
     const patch = {
       ...from,
-      ...defined({ title: flags.title, summary: flags.summary, owner: flags.owner, parent: flags.parent, start: flags.start, due: flags.due, archived: flags.archived }),
+      ...defined({ title: flags.title, summary: flags.summary, owner: flags.owner, parent: flags.parent, start: flags.start, due: flags.due, sprint, archived: flags.archived }),
       ...(flags.confirm && { confirm: flags.confirm }),
     };
     if (!Object.keys(patch).length) fail('bad_request', t('err.cli.setNothing'));
     const result = await write(flags, 'PATCH', `/api/tickets/${id}`, patch,
       (state, ctx) => updateTicket(state, id, patch, ctx), (state, r, viewer) => ({ ticket: toFull(state, r.ticket, viewer), changes: r.changes }));
     const updated = t(result.ticket.archivedAt ? 'cli.updatedArchived' : 'cli.updated', { id, title: oneLine(result.ticket.title) });
-    return { data: result, text: `${updated}${changedText(result.changes)}` };
+    const sprintNote = Object.hasOwn(patch, 'sprint') ? sprintPart(await configOf(flags), result.ticket.sprint) || ` · ${t('cli.sprintNone')}` : '';
+    return { data: result, text: `${updated}${sprintNote}${changedText(result.changes)}` };
   },
 
   async step([id, action, arg], flags) {

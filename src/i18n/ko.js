@@ -39,6 +39,7 @@ export default {
     'word.field.progress': '진행',
     'word.field.blocked': '막힌 점',
     'word.field.images': '그림',
+    'word.field.sprint': '스프린트',
     'word.approve.ask': '사람이 승인',
     'word.approve.notify': '자동으로 끝내고 보고',
     'word.approve.off': '자동으로 끝내기만',
@@ -147,6 +148,7 @@ export default {
     'config.check.everyEdits': 'check.everyEdits는 0 이상의 정수여야 함(0이면 자동 점검을 끔)',
     'config.check.maxBytes': 'content.maxBytes는 1 이상 64MB 이하의 정수(바이트)여야 함',
     'config.check.debounce': 'wake.debounceMs는 0~60000 의 정수(밀리초)여야 함',
+    'config.check.sprints': 'sprints는 {id, name, start, due}의 배열이어야 함',
 
     // 날짜(시작 · 마감)와 확인이 필요한 까닭
     'err.date.start': '시작은 YYYY-MM-DD 날짜(1970~2200년)나 null',
@@ -208,6 +210,17 @@ export default {
     'err.config.baseShape': '{field:은/는} 배열이어야 함',
     'err.config.columnsChanged': '판을 연 사이 다른 곳이 상태 칸을 바꿔 쓰지 않음(설정을 다시 읽어 주세요)',
     'err.config.levelsChanged': '판을 연 사이 다른 곳이 단계를 바꿔 쓰지 않음(설정을 다시 읽어 주세요)',
+    'err.config.sprintsChanged': '판을 연 사이 다른 곳이 스프린트를 바꿔 쓰지 않음(설정을 다시 읽어 주세요)',
+    // 스프린트(설정의 기간 목록 · 티켓의 sprint 칸): 목록의 꼴, 번호, 이름, 날짜, 겹침, 티켓의 단계
+    'err.sprint.list': '스프린트는 {id?, name, start, due}의 배열(새 스프린트는 id 없이)',
+    'err.sprint.idForm': '스프린트 번호는 s1 꼴: {id}',
+    'err.sprint.twice': '스프린트 번호가 겹침: {id}',
+    'err.sprint.missing': '없는 스프린트: {id}',
+    'err.sprint.name': '스프린트 이름은 12자 안의 한 줄(안 보이는 글자 없이)',
+    'err.sprint.date': '스프린트의 시작 · 끝은 YYYY-MM-DD 날짜(1970~2200년)',
+    'err.sprint.order': '스프린트의 시작({start})이 끝({due})보다 늦음',
+    'err.sprint.overlap': '스프린트 기간이 겹침: {a} · {b}',
+    'err.sprint.level': '스프린트에는 task 만 넣음',
     'err.config.noTarget': '빠지는 칸의 티켓을 옮길 곳이 없음: {list}. moves로 {"{first}": "<칸 번호>"}',
     'err.decision.ask': '물음은 한 줄 글',
     'err.decision.note': '덧붙임은 글이나 null',
@@ -275,6 +288,10 @@ export default {
     'event.config.debounce': '깨우기 지연 {values}',
     'event.config.everyEdits': '자동 점검 {values}',
     'event.config.maxBytes': '한도 {values}',
+    'event.config.sprints': '스프린트 {changes}',
+    'event.sprint.added': '더함 {who} {span}',
+    'event.sprint.changed': '고침 {who} {span}',
+    'event.sprint.removed': '뺌 {who}',
     'event.person.added': '더함 {who}',
     'event.person.removed': '뺌 {who} → {to}',
     'event.person.restored': '다시 더함 {who}',
@@ -518,10 +535,13 @@ export default {
   people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none
           | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]
                              AI 역할 보기 · 더하기 · 이름 바꾸기 · 맡기기(다른 역할의 대화가 대신 받음) · 역할 정의(에이전트 · 스킬 이름) · 하는 일(한 줄) · 빼기(넘겨받을 역할)
-  list [--status --owner --level --parent --archived]
+  sprint [add <이름> --start <날짜> --due <날짜> | set <번호> [--name <이름>] [--start <날짜>] [--due <날짜>] | remove <번호>] [--dry-run]
+                             스프린트 보기 · 더하기 · 고치기 · 빼기(빼는 스프린트의 카드는 스프린트 없는 일로). 카드는 new · set 의 --sprint <번호>
+                             (none 이면 스프린트 없는 일, new 의 task 는 오늘이 든 스프린트가 기본), 거르기는 list --sprint <번호|none>
+  list [--status --owner --level --parent --sprint --archived]
   show <id>
-  new <level> <title> [--parent --owner --start --due]
-  set <id> [--title --summary --owner --parent --start --due --archived | --no-archived] [--from <JSON 파일 또는 ->]
+  new <level> <title> [--parent --owner --start --due --sprint]
+  set <id> [--title --summary --owner --parent --start --due --sprint --archived | --no-archived] [--from <JSON 파일 또는 ->]
   move <id> <칸 번호 또는 종류 이름> [--reason <글>]
   step <id> add <글> | done <n> | undo <n>
   check <id> <글> [--image <n>]... [--unverified]
@@ -545,6 +565,7 @@ export default {
     'cli.usage.ask': 'ask <id> --from <JSON 파일 또는 ->: {ask, note, options: [{key, name, what, risk, recommended}]}',
     'cli.usage.answer': 'answer <id> <물음 댓글 번호> <사람의 답>',
     'cli.usage.attach': 'attach <id> <그림 파일> [--name <이름>]',
+    'cli.usage.sprint': 'sprint [add <이름> --start <날짜> --due <날짜> | set <번호> [--name <이름>] [--start <날짜>] [--due <날짜>] | remove <번호>] [--dry-run]',
     'cli.serving': 'openticket 서버: http://127.0.0.1:{port} (보드 {dir})',
     'cli.unread': '안 읽은 댓글 {n}',
     'cli.owner': '담당 {owner}',
@@ -555,6 +576,10 @@ export default {
     'cli.decisionWaiting': '정하실 것: {ask} {options} · 고르기 기다림',
     'cli.changed': '함께 바뀜: {list}',
     'cli.noTickets': '(티켓 없음)',
+    'cli.noSprints': '(스프린트 없음)',
+    'cli.sprint': '스프린트 {sprint}',
+    'cli.sprintNow': '지금',
+    'cli.sprintNone': '스프린트 없음',
     'cli.noEvents': '(기록 없음)',
     'cli.created': '{id} 만듦: {title}',
     'cli.updated': '{id} 고침: {title}',
@@ -600,6 +625,8 @@ export default {
     'config.dryRun': '바꿀 것(아직 안 바꿈): {what}',
     'config.renamed': '처음 그대로였던 이름 {n}개도 함께 바꿈: {names}',
     'config.tooLarge': '한도를 넘는 파일 {n}개(지우거나 줄이지 않음)',
+    'config.cleared': '스프린트 없는 일로 돌린 티켓 {n}장: {list}',
+    'config.clearedPlanned': '스프린트 없는 일로 돌릴 티켓 {n}장: {list}',
     // 역할 글(people): 보기 줄의 토막, 바꾼 결과, 쓰는 법
     'people.usage': 'people [add <번호> <이름> [--host <역할>] [--harness <이름>] [--about <글>] | rename <번호> <이름> | host <번호> <역할> | host <번호> --none | harness <번호> <이름> | harness <번호> --none | about <번호> <글> | about <번호> --none | remove <번호> --to <역할>]',
     'people.human': '{who} 사람',

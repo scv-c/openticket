@@ -3,9 +3,10 @@ import { SPEC } from './tickets.js';
 import { fromFileOf, isSession, listenerState, waitingOf } from './events.js';
 import { isLocalComment } from './origin.js';
 import { humanAsks, listRequests, myTurn, unseenReports } from './requests.js';
+import { sprintsOf } from './sprints.js';
 
 // 서버가 셈해 붙이는 칸(규격 Ⅳ-2). viewer 는 읽음 셈의 주인(화면은 me)
-const CARD_FIELDS = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'start', 'due', 'createdAt', 'createdBy',
+const CARD_FIELDS = ['id', 'level', 'title', 'status', 'owner', 'parent', 'order', 'start', 'due', 'sprint', 'createdAt', 'createdBy',
   'doneAt', 'archivedAt', 'summary', 'summaryBy', 'summaryAt', 'blocked'];
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
@@ -100,7 +101,7 @@ export function toCards(state, viewer, archived = false) {
  * waiting: 살아 있는 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 글 수(쌓인 글). fromFile: 같은 셈의 파일에 있던 글(사람의 말로 전하지 않음).
  * sample: 시연 보드(init --sample)면 true. place · command: 보드 폴더의 자리({project, board, path})와 이 컴퓨터에서 이 도구를 부르는
  *   명령의 앞부분. 화면이 모르는 것이라 서버가 뜰 때 state 에 붙인 것을 그대로 실음(파일에는 안 적음).
- * lang: 보일 언어(langOf: 지원 언어 하나. 적힌 값이 목록 밖이면 en, 칸이 없으면 ko).
+ * lang: 보일 언어(langOf: 지원 언어 하나. 적힌 값이 목록 밖이면 en, 칸이 없으면 ko). sprints: 스프린트 목록(없으면 빈 목록), 카드마다 sprint(번호나 null).
  * @param {object} state 보드 한 판
  * @param {string} viewer 읽음 · 내 차례 · 새로 끝난 일을 셀 사람
  * @param {string} at 지금 시각(듣는 대화의 쉬는 중을 셈)
@@ -110,7 +111,7 @@ const modeWord = (mode) => (['session', 'llm', 'api'].includes(mode) ? mode : 's
 export function boardOf(state, viewer, at) {
   return {
     spec: SPEC, levels: state.config.levels, statuses: state.config.statuses, people: state.config.people, notices: state.config.notices, lang: langOf(state.config),
-    tickets: toCards(state, viewer), pointer: state.pointer,
+    sprints: sprintsOf(state.config), tickets: toCards(state, viewer), pointer: state.pointer,
     listeners: state.listeners.map((l) => ({ ...l, state: listenerState(l, at) })),
     waiting: waitingOf(state), fromFile: fromFileOf(state),
     delivery: {

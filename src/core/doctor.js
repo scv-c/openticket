@@ -3,6 +3,7 @@ import { OtError, fail } from './errors.js';
 import { checkDate } from './dates.js';
 import { imageType, sizeText } from './images.js';
 import { lineText, oneLine } from './text.js';
+import { checkSprint } from './sprints.js';
 import { statusOf } from './statuses.js';
 import { bad, checkConfig, checkParent, isPerson } from './tickets.js';
 
@@ -55,6 +56,8 @@ export function checkBoard(state, files) {
     rule(() => (checkDate('start', ticket.start ?? null), checkDate('due', ticket.due ?? null)));
     rule(() => !(ticket.start && ticket.due && ticket.start > ticket.due) || fail('invalid_dates', t('err.dates.order', { start: shown(ticket.start), due: shown(ticket.due) })));
     rule(() => checkParent(state, ticket.level, ticket.parent ?? null));
+    // 스프린트: task 만, 지금 설정에 있는 것만(손으로 고쳐 빠진 스프린트를 가리키는 카드도)
+    rule(() => checkSprint(state, ticket.level, ticket.sprint));
     const parent = state.tickets[ticket.parent];
     if (parent && ((ticket.start && parent.start && ticket.start < parent.start) || (ticket.due && parent.due && ticket.due > parent.due))) {
       add('invalid_dates', path, ticket.id, t('doctor.outsideParent', {
