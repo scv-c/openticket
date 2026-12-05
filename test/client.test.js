@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, lstatSync, symlinkSync } from 'node:fs';
-import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -53,6 +53,22 @@ test('run/ 이 없는 보드(받은 보드)에서도 서버 없이 쓰는 첫 �
   const plain = await tempDir();
   assert.throws(() => cli('new', 'task', '보드 아닌 폴더의 일', '--board', plain), (error) => error.status === 1);
   assert.equal(existsSync(join(plain, 'run')), false);
+});
+
+test('보드가 아닌 폴더를 --board 로 주면 읽는 명령 · 쓰는 명령 모두 그 폴더에 있는 것을 건드리지 않고 not_found', async () => {
+  const asFile = await tempDir();
+  await mkdir(join(asFile, 'run'));
+  await writeFile(join(asFile, 'run', 'write.lock'), '다른 프로그램의 것\n');
+  const asFolder = await tempDir();
+  await mkdir(join(asFolder, 'run', 'write.lock'), { recursive: true });
+  await writeFile(join(asFolder, 'run', 'write.lock', 'keep.txt'), '안의 파일\n');
+  for (const plain of [asFile, asFolder]) {
+    for (const args of [['list'], ['show', 'T-1'], ['doctor'], ['new', 'task', '보드 아닌 폴더의 일']]) {
+      assert.throws(() => cli(...args, '--board', plain), (error) => error.status === 1 && /\(not_found\)\n$/.test(error.stderr), args.join(' '));
+    }
+  }
+  assert.equal(await readFile(join(asFile, 'run', 'write.lock'), 'utf8'), '다른 프로그램의 것\n');
+  assert.equal(await readFile(join(asFolder, 'run', 'write.lock', 'keep.txt'), 'utf8'), '안의 파일\n');
 });
 
 // 명령이 서버를 찾는 길: run/server.json 의 pid 가 살아 있고 포트가 1~65535 의 정수이고,

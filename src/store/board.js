@@ -593,14 +593,15 @@ export const isAlive = (pid) => {
  * @param {string} dir 보드 폴더
  * @param {number} [waitMs=10000] 산 프로세스가 쥐고 있으면 기다리는 시간. 10초: 서버 없이 명령 여럿이 한꺼번에 써도 차례로 끝나게
  *   (명령 하나가 큰 보드를 통째로 읽는 동안 잠금을 쥠)
- * @returns {Promise<void>} 못 쥐면 locked 를 던짐. 놓는 것은 releaseLock
+ * @returns {Promise<void>} 못 쥐면 locked, 보드가 아니면(config.json 이 없음) 아무것도 건드리지 않고 not_found 를 던짐. 놓는 것은 releaseLock
  */
 export async function acquireLock(dir, waitMs = 10_000) {
+  if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', t('err.board.missing', { dir }));
   // run/ 은 보드 안의 진짜 폴더여야 함(아니면 broken_file). 잠금 자리의 링크는 따라가지 않고 보통 파일이 아닌 잠금처럼 지움(받은 폴더에 들어 있던 것).
   // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄.
-  // run/ 이 없는 보드(git 으로 받은 보드, run/ 은 git 에 안 실림)는 링크 검사 뒤에 만듦. 보드가 아닌 폴더에는 만들지 않음
+  // run/ 이 없는 보드(git 으로 받은 보드, run/ 은 git 에 안 실림)는 링크 검사 뒤에 만듦
   const run = await insideBoard(dir, join(dir, 'run'));
-  if (existsSync(join(dir, 'config.json'))) await mkdir(run, { recursive: true });
+  await mkdir(run, { recursive: true });
   const path = join(run, 'write.lock');
   const key = await originKey(dir);
   const deadline = Date.now() + waitMs;
