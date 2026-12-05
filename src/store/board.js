@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, relative as relativePath, resolve, sep } from 'node:path';
@@ -593,26 +593,40 @@ export const isAlive = (pid) => {
  * @param {string} dir 보드 폴더
  * @param {number} [waitMs=10000] 산 프로세스가 쥐고 있으면 기다리는 시간. 10초: 서버 없이 명령 여럿이 한꺼번에 써도 차례로 끝나게
  *   (명령 하나가 큰 보드를 통째로 읽는 동안 잠금을 쥠)
- * @returns {Promise<void>} 못 쥐면 locked 를 던짐. 놓는 것은 releaseLock
+ * @param {boolean} [reading=false] 읽는 쪽: 잠금 자리에 이 도구의 잠금 꼴(`<pid> <표시 32자>`, 막 만드는 중의 빈 파일)이 아닌 것이 있으면
+ *   (다른 프로그램의 것일 수 있음) 지우지 않고 쥐지도 않음
+ * @returns {Promise<boolean>} 쥐었으면 true, 읽는 쪽이 비켜 갔으면 false. 못 쥐면 locked, 보드가 아니면(config.json 이 없음) 아무것도 건드리지 않고
+ *   not_found 를 던짐. 놓는 것은 releaseLock
  */
-export async function acquireLock(dir, waitMs = 10_000) {
+export async function acquireLock(dir, waitMs = 10_000, reading = false) {
+  if (!existsSync(join(dir, 'config.json'))) throw new OtError('not_found', t('err.board.missing', { dir }));
   // run/ 은 보드 안의 진짜 폴더여야 함(아니면 broken_file). 잠금 자리의 링크는 따라가지 않고 보통 파일이 아닌 잠금처럼 지움(받은 폴더에 들어 있던 것).
-  // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄
-  const path = join(await insideBoard(dir, join(dir, 'run')), 'write.lock');
+  // 잠금 글은 "pid 표시": 이 컴퓨터의 열쇠로 맺은 표시가 맞지 않는 잠금(받은 폴더에 들어 있던 것, 손으로 적은 것)은 죽은 잠금으로 봄.
+  // run/ 이 없는 보드(git 으로 받은 보드, run/ 은 git 에 안 실림)는 링크 검사 뒤에 만듦. 폴더가 아닌 것이면 broken_file(loadBoard 와 같은 글)
+  const run = await insideBoard(dir, join(dir, 'run'));
+  await mkdir(run, { recursive: true }).catch((error) => {
+    throw new OtError('broken_file', t('err.file.unreadable', { path: 'run', why: error.code ?? error.message }), { path: 'run' });
+  });
+  const path = join(run, 'write.lock');
   const key = await originKey(dir);
   const deadline = Date.now() + waitMs;
   for (;;) {
     try {
       await writeFile(path, `${process.pid} ${lockMark(key, process.pid)}`, { flag: 'wx' });
-      return;
+      return true;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      // 보통 파일이 아닌 잠금(링크 · 이름 붙은 파이프 · 폴더 등)은 읽지 않고 그 자리만 지움(읽다가 멈추지 않게)
-      if (!(await lstat(path).catch(() => null))?.isFile()) {
+      const entry = await lstat(path).catch(() => null);
+      if (!entry) continue;
+      // 보통 파일이 아닌 잠금(링크 · 이름 붙은 파이프 · 폴더 등)은 읽지 않음(읽다가 멈추지 않게). 읽는 쪽은 이 도구의 꼴이 아닌 자리를 비켜 가고,
+      // 쓰는 쪽은 그 자리만 지움
+      const text = entry.isFile() ? (await readFile(path, 'utf8').catch(() => '')).trim() : null;
+      if (reading && (text === null || !/^(\d+ [0-9a-f]{32})?$/.test(text))) return false;
+      if (text === null) {
         await rm(path, { recursive: true, force: true });
         continue;
       }
-      const [pid, mark] = (await readFile(path, 'utf8').catch(() => '')).trim().split(' ');
+      const [pid, mark] = text.split(' ');
       const holder = Number(pid);
       if (mark !== lockMark(key, holder) || !isAlive(holder)) {
         await rm(path, { force: true });
@@ -628,13 +642,58 @@ export async function acquireLock(dir, waitMs = 10_000) {
 export const releaseLock = async (dir) => rm(await insideBoard(dir, join(dir, 'run', 'write.lock')), { force: true });
 
 /**
+ * 읽는 명령 · 훅 글이 보드를 읽음(loadBoard). 떠 있는 서버가 없으면(run/server.json 의 pid 가 살아 있지 않음) 쓰기와 같은 잠금을 쥐고 읽음:
+ * 서버 없이 쓰는 명령이 반쯤 쓴 판을 읽지 않게. 서버가 떠 있으면 서버가 잠금을 늘 쥐고 있어 그대로 읽음.
+ * 서버 표(run/server.json)는 이 컴퓨터의 run/(들어온 길의 표시가 맞음)일 때만 믿음.
+ * 다른 곳이 waitMs 안에 잠금을 안 놓거나(오래 걸리는 보내기, 묵은 잠금), 잠금 자리를 쓸 수 없거나(run 이 산 링크 등), 잠금 자리에 이 도구의 꼴이
+ * 아닌 것이 있으면(지우지 않음, acquireLock 의 reading) 잠금 없이 읽음(멈추지 않게)
+ * @param {string} dir 보드 폴더
+ * @param {(state: object) => *} [then] 잠금을 쥔 채로 할 것(점검의 파일 훑기처럼 더 읽는 것). 없으면 보드 한 판
+ * @param {number} [waitMs=1500] 잠금을 기다리는 시간(훅 글은 사람이 말할 때마다라 더 짧게)
+ * @returns {Promise<*>} then 의 답
+ */
+export async function readBoard(dir, then = (state) => state, waitMs = 1500) {
+  const owned = await readOrigin(dir).then((origin) => origin.owned, () => false);
+  const server = owned ? await readRun(dir, 'server', null).catch(() => null) : null;
+  const held = !isAlive(server?.pid) && await acquireLock(dir, waitMs, true).catch(() => false);
+  try {
+    return await then(await loadBoard(dir));
+  } finally {
+    if (held) await releaseLock(dir);
+  }
+}
+
+// 감시가 듣기 시작했는지 볼 때 지켜보는 폴더에 잠깐 만들고 지우는 빈 폴더(남아도 git 은 빈 폴더를 안 실음). 티켓 · 설정 파일 이름과 겹치지 않음
+const PROBE = '.openticket-watch';
+
+// 폴더 하나를 지켜봄: 알림의 이름마다 onName. 돌려주는 감시의 ready 는 감시가 실제로 듣기 시작하면 풀림(맥의 FSEvents 는 watch() 가 돌아온 뒤에
+// 따로 켜져, 켜지기 전의 고침은 알리지 않음): 표시 폴더를 만들고 지워 그 알림이 오면 풂. 25ms 마다 다시, 2초 안에 안 오면
+// (알림이 없는 파일 시스템, 표시 폴더를 둘 수 없는 자리) 또는 감시를 닫으면 그냥 풂
+function watchFolder(dir, folder, onName) {
+  let heard;
+  const ready = new Promise((resolve) => (heard = resolve));
+  const watcher = watch(folder, (type, name) => (name === PROBE ? heard() : onName(name)));
+  watcher.once('close', () => heard());
+  (async () => {
+    const probe = await insideBoard(dir, join(folder, PROBE)).catch(() => null);
+    for (let i = 0; probe && i < 80; i++) {
+      await mkdir(probe).catch(() => {});
+      await rmdir(probe).catch(() => {});
+      if (await Promise.race([ready.then(() => true), sleep(25, false)])) break;
+    }
+    heard();
+  })();
+  return Object.assign(watcher, { ready });
+}
+
+/**
  * config.json 감시: 직접 고치면 onChange(). 보드 폴더를 보고 그 이름만 거름(편집기가 파일을 바꿔 끼워도 놓치지 않게).
  * 잇단 알림은 50ms 묶음, 그때 파일이 없으면(지우는 중) 부르지 않음.
- * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()
+ * @returns {import('node:fs').FSWatcher & {ready: Promise<void>}} 그만 볼 때 close(). ready 는 감시가 듣기 시작하면 풀림(watchFolder)
  */
 export function watchConfig(dir, onChange) {
   let timer = null;
-  return watch(dir, (type, name) => {
+  return watchFolder(dir, dir, (name) => {
     if (name !== 'config.json') return;
     clearTimeout(timer);
     timer = setTimeout(() => existsSync(join(dir, 'config.json')) && onChange(), 50);
@@ -644,15 +703,26 @@ export function watchConfig(dir, onChange) {
 /**
  * tickets/ 감시: 사람이나 AI 가 파일을 직접 고치면 onChange(파일 이름). 같은 파일의 잇단 알림은 50ms 묶음.
  * 서버가 쓴 파일에도 알림이 오지만, reloadFile 이 known 과 견줘 바뀌지 않았으면 건너뜀.
- * @returns {import('node:fs').FSWatcher} 그만 볼 때 close()
+ * @returns {import('node:fs').FSWatcher & {ready: Promise<void>}} 그만 볼 때 close(). ready 는 감시가 듣기 시작하면 풀림(watchFolder)
  */
 export function watchTickets(dir, onChange) {
   const timers = new Map();
   // tickets/ 가 없는 보드(빈 폴더는 git 이 안 실음)면 만들고 지켜봄
   mkdirSync(join(dir, 'tickets'), { recursive: true });
-  return watch(join(dir, 'tickets'), (type, name) => {
+  return watchFolder(dir, join(dir, 'tickets'), (name) => {
     if (!name || !TICKET_FILE.test(name)) return;
     clearTimeout(timers.get(name));
     timers.set(name, setTimeout(() => onChange(name), 50));
   });
+}
+
+/**
+ * tickets/ 에 있는 파일 이름과 읽어 둔 티켓 · 댓글 파일의 이름(그사이 지운 것도). 서버가 뜰 때 감시가 듣기 전에 바뀐 것을 다시 볼 이름.
+ * 이름 차례로(loadBoard 와 같이 폴더를 읽는 차례에 기대지 않게)
+ * @param {object} state 보드 한 판
+ * @returns {Promise<string[]>}
+ */
+export async function ticketFiles(state) {
+  const names = await readdir(join(state.dir, 'tickets')).catch(() => []);
+  return [...new Set([...names, ...[...state.known.keys()].map((path) => basename(path))])].sort();
 }

@@ -343,7 +343,7 @@ export default {
     'err.file.idMismatch': '{path}: the file name doesn\'t match the ID ({id})',
     'err.file.unreadable': '{path}: couldn\'t read it ({why})',
     'err.board.missing': 'Not a board folder: {dir} (openticket init)',
-    'err.board.locked': 'Another process (pid {pid}) is writing to the board',
+    'err.board.locked': 'Another process (pid {pid}) is writing to the board · if it\'s a stale lock (no process with that pid), delete run/write.lock',
 
     'err.http.bodySize': 'The request body is too large',
     'err.http.bodyJson': 'The request body is not JSON',

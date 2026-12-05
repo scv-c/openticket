@@ -8,7 +8,7 @@ import { imageType } from '../core/images.js';
 import { jsonText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { t } from '../i18n.js';
-import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, loadBoard, readRun, releaseLock } from '../store/board.js';
+import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, loadBoard, readBoard, readRun, releaseLock } from '../store/board.js';
 import { deliverAll, deliveryAllowed, deliveryGate } from '../server/deliver.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2): 서버 찾기, 주소 부르기, 서버가 꺼져 있을 때 같은 core 와 store 로 직접 읽고 쓰기(Ⅴ-5)
@@ -77,15 +77,14 @@ export async function call(conn, flags, method, path, body) {
 }
 
 /**
- * 파일을 직접 읽어 서버의 답과 같은 모양으로(서버가 꺼져 있을 때, 또는 늘 파일에서 읽는 명령).
+ * 파일을 직접 읽어 서버의 답과 같은 모양으로(서버가 꺼져 있을 때, 또는 늘 파일에서 읽는 명령). 서버가 꺼져 있으면 쓰기 잠금을 쥐고 읽음(readBoard)
  * @param {{dir: string}} conn connect 의 답
  * @param {{as?: string}} flags 명령의 옵션
  * @param {(state: object, viewer: string) => *} pick 보드 한 판과 보는 사람(모르면 me)으로 답을 만듦
  * @returns {Promise<*>} pick 의 답
  */
 export async function readDirect(conn, flags, pick) {
-  const state = await loadBoard(conn.dir);
-  return pick(state, actorOf(state, { via: 'cli', session: session(), as: flags.as }) ?? 'me');
+  return readBoard(conn.dir, (state) => pick(state, actorOf(state, { via: 'cli', session: session(), as: flags.as }) ?? 'me'));
 }
 
 /**

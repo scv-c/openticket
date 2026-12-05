@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OtError, fail } from '../core/errors.js';
 import { SPEC, addComment, answerAsk, checkConfig, checkTextSize, createTicket, moveTicket, updateTicket } from '../core/tickets.js';
@@ -20,7 +21,7 @@ import { idText, nameText, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { langOf, setLang, t } from '../i18n.js';
 import {
-  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, watchConfig, watchTickets, withTooLarge, writeRun,
+  acquireLock, claimRun, commit, loadBoard, readConfigFile, readImageFile, releaseLock, reloadFile, removeRun, scanFiles, ticketFiles, watchConfig, watchTickets, withTooLarge, writeRun,
 } from '../store/board.js';
 import { toWebpAside } from './convert.js';
 import { deliverAll, deliveryGate } from './deliver.js';
@@ -145,14 +146,21 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   // 세션 S 가 받는 역할들(듣는 역할, 그 역할이 맡은 역할, 그리로 넘겨진 뺀 역할)과 그 역할들이 받은 데까지(규격 Ⅴ-3 의 받기)
   const heard = (waiter) => ({ roles: rolesHeardBy(state.config, waiter.as), received: state.received });
 
+  // 기다리는 대화가 받을 깨우는 일(이 대화 앞, 이 대화가 받는 역할 몫). 다른 대화가 그 역할 몫으로 이미 받은 것은 빠짐
+  const owed = (waiter) => eventsFor(state.events, waiter.session, waiter.cursor, { ...heard(waiter), local: isLocal })
+    .filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+  // 미뤄 깨우기: 시계가 울릴 때 이 대화의 몫이 아직 남아 있을 때만 깨움(그사이 같은 역할의 다른 대화가 받아 갔으면 맥락 줄만으로 깨우지 않음)
+  const later = (waiter, ms) => {
+    clearTimeout(waiter.timer);
+    waiter.timer = setTimeout(() => owed(waiter).length && flush(waiter), ms);
+  };
+
   // 기다리는 대화 앞에 이미 와 있는 것(이 대화 앞, 이 대화가 받는 역할 몫)이 있으면 깨움:
   // 바로 깨우는 일이 하나라도 있으면 바로, 손짓뿐이면 마지막 손짓에서 손이 멈춘 만큼 뒤에
   function wakeOwed(waiter) {
-    const pending = eventsFor(state.events, waiter.session, waiter.cursor, { ...heard(waiter), local: isLocal }).filter((e) => e.wake && e.wake !== 'none' && (e.to === waiter.session || e.for));
+    const pending = owed(waiter);
     if (pending.some((e) => e.wake === 'now')) return flush(waiter);
-    if (!pending.length) return;
-    clearTimeout(waiter.timer);
-    waiter.timer = setTimeout(() => flush(waiter), Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
+    if (pending.length) later(waiter, Math.max(0, Date.parse(pending.at(-1).at) + state.config.wake.debounceMs - Date.now()));
   }
 
   // 설정이 바뀜(명령 config · people, 또는 config.json 을 직접 고침): 서버의 글은 그 설정의 언어로. 화면은 이것으로 칸을 다시 세움(보드 답의 설정 칸과 같은 모양).
@@ -217,7 +225,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   }
 
   // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
-  // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함)
+  // 보드 점검(board.checked)은 받는 곳 없이(to null), 깨움 등급이 now 일 때만 듣는 세션을 모두 바로 깨움(보드 전체의 일이라. runCheck 가 정함).
+  // 역할 몫으로 남긴 사람의 일(to null)은 그 역할을 받는 기다리는 대화를 깨움: 받는 곳을 정한 뒤 기록에 붙기 전에 기다리기를 건 대화(그 뒤에 건 대화는 걸 때 받음)
   function publish(events) {
     deliverAll(state, events, now).then((failed) => failed.length && serial(async () => publish(await commit(state, { events: failed })))).catch(console.error);
     for (const event of events) {
@@ -226,11 +235,16 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
         if (event.wake === 'now') for (const waiter of [...waiters.values()]) flush(waiter);
         continue;
       }
+      if (event.wake === 'none') continue;
+      if (event.to === null) {
+        for (const waiter of [...waiters.values()].filter((w) => heard(w).roles.some((role) => event.for?.includes(role)))) wakeOwed(waiter);
+        continue;
+      }
       const waiter = waiters.get(event.to);
-      if (!waiter || event.wake === 'none') continue;
+      if (!waiter) continue;
       clearTimeout(waiter.timer);
       if (event.wake === 'now') flush(waiter);
-      else waiter.timer = setTimeout(() => flush(waiter), state.config.wake.debounceMs);
+      else later(waiter, state.config.wake.debounceMs);
     }
   }
 
@@ -555,14 +569,16 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   state.listeners = state.listeners.filter((l) => !stale(l)).map((l) => (l.state === 'resting' ? l : { ...l, state: 'resting', since: now() }));
   saveRun('listeners', state.listeners);
 
-  // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류
+  // tickets/ 를 직접 고치면 다시 읽고 file.changed 를 남김. 모양이 틀리면 마지막 성한 판을 두고 화면에 오류(알린 깨짐 그대로면 다시 안 알림)
   // 날짜도 같은 셈을 돌림(규격 Ⅵ-1). 물을 사람이 없어 하위 자르기까지 하고, 함께 바뀐 것은 file.changed 의 changes 에
   const sayError = (error) => broadcast({ kind: 'error', error: { code: error.code, message: error.message, details: error.details } });
-  const watcher = watchTickets(dir, (name) => serial(async () => {
+  const ticketChanged = (name) => serial(async () => {
     const before = { ...state.tickets };
+    const said = { ...state.broken };
     const change = await reloadFile(state, name);
     if (!change) return;
     if (change.error) {
+      if (change.error.message === said[change.id]?.message) return;
       console.error(printText(change.error.message));
       return sayError(change.error);
     }
@@ -580,11 +596,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const seq = lastSeq();
     publish(await commit(state, { tickets: dates.tickets, events: [makeEvent(state, ctx, { type: 'file.changed', ticket: change.id, data })] }));
     checkSoon(seq, false);
-  }).catch((error) => console.error(error)));
+  }).catch((error) => console.error(error));
+  const watcher = watchTickets(dir, ticketChanged);
 
   // config.json 을 직접 고치면 다시 읽고 검사(규격 Ⅱ-1). 틀리면 마지막 성한 판을 두고 화면에 오류, 맞으면 바꾸고 화면 줄에 config 와 기록 file.changed.
   // 서버가 쓴 것은 읽은 설정이 지금 것과 같아 그냥 지나감. 티켓은 옮기지 않음(설정에서 빠진 칸의 카드는 점검이 짚음)
-  const configWatcher = watchConfig(dir, () => serial(async () => {
+  const configFileChanged = () => serial(async () => {
     let next;
     try {
       next = await readConfigFile(dir);
@@ -593,9 +610,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
       console.error(printText(error.message));
       return sayError(error);
     }
-    // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음)
+    // 틀린 칸이 하나라도 있으면 마지막 성한 판을 그대로(기본값으로 채운 판을 쓰지 않음). 뜰 때 알린 틀린 칸 그대로면 다시 안 알림
     const problem = next.problems[0]?.problem ?? checkConfig(next.config);
     if (problem) {
+      if (next.problems.length && JSON.stringify(next.problems) === JSON.stringify(state.configProblems)) return;
       console.error(printText(`config.json: ${problem}`));
       return sayError(new OtError('invalid_field', `config.json: ${problem}`, { path: 'config.json' }));
     }
@@ -607,7 +625,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     const ctx = { by: null, via: 'file', session: null, at: now() };
     publish(await commit(state, { events: [makeEvent(state, ctx, { type: 'file.changed', data: { path: 'config.json' } })] }));
     checkSoon(seq, false);
-  }).catch((error) => console.error(error)));
+  }).catch((error) => console.error(error));
+  const configWatcher = watchConfig(dir, configFileChanged);
 
   try {
     port = await listenFrom(server, wanted ?? state.local.port);
@@ -618,6 +637,10 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     throw error;
   }
   await writeRun(dir, 'server', { pid: process.pid, port, token });
+  // 감시가 듣기 시작한 뒤에 tickets/ · config.json 을 한 번 훑음: 보드를 읽은 뒤 감시가 듣기 전에 고친 것(새로 생기거나 지운 파일도)을 받음.
+  // 이 뒤의 손 고침은 감시가 받음
+  await Promise.all([watcher.ready, configWatcher.ready]);
+  await Promise.all([...(await ticketFiles(state)).map(ticketChanged), existsSync(join(dir, 'config.json')) && configFileChanged()]);
   // 뜰 때 한 번 점검: 꺼진 사이에 생기거나 풀린 문제를 보드 답과 알림에 맞춤(깨우지는 않음)
   if (every()) queueCheck(false).catch(console.error);
 

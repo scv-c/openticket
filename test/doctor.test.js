@@ -229,13 +229,9 @@ test('자동 점검: 파일이 바뀐 티켓을 점검 전에 이 컴퓨터가 �
     let woke = false;
     open('/api/wait', WEB).then(() => { woke = true; });
     assert.equal(await listening(api), true);
-    // 파일로 담당을 없는 참여자로 바꿈(file.changed 가 남을 때까지 같은 글을 다시 씀. 기록 1건이라 점검 주기 2 를 안 넘음)
-    const edited = { ...state.tickets['T-13'], owner: 'nobody' };
-    for (let i = 0; i < 40; i++) {
-      await put(dir, edited);
-      await settle(100);
-      if ((await api('GET', '/api/events')).data.some((e) => e.type === 'file.changed' && e.ticket === 'T-13')) break;
-    }
+    // 파일로 담당을 없는 참여자로 바꿈(막 뜬 서버의 감시도 받음. 기록 1건이라 점검 주기 2 를 안 넘음)
+    await put(dir, { ...state.tickets['T-13'], owner: 'nobody' });
+    await until(api, (list) => list.some((e) => e.type === 'file.changed' && e.ticket === 'T-13'));
     // AI 가 같은 티켓의 제목을 고쳐 씀(티켓 파일을 다시 씀, 기록 2건 → 점검): 담당 문제는 파일에서 온 것이라 기록 · 보드 답에만
     assert.equal((await api('PATCH', '/api/tickets/T-13', { title: '새 제목' }, AI)).ok, true);
     const events = await until(api, (list) => list.some((e) => e.type === 'board.checked'));
@@ -277,13 +273,9 @@ test('자동 점검: 파일이 바뀐 것만으로 생긴 문제는 기록 · �
     open('/api/wait', WEB).then(() => { woke = true; });
     const listening = async () => (await api('GET', '/api/board')).data.listeners.some((l) => l.session === 'S-web' && l.state === 'listening');
     for (let i = 0; i < 80 && !(await listening()); i++) await settle(25);
-    // 막 뜬 파일 감시는 바쁜 기계에서 바로 뒤의 고침을 놓칠 수 있어, file.changed 가 남을 때까지 같은 글을 다시 씀(이미 읽은 글이면 다시 안 남음)
-    const edited = { ...state.tickets['T-13'], owner: 'nobody' };
-    for (let i = 0; i < 40; i++) {
-      await put(dir, edited);
-      await settle(100);
-      if ((await api('GET', '/api/events')).data.some((e) => e.type === 'file.changed' && e.ticket === 'T-13')) break;
-    }
+    // 막 뜬 서버의 파일 감시도 바로 뒤의 고침을 받음(서버는 감시가 듣기 시작한 뒤에 뜸)
+    await put(dir, { ...state.tickets['T-13'], owner: 'nobody' });
+    await until(api, (list) => list.some((e) => e.type === 'file.changed' && e.ticket === 'T-13'));
     const events = await until(api, (list) => list.some((e) => e.type === 'board.checked'));
     assert.deepEqual([events.findLast((e) => e.type === 'board.checked').wake, (await api('GET', '/api/board')).data.check.count], ['none', 1]);
     // 안 깸은 서버의 듣는 대화 목록으로 봄(깨우면 그 자리에서 쓰는 중으로 바뀜). 기다림은 미뤄 깨우는 시계(50ms)가 먼저 돌게 할 뿐이라 부하와 상관없음
