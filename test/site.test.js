@@ -3,7 +3,8 @@
    글의 글자는 이스케이프되고 여덟 요소 밖의 꼴은 만들기를 멈춤.
    쪽의 스크립트는 site.js 하나뿐이고, 그림 조각에 스크립트 · 주소가 들면 멈추고, 남의 폴더는 지우지 않고, site/ 에 링크 파일이 없음.
    검색 · 공유: 쪽마다 canonical · hreflang · og · twitter 머리가 사이트 주소의 절대 주소로 있고, 사이트 지도가 쪽을 다 담고,
-   404 쪽이 사이트 뿌리에 있고, 공유 그림이 1200×630 PNG(150KB 안, 글 조각 없음)임 */
+   404 쪽이 사이트 뿌리에 있고, 검색 소유 확인 파일(site/root/)이 사이트 뿌리에 바이트 그대로 있되 사이트 지도와 쪽을 훑는 시험 밖이고,
+   공유 그림이 1200×630 PNG(150KB 안, 글 조각 없음)임 */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -11,7 +12,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSite, captionOf, checkFigure, descriptionOf, inline, linkOf, parse, pngSize, slugOf, webpSize } from '../scripts/build-site.js';
+import { ROOT_FILE, buildSite, captionOf, checkFigure, descriptionOf, inline, linkOf, parse, pngSize, slugOf, webpSize } from '../scripts/build-site.js';
 import { GROUPS, LANGS, SHARE_IMAGE, SITE_URL, UI } from '../site/pages.js';
 
 const out = mkdtempSync(join(tmpdir(), 'site-test-'));
@@ -21,9 +22,11 @@ after(() => rmSync(out, { recursive: true, force: true }));
 const PAGES = GROUPS.flatMap(group => group.pages);
 const KB = 1024;
 
-/* 폴더 아래 파일 전부(상대 경로) */
+/* 폴더 아래 파일 전부(상대 경로). 쪽을 훑는 시험의 HTML 에서는 사이트 뿌리에 그대로 싣는 파일(site/root/, 검색 소유 확인)을 뺌: 안내서의 쪽이 아님 */
 const filesOf = dir => readdirSync(dir, { recursive: true }).filter(name => statSync(join(dir, name)).isFile());
-const htmlFiles = filesOf(out).filter(name => name.endsWith('.html'));
+const ROOT_DIR = fileURLToPath(new URL('../site/root', import.meta.url));
+const rootFiles = existsSync(ROOT_DIR) ? readdirSync(ROOT_DIR) : [];
+const htmlFiles = filesOf(out).filter(name => name.endsWith('.html') && !rootFiles.includes(name));
 const read = name => readFileSync(join(out, name), 'utf8');
 const decode = text => text.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 const idsOf = html => [...html.matchAll(/\sid="([^"]*)"/g)].map(m => decode(m[1]));
@@ -292,6 +295,19 @@ test('404 쪽: 사이트 뿌리에 있고 검색에서 빠지며(noindex), 두 �
     assert.ok(html.includes(UI[lang].notFound.replace(/'/g, '&#39;')), lang);
   }
   assert.ok(!built.pages.some(page => page.file.endsWith('404.html')), '404 는 쪽 목록 밖');
+});
+
+test('검색 소유 확인 파일(site/root/): 사이트 뿌리에 바이트 그대로 있고 사이트 지도에 없음. 싣는 이름은 google<영문자 · 숫자>.html 꼴만', () => {
+  assert.ok(rootFiles.includes('google28d22471730af76b.html'), 'Search Console 확인 파일');
+  const xml = read('sitemap.xml');
+  for (const name of rootFiles) {
+    // 받은 한 줄 그대로(끝 줄바꿈 없음)이고, 만든 결과에도 바이트까지 같게
+    const bytes = readFileSync(join(ROOT_DIR, name));
+    assert.equal(bytes.toString('utf8'), `google-site-verification: ${name}`, name);
+    assert.deepEqual(readFileSync(join(out, name)), bytes, `${name}: 바이트 그대로`);
+    assert.ok(!xml.includes(name), `${name}: 사이트 지도`);
+  }
+  for (const name of ['index.html', 'CNAME', 'google.html', 'google-1.html', 'google1.htm', 'google1.html.bak']) assert.doesNotMatch(name, ROOT_FILE, name);
 });
 
 test('공유 그림: 1200×630 PNG, 150KB 안, 이미지 조각뿐(글 · 시각 · EXIF 조각 없음)', () => {
