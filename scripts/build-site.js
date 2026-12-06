@@ -4,7 +4,8 @@
    - 주소: 영어가 맨 위(index.html, <쪽>.html), 한국어는 ko/. 링크는 모두 상대 경로라 저장소 이름 아래(…/openticket/)에서도 열림.
      한 언어에 아직 없는 쪽은 그 언어의 차례에서 빠지고, 그 쪽으로 가는 링크는 다른 언어의 같은 쪽으로 감
    - 검색 · 공유: 쪽마다 머리에 canonical, 언어마다의 같은 쪽(hreflang, x-default 는 맨 위 언어), og · twitter 태그. 이 절대 주소는 사이트 주소(SITE_URL)에서.
-     사이트 뿌리에 sitemap.xml(쪽마다 언어의 짝, 날짜 없음)과 404.html(사이트 뿌리 /openticket/ 에서 시작하는 주소, noindex)
+     사이트 뿌리에 sitemap.xml(쪽마다 언어의 짝, 날짜 없음)과 404.html(사이트 뿌리 /openticket/ 에서 시작하는 주소, noindex).
+     검색 소유 확인 파일(site/root/ 의 google<영문자 · 숫자>.html)은 틀 없이 바이트 그대로 사이트 뿌리에 둠(쪽 · 사이트 지도 밖). 그 폴더에 다른 것이 있으면 멈춤
    - 틀: 첫 쪽은 편집 구도(큰 제목 · 넓고 좁은 단 · 제품 화면 한 장 · 쪽 목록), 나머지는 차례(묶음마다 접고 펼침) · 본문 · 이 쪽에서.
      번호 붙은 소제목(## 1. …)은 번호 붙은 세로 줄의 단계로, 그 단계의 그림은 옆 단에 붙어 따라옴
    - 글꼴 · 제품 화면 스타일(web/style.css) · 마크는 web/ 에서 가져다 씀(저장소에 두 벌 두지 않음). 바깥으로 가는 요청 없음
@@ -644,8 +645,11 @@ function checkOut(out) {
   throw new Error(`안내서를 쓸 폴더가 비어 있지 않고 전에 만든 안내서(index.html · assets/site.js)도 아니라 지우지 않음: ${out}`);
 }
 
+/* 사이트 뿌리에 바이트 그대로 싣는 파일(site/root/)의 이름: 검색 소유 확인 파일 google<영문자 · 숫자>.html 꼴만 */
+export const ROOT_FILE = /^google[A-Za-z0-9]+\.html$/;
+
 /**
- * 안내서를 out 폴더에 처음부터 만듦: 쪽, 사이트 지도(sitemap.xml), 없는 주소의 쪽(404.html), 바탕 파일.
+ * 안내서를 out 폴더에 처음부터 만듦: 쪽, 사이트 지도(sitemap.xml), 없는 주소의 쪽(404.html), 검색 소유 확인 파일(site/root/), 바탕 파일.
  * 쪽을 다 그린 뒤에 out 을 비우고 씀(글이 틀려 멈추면 out 은 그대로)
  * @param {{out?: string}} [options] out 기본 <저장소>/_site. 없거나 빈 폴더거나 전에 만든 안내서여야 함(아니면 던짐)
  * @returns {{out: string, pages: {lang: string, page: string, file: string, bytes: number}[], sizes: {html: number, images: number, fonts: number, total: number}}}
@@ -682,6 +686,13 @@ export function buildSite({ out = join(ROOT, '_site') } = {}) {
   }
   htmlOf.set(join(out, 'sitemap.xml'), sitemapXml(has));
   htmlOf.set(join(out, '404.html'), notFoundHtml(homeTitles));
+
+  // 검색 소유 확인 파일(site/root/): 쪽이 아니라 틀 없이 바이트 그대로 사이트 뿌리에. 정한 꼴의 이름인 파일 말고 다른 것(폴더 · 링크 포함)이 있으면 멈춤
+  const rootDir = join(SITE, 'root');
+  for (const entry of existsSync(rootDir) ? readdirSync(rootDir, { withFileTypes: true }) : []) {
+    if (!entry.isFile() || !ROOT_FILE.test(entry.name)) throw new Error(`site/root/${entry.name}: 사이트 뿌리에 둘 수 없는 것(google<영문자 · 숫자>.html 파일만)`);
+    htmlOf.set(join(out, entry.name), readFileSync(join(rootDir, entry.name)));
+  }
 
   // 다 그렸으면 out 을 비우고 쪽을 씀
   checkOut(out);
