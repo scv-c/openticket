@@ -33,7 +33,7 @@ openticket survey --since 2026-09-01 --max 300   # 이 날부터의 이력만, 3
 - `parent`: 앞줄 초안의 `ref`, 또는 보드에 이미 있는 번호. 상위가 하위보다 앞줄에 와야 한다
 - `status`: 종류 이름 `todo` · `doing` · `review` · `done`(그 종류의 첫 칸) 또는 칸 번호. 없으면 첫 시작 전 칸. 칸 이름이 다른 보드여도 종류 이름은 통한다(`review` 는 사람 확인 칸이 있는 보드만)
 - 끝남 종류면 `doneAt` 이 끝난 때: 날짜나 시각이고, 없으면 마감, 그것도 없으면 지금. 들여온 끝난 일은 승인을 거치지 않고, 새로 끝난 일로 알리지도 않는다
-- `summary` 는 한 줄, `steps` 는 `[{text, done}]`, `overview` 는 `{what, why, scope}`
+- `title` 은 한 가지 일을 짧게([commands.md](commands.md) 의 '티켓의 글'), `summary` 는 한 줄, `steps` 는 `[{text, done}]`, `overview` 는 `{what, why, scope}`
 - 단계 차례, task 아래 금지, 날짜 규칙은 `new` · `set` 과 같다([rules.md](rules.md)). 한 장이라도 틀리면 아무것도 만들지 않고 어느 초안이 왜 틀렸는지 낸다
 - 기록에는 장마다 `ticket.created` 가 `imported` 로 남고, 듣는 세션이 있어도 아무도 깨우지 않는다
 
