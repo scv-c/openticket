@@ -114,7 +114,8 @@ export default {
     'topbar.place': '티켓은 이 컴퓨터의 {folder} 폴더에 글 파일로 있어요. Open ticket은 이 폴더를 다른 곳에 올리지 않아요.',
 
     // 보드
-    'board.groups': '상위 일로 거르기',
+    // 거르는 줄(스프린트 고르기 · 전체 · 마감 지남 · 상위 일)의 읽어 주는 이름
+    'board.groups': '스프린트 · 마감 지남 · 상위 일로 거르기',
     'board.groups.all': '전체',
     // 마감 지난 카드가 있을 때만 생기는 칩과 그 읽어 주는 이름(건수까지)
     'board.groups.late': '마감 지남',
@@ -146,6 +147,9 @@ export default {
     'board.add.route.chosen': '고른 역할',
     'board.add.route.other': '다른 역할',
     'board.add.madeNotHanded': '{id} 카드는 만들었지만 맡기지 못했어요.',
+    // 마감 지남으로 거르는 동안 만들기 줄 자리의 한 줄과 그 뒤 단추(누르면 전체로 돌리고 만들기 칸을 엶)
+    'board.add.lateNote': '마감 지남으로 거르는 동안에는 카드를 만들 수 없어요.',
+    'board.add.toAll': '전체에서 만들기',
     // 빈 보드 글: 듣는 AI 가 있을 때 한 줄, 없을 때 시작하는 길 둘(폴더 이름을 모르면(옛 서버) 폴더 없는 글).
     // 직접의 글은 칸 이름을 끼울 수 있을 때(이름 꼴이고 따옴표 꼴 글자가 없음)만 그 이름이 든 글(textColumn), 아니면 칸 이름 없는 글
     'board.start.listening': '아직 카드가 없어요. 대화창에서 AI가 묻는 것에 답하거나 할 일을 말하면 여기 카드로 생겨요.',
@@ -411,6 +415,7 @@ export default {
     'settings.lead': '이 보드에서 쓰는 설정이에요. 고르면 바로 저장돼요.',
     'settings.offline': '서버와 이어지지 않아 지금은 바꿀 수 없어요.',
     'settings.oldServer': '이 서버는 아직 화면에서 바꾸기를 몰라요. 서버를 새로 띄워 주세요.',
+    'settings.readOnly': '보드 폴더가 이 서버보다 새 판이라 읽기만 돼요. 새 판 서버로 다시 띄우면 바꿀 수 있어요.',
     'settings.roles': '역할',
     'settings.oneAi': '지금은 AI 하나가 화면에서 하신 일을 다 받아요. 처음에는 이것으로 충분해요.',
     'settings.oneAi.split': "일을 나눠 맡기고 싶으면 역할을 더해요. 예를 들면 '디자인', '개발'처럼요.",

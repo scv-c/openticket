@@ -108,7 +108,7 @@ export default {
     'topbar.place': 'Tickets are text files in the {folder} folder on this computer. Open ticket never uploads this folder.',
 
     // 보드
-    'board.groups': 'Filter by parent',
+    'board.groups': 'Filter by sprint, overdue, or parent',
     'board.groups.all': 'All',
     // 마감 지난 카드가 있을 때만 생기는 칩과 그 읽어 주는 이름(건수까지)
     'board.groups.late': 'Overdue',
@@ -136,6 +136,8 @@ export default {
     'board.add.route.chosen': 'the chosen role',
     'board.add.route.other': 'another role',
     'board.add.madeNotHanded': "Added {id}, but couldn't hand it over.",
+    'board.add.lateNote': "You can't add cards while filtering by Overdue.",
+    'board.add.toAll': 'Add in All',
     'board.start.listening': "No cards yet. Answer the AI's questions in the chat, or tell it what to work on. Cards will show up here.",
     'board.start.lead': 'No cards yet. There are two ways to start.',
     'board.start.ai': 'With the AI:',
@@ -395,6 +397,7 @@ export default {
     'settings.lead': 'Settings for this board. What you choose is saved right away.',
     'settings.offline': "Can't reach the server, so nothing can be changed right now.",
     'settings.oldServer': "This server can't change settings from this screen yet. Restart the server.",
+    'settings.readOnly': "The board folder is newer than this server, so it's read-only. Restart with a newer server to make changes.",
     'settings.roles': 'Roles',
     'settings.oneAi': "Right now one AI gets everything you do on the board. That's enough to start.",
     'settings.oneAi.split': 'To split the work, add roles such as "Design" and "Dev".',
