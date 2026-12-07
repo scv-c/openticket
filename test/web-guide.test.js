@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, folderText, personOf } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, placeOf, folderText, personOf } from '../web/model.js';
 import { setLang } from '../web/i18n.js';
+import ko from '../web/i18n/ko.js';
+import en from '../web/i18n/en.js';
 import { boardOf } from '../src/core/cards.js';
 import { aboutOf } from '../src/core/people.js';
 import { ctx, sampleBoard, QUOTE_MARKS } from './helpers.js';
@@ -152,7 +154,7 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   const cards = { tickets: [task('T-1', 'todo')], listeners: [] };
   assert.deepEqual(keys(cards), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
   assert.deepEqual(tourSteps(cards).map((s) => s.title), ['카드와 칸', '댓글', '내 차례', 'AI 연결', '담당별', '보드 설정']);
-  const guide = task('T-2', 'doing', { title: guideTitle() });
+  const guide = task('T-2', 'doing', { title: ko.text['tour.guide.card'] });
   assert.deepEqual(tourSteps({ ...cards, tickets: [...cards.tickets, guide] }).at(-1), {
     key: 'guide', ticket: 'T-2', title: '처음 해 보기', text: "이 카드의 다섯 단계를 AI와 한 단계씩 해 봐요. 대화창에 '처음 해 보기 하자'라고 하면 이어서 해요.",
   });
@@ -161,6 +163,32 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   assert.equal(tourSteps({ ...cards, tickets: [...cards.tickets, { ...guide, archivedAt: '2026-12-03T09:00:00+09:00' }] }).length, 6, '보관한 안내 카드');
   // 시연 보드: 시연이라는 말은 띠가 하므로 1~6
   assert.deepEqual(keys({ ...cards, tickets: [...cards.tickets, guide], sample: true }), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
+});
+
+// 처음 해 보기 카드는 화면 언어와 상관없이 언어 묶음마다의 제목으로 알아봄(보드 언어를 바꾼 보드, 다른 언어의 스킬이 만든 카드).
+// 장의 글은 화면 언어. 카드 제목은 보드의 글이라 글자 그대로만 견줌: 대소문자 · 빈칸 · 안 보이는 글자 · 풀어 쓴 한글 · 꼴이 다르면 아님
+test('처음 해 보기 카드: 화면 언어 둘 × 카드 제목 둘의 네 갈래 모두 안내 장이 뜸. 끝난 카드 · 시연 보드 · 글자가 다른 제목은 안 뜸', () => {
+  const packs = { ko: ko.text, en: en.text };
+  const titles = Object.values(packs).map((text) => text['tour.guide.card']);
+  const board = (title, status = 'doing') => ({ tickets: [task('T-1', 'todo'), task('T-2', status, { title })], listeners: [] });
+  const others = [
+    ...titles.flatMap((title) => [title.toLowerCase(), title.toUpperCase(), ` ${title}`, `${title} `, title.replace(' ', '  '), `${title}\u200B`, [title]]),
+    ko.text['tour.guide.card'].normalize('NFD'), ko.text['tour.guide.title'], en.text['tour.guide.title'],
+  ];
+  try {
+    for (const [lang, text] of Object.entries(packs)) {
+      setLang(lang);
+      for (const title of titles) {
+        const at = `${lang} 화면 · ${title}`;
+        assert.deepEqual(tourSteps(board(title)).at(-1), { key: 'guide', ticket: 'T-2', title: text['tour.guide.title'], text: text['tour.guide.text'] }, at);
+        assert.equal(tourSteps(board(title, 'done')).length, 6, `${at} · 끝난 카드`);
+        assert.equal(tourSteps({ ...board(title), sample: true }).length, 6, `${at} · 시연 보드`);
+      }
+      for (const title of others) assert.equal(tourSteps(board(title)).length, 6, `${lang} 화면 · ${JSON.stringify(title)}`);
+    }
+  } finally {
+    setLang('ko');
+  }
 });
 
 test('서버의 보드 답으로: 시연 보드는 시연 판, 카드를 모두 보관하면 빈 보드 판', async () => {

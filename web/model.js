@@ -1,5 +1,5 @@
 /* 보드 규칙(화면용 순수 함수): DOM 도 서버도 모름. 다음 화면(일정 · 담당별)도 같이 씀. 글은 언어 묶음(i18n.js 의 t)에서 */
-import { t, monthDay } from './i18n.js';
+import { t, monthDay, LANGS } from './i18n.js';
 
 /* 상태 칸(규격 Ⅳ-1): 보드 답의 statuses 를 왼쪽부터. 칸마다 종류 하나(todo 시작 전 · doing 하는 중 · review 사람 확인 · done 끝남),
    규칙은 칸 번호나 이름이 아니라 종류를 봄. 칸이 없는 답(옛 서버)은 기본 넷: 옛 서버의 보드는 언어 칸이 없어 한국어라 이름은 한국어 묶음의 글.
@@ -494,11 +494,9 @@ export function addCardBodies({ title, owner, parent = null, sprint }) {
  */
 export const addRefusalText = (reason, made = null) => [made && t('board.add.madeNotHanded', { id: made }), reason].filter(Boolean).join(' ');
 
-/**
- * '처음 해 보기' 카드의 제목(AI 가 보드 언어로 만듦): 이 제목인 카드를 그 안내 카드로 알아봄. 지금은 보드 언어의 제목만
- * @returns {string}
- */
-export const guideTitle = () => t('tour.guide.card');
+/* '처음 해 보기' 카드의 제목들(AI 가 보드 언어로 만듦): 이 가운데 하나와 글자 그대로 같은 카드를 그 안내 카드로 알아봄.
+   화면 언어와 상관없이 언어 묶음마다의 제목을 다 받음(보드 언어를 바꾼 보드, 다른 언어의 스킬이 만든 카드) */
+const GUIDE_TITLES = Object.keys(LANGS).map(lang => t('tour.guide.card', {}, lang));
 
 /**
  * 처음 한 번의 화면 안내(보드)의 장들. 판은 셋: 빈 보드(놓을 카드 없음) · 카드가 있는 보드 · 시연 보드(보드 답의 sample).
@@ -520,7 +518,7 @@ export function tourSteps(board) {
     if ((board?.listeners ?? []).some(isAwake)) start.text = t('tour.start.awake');
     return [...['columns', 'turn', 'listen', 'people', 'settings'].map(step), start];
   }
-  const guide = board.sample !== true && cards.find(card => card.title === guideTitle() && kindOf(board, card.status) !== 'done');
+  const guide = board.sample !== true && cards.find(card => GUIDE_TITLES.includes(card.title) && kindOf(board, card.status) !== 'done');
   return [...['card', 'pin', 'turn', 'listen', 'people', 'settings'].map(step), ...(guide ? [{ ...step('guide'), ticket: guide.id }] : [])];
 }
 
