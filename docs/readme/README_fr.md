@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob faa34e521ff16ab982bc41fc50a4016178632a74 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · **Français** · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 459f2650a8b02febfe8d2feb9cf463b06aa4d40c -->
 
 [![Docs](https://img.shields.io/badge/docs-scv--c.github.io%2Fopenticket-1f6feb)](https://scv-c.github.io/openticket/) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -359,18 +359,16 @@ Les commandes de tickets sont de simples commandes shell, donc tout outil qui ex
 
 # Documentation
 
-La spécification ci-dessous est en coréen.
-
 | Je veux | Lire |
 |---|---|
-| Connaître les dossiers, les fichiers et les formats de données | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Connaître les dossiers, les fichiers et les formats de données | [docs/specs/en/data-spec.md](../../docs/specs/en/data-spec.md) |
 | Voir ce qu'on demande à l'IA de faire | [skills/openticket/en/SKILL.md](../../skills/openticket/en/SKILL.md) |
 
 <br>
 
 # Contribuer
 
-La [spécification](../../docs/specs/data-spec.md) définit les fichiers et les messages que partagent les écrans, le serveur et les commandes : une modification commence donc par elle, passe ensuite par les tests, et n'arrive qu'en dernier dans le code. Lancez `npm test` avant d'envoyer quoi que ce soit, et merci de ne pas ajouter de dépendances : Open ticket n'en a aucune et doit rester ainsi.
+La [spécification](../../docs/specs/en/data-spec.md) définit les fichiers et les messages que partagent les écrans, le serveur et les commandes : une modification commence donc par elle, passe ensuite par les tests, et n'arrive qu'en dernier dans le code. Lancez `npm test` avant d'envoyer quoi que ce soit, et merci de ne pas ajouter de dépendances : Open ticket n'en a aucune et doit rester ainsi.
 
 <br>
 

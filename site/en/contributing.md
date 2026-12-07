@@ -4,7 +4,7 @@ To change or add to Open ticket, change the spec first, then the tests, and the 
 
 ## Order of changes
 
-The [spec](https://github.com/scv-c/openticket/blob/main/docs/specs/data-spec.md) defines the files and messages that the screens, the server and the commands share, so a change starts there, goes into the tests next, and only then into the code.
+The [spec](https://github.com/scv-c/openticket/blob/main/docs/specs/en/data-spec.md) defines the files and messages that the screens, the server and the commands share, so a change starts there, goes into the tests next, and only then into the code.
 
 ## Running the tests
 

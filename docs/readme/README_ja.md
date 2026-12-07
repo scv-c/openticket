@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · **日本語** · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob faa34e521ff16ab982bc41fc50a4016178632a74 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · **日本語** · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 459f2650a8b02febfe8d2feb9cf463b06aa4d40c -->
 
 [![Docs](https://img.shields.io/badge/docs-scv--c.github.io%2Fopenticket-1f6feb)](https://scv-c.github.io/openticket/) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -359,18 +359,16 @@ AI の役割が担当しているカードを To do からここに移すと、�
 
 # ドキュメント
 
-以下の仕様は韓国語です。
-
 | やりたいこと | 読むもの |
 |---|---|
-| フォルダ、ファイル、データ形式を知る | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| フォルダ、ファイル、データ形式を知る | [docs/specs/en/data-spec.md](../../docs/specs/en/data-spec.md) |
 | AI が何をするよう指示されているかを見る | [skills/openticket/en/SKILL.md](../../skills/openticket/en/SKILL.md) |
 
 <br>
 
 # コントリビュート
 
-[仕様](../../docs/specs/data-spec.md)は、画面・サーバー・コマンドが共有するファイルとメッセージを定めています。そのため、変更はまず仕様に反映し、次にテスト、それからコードという順に進めてください。何かを送る前には `npm test` を実行し、依存パッケージは追加しないでください。Open ticket には依存パッケージがひとつもなく、これからもそのままにしておく方針です。
+[仕様](../../docs/specs/en/data-spec.md)は、画面・サーバー・コマンドが共有するファイルとメッセージを定めています。そのため、変更はまず仕様に反映し、次にテスト、それからコードという順に進めてください。何かを送る前には `npm test` を実行し、依存パッケージは追加しないでください。Open ticket には依存パッケージがひとつもなく、これからもそのままにしておく方針です。
 
 <br>
 
