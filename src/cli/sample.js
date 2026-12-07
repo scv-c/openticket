@@ -1,4 +1,5 @@
 import { langOf, t } from '../i18n.js';
+import { isDay } from '../core/forms.js';
 import { localStamp } from '../core/time.js';
 import { commit, namedDefaults, readConfig, writeRun } from '../store/board.js';
 
@@ -12,14 +13,17 @@ const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().sl
 /**
  * 이야기의 날짜 · 때를 깐 날로 미는 셈: 깐 날이 이야기의 12-03 이 되게 모두 같은 날수만큼 밂.
  * 한 일의 날 · 때(…At, 댓글, 가리키기, 작업 순서의 끝낸 날)는 깐 때가 이야기의 지금 시각보다 이르면 하루 더 앞으로(깐 때보다 뒤인 때가 없게, 차례는 그대로).
+ * 민 날이 날짜 검사(isDay, 1970~2200년)를 못 지나는 시계면 밀지 않음(이야기의 날짜 · 때 그대로): 이야기에서 가장 이른 날은 만든 때의 11-27(한 일의 때로 밂),
+ *   가장 늦은 날은 s2 의 끝 12-27.
  * 때는 이야기의 시각에 깐 때의 시차를 붙임(이 제품이 때를 적는 꼴, core/time.js)
  * @param {string} now 깐 때(localStamp 꼴: 2026-12-03T11:30:00+09:00)
  * @returns {{day: Function, did: Function, at: Function}} day 는 정해 둔 날(시작 · 마감 · 스프린트), did 는 한 일의 날,
  *   at 은 한 일의 때('2026-12-01T09:30:00' 꼴로 받음)
  */
 function storyClock(now) {
-  const days = Math.round((Date.parse(now.slice(0, 10)) - Date.parse(STORY_NOW.slice(0, 10))) / DAY);
-  const done = days - (now.slice(11, 19) < STORY_NOW.slice(11) ? 1 : 0);
+  let days = Math.round((Date.parse(now.slice(0, 10)) - Date.parse(STORY_NOW.slice(0, 10))) / DAY);
+  let done = days - (now.slice(11, 19) < STORY_NOW.slice(11) ? 1 : 0);
+  if (!isDay(addDays('2026-11-27', done)) || !isDay(addDays('2026-12-27', days))) days = done = 0;
   return {
     day: (day) => addDays(day, days),
     did: (day) => addDays(day, done),

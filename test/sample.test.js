@@ -68,6 +68,15 @@ test('깐 때보다 뒤인 때가 없고 한 일의 차례는 이야기 그대�
   }
 });
 
+test('시계가 날짜 범위(1970~2200년) 밖인 컴퓨터: 밀지 않아 날짜 · 때가 이야기 그대로(아침에 깔아도), 깨진 파일 · 틀린 칸 없이 점검이 깨끗', async () => {
+  const story = await sampleAt(STORY_NOW);
+  for (const now of ['1970-01-01T09:00:00+09:00', '2201-01-01T09:00:00+09:00']) {
+    const state = await sampleAt(now);
+    assert.deepEqual(checkBoard(state, await scanFiles(state)), [], now);
+    assert.deepEqual([state.config.sprints, state.tickets, state.comments, state.pointer], [story.config.sprints, story.tickets, story.comments, story.pointer], now);
+  }
+});
+
 test('스프린트 둘: 깐 날이 든 지금 스프린트(이야기의 11-30 ~ 12-13)와 다음(12-14 ~ 12-27), task 는 모두 지금 스프린트에. 처음 자료라 기록 줄은 없고 점검은 깨끗', async () => {
   const state = await sampleAt('2027-03-15T09:00:00+09:00');
   assert.deepEqual(state.config.sprints, [
