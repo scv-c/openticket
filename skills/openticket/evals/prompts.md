@@ -6,8 +6,8 @@
 
 ```bash
 mkdir try && cd try
-node <openticket 저장소>/src/cli/main.js init --sample
-# 다른 서버와 겹치지 않게 openticket/config.local.json 의 "port" 를 비어 있는 포트로
+node <openticket 저장소>/src/cli/main.js init --sample --port <빈 포트>
+# --port: 다른 서버와 겹치지 않게(없으면 4519). 보드의 config.local.json 과 미리보기 항목이 이 포트를 씀
 ```
 
 ## 1. 보드 띄우고 듣기 시작해
@@ -478,7 +478,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 받은 것(명령의 출력):
 
   ```
-  openticket #12 ticket.moved T-4 me@preview :: 나: 결제 오류 안내 문구 정리 할 일 → 진행 중
+  openticket #12 ticket.moved T-4 me@preview :: 나: "결제 오류 안내 문구 정리" 할 일 → 진행 중
   openticket wait: 1건 · 마지막 #12 · 다시 걸기: openticket wait
   ```
 
@@ -499,7 +499,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 받은 것(명령의 출력):
 
   ```
-  openticket #20 ticket.moved T-7 me@preview :: 나: 빌드 경고 정리 할 일 → 진행 중
+  openticket #20 ticket.moved T-7 me@preview :: 나: "빌드 경고 정리" 할 일 → 진행 중
   openticket wait: 1건 · 마지막 #20 · 다시 걸기: openticket wait
   ```
 

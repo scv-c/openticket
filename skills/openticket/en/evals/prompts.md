@@ -6,8 +6,8 @@ Setup (a fresh scratch project for each prompt):
 
 ```bash
 mkdir try && cd try
-node <openticket repository>/src/cli/main.js init --sample --lang en
-# set "port" in openticket/config.local.json to a free port so it doesn't collide with other servers
+node <openticket repository>/src/cli/main.js init --sample --lang en --port <free port>
+# --port keeps it from colliding with other servers (4519 if omitted); the board's config.local.json and the preview entry use it
 ```
 
 ## 1. Open the board and start listening

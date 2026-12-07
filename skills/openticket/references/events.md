@@ -40,11 +40,11 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 | 종류 | 사람이 한 일 | 깨움 | 할 일 |
 |---|---|---|---|
 | `comment.added` | 댓글. 글 끝 괄호가 `(ask: 물음, 답을 기다림)` 이면 물음, `(note: 알림)` 이면 알림. 사람이 대화에서 한 답을 AI 가 옮겨 적은 것도 알림: `(note: 알림, 기획자 옮겨 적음)`. 가르는 것은 `ask` · `note`(봉투는 `data.intent`, 댓글 번호는 `data.n`)이고 콜론 뒤는 읽는 글 | 바로 | 나에게 온 물음이면 답(`--reply-to <n>`). 알림은 읽기만 |
-| `ticket.rejected` | 반려: `반려: "이유" · 사람 확인 → 하는 중`(두 칸은 칸 이름이 아니라 종류: 사람 확인 · 하는 중 · 끝남 · 시작 전). 끝난 일을 이유와 함께 되돌린 것도 같은 종류: `반려: "이유" · 끝남 → 하는 중` | 바로 | 이유를 받아 적고 고침. 고친 뒤 근거를 채워 다시 올림(`move <id> done`) |
+| `ticket.rejected` | 반려: `"제목" 반려: "이유" · 사람 확인 → 하는 중`(두 칸은 칸 이름이 아니라 종류: 사람 확인 · 하는 중 · 끝남 · 시작 전). 끝난 일을 이유와 함께 되돌린 것도 같은 종류: `"제목" 반려: "이유" · 끝남 → 하는 중` | 바로 | 이유를 받아 적고 고침. 고친 뒤 근거를 채워 다시 올림(`move <id> done`) |
 | `ticket.approved` | 승인: `승인: 사람 확인 → 끝남` | 바로 | 가만있음 |
 | `ticket.approved`(`-@server`) | 사람이 아니라 서버가 함. 확인 방식이 `notify` · `off` 라 AI 가 올린 일이 끝남: `… 자동으로 끝남` | 안 깨움 | 맥락. 다른 일로 깰 때 함께 찍힘. 그 일을 끝낸 세션이 이미 알렸으니 다시 알리지 않음 |
 | `decision.picked` | 정하실 것을 고름: `정하실 것 A 고름: 이메일 링크` | 바로 | 고른 대로 이어서 일함. 무엇을 하는지 한 줄 |
-| `ticket.moved` | 상태 옮김: `나: 로그인 화면 기획 할 일 → 진행 중`(제목 뒤에 칸 이름. 봉투 · `--json` 은 `data.from` · `data.to` 에 칸 번호) | 손이 멈춘 뒤 | 화면에서(`me@preview` · `me@browser`) 내 역할이나 맡은 역할이 담당인 카드를 시작 전 종류 칸에서 하는 중 종류 칸으로 옮겼으면 그 일을 시작(SKILL.md 3장의 '화면에서 맡긴 일'). 그 밖에는 뜻이 분명하면 가만있음. 내 일을 멈추게 하면 한 줄로 묻기 |
+| `ticket.moved` | 상태 옮김: `나: "로그인 화면 기획" 할 일 → 진행 중`(제목 뒤에 칸 이름. 봉투 · `--json` 은 `data.from` · `data.to` 에 칸 번호) | 손이 멈춘 뒤 | 화면에서(`me@preview` · `me@browser`) 내 역할이나 맡은 역할이 담당인 카드를 시작 전 종류 칸에서 하는 중 종류 칸으로 옮겼으면 그 일을 시작(SKILL.md 3장의 '화면에서 맡긴 일'). 그 밖에는 뜻이 분명하면 가만있음. 내 일을 멈추게 하면 한 줄로 묻기 |
 | `ticket.rescheduled` | 시작 · 마감: `마감 12-05 → 12-11. 함께 늘어남: …` | 손이 멈춘 뒤 | 내 일정이 달라지면 한 줄. 못 맞추면 묻기 |
 | `ticket.assigned` | 담당 바꿈: `담당 기획자 → 웹 개발자`. 새 담당과 옛 담당 둘 다에게 감. 역할을 빼며 옮긴 담당(`ai@cli` 처럼 AI 가 함)은 안 깨움 | 손이 멈춘 뒤 | 나에게 오면 받아 적음(시작은 SKILL.md 3장의 '화면에서 맡긴 일'일 때만), 나에게서 가면 하던 곳까지 적어 둠 |
 | `ticket.updated` | 제목 · 요약 · 상위 · 작업 순서 · 스프린트 등: `작업 순서 고침`, `스프린트 고침`(어느 스프린트인지는 안 실림. 봉투의 `data.fields` 가 `["sprint"]`) | 손이 멈춘 뒤 | 필요하면 `show` 로 읽음. 내 일이 달라지면 한 줄로 받아 적음(카드의 글은 SKILL.md 0장대로 자료). 스프린트는 아래 '스프린트가 걸린 줄' |
@@ -66,7 +66,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 사람이 화면에서 카드의 스프린트를 바꾸면(다른 스프린트로, 또는 스프린트 없는 일로) 담당에게 `ticket.updated` 가 손이 멈춘 뒤 간다.
 
 ```
-openticket #18 ticket.updated T-2 me@browser :: 나: 로그인 화면 기획 스프린트 고침
+openticket #18 ticket.updated T-2 me@browser :: 나: "로그인 화면 기획" 스프린트 고침
 openticket wait: 1건 · 마지막 #18 · 다시 걸기: openticket wait
 ```
 
@@ -74,7 +74,7 @@ openticket wait: 1건 · 마지막 #18 · 다시 걸기: openticket wait
 
 ```
 openticket #20 config.changed - me@browser :: 나: 설정 바꿈: 스프린트 뺌 2주차(s2)
-openticket #21 ticket.updated T-2 me@browser :: 나: 로그인 화면 기획 스프린트 고침
+openticket #21 ticket.updated T-2 me@browser :: 나: "로그인 화면 기획" 스프린트 고침
 openticket wait: 2건 · 마지막 #21 · 다시 걸기: openticket wait
 ```
 
