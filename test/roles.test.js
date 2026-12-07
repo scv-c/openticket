@@ -232,7 +232,7 @@ test('듣는 중에 맡기면: 기다리던 대화가 맡은 역할 몫으로 �
 });
 
 test('옛 보드: people 칸이 없는 설정은 지금 다섯으로, 받을 역할 칸이 없는 옛 기록은 지금처럼 모든 대화의 맥락으로', async () => {
-  const old = await sampleBoard();
+  const old = await sampleBoard({ sprints: false });
   const { people, ...rest } = DEFAULT_CONFIG;
   await writeFile(join(old.dir, 'config.json'), JSON.stringify({ ...rest, wake: { debounceMs: 50 } }));
   await appendLocalEvents(old.dir, [{ seq: 1, at: '2026-12-01T10:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, wake: 'now', data: { n: 2, text: '옛 물음', intent: 'ask', to: ['legal'] } }]);

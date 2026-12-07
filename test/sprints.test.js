@@ -31,7 +31,8 @@ const day = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10)
 const weekly = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, name: `${i + 1}주차`, start: day(7 * i), due: day(7 * i + 6) }));
 // 쓰는 길의 새 스프린트(번호 없이)
 const unnumbered = ({ name, start, due }) => ({ name, start, due });
-const { state } = await sampleBoard();
+// 스프린트를 처음부터 만드는 시험은 스프린트 없는 시연 보드에서 시작(시연 보드의 스프린트 둘은 sample.test.js 가 봄)
+const { state } = await sampleBoard({ sprints: false });
 // 스프린트 둘이 든 보드: T-12 · T-13(보관) 은 s1, T-11 은 s2, T-14 는 s1 이지만 파일이 깨짐
 const withSprints = (board, sprints = [S1, { ...S2, goal: '로그인까지' }]) => ({
   ...board,
@@ -261,7 +262,7 @@ const command = (dir) => (...args) => promisify(execFile)(process.execPath, ['--
   .then(({ stdout, stderr }) => ({ code: 0, stdout: stdout.trimEnd(), stderr: stderr.trimEnd() }), (e) => ({ code: e.code, stdout: e.stdout.trimEnd(), stderr: e.stderr.trimEnd() }));
 
 test('명령 sprint · new · set · list · show 의 스프린트(서버 없이)', { timeout: 60_000 }, async () => {
-  const { dir } = await sampleBoard();
+  const { dir } = await sampleBoard({ sprints: false });
   const run = command(dir);
   assert.equal((await run('sprint')).stdout, '(스프린트 없음)');
   assert.equal((await run('sprint', 'add', '1주차', '--start', '2026-11-27', '--due', '2026-12-03')).stdout, '설정 바꿈: 스프린트 더함 1주차(s1) 11-27 ~ 12-03');
@@ -333,7 +334,7 @@ const until = async (read) => {
 };
 
 test('API: 설정 읽기 · 보드 답 · 화면 줄의 sprints, 카드의 sprint, 만들기 · 고치기의 sprint, 목록 바꾸기와 base, lastChange', { timeout: 60_000 }, async () => {
-  const { dir } = await sampleBoard();
+  const { dir } = await sampleBoard({ sprints: false });
   const { server, base, api } = await serve(dir);
   try {
     const opened = (await api('GET', '/api/config')).data;

@@ -808,6 +808,7 @@ Write commands also take --confirm <ask-first kind>`,
     'sample.c.t12n1': 'I can draw the other three once the login method is decided',
     'sample.c.t12n4': 'I put the error copy in Image 3. Only the tone needs a look',
     'sample.c.t14n1': 'When can I get the consent copy draft?',
+    'sample.sprint': 'Week {n}',
   },
   // 영어는 꾸밈이 없음(이름 앞에 관사를 두지 않게 글을 지음)
   rules: { mods: {} },

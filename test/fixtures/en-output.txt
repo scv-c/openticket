@@ -92,23 +92,23 @@ Usage: openticket <command> [options]
 Common: --json --as <participant> --board <board folder>
 Write commands also take --confirm <ask-first kind>
 ▶ list
-T-11 [Doing] Sort out the sign-up flow · plan · 3/4 · M-1 › T-1 › T-8
-T-13 [To do] Build the login screen · web · 0/4 · M-1 › T-1 › T-10
-T-15 [Review] Server login API · server · 5/5 · M-1 › T-1 › T-10
-T-9 [Done] Payment screen copy · plan · 3/3 · M-1
-T-12 [Doing] Login screen design · plan · 2/5 · M-1 › T-1 › T-10 · 1 unread comment
-T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment
+T-11 [Doing] Sort out the sign-up flow · plan · 3/4 · M-1 › T-1 › T-8 · sprint Week 1(s1)
+T-13 [To do] Build the login screen · web · 0/4 · M-1 › T-1 › T-10 · sprint Week 1(s1)
+T-15 [Review] Server login API · server · 5/5 · M-1 › T-1 › T-10 · sprint Week 1(s1)
+T-9 [Done] Payment screen copy · plan · 3/3 · M-1 · sprint Week 1(s1)
+T-12 [Doing] Login screen design · plan · 2/5 · M-1 › T-1 › T-10 · 1 unread comment · sprint Week 1(s1)
+T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment · sprint Week 1(s1)
 M-1 [Doing] First release · No owner · 13/24
 T-1 [Doing] Accounts · No owner · 10/21 · M-1
 T-10 [Doing] Build login · No owner · 7/14 · M-1 › T-1
 T-8 [Doing] Fix sign-up · No owner · 3/7 · M-1 › T-1
 ▶ list --status review
-T-15 [Review] Server login API · server · 5/5 · M-1 › T-1 › T-10
+T-15 [Review] Server login API · server · 5/5 · M-1 › T-1 › T-10 · sprint Week 1(s1)
 ▶ list --archived
 (no tickets)
 ▶ show T-12
 T-12 Login screen design
-task · Doing · owner plan · parent M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05
+task · Doing · owner plan · parent M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05 · sprint Week 1(s1)
 Summary (plan): Drew the first screen and the error messages. Waiting on the login method decision
 what: Design every login screen from start to finish, including errors and empty states
 why: To settle the flow and the copy before T-13 starts building
@@ -131,7 +131,7 @@ Decision needed: Login method (A) Email link (B) Password (C) Social login · wa
   I put the error copy in Image 3. Only the tone needs a look
 ▶ show T-15
 T-15 Server login API
-task · Review · owner server · parent M-1 › T-1 › T-10 · 2026-11-29 ~ 2026-12-04
+task · Review · owner server · parent M-1 › T-1 › T-10 · 2026-11-29 ~ 2026-12-04 · sprint Week 1(s1)
 Summary (server): Token issuing and refresh done, tests pass
 Steps 5/5
   1. [x] Accept login requests
@@ -146,7 +146,7 @@ Verification
   [x] Calls with an expired token are blocked with a 401
 ▶ show T-14
 T-14 Terms review
-task · To do · owner legal · parent M-1 › T-1 › T-8 · 2026-11-30 ~ 2026-12-02
+task · To do · owner legal · parent M-1 › T-1 › T-8 · 2026-11-30 ~ 2026-12-02 · sprint Week 1(s1)
 Summary (legal): Waiting on the consent copy draft
 Steps 0/3
   1. [ ] Read the terms draft
@@ -465,7 +465,7 @@ README.md · edited 2026-12-03
 ! openticket: No such step: 9 (invalid_field)
 = 1
 ▶ new task Polish the button --parent T-10 --owner web --start 2026-12-06 --due 2026-12-09
-Created T-16: Polish the button
+Created T-16: Polish the button · sprint Week 1(s1)
 ▶ set T-16 --due 2026-12-11
 Updated T-16: Polish the button · Also changed: T-10, T-1 due 12-10 → 12-11
 ▶ set T-16 --summary Shortened the button text --as web
@@ -503,7 +503,7 @@ T-16 → Review. Waiting for human approval
 ▶ set T-14 --archived
 Updated T-14: Terms review (archived)
 ▶ list --archived
-T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment
+T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment · sprint Week 1(s1)
 ▶ set T-14 --no-archived
 Updated T-14: Terms review
 ▶ people add design Design --about Draws the screens --as plan
@@ -607,14 +607,14 @@ Choose T-16:decision web: Button shape
 ▶ turn --as web --all
 FYI T-16:c2 me: Sounds good
 ▶ list
-T-13 [To do] Build the login screen · server · 0/4 · M-1 › T-1 › T-10
-T-9 [Done] Payment screen copy · plan · 3/3 · M-1
-T-12 [Doing] Login screen design · plan · 2/5 · M-1 › T-1 › T-10 · 1 unread comment
-T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment
-T-15 [Done] Server login API · server · 5/5 · M-1 › T-1 › T-10
-T-16 [In review] Polish the button · web · 1/1 · M-1 › T-1 › T-10 · 1 unread comment
+T-13 [To do] Build the login screen · server · 0/4 · M-1 › T-1 › T-10 · sprint Week 1(s1)
+T-9 [Done] Payment screen copy · plan · 3/3 · M-1 · sprint Week 1(s1)
+T-12 [Doing] Login screen design · plan · 2/5 · M-1 › T-1 › T-10 · 1 unread comment · sprint Week 1(s1)
+T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment · sprint Week 1(s1)
+T-15 [Done] Server login API · server · 5/5 · M-1 › T-1 › T-10 · sprint Week 1(s1)
+T-16 [In review] Polish the button · web · 1/1 · M-1 › T-1 › T-10 · 1 unread comment · sprint Week 1(s1)
 M-1 [Doing] First release · No owner · 15/27
-T-11 [Done] Sort out the sign-up flow · plan · 3/4 · M-1 › T-1 › T-8
+T-11 [Done] Sort out the sign-up flow · plan · 3/4 · M-1 › T-1 › T-8 · sprint Week 1(s1)
 T-17 [To do] Notification settings · No owner · 1/2 · M-1 › T-1
 T-1 [Doing] Accounts · No owner · 12/24 · M-1
 T-10 [Doing] Build login · No owner · 8/15 · M-1 › T-1
@@ -622,7 +622,7 @@ T-8 [Doing] Fix sign-up · No owner · 3/7 · M-1 › T-1
 T-18 [Doing] Draw the notification screen · plan · 1/2 · M-1 › T-1 › T-17
 ▶ show T-16
 T-16 Polish the button
-task · In review · owner web · parent M-1 › T-1 › T-10 · 2026-12-06 ~ 2026-12-11
+task · In review · owner web · parent M-1 › T-1 › T-10 · 2026-12-06 ~ 2026-12-11 · sprint Week 1(s1)
 Summary (web): Shortened the button text
 Steps 1/1
   1. [x] Shorten the button text
@@ -637,7 +637,7 @@ Image 1: shot
   Sounds good
 ▶ show T-12
 T-12 Login screen design
-task · Doing · owner plan · parent M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05
+task · Doing · owner plan · parent M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05 · sprint Week 1(s1)
 Summary (plan): Drew the first screen and the error messages. Waiting on the login method decision
 what: Design every login screen from start to finish, including errors and empty states
 why: To settle the flow and the copy before T-13 starts building
