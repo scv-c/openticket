@@ -4,11 +4,15 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OtError } from '../core/errors.js';
 import { lineText, oneLine } from '../core/text.js';
-import { t } from '../i18n.js';
+import { LANGS, t } from '../i18n.js';
 import { insideBoard } from '../store/board.js';
 
-// init 이 프로젝트(보드 폴더의 부모)에 까는 것: AI 용 스킬, Claude 앱의 미리보기 설정 한 항목, 말할 때마다 도는 훅 한 항목. 이미 있으면 그대로 둠
+// init 이 프로젝트(보드 폴더의 부모)에 까는 것: AI 용 스킬(보드 언어의 판 하나), Claude 앱의 미리보기 설정 한 항목, 말할 때마다 도는 훅 한 항목. 이미 있으면 그대로 둠.
+// 스킬은 언어마다 한 판: 한국어판은 skills/openticket/, 다른 언어판은 그 아래 <언어>/. 어느 판이든 깔린 짜임은 같음(맨 위에 SKILL.md 와 references/).
+// 깔지 않는 맨 위 폴더: 시험(evals/)은 이 저장소에만 두고, 한국어판 안의 다른 언어판 폴더도 뺌
 const SKILL = fileURLToPath(new URL('../../skills/openticket/', import.meta.url));
+const skillOf = (lang) => (lang === 'ko' ? SKILL : join(SKILL, lang));
+const NOT_INSTALLED = ['evals', ...Object.keys(LANGS).filter((lang) => lang !== 'ko')];
 const MAIN = fileURLToPath(new URL('./main.js', import.meta.url));
 const HOOK = fileURLToPath(new URL('./hook.js', import.meta.url));
 // 훅은 sh -c 로 돎. openticket 이 PATH 에 없어도 돌게 미리보기 항목처럼 경로로 부르고(경로는 작은따옴표로 감쌈),
@@ -28,15 +32,27 @@ export const inProject = (project, path) => insideBoard(project, path).catch(() 
 const shortList = (names) => `${names.slice(0, 3).join(' · ')}${names.length > 3 ? ' …' : ''}`;
 
 // 폴더 아래 파일들: 경로 → 보통 파일이면 그 자리, 링크 · 보통 파일이 아닌 것은 null(읽지 않고 다른 것으로).
-// 이 도구의 스킬은 시험 폴더 evals 를 빼고(깔 때 안 옮김), 프로젝트의 스킬 폴더는 다 셈(그 안의 evals/ 도 다른 파일로)
-async function filesOf(root, skipEvals) {
+// 이 도구의 판은 깔 때 안 옮기는 맨 위 폴더(skip)를 빼고, 프로젝트의 스킬 폴더는 다 셈(그 안의 evals/ 도 다른 파일로)
+async function filesOf(root, skip = []) {
   const files = new Map();
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true }).catch(() => [])) {
     const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/');
-    if ((skipEvals && (path === 'evals' || path.startsWith('evals/'))) || entry.isDirectory()) continue;
+    if (skip.includes(path.split('/')[0]) || entry.isDirectory()) continue;
     files.set(path, entry.isFile() ? join(entry.parentPath, entry.name) : null);
   }
   return files;
+}
+
+// 깔린 스킬 폴더의 파일들(theirs)이 한 언어판과 다른 파일 이름들. 파일 목록 · 바이트가 같으면 빈 목록
+async function differingFiles(lang, theirs) {
+  const ours = await filesOf(skillOf(lang), NOT_INSTALLED);
+  const differ = [];
+  for (const name of [...new Set([...ours.keys(), ...theirs.keys()])].sort()) {
+    const [a, b] = [ours.get(name), theirs.get(name)];
+    const same = a && b && (await lstat(a)).size === (await lstat(b)).size && (await readFile(a)).equals(await readFile(b));
+    if (!same) differ.push(name);
+  }
+  return differ;
 }
 
 // 프로젝트의 JSON 설정 파일(보통 파일, 1MB 까지). 없거나 못 읽으면 null
@@ -51,23 +67,24 @@ async function readJsonIn(project, path) {
 }
 
 /**
- * 스킬 폴더가 이 도구의 스킬(시험 폴더 evals 는 빼고)과 파일 목록 · 바이트가 같은지.
+ * 스킬 폴더가 보드 언어의 판(깔지 않는 폴더는 빼고)과 파일 목록 · 바이트가 같은지.
+ * 다르나 다른 언어의 판과 바이트까지 같으면 내용이 다른 것과 갈라 그 판이라고 함(바꾸는 법과 함께, 고치지는 않음)
  * @param {string} project 프로젝트 맨 위
- * @returns {Promise<string[]>} 다른 것(링크인 폴더, 다른 파일 이름들). 같거나 폴더가 없으면 빈 목록
+ * @param {string} lang 보드 언어(LANGS 의 번호)
+ * @returns {Promise<string[]>} 다른 것(링크인 폴더, 다른 언어의 판, 다른 파일 이름들). 같거나 폴더가 없으면 빈 목록
  */
-export async function skillDiffers(project) {
+export async function skillDiffers(project, lang) {
   const path = join(project, '.claude', 'skills', 'openticket');
   const stat = await lstat(path).catch(() => null);
   if (!stat) return [];
   if (!stat.isDirectory()) return [t('init.differs.link')];
-  const [ours, theirs] = await Promise.all([filesOf(SKILL, true), filesOf(path, false)]);
-  const differ = [];
-  for (const name of [...new Set([...ours.keys(), ...theirs.keys()])].sort()) {
-    const [a, b] = [ours.get(name), theirs.get(name)];
-    const same = a && b && (await lstat(a)).size === (await lstat(b)).size && (await readFile(a)).equals(await readFile(b));
-    if (!same) differ.push(name);
+  const theirs = await filesOf(path);
+  const differ = await differingFiles(lang, theirs);
+  if (!differ.length) return [];
+  for (const other of Object.keys(LANGS).filter((code) => code !== lang)) {
+    if (!(await differingFiles(other, theirs)).length) return [t('init.differs.lang', { skill: other, board: lang })];
   }
-  return differ.length ? [t('init.differs.files', { names: lineText(shortList(differ), 120) })] : [];
+  return [t('init.differs.files', { names: lineText(shortList(differ), 120) })];
 }
 
 /**
@@ -103,15 +120,17 @@ export async function hookDiffers(project) {
 }
 
 /**
- * 스킬 폴더 복사(.claude/skills/openticket/). 시험(evals/)은 이 저장소에만 둠. 이미 있으면 안 건드리고 이 도구의 것과 다른 점만 알림.
+ * 보드 언어의 스킬 판을 복사(.claude/skills/openticket/). 깔지 않는 맨 위 폴더(evals/, 다른 언어판)는 뺌. 이미 있으면 안 건드리고 이 도구의 것과 다른 점만 알림.
  * @param {string} project 프로젝트 맨 위(보드 폴더의 부모)
+ * @param {string} lang 보드 언어(LANGS 의 번호)
  * @returns {Promise<{path: string, created: boolean, differs?: string[]}>} 쓸 자리가 링크로 프로젝트 밖이면 broken_file 을 던짐
  */
-export async function installSkill(project) {
+export async function installSkill(project, lang) {
   const path = join(project, '.claude', 'skills', 'openticket');
-  if (existsSync(path) || (await lstat(path).catch(() => null))) return { path, created: false, differs: await skillDiffers(project) };
+  if (existsSync(path) || (await lstat(path).catch(() => null))) return { path, created: false, differs: await skillDiffers(project, lang) };
   await inProject(project, path);
-  await cp(SKILL, path, { recursive: true, filter: (from) => relative(SKILL, from) !== 'evals' });
+  const from = skillOf(lang);
+  await cp(from, path, { recursive: true, filter: (source) => !NOT_INSTALLED.includes(relative(from, source).split(sep)[0]) });
   return { path, created: true };
 }
 

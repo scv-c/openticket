@@ -2,15 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
 import { shellWord } from '../src/server/server.js';
 import { tempDir } from './helpers.js';
 
-// init 이 보드 폴더의 부모(프로젝트)에 스킬, 미리보기 설정 한 항목, 훅 한 항목을 깖. 다시 돌려도 안 덮어씀
+// init 이 보드 폴더의 부모(프로젝트)에 스킬(보드 언어의 판 하나), 미리보기 설정 한 항목, 훅 한 항목을 깖. 다시 돌려도 안 덮어씀
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
+const SKILLS = fileURLToPath(new URL('../skills/openticket/', import.meta.url));
 const init = (cwd, ...args) => execFileSync(process.execPath, [MAIN, 'init', ...args], { cwd, encoding: 'utf8' });
 const project = () => tempDir('openticket-init-');
 const launchOf = async (dir) => JSON.parse(await readFile(join(dir, '.claude', 'launch.json'), 'utf8'));
@@ -26,6 +27,7 @@ test('빈 폴더: 보드, 스킬(시험 폴더 evals 는 빼고), 미리보기 �
   assert.ok(existsSync(join(skill, 'SKILL.md')));
   assert.ok(existsSync(join(skill, 'references')));
   assert.equal(existsSync(join(skill, 'evals')), false);
+  assert.equal(existsSync(join(skill, 'en')), false);
   assert.deepEqual(await launchOf(dir), { version: '0.0.1', configurations: [ENTRY] });
   assert.deepEqual(await settingsOf(dir), { hooks: { UserPromptSubmit: [HOOK] } });
   assert.equal(HOOK_COMMAND, `node '${fileURLToPath(new URL('../src/cli/hook.js', import.meta.url))}'`);
@@ -81,6 +83,58 @@ test('받은 프로젝트의 .claude/ 에 이 도구의 것인 척하는 항목(
   const clean = await project();
   init(clean);
   assert.match(execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: clean, encoding: 'utf8' }), /^보드 점검: 문제 없음/);
+});
+
+// 폴더 아래 파일마다 경로 → 글(맨 위 폴더 skip 은 뺌)
+const treeOf = (root, skip = []) => new Map(readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+  .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')).filter((path) => !skip.includes(path.split('/')[0]))
+  .sort().map((path) => [path, readFileSync(join(root, path), 'utf8')]));
+const skillOf = (dir) => join(dir, '.claude', 'skills', 'openticket');
+
+test('스킬은 보드 언어의 판 하나: 한국어 보드는 skills/openticket/(en/ · evals/ 빼고), --lang en 과 이미 있는 영어 보드는 skills/openticket/en/(evals/ 빼고). 깔린 짜임은 같음', async () => {
+  const ko = await project();
+  init(ko);
+  assert.deepEqual(treeOf(skillOf(ko)), treeOf(SKILLS, ['en', 'evals']));
+  const en = await project();
+  init(en, '--lang', 'en');
+  assert.deepEqual(treeOf(skillOf(en)), treeOf(join(SKILLS, 'en'), ['evals']));
+  assert.deepEqual([...treeOf(skillOf(en)).keys()], [...treeOf(skillOf(ko)).keys()]);
+  const later = await project();
+  init(later, '--lang', 'en', '--no-skill');
+  init(later);
+  assert.deepEqual(treeOf(skillOf(later)), treeOf(join(SKILLS, 'en'), ['evals']));
+});
+
+test('보드 언어와 다른 언어의 판이 깔려 있으면 init · doctor 가 내용이 다름과 갈라 그 한 줄, config --lang 으로 바꿔도 같은 한 줄. 깔린 폴더는 고치지 않음', async () => {
+  const dir = await project();
+  const command = (cwd) => (...args) => execFileSync(process.execPath, [MAIN, ...args], { cwd, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  const cli = command(dir);
+  init(dir, '--lang', 'en');
+  const english = treeOf(skillOf(dir));
+  // 영어 보드 → 한국어: 바꾼 뒤의 글(한국어)로. --dry-run 은 안 바꾸므로 그 줄도 없음
+  const lang = '보드 언어(ko)와 다른 en 판 · 바꾸려면 그 폴더를 지우고 init 을 다시';
+  assert.doesNotMatch(cli('config', '--lang', 'ko', '--dry-run'), /스킬|skill/);
+  assert.match(cli('config', '--lang', 'ko'), new RegExp(`\n깔린 스킬이 이 도구가 까는 것과 다름\\(고치지 않음\\): .*/\\.claude/skills/openticket · ${RegExp.escape(lang)}\n$`));
+  assert.match(init(dir), new RegExp(`^스킬이 이미 있으나 이 도구의 것과 다름\\(고치지 않음\\): .*/\\.claude/skills/openticket · ${RegExp.escape(lang)}$`, 'm'));
+  assert.deepEqual(JSON.parse(init(dir, '--json')).data.skill.differs, [lang]);
+  assert.match(cli('doctor'), new RegExp(`^- \\.claude/skills/openticket: 이 도구가 까는 것과 다름\\(고치지 않음\\): ${RegExp.escape(lang)} \\[invalid_field\\]$`, 'm'));
+  assert.deepEqual(treeOf(skillOf(dir)), english);
+  // 다른 언어의 판과도 바이트가 다르면 내용이 다름(보드 언어의 판과 견준 다른 파일)
+  await writeFile(join(skillOf(dir), 'SKILL.md'), '바꾼 스킬');
+  assert.match(cli('doctor'), /^- \.claude\/skills\/openticket: 이 도구가 까는 것과 다름\(고치지 않음\): 다른 파일 SKILL\.md · references\/commands\.md · references\/config\.md … \[invalid_field\]$/m);
+  // 바꾸는 법: 그 폴더를 지우고 init
+  await rm(skillOf(dir), { recursive: true });
+  init(dir);
+  assert.deepEqual(treeOf(skillOf(dir)), treeOf(SKILLS, ['en', 'evals']));
+  assert.match(cli('doctor'), /^보드 점검: 문제 없음/);
+
+  // 한국어 보드의 한국어판 → 영어: 영어 글로. 다시 한국어로 돌리면 깔린 판과 같아 그 줄이 없음
+  const ko = await project();
+  const run = command(ko);
+  init(ko);
+  assert.match(run('config', '--lang', 'en'), /\nThe installed skill differs from the one this tool installs \(left as is\): .*\/\.claude\/skills\/openticket · the ko version, not the board's language \(en\) · to switch, delete that folder and run init again\n$/);
+  assert.match(run('doctor'), /^- \.claude\/skills\/openticket: differs from what this tool installs \(left as is\): the ko version, not the board's language \(en\) · to switch, delete that folder and run init again \[invalid_field\]$/m);
+  assert.doesNotMatch(run('config', '--lang', 'ko'), /스킬/);
 });
 
 test('doctor: .gitignore 의 되돌리는 줄, git 이 이미 따라가는 run/ · config.local.json, 이름이 openticket 인 미리보기 항목 모두, 받은 스킬 폴더의 evals/ 도 짚음', async () => {

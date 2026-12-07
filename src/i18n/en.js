@@ -95,6 +95,8 @@ export default {
     'init.previewDiffers': 'The openticket preview entry differs from the one this tool installs (left as is): {path} · {what}',
     'init.hookDiffers': 'The hook differs from the one this tool installs (left as is): {path} · {what}',
     'init.differs.files': 'different files {names}',
+    'init.differs.lang': 'the {skill} version, not the board\'s language ({board}) · to switch, delete that folder and run init again',
+    'config.skillDiffers': 'The installed skill differs from the one this tool installs (left as is): {path} · {what}',
     'init.differs.link': 'not a folder (a link or similar)',
     'init.differs.executable': 'executable {value}',
     'init.differs.args': 'arguments {value}',
@@ -491,12 +493,12 @@ export default {
     'cli.usage': `Usage: openticket <command> [options]
   init [--sample] [--lang ko|en] [--port <n>]
        [--no-skill] [--no-preview] [--no-hook]
-                             Create the board folder and add the skill,
-                             preview settings and hook to the project
-                             (existing ones are left as is). --lang sets the
-                             new board's language (Korean if omitted). --port
-                             sets the new board's server and preview port
-                             (4519 if omitted)
+                             Create the board folder and add the skill (in
+                             the board's language), preview settings and hook
+                             to the project (existing ones are left as is).
+                             --lang sets the new board's language (Korean if
+                             omitted). --port sets the new board's server and
+                             preview port (4519 if omitted)
   hook prompt                Hook text: rules and current state, if there is
                              a board (Claude Code runs it on every message)
   survey [--since <date>] [--max <lines>]

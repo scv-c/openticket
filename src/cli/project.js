@@ -7,7 +7,7 @@ import { checkBoard, problemLine } from '../core/doctor.js';
 import { convertImages, sizeText, toWebp } from '../core/images.js';
 import { importTickets } from '../core/imports.js';
 import { idText, lineText, oneLine } from '../core/text.js';
-import { LANGS, t } from '../i18n.js';
+import { LANGS, langOf, t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
 import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, isPort, loadBoard, readBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
@@ -19,6 +19,9 @@ import { survey, trackedIn } from './survey.js';
 
 // 프로젝트에 깔고 옮겨 오고 돌보는 명령: init(보드 · 스킬 · 미리보기 · 훅), hook prompt(말할 때마다 대화에 붙는 글, hook.js),
 // survey(이미 진행 중인 프로젝트를 옮길 재료), import(초안 여러 장을 한 번에), doctor(보드 점검), webp(그림을 WebP 로)
+
+// 보드의 언어(스킬은 이 언어의 판을 깔고 견줌). 설정을 못 읽으면 처음 언어(main 이 글의 언어를 고를 때와 같음)
+const boardLang = async (dir) => langOf(await readConfig(dir).catch(() => ({})));
 
 // 들여올 것을 나무로(--dry-run). 번호는 지금 보드로 셈한 예상. 이미 있는 상위는 "이미 있음" 한 줄 아래에
 function importTree(state, { tickets, created, changes }) {
@@ -114,7 +117,7 @@ async function projectProblems(dir) {
   if (negated.length) add('.gitignore', t('doctor.gitignoreNegated', { lines: lineText(negated.join(' · '), 60) }));
   const files = trackedIn(dir, ['run', 'config.local.json']) ?? [];
   if (files.length) add('.gitignore', t('doctor.tracked', { paths: lineText(`${files.slice(0, 3).join(' · ')}${files.length > 3 ? ' …' : ''}`, 120) }));
-  for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project)], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
+  for (const [item, what] of [['.claude/skills/openticket', await skillDiffers(project, await boardLang(dir))], ['.claude/launch.json', await previewDiffers(project, dir)], ['.claude/settings.json', await hookDiffers(project)]]) {
     if (what.length) add(item, t('doctor.claudeDiffers', { what: what.join(' · ') }));
   }
   return problems;
@@ -142,7 +145,7 @@ export const PROJECT_COMMANDS = {
     }
     const created = await initBoard(dir, flags.lang ?? null, port);
     if (created && flags.sample) await writeSample(dir);
-    const skill = flags.skill === false ? null : await installSkill(project);
+    const skill = flags.skill === false ? null : await installSkill(project, await boardLang(dir));
     const preview = flags.preview === false ? null : await installPreview(project, dir, (await loadBoard(dir)).local.port);
     const hook = flags.hook === false ? null : await installHook(project);
     // 문서나 git 이 이미 있는 프로젝트면 옮기는 법 한 줄(--json 은 ongoing: true). 옮기기는 사람이 AI 에게 말할 때 스킬대로(survey → 초안 → 확인 → import)

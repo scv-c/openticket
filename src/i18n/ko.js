@@ -100,11 +100,14 @@ export default {
     'cli.runClaimed': 'openticket: 이 컴퓨터의 표시가 없는 run/ 이라(받은 보드, 또는 판을 올린 뒤 처음) 듣는 대화 · 읽은 데 · 가리키기 · 서버 표를 비우고 새로 시작함. 이미 파일에 있던 기록 {events}건 · 댓글 {comments}건은 사람의 말로 전하지 않음(보기는 그대로)',
     // 서버가 뜰 때 · 서버 없이 쓰는 명령: run/ 을 git 이 따라가 듣는 대화 목록을 믿지 않음
     'cli.runTracked': 'openticket: git 이 따라가는 run/ 이라(pull 로 예전 파일이 되돌아올 수 있음) 듣는 대화 목록을 믿지 않고 빈 것으로 읽음. git rm -r --cached 로 빼고 .gitignore 에 run/ 줄을 두세요 · 자세히: openticket doctor',
-    // init 과 점검: 프로젝트의 .claude/ 에 이미 있는 항목이 이 도구가 까는 것과 다름(고치지 않음), 보드 폴더의 .gitignore
+    // init 과 점검: 프로젝트의 .claude/ 에 이미 있는 항목이 이 도구가 까는 것과 다름(고치지 않음), 보드 폴더의 .gitignore.
+    // 스킬은 보드 언어의 판과 견줌: 다른 언어의 판이면 그 토막(skill · board 는 언어 번호), 언어를 바꾼 config 도 같은 토막으로 한 줄
     'init.skillDiffers': '스킬이 이미 있으나 이 도구의 것과 다름(고치지 않음): {path} · {what}',
     'init.previewDiffers': '미리보기 설정의 openticket 항목이 이 도구의 것과 다름(고치지 않음): {path} · {what}',
     'init.hookDiffers': '훅이 이 도구의 것과 다름(고치지 않음): {path} · {what}',
     'init.differs.files': '다른 파일 {names}',
+    'init.differs.lang': '보드 언어({board})와 다른 {skill} 판 · 바꾸려면 그 폴더를 지우고 init 을 다시',
+    'config.skillDiffers': '깔린 스킬이 이 도구가 까는 것과 다름(고치지 않음): {path} · {what}',
     'init.differs.link': '폴더가 아님(링크 등)',
     'init.differs.executable': '실행 파일 {value}',
     'init.differs.args': '인자 {value}',
@@ -521,7 +524,7 @@ export default {
     // 명령(main): 쓰는 법, 티켓 · 목록 · 쓰기의 답, 오류
     'cli.usage': `쓰는 법: openticket <명령> [옵션]
   init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+                             보드 폴더 + 프로젝트에 스킬(보드 언어의 판) · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
                              --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]

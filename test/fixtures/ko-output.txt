@@ -11,7 +11,7 @@
 ▶ --help
 쓰는 법: openticket <명령> [옵션]
   init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+                             보드 폴더 + 프로젝트에 스킬(보드 언어의 판) · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
                              --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]
@@ -333,7 +333,7 @@ README.md · 2026-12-03 고침
 ! openticket: 모르는 명령: frobnicate
 ! 쓰는 법: openticket <명령> [옵션]
 !   init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
-!                              보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+!                              보드 폴더 + 프로젝트에 스킬(보드 언어의 판) · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
 !                              --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
 !   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
 !   survey [--since <날짜>] [--max <줄 수>]
