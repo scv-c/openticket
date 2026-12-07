@@ -42,7 +42,7 @@
 
 | 명령 | 하는 일 |
 |---|---|
-| `init [--sample] [--lang ko\|en] [--no-skill] [--no-preview] [--no-hook]` | 보드 폴더를 만들고 프로젝트에 스킬, 미리보기 설정, 훅을 깔아요. 이미 있는 것은 그대로 둬요. `--lang`은 새 보드의 언어(없으면 한국어) |
+| `init [--sample] [--lang ko\|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]` | 보드 폴더를 만들고 프로젝트에 스킬, 미리보기 설정, 훅을 깔아요. 이미 있는 것은 그대로 둬요. `--lang`은 새 보드의 언어(없으면 한국어), `--port`는 새 보드의 서버와 미리보기 포트(없으면 4519)예요. 보드가 이미 있으면 둘 다 무시돼요 |
 | `serve [--port <n>] [--allow-delivery]` | 서버를 띄워요. `--allow-delivery`는 `config.local.json`의 명령이나 주소로 보내기를 허락해요 |
 | `url` | 이 대화의 미리보기 주소(`?session=…`으로 끝남)를 찍어요 |
 | `hook prompt` | 보드가 있으면 규칙과 지금 상태를 서너 줄로 찍어요. Claude Code가 내 말마다 훅으로 부르는 명령이에요 |
@@ -122,7 +122,7 @@ $ openticket sprint remove s2 --dry-run
 
 | 명령 | 하는 일 |
 |---|---|
-| `list [--status --owner --level --parent --sprint --archived]` | 티켓 목록 |
+| `list [--status --owner --level --parent --sprint --archived]` | 티켓 목록. 보드에 없는 칸, 참여자, 단계, 상위 티켓, 스프린트로 거르면 빈 목록 대신 거절해요(`openticket: 없는 상태: QA (invalid_field)`) |
 | `show <id>` | 티켓 한 장을 댓글과 함께 |
 | `turn [--all]` | 내 차례(`--all`이면 참고까지) |
 | `events [--since <n> --ticket <id>]` | 기록 |

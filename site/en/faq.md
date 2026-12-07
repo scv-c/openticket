@@ -43,7 +43,7 @@ Not yet. What you can do is move an ongoing project's docs and git history onto 
 In this case, open Claude Code at the top of the cloned `openticket` folder instead of your project. The AI reads that folder's README and skill and helps you set Open ticket up in your project. Paste this line, with your project's location in place of `<path>`.
 
 ```
-Read README.md and skills/openticket/SKILL.md, then help me set up Open ticket in my project at <path> and tell me what to click.
+Read README.md and skills/openticket/en/SKILL.md, then help me set up Open ticket in my project at <path> and tell me what to click.
 ```
 
 ## Server
@@ -54,7 +54,7 @@ If you started it yourself, press Ctrl+C in its terminal. If the AI started it (
 
 ### How do I change the port?
 
-Start the server with `openticket serve --port 4600`. For the demo board, use `npm run demo -- --port 4600`. To always use the same port, change `port` in `openticket/config.local.json` and restart the server. Either way, if another program is using that port, the server takes the next free one and prints the actual address.
+Start the server with `openticket serve --port 4600`. For the demo board, use `npm run demo -- --port 4600`. To always use the same port, change `port` in `openticket/config.local.json` and restart the server. When you create a new board, you can set its port from the start with `openticket init --port 4600`. Whichever way you choose, if another program is using that port, the server takes the next free one and prints the actual address.
 
 ### Can I run several boards?
 
@@ -72,6 +72,8 @@ Get the new code with `git pull` in the cloned folder, then do two things.
 2. Delete the `.claude/skills/openticket/` folder in your project and run `openticket init` again. `init` never overwrites what's already there, so the old skill has to go first. `init` then copies in the new skill and leaves your board and settings as they are.
 
 The first start after an update can print a line saying `run/` was reset. Cards and comments stay as they were. Anything that was queued for a role at that point stays on the board too, but it reaches the AI only as a count, not as your words.
+
+On Linux, the first start after an update can print a one-time line that begins `openticket: run/ has no mark from this computer …`. If it does, resend anything you sent to the AI before the update that hadn't reached it yet.
 
 ### How do I start over, or remove it?
 

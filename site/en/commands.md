@@ -42,7 +42,7 @@ An error comes as one line for people, with its code in brackets at the end.
 
 | Command | What it does |
 |---|---|
-| `init [--sample] [--lang ko\|en] [--no-skill] [--no-preview] [--no-hook]` | Creates the board folder and adds the skill, preview settings and hook to the project (existing ones are left as is). `--lang` sets the new board's language (Korean if omitted) |
+| `init [--sample] [--lang ko\|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]` | Creates the board folder and adds the skill, preview settings and hook to the project (existing ones are left as is). `--lang` sets the new board's language (Korean if omitted), and `--port` sets the new board's server and preview port (4519 if omitted). Both are ignored if the board already exists |
 | `serve [--port <n>] [--allow-delivery]` | Starts the server. `--allow-delivery` allows sending work to the command or web address set in `config.local.json` |
 | `url` | Prints this conversation's preview address, ending in `?session=…` |
 | `hook prompt` | Hook text: rules and current state, if there is a board. Claude Code runs it on every message |
@@ -122,7 +122,7 @@ These do the same as Board settings on the screen. The rules are in [Settings](s
 
 | Command | What it does |
 |---|---|
-| `list [--status --owner --level --parent --sprint --archived]` | Lists tickets |
+| `list [--status --owner --level --parent --sprint --archived]` | Lists tickets. Filtering by a column, participant, level, parent ticket or sprint the board doesn't have is refused instead of giving an empty list (`openticket: No such column: QA (invalid_field)`) |
 | `show <id>` | Shows one ticket with its comments |
 | `turn [--all]` | Waiting on me (`--all` adds FYI) |
 | `events [--since <n> --ticket <id>]` | The history |
@@ -156,4 +156,4 @@ These do the same as Board settings on the screen. The rules are in [Settings](s
 
 The AI uses these. The conversation's ID comes from `CLAUDE_CODE_SESSION_ID`, or from `OPENTICKET_SESSION` if that's not set.
 
-Every command and its output: [skills/openticket/references/commands.md](https://github.com/scv-c/openticket/blob/main/skills/openticket/references/commands.md). It's written for the AI, in Korean.
+Every command and its output: [skills/openticket/en/references/commands.md](https://github.com/scv-c/openticket/blob/main/skills/openticket/en/references/commands.md). It's written for the AI.

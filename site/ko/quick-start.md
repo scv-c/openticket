@@ -65,7 +65,7 @@ openticket serve
 
 `npm link`를 하지 않았으면 `openticket` 자리에 `node <openticket>/src/cli/main.js`를 써요. 예를 들면 `node <openticket>/src/cli/main.js init`이에요.
 
-`serve`는 `openticket 서버: http://127.0.0.1:4519 (보드 …)` 같은 줄을 찍어요. 4519 포트를 다른 프로그램이 쓰고 있으면 다음 빈 포트로 뜨고 그 주소를 찍어요.
+`serve`는 `openticket 서버: http://127.0.0.1:4519 (보드 …)` 같은 줄을 찍어요. 4519 포트를 다른 프로그램이 쓰고 있으면 다음 빈 포트로 뜨고 그 주소를 찍어요. 처음부터 다른 포트를 쓰려면 보드를 만들 때 `openticket init --port 4600`처럼 정해 둬요.
 
 `init`은 프로젝트에 네 가지를 깔아요. 이미 있는 것은 덮어쓰지 않아서 다시 돌려도 괜찮아요.
 
