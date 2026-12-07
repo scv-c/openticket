@@ -4,6 +4,7 @@
    카드를 두 번 누르면 티켓 상세로 감. 놓을 카드가 없으면 칸 띠 위에 빈 보드 글.
    거르는 줄 맨 앞의 스프린트 고르기(sprint-pick.js, 스프린트가 있는 보드만)로 고른 스프린트의 카드만 보임(주소 ?sprint=).
    첫 시작 전 칸의 카드 목록 끝에 새 카드 만들기 줄(add-card.js, 새 카드는 고른 스프린트로). 서버와 끊겼거나 읽기만 되는 보드면 없음.
+   마감 지남으로 거르는 동안은 그 자리에 못 만드는 까닭 한 줄과 '전체에서 만들기'.
    처음 열면 화면 안내(tour.js)를 이 브라우저에서 한 번 띄우고, 도움말 단추나 다른 화면의 도움말(#tour)로 다시 띄움 */
 import * as api from './api.js';
 import { enableDrag, isDragging } from './drag.js';
@@ -53,6 +54,18 @@ const unreadOf = card => (threadId() === card.id ? 0 : card.unread || 0);
 
 /* 새 카드 만들기 자리(add-card.js): 상위 일로 거르는 중이면 새 카드도 그 아래로, 스프린트를 골랐으면 그 스프린트로(model.js 의 newCardSprint), 만든 뒤 보드를 다시 읽음 */
 const adder = mountAddCard({ board: () => state.data, parent: () => state.group, sprint: () => newCardSprint(sprintNow()), created: () => scheduleReload() });
+/* 마감 지남으로 거르는 동안 만들기 자리에 두는 한 줄(새 카드는 마감이 없어 만들자마자 거르개에 가려짐): 까닭과 '전체에서 만들기'.
+   단추를 누르면 전체로 돌리고 만들기 칸을 엶(이미 펼쳐 둔 칸이면 제목 칸으로 초점) */
+const lateNote = document.createElement('p');
+lateNote.className = 'add-note';
+lateNote.addEventListener('click', event => {
+  if (!event.target.closest('button')) return;
+  setShow('all');
+  closeThread();
+  render();
+  const line = adder.node.querySelector('.add-line');
+  if (line) line.click(); else adder.node.querySelector('.add-title')?.focus();
+});
 /* 스프린트 고르기(sprint-pick.js): 거르는 줄 맨 앞의 단추와 고르는 창 */
 const picker = mountSprintPick($('#groups-bar'), { board: () => state.data, pick: sprintNow, onPick: setSprint });
 
@@ -141,7 +154,7 @@ function cardBodyHtml(card) {
    빠진 카드만 떼고 자리가 다른 카드만 옮김(칸을 통째로 다시 꽂으면 카드가 많을 때 스타일 셈이 큼).
    칸 목록(번호 · 이름, "없는 칸"이 있나)은 거르기와 상관없이 카드 전부로 정함: 거를 때마다 칸이 생겼다 사라지지 않게.
    첫 시작 전 칸에는 카드 뒤에 새 카드 만들기 자리(빈 칸이면 '비어 있음' 대신). 끊겼거나 읽기만 되는 보드면 뺌.
-   마감 지남으로 거르는 중에도 뺌: 새 카드는 마감이 없어 만들자마자 거르개에 가려짐 */
+   마감 지남으로 거르는 중에는 만들기 줄 대신 까닭 한 줄(lateNote) */
 function renderColumns() {
   cards().forEach(cardNode);
   const columns = columnsOf();
@@ -152,8 +165,9 @@ function renderColumns() {
     buildBoard(columns);
   }
   const shown = new Set(visibleCards());
-  const addTo = state.live && !state.readOnly && state.show !== 'late' ? addColumnOf(state.data)?.id : null;
-  if (!addTo) adder.node.remove();
+  const addTo = state.live && !state.readOnly ? addColumnOf(state.data)?.id : null;
+  const addNode = state.show === 'late' ? lateNote : adder.node;
+  for (const node of [adder.node, lateNote]) if (!addTo || node !== addNode) node.remove();
   for (const col of columns) {
     const section = sectionOf(col.id);
     if (!section) continue;
@@ -162,12 +176,13 @@ function renderColumns() {
     section.querySelector('.count').textContent = inColumn.length;
     if (isDragging()) continue;
     const want = inColumn.map(card => cardNodes.get(card.id));
-    if (addTo && col.id === addTo) want.push(adder.node);
+    if (addTo && col.id === addTo) want.push(addNode);
     const keep = new Set(want);
     for (const node of [...list.children]) if (!keep.has(node)) node.remove();
     want.forEach((node, i) => { if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null); });
   }
-  if (addTo) adder.render();
+  if (addTo && addNode === adder.node) adder.render();
+  if (addTo && addNode === lateNote) setHtml(lateNote, `${escapeHtml(t('board.add.lateNote'))} <button type="button">${escapeHtml(t('board.add.toAll'))}</button>`);
   // 보드에서 빠진 카드(보관, 단계 바뀜)의 노드는 버림
   const onBoard = new Set(cards().map(card => card.id));
   for (const [id, node] of cardNodes) if (!onBoard.has(id)) { node.remove(); cardNodes.delete(id); }
@@ -310,7 +325,7 @@ function placeSlot(column, drag) {
     const r = node.getBoundingClientRect();
     return drag.y < r.top + r.height / 2;
   });
-  const end = before ?? list.querySelector(':scope > .add-card');
+  const end = before ?? list.querySelector(':scope > .add-card, :scope > .add-note');
   if (drag.slot.parentNode !== list || drag.slot.nextElementSibling !== end) list.insertBefore(drag.slot, end);
 }
 function scrollEdge(drag) {
