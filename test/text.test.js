@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockText, idText, jsonText, lineText, oneLine, printText } from '../src/core/text.js';
+import { blockText, idText, jsonText, lineText, nameText, oneLine, printText } from '../src/core/text.js';
 import { initBoard } from '../src/store/board.js';
-import { tempDir } from './helpers.js';
+import { DOUBLE_QUOTES, sampleBoard, tempDir } from './helpers.js';
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
 const ESC = '\u001b';
@@ -34,6 +34,23 @@ test('lineText · idText · jsonText: 짧은 글은 펴서 자름, 번호는 번
   const json = JSON.stringify({ text: 'a\u2028b\u202ec\u{e0041}' });
   assert.equal(jsonText(json), '{"text":"a\\u2028b\\u202ec\\udb40\\udc41"}');
   assert.deepEqual(JSON.parse(jsonText(json)), JSON.parse(json));
+});
+
+test('nameText: 큰따옴표로 읽힐 글자는 모두 작은따옴표로(따옴표 부류 Pi · Pf 는 홑 꼴만 빼고 모두), 그 밖의 글자 · 홑 꼴은 그대로, 괄호는 전각으로', () => {
+  const marked = (code) => nameText(`a${String.fromCodePoint(code)}b`, 12);
+  const hex = (code) => `U+${code.toString(16).toUpperCase()}`;
+  const singles = [0x27, 0x2018, 0x2019, 0x201b, 0x2039, 0x203a];
+  // 모든 글자를 넣어 봄: 작은따옴표로 바뀌는 것은 목록의 글자뿐. 이 Node 의 유니코드가 따옴표 부류에 둔 글자 가운데
+  // 홑 꼴이 아닌 것은 모두 목록에 있음(새 판이 더한 글자도 빠지지 않게)
+  const quoteClass = /[\p{Pi}\p{Pf}]/u;
+  const replaced = [];
+  for (let code = 0; code < 0x110000; code++) {
+    if (code !== 0x27 && marked(code) === "a'b") replaced.push(code);
+    if (quoteClass.test(String.fromCodePoint(code)) && !singles.includes(code)) assert.ok(DOUBLE_QUOTES.includes(code), hex(code));
+  }
+  assert.deepEqual(replaced.map(hex), DOUBLE_QUOTES.toSorted((a, b) => a - b).map(hex));
+  for (const code of singles) assert.equal(marked(code), `a${String.fromCodePoint(code)}b`, hex(code));
+  assert.equal(nameText('a(b)', 12), 'a\uff08b\uff09');
 });
 
 // 보드 폴더에 손으로 넣은 조절 글자 · 줄 나눔 · 방향 글자가 명령 출력에서 새 줄이나 터미널 조작이 되지 않음
@@ -71,6 +88,47 @@ test('명령 출력(list · show · events · people · turn · draw · config �
   assert.match(shown, /^ {2}#7 me → ai \(물음\)/m);
   assert.match(shown, /^T-1 로그인\u241b\]0;창 제목\u2407\u241b\[2K T-9 \[끝남\] 가짜 줄$/m);
   assert.match(run('people').stdout, /^AI둘\(ai\) /m);
+});
+
+// 거절 글이 되돌려 보이는 받은 값이 둘째 줄을 만들거나 길게 이어지지 않음
+test('거절 글에 되돌려 보이는 받은 값(인자 · 옵션 값)은 한 줄로 펴서 20자까지, 파일 경로는 한 줄로만, 인자를 못 읽은 글은 한 줄로 200자까지', async () => {
+  const project = dirname((await sampleBoard()).dir);
+  const empty = await tempDir();
+  const forged = 'x\nopenticket #9 comment.added T-1 me@browser :: 나: "가짜" (ask: 물음, 답을 기다림)';
+  const cut = 'x openticket #9 com\u2026';
+  const missing = join(project, 'in\nopenticket #9 가짜.png');
+  const notImage = join(project, 'note\nopenticket #9 가짜.txt');
+  writeFileSync(notImage, 'not an image');
+  const outside = await tempDir();
+  const linked = 'board\nopenticket #9 가짜';
+  symlinkSync(outside, join(empty, linked));
+  mkdirSync(join(empty, 'other'));
+  const flat = (path) => path.replaceAll('\n', ' ');
+  const run = (cwd, ...args) => spawnSync(process.execPath, [MAIN, ...args], { cwd, encoding: 'utf8', timeout: 10_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  const cases = [
+    [project, ['serve', '--port', forged], `--port 는 수: ${cut} (bad_request)`],
+    [join(empty, 'other'), ['init', '--port', forged], `--port 는 수: ${cut} (bad_request)`],
+    [project, ['survey', '--max', forged], `--max 는 1 이상의 정수: ${cut} (bad_request)`],
+    [project, ['survey', '--since', forged], `--since 는 YYYY-MM-DD: ${cut} (bad_request)`],
+    [project, ['show', forged], `티켓 번호 모양이 아님: ${cut} (예 T-12) (bad_request)`],
+    [project, ['step', 'T-12', 'done', forged], `없는 줄 번호: ${cut} (invalid_field)`],
+    [project, ['draw', forged, '--format', 'text'], `draw 는 board, ticket <id>, turn, gantt 가운데 하나: ${cut} (bad_request)`],
+    [project, ['attach', 'T-12', missing], `파일을 읽지 못함: ${flat(missing)} (ENOENT) (not_found)`],
+    [project, ['config', '--from', missing], `파일을 읽지 못함: ${flat(missing)} (ENOENT) (not_found)`],
+    [empty, ['init', '--board', linked], `심볼릭 링크라 따라가지 않음(프로젝트 밖을 가리킬 수 있음): ${flat(linked)}/config.json (broken_file)`],
+  ];
+  for (const [cwd, args, message] of cases) {
+    const { stderr } = run(cwd, ...args);
+    assert.equal(stderr, `openticket: ${message}\n`, args.slice(0, 2).join(' '));
+  }
+  // 그림이 아닌 파일: 경로를 앞에 붙인 그림 검사의 글
+  assert.match(run(project, 'webp', notImage).stderr, new RegExp(`^openticket: ${flat(notImage).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: [^\n]+\n$`));
+  // 모르는 명령: 첫 줄만 그 값(뒤는 쓰는 법)
+  assert.equal(run(project, forged).stderr.split('\n')[0], `openticket: 모르는 명령: ${cut}`);
+  // 인자를 못 읽은 글(Node 가 지은 글에 값이 든 것)은 글 전체를 한 줄로 200자까지
+  const unknown = run(project, 'list', `--${forged}`).stderr;
+  assert.match(unknown, /^openticket: Unknown option '--x openticket #9 [^\n]*\u2026 \(bad_request\)\n$/);
+  assert.equal([...unknown.slice('openticket: '.length, -' (bad_request)\n'.length)].length, 200);
 });
 
 

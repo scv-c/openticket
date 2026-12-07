@@ -120,7 +120,9 @@ async function matchesBaseline(lang) {
     ['turn'], ['turn', '--as', 'plan', '--all'], ['people'], ['config'], ['events'],
     ['draw', 'board', '--format', 'text'], ['draw', 'board', '--format', 'md'], ['draw', 'ticket', 'T-12', '--format', 'html'], ['draw', 'ticket', 'T-12', '--format', 'text'],
     ['draw', 'turn', '--format', 'text'], ['draw', 'gantt', '--format', 'text'], ['doctor'], ['survey'],
-    ['show', 'T-99'], ['show', 'xyz'], ['move', 'T-12', 'nowhere'], ['people', 'add', 'Design', '디자인'], ['config', '--from', twoColumns], ['url'],
+    ['show', 'T-99'], ['show', 'xyz'], ['move', 'T-12', 'nowhere'],
+    ['list', '--status', 'QA'], ['list', '--owner', 'ghost'], ['list', '--level', 'story'], ['list', '--parent', 'T-99'],
+    ['people', 'add', 'Design', '디자인'], ['config', '--from', twoColumns], ['url'],
     ['frobnicate'], ['comment', 'T-12', '안녕'], ['new'], ['move', 'T-13', 'review', '--as', 'web'], ['step', 'T-12', 'done', '9'],
   ]);
   // 쓰기(차례대로)

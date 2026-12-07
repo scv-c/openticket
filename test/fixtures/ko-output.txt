@@ -10,8 +10,9 @@
 훅이 이미 있어 그대로 둠: <tmp>/myapp/.claude/settings.json (UserPromptSubmit)
 ▶ --help
 쓰는 법: openticket <명령> [옵션]
-  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
+  init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
+                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+                             --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]
                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함
@@ -307,6 +308,18 @@ README.md · 2026-12-03 고침
 ▶ move T-12 nowhere
 ! openticket: 없는 상태: nowhere (invalid_field)
 = 1
+▶ list --status QA
+! openticket: 없는 상태: QA (invalid_field)
+= 1
+▶ list --owner ghost
+! openticket: 없는 참여자: ghost (invalid_field)
+= 1
+▶ list --level story
+! openticket: 없는 단계: story (invalid_field)
+= 1
+▶ list --parent T-99
+! openticket: 없는 티켓: T-99 (not_found)
+= 1
 ▶ people add Design 디자인
 ! openticket: 역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: Design (invalid_field)
 = 1
@@ -319,8 +332,9 @@ README.md · 2026-12-03 고침
 ▶ frobnicate
 ! openticket: 모르는 명령: frobnicate
 ! 쓰는 법: openticket <명령> [옵션]
-!   init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
-!                              보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
+!   init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
+!                              보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+!                              --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
 !   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
 !   survey [--since <날짜>] [--max <줄 수>]
 !                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함
@@ -480,25 +494,25 @@ t1 → T-18
 = 1
 ▶ events
 openticket #1 ticket.created T-16 me@cli :: 나: task "버튼 다듬기" 만듦 · 상위 T-10
-openticket #2 ticket.rescheduled T-16 me@cli :: 나: 버튼 다듬기 마감 12-09 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11
-openticket #3 ticket.updated T-16 web@cli :: 웹 개발자: 버튼 다듬기 요약 고침
-openticket #4 ticket.updated T-16 web@cli :: 웹 개발자: 버튼 다듬기 작업 순서 고침
-openticket #5 ticket.updated T-16 web@cli :: 웹 개발자: 버튼 다듬기 작업 순서 고침
-openticket #6 ticket.updated T-16 web@cli :: 웹 개발자: 버튼 다듬기 확인한 것 고침
-openticket #7 ticket.moved T-16 web@cli :: 웹 개발자: 버튼 다듬기 할 일 → 진행 중
+openticket #2 ticket.rescheduled T-16 me@cli :: 나: "버튼 다듬기" 마감 12-09 → 12-11. 함께 늘어남: T-10, T-1 마감 12-10 → 12-11
+openticket #3 ticket.updated T-16 web@cli :: 웹 개발자: "버튼 다듬기" 요약 고침
+openticket #4 ticket.updated T-16 web@cli :: 웹 개발자: "버튼 다듬기" 작업 순서 고침
+openticket #5 ticket.updated T-16 web@cli :: 웹 개발자: "버튼 다듬기" 작업 순서 고침
+openticket #6 ticket.updated T-16 web@cli :: 웹 개발자: "버튼 다듬기" 확인한 것 고침
+openticket #7 ticket.moved T-16 web@cli :: 웹 개발자: "버튼 다듬기" 할 일 → 진행 중
 openticket #8 comment.added T-16 web@cli :: 웹 개발자 → 나: "이 정도면 될까요?" (ask: 물음, 답을 기다림)
 openticket #9 comment.added T-16 me@cli :: 나 → 웹 개발자: "좋아요" (note: 알림)
 openticket #10 comment.added T-12 plan@cli :: 나 → 기획자: "말투 좋아요" (note: 알림, 기획자 옮겨 적음)
-openticket #11 decision.picked T-12 plan@cli :: 기획자: 로그인 화면 기획 정하실 것 A 고름: 이메일 링크
-openticket #12 ticket.assigned T-13 me@cli :: 나: 로그인 화면 구현 담당 웹 개발자 → 서버 개발자
-openticket #13 ticket.rejected T-15 me@cli :: 나: 서버 로그인 API 반려: "만료 시험을 더 해 주세요" · 사람 확인 → 하는 중
-openticket #14 ticket.moved T-15 server@cli :: 서버 개발자: 서버 로그인 API 진행 중 → 검토
-openticket #15 ticket.approved T-15 me@cli :: 나: 서버 로그인 API 승인: 사람 확인 → 끝남
-openticket #16 ticket.moved T-11 plan@cli :: 기획자: 가입 흐름 정리 진행 중 → 검토
-openticket #17 decision.asked T-16 web@cli :: 웹 개발자: 버튼 다듬기 정하실 것 올림: 버튼 모양 (A · B)
-openticket #18 ticket.moved T-16 web@cli :: 웹 개발자: 버튼 다듬기 진행 중 → 검토
-openticket #19 ticket.archived T-14 me@cli :: 나: 약관 검토 보관함
-openticket #20 ticket.unarchived T-14 me@cli :: 나: 약관 검토 보관에서 꺼냄
+openticket #11 decision.picked T-12 plan@cli :: 기획자: "로그인 화면 기획" 정하실 것 A 고름: 이메일 링크
+openticket #12 ticket.assigned T-13 me@cli :: 나: "로그인 화면 구현" 담당 웹 개발자 → 서버 개발자
+openticket #13 ticket.rejected T-15 me@cli :: 나: "서버 로그인 API" 반려: "만료 시험을 더 해 주세요" · 사람 확인 → 하는 중
+openticket #14 ticket.moved T-15 server@cli :: 서버 개발자: "서버 로그인 API" 진행 중 → 검토
+openticket #15 ticket.approved T-15 me@cli :: 나: "서버 로그인 API" 승인: 사람 확인 → 끝남
+openticket #16 ticket.moved T-11 plan@cli :: 기획자: "가입 흐름 정리" 진행 중 → 검토
+openticket #17 decision.asked T-16 web@cli :: 웹 개발자: "버튼 다듬기" 정하실 것 올림: 버튼 모양 (A · B)
+openticket #18 ticket.moved T-16 web@cli :: 웹 개발자: "버튼 다듬기" 진행 중 → 검토
+openticket #19 ticket.archived T-14 me@cli :: 나: "약관 검토" 보관함
+openticket #20 ticket.unarchived T-14 me@cli :: 나: "약관 검토" 보관에서 꺼냄
 openticket #21 config.changed - plan@cli :: 기획자: 설정 바꿈: 참여자 더함 디자인(design)
 openticket #22 config.changed - plan@cli :: 기획자: 설정 바꿈: 참여자 이름 디자인 → 디자이너(design)
 openticket #23 config.changed - plan@cli :: 기획자: 설정 바꿈: 참여자 맡김 디자이너(design) → 기획자
@@ -508,9 +522,9 @@ openticket #26 config.changed - plan@cli :: 기획자: 설정 바꿈: 참여자 
 openticket #27 config.changed - plan@cli :: 기획자: 설정 바꿈: 참여자 뺌 디자이너(design) → 기획자
 openticket #28 config.changed - plan@cli :: 기획자: 설정 바꿈: 참여자 뺌 서기(writer) → 기획자
 openticket #29 config.changed - me@cli :: 나: 설정 바꿈: 확인 방식 ask → notify
-openticket #30 ticket.approved T-11 -@server :: 가입 흐름 정리 자동으로 끝남
+openticket #30 ticket.approved T-11 -@server :: "가입 흐름 정리" 자동으로 끝남
 openticket #31 config.changed - me@cli :: 나: 설정 바꿈: 상태 칸 할 일 · 진행 중 · 확인 필요 · 끝남 → 할 일 · 진행 중 · 검토 · 끝남
-openticket #32 image.added T-16 web@cli :: 웹 개발자: 버튼 다듬기 그림 1 붙임: shot
+openticket #32 image.added T-16 web@cli :: 웹 개발자: "버튼 다듬기" 그림 1 붙임: shot
 openticket #33 ticket.created T-17 plan@cli :: 기획자: feature "알림 설정" 만듦 · 상위 T-1
 openticket #34 ticket.created T-18 plan@cli :: 기획자: task "알림 화면 그리기" 만듦 · 상위 T-17
 ▶ turn
@@ -642,7 +656,7 @@ plan: T-12 (2026-12-03T11:30:00+09:00)
 = 1
 ▶ events --ticket T-12
 openticket #10 comment.added T-12 plan@cli :: 나 → 기획자: "말투 좋아요" (note: 알림, 기획자 옮겨 적음)
-openticket #11 decision.picked T-12 plan@cli :: 기획자: 로그인 화면 기획 정하실 것 A 고름: 이메일 링크
+openticket #11 decision.picked T-12 plan@cli :: 기획자: "로그인 화면 기획" 정하실 것 A 고름: 이메일 링크
 openticket #35 comment.added T-12 me@cli :: 나 → 기획자: "버튼 글도요" (ask: 물음, 답을 기다림)
 ▶ init --no-skill --no-preview --no-hook
 보드 폴더를 만듦: <tmp>/ongoing/openticket

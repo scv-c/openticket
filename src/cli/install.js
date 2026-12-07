@@ -3,7 +3,7 @@ import { cp, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OtError } from '../core/errors.js';
-import { lineText } from '../core/text.js';
+import { lineText, oneLine } from '../core/text.js';
 import { t } from '../i18n.js';
 import { insideBoard } from '../store/board.js';
 
@@ -20,7 +20,7 @@ const isOurHook = (command) => typeof command === 'string' && (command.includes(
 // (보드 폴더의 링크 검사와 같은 검사, 뿌리만 프로젝트. 남이 건넨 프로젝트의 링크로 밖에 쓰지 않게). init 이 새로 만들 보드 폴더도 이것을 거침
 export const inProject = (project, path) => insideBoard(project, path).catch(() => {
   const shown = relative(project, path).split(sep).join('/');
-  throw new OtError('broken_file', t('err.file.projectLink', { path: shown }), { path: shown });
+  throw new OtError('broken_file', t('err.file.projectLink', { path: oneLine(shown) }), { path: shown });
 });
 
 // 이미 있는 항목이 이 도구가 까는 것과 같은지(init 과 doctor 가 봄, 고치지는 않음): 다르면 무엇이 다른지 짧은 토막들, 같거나 없으면 빈 목록.

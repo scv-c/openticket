@@ -62,7 +62,7 @@ test('사람이 카드를 옮기면 plan 의 기다리기가 규격 모양의 �
   assert.equal(moved.ok, true);
   assert.equal(moved.data.ticket.status, 'review');
   const lines = (await waiting).trim().split('\n');
-  assert.match(lines[0], /^openticket #1 ticket\.moved T-12 me@browser :: 나: 로그인 화면 기획 진행 중 → 확인 필요$/);
+  assert.match(lines[0], /^openticket #1 ticket\.moved T-12 me@browser :: 나: "로그인 화면 기획" 진행 중 → 확인 필요$/);
   assert.equal(lines.at(-1), 'openticket wait: 1건 · 마지막 #1 · 다시 걸기: openticket wait');
   const board = await api('GET', '/api/board');
   assert.equal(board.data.listeners.find((l) => l.session === 'S-plan').state, 'writing');
@@ -342,7 +342,7 @@ test('기록에 종류가 물려받는 이름(__proto__)인 줄이 있어도 기
   const own = await startServer({ dir: board, port: 0 });
   try {
     const lines = await (await fetch(`http://127.0.0.1:${own.port}/api/wait`, { headers: PLAN })).text();
-    assert.match(lines, /^openticket #1 - T-12 me@browser :: 나: 로그인 화면 기획\n(.*\n)*openticket wait: \d+건 · 마지막 #\d+ · 다시 걸기: openticket wait\n$/);
+    assert.match(lines, /^openticket #1 - T-12 me@browser :: 나: "로그인 화면 기획"\n(.*\n)*openticket wait: \d+건 · 마지막 #\d+ · 다시 걸기: openticket wait\n$/);
   } finally {
     await own.close();
   }

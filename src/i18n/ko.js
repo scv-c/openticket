@@ -263,20 +263,20 @@ export default {
     'event.along.shrunk': '함께 줄어듦: {list}',
     'event.created': '{level} "{title}" 만듦',
     'event.createdUnder': '{level} "{title}" 만듦 · 상위 {parent}',
-    'event.updated': '{title} {fields} 고침',
-    'event.rescheduled': '{title} {spans}',
-    'event.archived': '{title} 보관함',
-    'event.unarchived': '{title} 보관에서 꺼냄',
-    'event.imageAdded': '{title} 그림 {n} 붙임: {name}',
-    'event.decisionAsked': '{title} 정하실 것 올림: {ask} ({keys})',
-    'event.decisionPicked': '{title} 정하실 것 {key} 고름: {name}',
-    'event.moved': '{title} {from} → {to}',
-    'event.assigned': '{title} 담당 {from} → {to}',
-    'event.reordered': '{title} 칸 안 순서 바꿈',
-    'event.approved': '{title} 승인: {from} → {to}',
-    'event.rejected': '{title} 반려: {from} → {to}',
-    'event.rejectedWhy': '{title} 반려: "{reason}" · {from} → {to}',
-    'event.autoDone': '{title} 자동으로 끝남',
+    'event.updated': '"{title}" {fields} 고침',
+    'event.rescheduled': '"{title}" {spans}',
+    'event.archived': '"{title}" 보관함',
+    'event.unarchived': '"{title}" 보관에서 꺼냄',
+    'event.imageAdded': '"{title}" 그림 {n} 붙임: {name}',
+    'event.decisionAsked': '"{title}" 정하실 것 올림: {ask} ({keys})',
+    'event.decisionPicked': '"{title}" 정하실 것 {key} 고름: {name}',
+    'event.moved': '"{title}" {from} → {to}',
+    'event.assigned': '"{title}" 담당 {from} → {to}',
+    'event.reordered': '"{title}" 칸 안 순서 바꿈',
+    'event.approved': '"{title}" 승인: {from} → {to}',
+    'event.rejected': '"{title}" 반려: {from} → {to}',
+    'event.rejectedWhy': '"{title}" 반려: "{reason}" · {from} → {to}',
+    'event.autoDone': '"{title}" 자동으로 끝남',
     'event.fileChanged': '파일을 직접 고침: {path}',
     'event.deliveryFailed': '#{seq} 을(를) {to} 로 보내지 못함: {message}',
     'event.checkedClear': '보드 점검: 앞서 알린 문제가 모두 풀림',
@@ -520,8 +520,9 @@ export default {
 
     // 명령(main): 쓰는 법, 티켓 · 목록 · 쓰기의 답, 오류
     'cli.usage': `쓰는 법: openticket <명령> [옵션]
-  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
+  init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
+                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+                             --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]
                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함

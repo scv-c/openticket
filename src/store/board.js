@@ -127,12 +127,12 @@ export function givenBoard(path) {
 }
 
 // 보드 폴더 만들기. 이미 있으면 아무것도 안 건드리고 false. 설정이 없는 폴더에 만들 때도 그 폴더에 이미 있는 파일은 덮지 않음.
-// run/ 에는 이 컴퓨터의 표시 파일(들어온 길, 첫 줄만)을 둠. lang(지원 언어)을 주면 그 언어의 처음 이름과 lang 칸
-export async function initBoard(dir, lang = null) {
+// run/ 에는 이 컴퓨터의 표시 파일(들어온 길, 첫 줄만)을 둠. lang(지원 언어)을 주면 그 언어의 처음 이름과 lang 칸, port 는 config.local.json 의 포트
+export async function initBoard(dir, lang = null, port = DEFAULT_LOCAL.port) {
   if (existsSync(join(dir, 'config.json'))) return false;
   await mkdir(dir, { recursive: true });
   const config = lang ? { ...newBoard(lang), lang } : newBoard('ko');
-  const files = { 'config.json': json(config), 'config.local.json': json(DEFAULT_LOCAL), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
+  const files = { 'config.json': json(config), 'config.local.json': json({ ...DEFAULT_LOCAL, port }), '.gitignore': 'run/\nconfig.local.json\n', 'events.jsonl': '' };
   for (const path of [...['tickets', 'images', 'run'], ...Object.keys(files)].map((name) => join(dir, name))) await insideBoard(dir, path);
   for (const sub of ['tickets', 'images', 'run']) await mkdir(join(dir, sub), { recursive: true });
   files[`run/${ORIGIN}`] = `${JSON.stringify({ owner: ownerMark(await originKey(dir)) })}\n`;

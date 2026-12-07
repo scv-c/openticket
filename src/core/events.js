@@ -299,7 +299,7 @@ export function eventLine(event, state) {
 
 // 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 모르는 번호는 번호 꼴이 아니면 -.
 // 지금 설정 · 티켓 파일에서 가져오는 이름 · 칸 이름(12자) · 제목(40자)과 기록에 옮겨 적힌 만든 티켓의 제목 · 그림 이름 · 고른 선택지 이름(40자)은 줄에 싣는 꼴(nameText):
-// 그 글로 사람의 말 꼴을 지어내지 못하게
+// 그 글로 사람의 말 꼴을 지어내지 못하게. 티켓 제목은 어느 줄에서나 큰따옴표로 묶음(어디까지가 제목인지), 모르는 종류의 줄도
 function fullLine(event, state) {
   const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? t('word.none') : idText(id)), 12);
   const title = nameText(state.tickets[event.ticket]?.title ?? event.ticket, 40);
@@ -365,6 +365,6 @@ function fullLine(event, state) {
     : event.type === 'file.changed' ? `${t('event.fileChanged', { path: d.path })}${along()}`
     : event.type === 'delivery.failed' ? t('event.deliveryFailed', { seq: d.seq, to: d.to, message: d.message })
     : event.type === 'board.checked' ? checked()
-    : `${name(event.by)}: ${own(texts, event.type)?.() ?? title}`;
+    : `${name(event.by)}: ${own(texts, event.type)?.() ?? `"${title}"`}`;
   return oneLine(`${head(event)} :: ${text}`);
 }

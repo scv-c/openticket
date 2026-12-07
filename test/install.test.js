@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -122,6 +122,35 @@ test('doctor: .gitignore 의 되돌리는 줄 견주기는 별표 · 물음표�
     assert.equal(negated([line]), true, line.slice(0, 20));
   }
   assert.equal(negated(['!other/', '#!run/', '\\!run/']), false);
+});
+
+test('init --port: 새 보드의 config.local.json 과 미리보기 항목에 그 포트. serve --port 와 같은 검사(수, 0~65535), 틀리면 아무것도 안 만듦. 보드 · config.local.json 이 이미 있으면 그 포트', async () => {
+  const localPort = async (dir) => JSON.parse(await readFile(join(dir, 'openticket', 'config.local.json'), 'utf8')).port;
+  const dir = await project();
+  init(dir, '--port', '4600');
+  assert.equal(await localPort(dir), 4600);
+  assert.deepEqual((await launchOf(dir)).configurations, [{ ...ENTRY, port: 4600 }]);
+  // 이미 있는 보드, 보드 폴더에 이미 있던 config.local.json: 덮지 않고 미리보기 항목도 그 보드의 포트
+  const old = await project();
+  init(old, '--no-preview');
+  init(old, '--port', '4700');
+  assert.equal(await localPort(old), 4519);
+  assert.deepEqual((await launchOf(old)).configurations, [ENTRY]);
+  const kept = await project();
+  await mkdir(join(kept, 'openticket'));
+  await writeFile(join(kept, 'openticket', 'config.local.json'), '{"port": 4800}\n');
+  init(kept, '--port', '4700');
+  assert.equal(await localPort(kept), 4800);
+  assert.deepEqual((await launchOf(kept)).configurations, [{ ...ENTRY, port: 4800 }]);
+  // 틀린 값은 serve --port 와 같은 글 · 종료 2. 빈 글 · 빈칸만도 수가 아님(0 으로 읽지 않음)
+  const serve = (port) => spawnSync(process.execPath, [MAIN, 'serve', '--port', port], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+  for (const [port, message] of [['abc', '--port 는 수: abc'], ['70000', '포트는 0~65535 의 정수: 70000'], ['', '--port 는 수: '], [' ', '--port 는 수: ']]) {
+    const empty = await project();
+    assert.throws(() => init(empty, '--port', port), (error) => error.status === 2 && error.stderr === `openticket: ${message} (bad_request)\n`, JSON.stringify(port));
+    assert.deepEqual(readdirSync(empty), [], JSON.stringify(port));
+    const served = serve(port);
+    assert.deepEqual([served.status, served.stdout, served.stderr], [2, '', `openticket: ${message} (bad_request)\n`], JSON.stringify(port));
+  }
 });
 
 test('--no-skill --no-preview --no-hook 은 보드만. --board 의 부모가 프로젝트. JSON 이 아닌 설정 파일은 안 건드리고 알림', async () => {

@@ -10,11 +10,14 @@ The preview settings already exist, left as is: <tmp>/myapp/.claude/launch.json 
 The hook already exists, left as is: <tmp>/myapp/.claude/settings.json (UserPromptSubmit)
 ▶ --help
 Usage: openticket <command> [options]
-  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+  init [--sample] [--lang ko|en] [--port <n>]
+       [--no-skill] [--no-preview] [--no-hook]
                              Create the board folder and add the skill,
                              preview settings and hook to the project
                              (existing ones are left as is). --lang sets the
-                             new board's language (Korean if omitted)
+                             new board's language (Korean if omitted). --port
+                             sets the new board's server and preview port
+                             (4519 if omitted)
   hook prompt                Hook text: rules and current state, if there is
                              a board (Claude Code runs it on every message)
   survey [--since <date>] [--max <lines>]
@@ -342,6 +345,18 @@ README.md · edited 2026-12-03
 ▶ move T-12 nowhere
 ! openticket: No such column: nowhere (invalid_field)
 = 1
+▶ list --status QA
+! openticket: No such column: QA (invalid_field)
+= 1
+▶ list --owner ghost
+! openticket: No such participant: ghost (invalid_field)
+= 1
+▶ list --level story
+! openticket: No such level: story (invalid_field)
+= 1
+▶ list --parent T-99
+! openticket: No such ticket: T-99 (not_found)
+= 1
 ▶ people add Design Design
 ! openticket: A role ID must be 2 to 16 lowercase English letters and not a reserved word (me · todo · doing · review · done · llm · api · all): Design (invalid_field)
 = 1
@@ -354,11 +369,14 @@ README.md · edited 2026-12-03
 ▶ frobnicate
 ! openticket: Unknown command: frobnicate
 ! Usage: openticket <command> [options]
-!   init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+!   init [--sample] [--lang ko|en] [--port <n>]
+!        [--no-skill] [--no-preview] [--no-hook]
 !                              Create the board folder and add the skill,
 !                              preview settings and hook to the project
 !                              (existing ones are left as is). --lang sets the
-!                              new board's language (Korean if omitted)
+!                              new board's language (Korean if omitted). --port
+!                              sets the new board's server and preview port
+!                              (4519 if omitted)
 !   hook prompt                Hook text: rules and current state, if there is
 !                              a board (Claude Code runs it on every message)
 !   survey [--since <date>] [--max <lines>]
