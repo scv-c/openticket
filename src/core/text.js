@@ -76,12 +76,16 @@ export const cutText = (text, size) => {
 
 /**
  * 깨운 줄 · 역할 줄 · 훅 글에 싣는 보드 설정 · 티켓 파일의 이름 · 제목 · 칸 이름: lineText 로 size 자까지, 큰따옴표 꼴은 작은따옴표로,
- * 괄호는 전각 괄호로(사람의 말 꼴 `: "…" (ask: …)` 을 이 글로 지어내지 못하게. 파일의 값은 그대로)
+ * 괄호는 전각 괄호로(사람의 말 꼴 `: "…" (ask: …)` 을 이 글로 지어내지 못하게. 파일의 값은 그대로).
+ * 큰따옴표 꼴(QUOTES): 따옴표 부류(Pi · Pf)에서 홑 꼴(U+2018 · U+2019 · U+201B · U+2039 · U+203A)을 뺀 것 모두, 낮은 · 겹 프라임 꼴 큰따옴표,
+ * 겹 프라임 · 겹 악센트 · 겹 아포스트로피 꼴의 변경 글자와 세 · 네 겹 프라임, 디토 · 게르샤임 · 겹 요드 · 니시바사 · 탁점, 장식 큰따옴표.
+ * 홑 꼴은 바꾼 결과와 같은 꼴이라 그대로, 붙는 글자(결합 부호)는 앞 글자에 얹혀 그려지고 풀어 쓴 글(NFD)의 일부라 넣지 않음
  * @param {*} value
  * @param {number} size 글자 수(이름 · 칸 이름 12, 제목 40)
  * @returns {string}
  */
-const QUOTES = /["\u201C-\u201F\u2033\u301D\u301E\uFF02]/g;
+const QUOTES = new RegExp('["\\u00AB\\u00BB\\u02BA\\u02DD\\u02EE\\u02F5\\u02F6\\u05F2\\u05F4\\u1CD3\\u201C-\\u201F\\u2033\\u2034\\u2036\\u2037\\u2057\\u275D\\u275E\\u2760'
+  + '\\u2E02-\\u2E05\\u2E09\\u2E0A\\u2E0C\\u2E0D\\u2E1C\\u2E1D\\u2E20\\u2E21\\u2E42\\u3003\\u301D-\\u301F\\u309B\\uFF02\\uFF9E\\u{1F676}-\\u{1F678}]', 'gu');
 export const nameText = (value, size) => lineText(value, size).replace(QUOTES, "'").replaceAll('(', '\uFF08').replaceAll(')', '\uFF09');
 
 /**

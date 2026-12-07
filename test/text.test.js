@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockText, idText, jsonText, lineText, oneLine, printText } from '../src/core/text.js';
+import { blockText, idText, jsonText, lineText, nameText, oneLine, printText } from '../src/core/text.js';
 import { initBoard } from '../src/store/board.js';
-import { tempDir } from './helpers.js';
+import { DOUBLE_QUOTES, tempDir } from './helpers.js';
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
 const ESC = '\u001b';
@@ -34,6 +34,23 @@ test('lineText · idText · jsonText: 짧은 글은 펴서 자름, 번호는 번
   const json = JSON.stringify({ text: 'a\u2028b\u202ec\u{e0041}' });
   assert.equal(jsonText(json), '{"text":"a\\u2028b\\u202ec\\udb40\\udc41"}');
   assert.deepEqual(JSON.parse(jsonText(json)), JSON.parse(json));
+});
+
+test('nameText: 큰따옴표로 읽힐 글자는 모두 작은따옴표로(따옴표 부류 Pi · Pf 는 홑 꼴만 빼고 모두), 그 밖의 글자 · 홑 꼴은 그대로, 괄호는 전각으로', () => {
+  const marked = (code) => nameText(`a${String.fromCodePoint(code)}b`, 12);
+  const hex = (code) => `U+${code.toString(16).toUpperCase()}`;
+  const singles = [0x27, 0x2018, 0x2019, 0x201b, 0x2039, 0x203a];
+  // 모든 글자를 넣어 봄: 작은따옴표로 바뀌는 것은 목록의 글자뿐. 이 Node 의 유니코드가 따옴표 부류에 둔 글자 가운데
+  // 홑 꼴이 아닌 것은 모두 목록에 있음(새 판이 더한 글자도 빠지지 않게)
+  const quoteClass = /[\p{Pi}\p{Pf}]/u;
+  const replaced = [];
+  for (let code = 0; code < 0x110000; code++) {
+    if (code !== 0x27 && marked(code) === "a'b") replaced.push(code);
+    if (quoteClass.test(String.fromCodePoint(code)) && !singles.includes(code)) assert.ok(DOUBLE_QUOTES.includes(code), hex(code));
+  }
+  assert.deepEqual(replaced.map(hex), DOUBLE_QUOTES.toSorted((a, b) => a - b).map(hex));
+  for (const code of singles) assert.equal(marked(code), `a${String.fromCodePoint(code)}b`, hex(code));
+  assert.equal(nameText('a(b)', 12), 'a（b）');
 });
 
 // 보드 폴더에 손으로 넣은 조절 글자 · 줄 나눔 · 방향 글자가 명령 출력에서 새 줄이나 터미널 조작이 되지 않음

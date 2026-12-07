@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
 import { startServer } from '../src/server/server.js';
 import { writeRun } from '../src/store/board.js';
-import { appendLocalEvents, appendSavedNotes, sampleBoard, tempDir, writeListeners } from './helpers.js';
+import { DOUBLE_QUOTES, appendLocalEvents, appendSavedNotes, sampleBoard, tempDir, writeListeners } from './helpers.js';
 
 // hook prompt: Claude Code 가 사람이 말할 때마다 부르는 명령. 보드가 없으면 조용히, 있으면 규칙과 지금 상태 서너 줄(400자 안), 늘 종료 0
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
@@ -162,6 +162,28 @@ test('지금 줄의 칸 이름도 줄에 싣는 꼴: 큰따옴표 꼴은 작은�
     for (const out of [hook(project, '{}'), installed(project, '{}')]) {
       assert.match(out, now);
       assert.doesNotMatch(out, /"|\(c\)/);
+    }
+  }
+});
+
+test('지금 줄의 칸 이름 · 역할 이름 · 사람이 보는 티켓의 제목에 든 큰따옴표로 읽힐 글자는 모두 작은따옴표로(한국어 · 영어)', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  const ticketFile = join(dir, 'tickets', 'T-12.md');
+  const ticket = await readFile(ticketFile, 'utf8');
+  await appendLocalEvents(dir, [{ seq: 1, at: '2026-12-03T11:00:00+09:00', type: 'comment.added', ticket: 'T-14', by: 'me', via: 'browser', session: null, to: null, for: ['legal'], wake: 'now', data: { n: 9, text: 'x', intent: 'ask', to: ['legal'] } }]);
+  // 이름 · 칸 이름이 12자까지라 열두 글자씩: 칸 이름, 쌓인 글의 역할 이름, 사람이 보는 티켓(T-12)의 제목에 같은 글자들
+  for (let i = 0; i < DOUBLE_QUOTES.length; i += 12) {
+    const marks = String.fromCodePoint(...DOUBLE_QUOTES.slice(i, i + 12));
+    const people = config.people.map((p) => (p.id === 'legal' ? { ...p, name: marks } : p));
+    await writeFile(ticketFile, ticket.replace(/^title: .*$/m, `title: ${JSON.stringify(marks)}`));
+    for (const lang of ['ko', 'en']) {
+      await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, lang, people, statuses: statusesWith(marks) }));
+      const out = hook(project, '{}');
+      const now = out.split('\n').find((line) => /^(지금|Now): /.test(line)) ?? '';
+      assert.equal(now.split("'".repeat([...marks].length)).length - 1, 3, `${lang} ${i}: ${out}`);
+      assert.equal([...marks].some((mark) => out.includes(mark)), false, `${lang} ${i}: ${out}`);
     }
   }
 });
