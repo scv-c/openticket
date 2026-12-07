@@ -128,11 +128,14 @@ test('toWebp: PNG 는 바꾸고 WebP 는 그대로, JPEG · GIF · 그림 아닌
   assert.equal(toWebp(full.bytes, 1024 * 1024).bytes, full.bytes);
   assert.throws(() => toWebp(full.bytes, 1000), { code: 'too_large', message: /WebP 그림이 한도 1KB를 넘음/ });
 
-  const half = toWebp(png, 20 * 1024);
+  // 한도는 제 크기 WebP 보다 1바이트 작게: 화면 캡처를 다시 찍어도 한 번 반으로 줄여 듦. 반 크기도 그 캡처의 크기에서 셈(홀수는 올림)
+  const limit = full.bytes.length - 1;
+  const halfSize = [Math.ceil(readWebp(full.bytes).width / 2), Math.ceil(readWebp(full.bytes).height / 2)];
+  const half = toWebp(png, limit);
   assert.equal(half.scale, 0.5);
-  assert.deepEqual([readWebp(half.bytes).width, readWebp(half.bytes).height], [600, 250]);
-  assert.ok(half.bytes.length <= 20 * 1024);
-  assert.throws(() => toWebp(png, 200), { code: 'too_large', message: /안에 들지 않음: 600×250로 줄여도/ });
+  assert.deepEqual([readWebp(half.bytes).width, readWebp(half.bytes).height], halfSize);
+  assert.ok(half.bytes.length <= limit);
+  assert.throws(() => toWebp(png, 200), { code: 'too_large', message: new RegExp(`안에 들지 않음: ${halfSize.join('×')}로 줄여도`) });
 
   assert.throws(() => toWebp(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]), 1e6), { code: 'unsupported_type', message: /JPEG 그림은 WebP로 바꾸지 못함/ });
   assert.throws(() => toWebp(Buffer.from('GIF89a......'), 1e6), { code: 'unsupported_type', message: /GIF/ });

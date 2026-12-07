@@ -24,7 +24,7 @@ Work sits in columns, one card per piece of work. A new board has four columns, 
 
 When cards are overdue, an **Overdue** chip appears in that row. Its number is how many cards are past their due date and not finished. Click it to see only those cards. `?show=late` is added to the address, so the filter stays when you reload. **All**, **Overdue** and the parent chips are chosen one at a time. You can't add cards while you filter by **Overdue**, so the **+ Add a card** row gives way to a line that says so and an **Add in All** button. The button switches back to **All** and opens the add-card form.
 
-Each card shows its parent and ID (**Build login › T-13**), its title, a one-line summary, the owner, the due date (**Dec 10 · 5 days left**) and how many of its steps are done (**0/4**).
+Each card shows its parent and ID (**Build login › T-13**), its title, a one-line summary, the owner, the due date with the days left (**7 days left**) and how many of its steps are done (**0/4**).
 
 | Mark | Meaning |
 |---|---|

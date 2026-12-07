@@ -165,10 +165,10 @@ try {
     const demo = await board(`demo-${lang}`, lang, port++, true);
     const empty = await board(`empty-${lang}`, lang, port++, false);
 
-    // 시연 보드 전체와 티켓 상세: 밝게 · 어둡게 찍음. 상세는 작업 순서 상자의 끝까지(아래 여백 20px)
+    // 시연 보드 전체와 티켓 상세: 밝게 · 어둡게 찍음. 상세는 작업 순서 상자의 끝까지(아래 여백 12px, 다음 상자와의 틈 18px 안이라 그 윗테가 걸리지 않음)
     for (const [name, url, size] of [['board', `${demo.url}/`, { width: 1280, height: 800 }], ['detail', `${demo.url}/detail.html?id=T-12`, { width: 1280, height: 1400 }]]) {
       await open(b, url, size);
-      if (name === 'detail') size.height = await run(b, `Math.ceil([...document.querySelectorAll('h2, h3')].find(h => /작업 순서|Steps/.test(h.textContent)).closest('section, .box, article').getBoundingClientRect().bottom + 20)`);
+      if (name === 'detail') size.height = await run(b, `Math.ceil([...document.querySelectorAll('h2, h3')].find(h => /작업 순서|Steps/.test(h.textContent)).closest('section, .box, article').getBoundingClientRect().bottom + 12)`);
       await shoot(b, image(lang, name, false), size);
       await scheme(b, 'dark');
       await shoot(b, image(lang, name, true), size);
