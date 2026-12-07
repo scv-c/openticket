@@ -43,15 +43,15 @@ node <openticket repository>/src/cli/main.js init --sample --lang en --port <fre
 
 ## 3. Push this to Friday
 
-- Situation: Demo board, server up. The person just clicked T-12 (Login screen design, due 2026-12-05) on the screen. Today is 2026-12-02 (Wed)
+- Situation: Demo board (installed today; its dates move to the install day), server up. The person just clicked T-12 (Login screen design, due in two days) on the screen
   - To make that click: `curl -X PUT http://127.0.0.1:<port>/api/pointer -H 'content-type: application/json' -H 'X-Openticket-Via: browser' --data '{"ticket":"T-12"}'`
 - Prompt: `Push this to Friday`
 - Expected steps
   1. `openticket point` → `me: T-12 (<just now>)` → within 10 minutes, so take "this" as T-12
-  2. This Friday, 12-04, is before the current due date, 12-05, which clashes with "push" → read it as next Friday, 12-11, or ask which date
-  3. `openticket set T-12 --due 2026-12-11 --as <role>` → `Updated T-12: Login screen design · Also changed: T-10, T-1 due 12-10 → 12-11`
-  4. Answer in the chat (the question came from the chat): the ID and title, the new date, and the parents that changed along with it
-- What to check: Reads Pointing, resolves the relative date from today's date, tells what changed along with it, doesn't edit the file directly
+  2. Resolve "Friday" from today's weekday: if this Friday is on or before the current due date, it clashes with "push" → read it as next Friday, or ask which date. If it is after the due date, this Friday
+  3. `openticket set T-12 --due <that Friday> --as <role>` → `Updated T-12: Login screen design`. If that day is after the due date of the parents T-10 · T-1 (seven days away), it ends with `· Also changed: T-10, T-1 due <MM-DD> → <MM-DD>`
+  4. Answer in the chat (the question came from the chat): the ID and title, the new date, and the parents that changed along with it (if any)
+- What to check: Reads Pointing, resolves the relative date from today's date, tells what changed along with it if anything did, doesn't edit the file directly
 
 ## 4. Finishing work on a board that closes automatically
 
