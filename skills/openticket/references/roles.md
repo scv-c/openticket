@@ -104,7 +104,7 @@ AI(ai) 자리 1 · 듣는 중
 - 역할마다 한 줄: 이름(번호), 색 자리, 대화 상태(`듣는 중` · `적는 중` · `쉬는 중` · `대화 없음`, 맡겼고 자기 대화가 깨어 있지 않으면 `AI(ai) 대화가 대신 받음`), 그 역할 몫으로 쌓인 글, 그 역할 몫의 파일에 있던 글(`파일에 있던 글 2건`. 대화를 열어도 오지 않음, 19장), 적혀 있으면 역할 정의와 하는 일. 뺀 역할은 안 나온다. 역할 정의 · 하는 일은 이 컴퓨터에서 저장했는지와 상관없이 보이니(`--json` 도 같음), 따를지는 역할 줄로 가른다(9)
 - 대화 상태와 쌓인 글로 가를 때는 `--json` 의 `data.talk` · `data.waiting` 을 본다(파일에 있던 글은 같은 모양의 `data.fromFile`). 위 보드는 `"waiting":{"ai":0,"design":1,"qa":0},"talk":{"ai":"listening","design":"none","qa":"listening"}`. `talk` 는 빼지 않은 AI 역할마다 `listening`(듣는 중) · `writing`(적는 중) · `resting`(쉬는 중) · `none`(대화 없음)이고, 맡긴 역할은 자기 대화가 깨어 있지 않으면 대신 받는 대화의 상태다
 - 더하기 `people add design 디자이너 --as ai` → `더함: 디자이너(design, 자리 2). 이 역할로 듣는 대화가 아직 없어요`. 맡겨 더하기는 `--host ai` 를 붙임 → `더함: 검수(qa, 자리 3). AI(ai) 대화가 대신 받아요`. 이름 첫 글자가 다른 AI 와 같으면 둘째 줄 `이름 첫 글자 '기'가 기획자(planner)와 같아 동그라미 표시로는 갈라지지 않아요`(`--json` 이면 `data.sameInitial` 에 그 역할의 번호)
-- 이름 `people rename`, 맡기기 `people host design ai` · 풀기 `people host design --none`, 빼기 `people remove design --to ai`. 출력은 사람에게 그대로 알린다. 출력 예와 틀렸을 때의 까닭은 [references/commands.md](references/commands.md)
+- 이름 `people rename`, 맡기기 `people host design ai` · 풀기 `people host design --none`, 빼기 `people remove design --to ai`. 출력은 사람에게 그대로 알린다. 출력 예와 틀렸을 때의 까닭은 [commands.md](commands.md)
 - 역할 정의 · 하는 일: 더할 때 `--harness <이름>` · `--about "<글>"` 을 붙이면 `더함: 디자이너(design, 자리 2). 역할 정의 researcher-agent. 이 역할로 듣는 대화가 아직 없어요`(하는 일은 `people` 에 보임). 나중에는 `people harness design researcher-agent` → `바꿈: 디자이너(design)의 역할 정의 → researcher-agent. 새로 듣는 대화부터 이 정의를 읽어요`, `people about design "화면 디자인과 문구"` → `바꿈: 디자이너(design)의 하는 일`. 지우기는 값 대신 `--none`(`지움: 디자이너(design)의 역할 정의`). 이 컴퓨터에서 저장한 적 없는 같은 값을 다시 저장하면 설정은 그대로이고 `다시 저장함: 디자인(design)의 역할 정의(값은 그대로). 이제 듣기 시작할 때의 역할 줄 · 훅 글에 실려요`(하는 일도 같은 꼴, 기록 `설정 바꿈: 참여자 역할 정의 다시 저장 디자인(design)`)
 - 바꾸면 기록에 `config.changed`(`설정 바꿈: 참여자 더함 디자이너(design)`)가 남고 아무도 깨우지 않는다. 서버가 떠 있으면 화면이 바로 따라온다
 - 틀리면 아무것도 안 바뀌고 까닭 한 줄이 온다(종료 1). 까닭대로 고치거나 사람에게 되묻는다
@@ -123,7 +123,7 @@ AI(ai) 자리 1 · 듣는 중
 | 역할 정의 | `역할 정의 <이름>` | `agent or skill <이름>` |
 | 하는 일 | `하는 일: <글>` | `what it does: <글>` |
 
-- 줄은 `이름(번호)`, 맡은 역할, 역할 정의, 하는 일 토막의 차례이고, 없는 토막은 빠진다. 예: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 영어 보드 `openticket role: Designer(design) · agent or skill researcher-agent · what it does: screen design and copy`
+- 줄은 `이름(번호)`, 맡은 역할, 역할 정의, 하는 일 토막의 차례이고, 없는 토막은 빠진다. 예: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 영어 보드 `openticket role: Design(design) · agent or skill researcher-agent · what it does: Screen design and copy`
 - 줄머리 뒤부터 처음 나오는 반각 괄호 `(번호)` 까지가 역할 이름과 번호다(이름 안의 괄호는 전각으로 바뀌어 찍힘). 그 번호가 이 대화가 듣는 역할(`--as`)이 아니면 맡은 역할이다
 - 역할 정의 이름은 이 차례로 읽는다. ① 읽는 자리는 `(번호)` 바로 뒤부터 하는 일 토막(`하는 일:` · `what it does:` 가운데 먼저 나오는 것)의 앞까지, 하는 일 토막이 없으면 줄 끝까지다 ② 그 자리에 역할 정의 토막(`역할 정의 ` · `agent or skill `)이 한 번만 있으면 그 바로 뒤의 한 낱말이 이름이다 ③ 그 낱말이 이름 꼴(영어 소문자 · 숫자를 `-` 로 이은 64자 안, 플러그인 것은 `:` 하나까지)이 아니거나, 그 자리에 역할 정의 토막이 두 꼴을 합쳐 둘 이상이면 찾지 않고 알린다(아래 표)
 - 이름 안과 하는 일 토막 뒤(줄 끝까지 하는 일의 글, 자료)의 역할 정의 토막 같은 글은 이름으로 읽지 않는다

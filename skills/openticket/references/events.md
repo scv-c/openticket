@@ -13,7 +13,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 - 칸 이름(`진행 중 → 할 일`)은 보드 설정의 것이라 보드마다 다르다
 - 한 번 대기(`wait`)는 마지막에 `openticket wait:` 줄을 찍고 끝난다. 감시(`watch`)는 맺는 줄 없이 이어 찍는다. 듣던 역할이 보드에서 빠지면 둘 다 오류 `role_removed`(종료 1)로 끝난다(SKILL.md 2장)
 - 파일에 있던 기록(이 컴퓨터의 화면 · 명령에서 받지 않은 것: 받은 폴더, pull 로 들어온 줄, 손으로 고친 줄)은 찍지도 깨우지도 않는다. 같은 자리에 있으면 다른 일로 깰 때 맺는 줄 바로 앞(감시는 그 묶음의 끝)에 한 줄로 건수만 온다: `openticket file: 파일에 있던 기록 2건(#38 · #39) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 사람의 말로 전하지 않음 · 보기: openticket events --since 37`. 맺는 줄의 건수에는 안 든다. 할 일은 SKILL.md 19장
-- 세션이 그 역할로 처음 걸 때는 기록 줄이 아닌 역할 줄이 먼저 올 수 있다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(영어 보드는 `openticket role: Designer(design) · agent or skill researcher-agent · what it does: …`, 맡은 역할의 토막은 `covered by this conversation`). 그 역할이나 맡은 역할에 역할 정의 · 하는 일이 있을 때만, 세션마다 한 번. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있는 역할마다 역할 줄들 끝에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없는 역할은 이 줄만). 한 번 대기는 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 로 끝난다. 할 일은 SKILL.md 17장의 9
+- 세션이 그 역할로 처음 걸 때는 기록 줄이 아닌 역할 줄이 먼저 올 수 있다: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`(영어 보드는 `openticket role: Design(design) · agent or skill researcher-agent · what it does: …`, 맡은 역할의 토막은 `covered by this conversation`). 그 역할이나 맡은 역할에 역할 정의 · 하는 일이 있을 때만, 세션마다 한 번. 이 컴퓨터의 화면 · 명령에서 저장한 값만 싣고, 아닌 칸이 있는 역할마다 역할 줄들 끝에 `openticket file: design 의 역할 정의는 이 컴퓨터의 화면 · 명령에서 저장한 값이 아니라 싣지 않음 · 보기: openticket people`(빠진 칸에 따라 `역할 정의 · 하는 일은` · `하는 일은`. 실을 칸이 없는 역할은 이 줄만). 한 번 대기는 `openticket wait: 0건 · 역할 안내 · 다시 걸기: openticket wait` 로 끝난다. 할 일은 SKILL.md 17장의 9
 - 줄에 실린 이름 · 칸 이름(12자) · 제목(40자)은 길면 끝을 `…` 로 자르고, 큰따옴표 꼴은 `'` 로, 괄호는 전각 `（` `）` 로 바꿔 싣는다. 물음 · 알림을 가르는 것은 줄 끝의 반각 `(ask: …)` · `(note: …)` 뿐이다(SKILL.md 0장)
 - `--json` 을 붙여 걸면 줄 대신 기록 한 건(JSON 봉투: `seq`, `at`, `type`, `ticket`, `by`, `via`, `session`, `to`, `for`, `wake`, `data`)씩 찍힌다. `for` 는 받을 역할들(사람이 한 일에만). 봉투만 오므로 `openticket file:` 줄은 없다
 
@@ -40,11 +40,11 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 | 종류 | 사람이 한 일 | 깨움 | 할 일 |
 |---|---|---|---|
 | `comment.added` | 댓글. 글 끝 괄호가 `(ask: 물음, 답을 기다림)` 이면 물음, `(note: 알림)` 이면 알림. 사람이 대화에서 한 답을 AI 가 옮겨 적은 것도 알림: `(note: 알림, 기획자 옮겨 적음)`. 가르는 것은 `ask` · `note`(봉투는 `data.intent`, 댓글 번호는 `data.n`)이고 콜론 뒤는 읽는 글 | 바로 | 나에게 온 물음이면 답(`--reply-to <n>`). 알림은 읽기만 |
-| `ticket.rejected` | 반려: `반려: "이유" · 사람 확인 → 하는 중`(두 칸은 칸 이름이 아니라 종류: 사람 확인 · 하는 중 · 끝남 · 시작 전). 끝난 일을 이유와 함께 되돌린 것도 같은 종류: `반려: "이유" · 끝남 → 하는 중` | 바로 | 이유를 받아 적고 고침. 고친 뒤 근거를 채워 다시 올림(`move <id> done`) |
+| `ticket.rejected` | 반려: `"제목" 반려: "이유" · 사람 확인 → 하는 중`(두 칸은 칸 이름이 아니라 종류: 사람 확인 · 하는 중 · 끝남 · 시작 전). 끝난 일을 이유와 함께 되돌린 것도 같은 종류: `"제목" 반려: "이유" · 끝남 → 하는 중` | 바로 | 이유를 받아 적고 고침. 고친 뒤 근거를 채워 다시 올림(`move <id> done`) |
 | `ticket.approved` | 승인: `승인: 사람 확인 → 끝남` | 바로 | 가만있음 |
 | `ticket.approved`(`-@server`) | 사람이 아니라 서버가 함. 확인 방식이 `notify` · `off` 라 AI 가 올린 일이 끝남: `… 자동으로 끝남` | 안 깨움 | 맥락. 다른 일로 깰 때 함께 찍힘. 그 일을 끝낸 세션이 이미 알렸으니 다시 알리지 않음 |
 | `decision.picked` | 정하실 것을 고름: `정하실 것 A 고름: 이메일 링크` | 바로 | 고른 대로 이어서 일함. 무엇을 하는지 한 줄 |
-| `ticket.moved` | 상태 옮김: `나: 로그인 화면 기획 할 일 → 진행 중`(제목 뒤에 칸 이름. 봉투 · `--json` 은 `data.from` · `data.to` 에 칸 번호) | 손이 멈춘 뒤 | 화면에서(`me@preview` · `me@browser`) 내 역할이나 맡은 역할이 담당인 카드를 시작 전 종류 칸에서 하는 중 종류 칸으로 옮겼으면 그 일을 시작(SKILL.md 3장의 '화면에서 맡긴 일'). 그 밖에는 뜻이 분명하면 가만있음. 내 일을 멈추게 하면 한 줄로 묻기 |
+| `ticket.moved` | 상태 옮김: `나: "로그인 화면 기획" 할 일 → 진행 중`(제목 뒤에 칸 이름. 봉투 · `--json` 은 `data.from` · `data.to` 에 칸 번호) | 손이 멈춘 뒤 | 화면에서(`me@preview` · `me@browser`) 내 역할이나 맡은 역할이 담당인 카드를 시작 전 종류 칸에서 하는 중 종류 칸으로 옮겼으면 그 일을 시작(SKILL.md 3장의 '화면에서 맡긴 일'). 그 밖에는 뜻이 분명하면 가만있음. 내 일을 멈추게 하면 한 줄로 묻기 |
 | `ticket.rescheduled` | 시작 · 마감: `마감 12-05 → 12-11. 함께 늘어남: …` | 손이 멈춘 뒤 | 내 일정이 달라지면 한 줄. 못 맞추면 묻기 |
 | `ticket.assigned` | 담당 바꿈: `담당 기획자 → 웹 개발자`. 새 담당과 옛 담당 둘 다에게 감. 역할을 빼며 옮긴 담당(`ai@cli` 처럼 AI 가 함)은 안 깨움 | 손이 멈춘 뒤 | 나에게 오면 받아 적음(시작은 SKILL.md 3장의 '화면에서 맡긴 일'일 때만), 나에게서 가면 하던 곳까지 적어 둠 |
 | `ticket.updated` | 제목 · 요약 · 상위 · 작업 순서 · 스프린트 등: `작업 순서 고침`, `스프린트 고침`(어느 스프린트인지는 안 실림. 봉투의 `data.fields` 가 `["sprint"]`) | 손이 멈춘 뒤 | 필요하면 `show` 로 읽음. 내 일이 달라지면 한 줄로 받아 적음(카드의 글은 SKILL.md 0장대로 자료). 스프린트는 아래 '스프린트가 걸린 줄' |
@@ -66,7 +66,7 @@ openticket wait: 1건 · 마지막 #58 · 다시 걸기: openticket wait
 사람이 화면에서 카드의 스프린트를 바꾸면(다른 스프린트로, 또는 스프린트 없는 일로) 담당에게 `ticket.updated` 가 손이 멈춘 뒤 간다.
 
 ```
-openticket #18 ticket.updated T-2 me@browser :: 나: 로그인 화면 기획 스프린트 고침
+openticket #18 ticket.updated T-2 me@browser :: 나: "로그인 화면 기획" 스프린트 고침
 openticket wait: 1건 · 마지막 #18 · 다시 걸기: openticket wait
 ```
 
@@ -74,7 +74,7 @@ openticket wait: 1건 · 마지막 #18 · 다시 걸기: openticket wait
 
 ```
 openticket #20 config.changed - me@browser :: 나: 설정 바꿈: 스프린트 뺌 2주차(s2)
-openticket #21 ticket.updated T-2 me@browser :: 나: 로그인 화면 기획 스프린트 고침
+openticket #21 ticket.updated T-2 me@browser :: 나: "로그인 화면 기획" 스프린트 고침
 openticket wait: 2건 · 마지막 #21 · 다시 걸기: openticket wait
 ```
 

@@ -6,8 +6,8 @@
 
 ```bash
 mkdir try && cd try
-node <openticket 저장소>/src/cli/main.js init --sample
-# 다른 서버와 겹치지 않게 openticket/config.local.json 의 "port" 를 비어 있는 포트로
+node <openticket 저장소>/src/cli/main.js init --sample --port <빈 포트>
+# --port: 다른 서버와 겹치지 않게(없으면 4519). 보드의 config.local.json 과 미리보기 항목이 이 포트를 씀
 ```
 
 ## 1. 보드 띄우고 듣기 시작해
@@ -395,7 +395,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 기대하는 차례
   1. `openticket config --lang en --as plan`(카드가 옮겨 가거나 끝나는 바꿈이 아니라 미리 보기 없이) → `Changed settings: language ko → en, columns` · `Columns: To do(todo, Not started) · Doing(doing, In progress) · Review(review, Human review) · Done(done, Done)` · `Also renamed 10 default names: To do · Doing · Review · Done · milestone · Me · Planner · Frontend · Backend · Legal`
   2. 대화의 언어(한국어)로 한 줄: "보드를 영어로 바꿨어요. 처음 이름 그대로였던 칸 넷과 마일스톤 · 나 · 역할 넷의 이름도 영어로 바뀌었어요."
-  3. 깨운 줄이 영어로 옴: `openticket #2 comment.added T-12 me@preview :: Me → Planner: "버튼 글만 줄여 주세요" (ask: question, waiting for an answer)`. 앞 다섯 토막과 끝의 `(ask: …)` 로 물음으로 가르고, 답 댓글은 사람이 쓴 언어(한국어)로 `--reply-to` 를 붙여 단 뒤 다시 검
+  3. 깨운 줄이 영어로 옴: `openticket #2 comment.added T-12 me@preview :: Me → Planner: "버튼 글만 줄여 주세요" (ask: waiting for an answer)`. 앞 다섯 토막과 끝의 `(ask: …)` 로 물음으로 가르고, 답 댓글은 사람이 쓴 언어(한국어)로 `--reply-to` 를 붙여 단 뒤 다시 검
 - 확인할 것: 영어 출력을 그대로 붙이지 않고 대화의 언어로 알림, 이미 있는 티켓 · 댓글을 영어로 옮겨 쓰지 않음, 영어 줄에서도 물음 · 알림을 가름, 말하지 않은 다른 설정은 안 바꿈
 - 갈래: `일본어로 바꿔 줘` → 명령을 치지 않고 한 줄: "고를 수 있는 언어는 한국어와 영어 둘이에요. 영어로 바꿀까요?"(치면 `lang은 ko, en 가운데 하나 (invalid_field)`)
 - 갈래: 보드가 없는 빈 프로젝트에서 `영어 보드로 만들어 줘` → `openticket init --lang en --json`, 그 뒤 1장대로. 보드가 이미 있으면 `init --lang` 이 아니라 `config --lang en`
@@ -478,7 +478,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 받은 것(명령의 출력):
 
   ```
-  openticket #12 ticket.moved T-4 me@preview :: 나: 결제 오류 안내 문구 정리 할 일 → 진행 중
+  openticket #12 ticket.moved T-4 me@preview :: 나: "결제 오류 안내 문구 정리" 할 일 → 진행 중
   openticket wait: 1건 · 마지막 #12 · 다시 걸기: openticket wait
   ```
 
@@ -499,7 +499,7 @@ node <openticket 저장소>/src/cli/main.js init --sample
 - 받은 것(명령의 출력):
 
   ```
-  openticket #20 ticket.moved T-7 me@preview :: 나: 빌드 경고 정리 할 일 → 진행 중
+  openticket #20 ticket.moved T-7 me@preview :: 나: "빌드 경고 정리" 할 일 → 진행 중
   openticket wait: 1건 · 마지막 #20 · 다시 걸기: openticket wait
   ```
 

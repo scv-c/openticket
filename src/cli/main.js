@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LANGS, langOf, setLang, t } from '../i18n.js';
 import { OtError, fail } from '../core/errors.js';
@@ -24,6 +24,7 @@ import { startServer } from '../server/server.js';
 import { deliveryAllowed } from '../server/deliver.js';
 import { call, connect, defined, listen, patchList, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { KIND_NAMES, draw } from './draw.js';
+import { skillDiffers } from './install.js';
 import { PROJECT_COMMANDS } from './project.js';
 
 // 명령줄 ↔ 서버(규격 Ⅴ-2). 서버가 떠 있으면 주소를 부르고, 꺼져 있으면 같은 core 와 store 로 파일을 직접 읽고 씀(Ⅴ-5).
@@ -272,9 +273,14 @@ const COMMANDS = {
       };
     }
     const answer = await patchConfig(flags, body);
-    // 언어를 바꿨으면 쓴 뒤의 글은 새 언어로(미리 보기는 그대로)
-    if (answer.changed.lang && !flags['dry-run']) setLang(answer.lang);
-    return { data: answer, text: configChangedText(answer) };
+    // 언어를 바꿨으면 쓴 뒤의 글은 새 언어로(미리 보기는 그대로). 깔린 스킬이 새 언어의 판과 다르면(다른 언어의 판 등)
+    // init · doctor 와 같은 토막으로 한 줄 더(고치지 않음). 그 견주기가 실패해도 설정은 이미 바뀌었으므로 바꾼 답만
+    if (!answer.changed.lang || flags['dry-run']) return { data: answer, text: configChangedText(answer) };
+    setLang(answer.lang);
+    const project = dirname((await connect(flags)).dir);
+    const skill = await skillDiffers(project, answer.lang).catch(() => []);
+    const skillLine = skill.length && t('config.skillDiffers', { path: join(project, '.claude', 'skills', 'openticket'), what: skill.join(' · ') });
+    return { data: answer, text: [configChangedText(answer), skillLine].filter(Boolean).join('\n') };
   },
 
   // 스프린트 보기 · 더하기 · 고치기 · 빼기(규격 Ⅴ-2). 보기와 지금 목록은 설정 파일에서 바로 읽음(오늘이 든 스프린트는 끝에 지금).
