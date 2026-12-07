@@ -85,7 +85,9 @@ export async function promptText(flags = {}) {
   const turn = { n: myTurn(requests, 'me').length, role, m: role && myTurn(requests, [role, ...rolesHeardBy(config, role)]).length };
   const now = [
     seen && t('hook.seen', { id: seen.id, title: nameText(typeof seen.title === 'string' ? seen.title : '', 20), ago: ago(state.pointer.me.at) }),
-    `${role ?? ''} ${columnName(config, 'doing')} ${clip(doing.map((ticket) => (role ? ticket.id : `${ticket.id} ${idText(ticket.owner)}`)).join(', '), 60) || t('word.none')}`.trim(),
+    t(role ? 'hook.doingRole' : 'hook.doing', {
+      role, column: columnName(config, 'doing'), list: clip(doing.map((ticket) => (role ? ticket.id : `${ticket.id} ${idText(ticket.owner)}`)).join(', '), 60) || t('word.none'),
+    }).trim(),
     t(role ? 'hook.turnRole' : 'hook.turn', turn),
     reports.length && t('hook.reports', { n: reports.length, tickets: clip(reports.map((r) => r.ticket).join(', '), 30) }),
     piled && t('hook.piled', { piled: clip(piled, 60) }),

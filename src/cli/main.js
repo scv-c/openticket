@@ -82,7 +82,7 @@ function ticketText(ticket, config) {
     const values = { ask: oneLine(d.ask), options: d.options.map((o) => `(${o.key}) ${oneLine(o.name)}`).join(' '), key: d.picked };
     lines.push(t(d.picked ? 'cli.decisionPicked' : 'cli.decisionWaiting', values));
   }
-  if (ticket.images.length) lines.push(t('cli.images', { list: ticket.images.map((image) => `${image.n} ${oneLine(image.name)}`).join(', ') }));
+  if (ticket.images.length) lines.push(t('cli.images', { list: ticket.images.map((image) => t('cli.image', { n: image.n, name: oneLine(image.name) })).join(', ') }));
   if (ticket.children.length) lines.push(t('cli.children', { list: ticket.children.join(', ') }));
   for (const c of ticket.comments) {
     lines.push(`#${c.n} ${idText(c.by)}${c.to.length ? ` → ${c.to.map(idText).join(', ')}` : ''} (${t(c.intent === 'ask' ? 'cli.comment.ask' : 'cli.comment.note')}) ${c.at}`,
