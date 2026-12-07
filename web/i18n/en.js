@@ -108,7 +108,7 @@ export default {
     'topbar.place': 'Tickets are text files in the {folder} folder on this computer. Open ticket never uploads this folder.',
 
     // 보드
-    'board.groups': 'Filter by parent',
+    'board.groups': 'Filter by sprint, overdue, or parent',
     'board.groups.all': 'All',
     // 마감 지난 카드가 있을 때만 생기는 칩과 그 읽어 주는 이름(건수까지)
     'board.groups.late': 'Overdue',

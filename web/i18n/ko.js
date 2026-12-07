@@ -114,7 +114,8 @@ export default {
     'topbar.place': '티켓은 이 컴퓨터의 {folder} 폴더에 글 파일로 있어요. Open ticket은 이 폴더를 다른 곳에 올리지 않아요.',
 
     // 보드
-    'board.groups': '상위 일로 거르기',
+    // 거르는 줄(스프린트 고르기 · 전체 · 마감 지남 · 상위 일)의 읽어 주는 이름
+    'board.groups': '스프린트 · 마감 지남 · 상위 일로 거르기',
     'board.groups.all': '전체',
     // 마감 지난 카드가 있을 때만 생기는 칩과 그 읽어 주는 이름(건수까지)
     'board.groups.late': '마감 지남',
