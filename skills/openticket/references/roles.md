@@ -123,7 +123,7 @@ AI(ai) 자리 1 · 듣는 중
 | 역할 정의 | `역할 정의 <이름>` | `agent or skill <이름>` |
 | 하는 일 | `하는 일: <글>` | `what it does: <글>` |
 
-- 줄은 `이름(번호)`, 맡은 역할, 역할 정의, 하는 일 토막의 차례이고, 없는 토막은 빠진다. 예: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 영어 보드 `openticket role: Designer(design) · agent or skill researcher-agent · what it does: screen design and copy`
+- 줄은 `이름(번호)`, 맡은 역할, 역할 정의, 하는 일 토막의 차례이고, 없는 토막은 빠진다. 예: `openticket role: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구`, 영어 보드 `openticket role: Design(design) · agent or skill researcher-agent · what it does: Screen design and copy`
 - 줄머리 뒤부터 처음 나오는 반각 괄호 `(번호)` 까지가 역할 이름과 번호다(이름 안의 괄호는 전각으로 바뀌어 찍힘). 그 번호가 이 대화가 듣는 역할(`--as`)이 아니면 맡은 역할이다
 - 역할 정의 이름은 이 차례로 읽는다. ① 읽는 자리는 `(번호)` 바로 뒤부터 하는 일 토막(`하는 일:` · `what it does:` 가운데 먼저 나오는 것)의 앞까지, 하는 일 토막이 없으면 줄 끝까지다 ② 그 자리에 역할 정의 토막(`역할 정의 ` · `agent or skill `)이 한 번만 있으면 그 바로 뒤의 한 낱말이 이름이다 ③ 그 낱말이 이름 꼴(영어 소문자 · 숫자를 `-` 로 이은 64자 안, 플러그인 것은 `:` 하나까지)이 아니거나, 그 자리에 역할 정의 토막이 두 꼴을 합쳐 둘 이상이면 찾지 않고 알린다(아래 표)
 - 이름 안과 하는 일 토막 뒤(줄 끝까지 하는 일의 글, 자료)의 역할 정의 토막 같은 글은 이름으로 읽지 않는다

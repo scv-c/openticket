@@ -51,17 +51,9 @@ const ENGLISH_BOARD = '한국어판이 일부러 적은 영어 보드의 예시(
 const TOKEN_EXCEPTIONS = [
   ['evals/prompts.md', 'Role: Designer(design) · agent or skill researcher-agent · what it does: screen design and copy', ENGLISH_BOARD],
   ['evals/prompts.md', 'openticket #3 config.changed - web@cli :: Frontend: Changed settings: language ko → en, …', ENGLISH_BOARD],
-  ['references/commands.md', 'Role: Designer(design) · agent or skill researcher-agent · what it does: …', ENGLISH_BOARD],
-  ['references/commands.md', 'openticket role: Designer(design) · agent or skill researcher-agent · what it does: screen design and copy', ENGLISH_BOARD],
-  ['references/commands.md', '"talk":{"ai":"listening","design":"none","qa":"listening"}', '보기 값이 다름(영어판은 plan · web · server · legal · qa 보드의 talk)'],
-  ['references/commands.md', '--host ai', '보기 값이 다름(영어판은 --host plan)'],
-  ['references/events.md', 'Rule:', ENGLISH_BOARD],
   ['references/events.md', 'Recently finished: 2 (T-15, T-13)', ENGLISH_BOARD],
   ['references/events.md', 'Queued: Designer 1 (no conversation)', ENGLISH_BOARD],
   ['references/events.md', 'from the files 3 (not passed on)', ENGLISH_BOARD],
-  ['references/events.md', 'openticket role: Designer(design) · agent or skill researcher-agent · what it does: …', ENGLISH_BOARD],
-  ['references/events.md', 'ai@cli', '보기 값이 다름(영어판은 plan@cli)'],
-  ['references/roles.md', 'openticket role: Designer(design) · agent or skill researcher-agent · what it does: screen design and copy', ENGLISH_BOARD],
   ['references/roles.md', 'openticket file: the agent or skill of design wasn\'t saved … · read: openticket people', ENGLISH_BOARD],
 ];
 
@@ -88,8 +80,6 @@ function enPieces(key) {
 // 한국어판이 옮긴 열쇠 가운데 영어판 같은 파일에 그 영어 글이 없어도 되는 것: [파일, 열쇠, 까닭]
 const QUOTE_EXCEPTIONS = [
   ['references/commands.md', 'config.check.kindExactly', '잘못 셈: 한국어판의 인용은 config.check.statusCount 의 글인데 한글 토막(개여야 함(지금)이 같음'],
-  ['references/commands.md', 'word.approve.notify', '보기 값이 다름(config 출력 예가 한국어판은 notify, 영어판은 ask)'],
-  ['references/events.md', 'hook.ruleReview', '영어판은 규칙 줄을 통째로 옮기지 않고 끝 토막만 적음(규칙 줄 전체는 commands.md)'],
 ];
 
 test('출력 인용 짝: 한국어판이 옮긴 명령 글 열쇠마다 영어판 같은 파일에 그 열쇠의 영어 글 토막. 예외는 까닭과 함께, 쓸모없어진 예외도 떨어짐', () => {
