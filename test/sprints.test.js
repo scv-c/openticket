@@ -135,7 +135,7 @@ test('설정 바꾸기: 고친 스프린트는 줄 안의 모르는 칸을 남�
   ]);
   const after = apply(board, result);
   assert.match(eventLine(after.events.at(-3), after), /:: 나: 설정 바꿈: 스프린트 고침 2주차\(s2\) 12-04 ~ 12-11, 뺌 1주차\(s1\)$/);
-  assert.match(eventLine(after.events.at(-2), after), /^openticket #\d+ ticket\.updated T-12 me@browser :: 나: 로그인 화면 기획 스프린트 고침$/);
+  assert.match(eventLine(after.events.at(-2), after), /^openticket #\d+ ticket\.updated T-12 me@browser :: 나: "로그인 화면 기획" 스프린트 고침$/);
   // AI 가 명령으로 하면 아무도 안 깨움
   assert.deepEqual(changeConfig(board, body, ctx('plan')).events.map((e) => e.wake), ['none', 'none', 'none']);
   // 미리 묻기: 같은 셈, 쓰지 않음

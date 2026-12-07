@@ -249,7 +249,7 @@ test('옛 보드: people 칸이 없는 설정은 지금 다섯으로, 받을 역
     await call('POST', '/api/tickets/T-12/move', { status: 'todo' });
     const text = await lines;
     assert.match(text, /#1 comment\.added T-14 me@browser :: 나 → 법무: "옛 물음"/);
-    assert.match(text, /#2 ticket\.moved T-12 me@browser :: 나: 로그인 화면 기획 진행 중 → 할 일/);
+    assert.match(text, /#2 ticket\.moved T-12 me@browser :: 나: "로그인 화면 기획" 진행 중 → 할 일/);
   } finally {
     await oldServer.close();
   }

@@ -39,7 +39,7 @@ test('notify: AI 가 확인 필요로 올리면 바로 끝남. 기록은 AI 의 
     ['ticket.approved', null, 'server', null, 'none', { auto: true, approveDone: 'notify' }],
   ]);
   const board = apply(notify, result);
-  assert.equal(eventLine(board.events.at(-1), board), 'openticket #2 ticket.approved T-11 -@server :: 가입 흐름 정리 자동으로 끝남');
+  assert.equal(eventLine(board.events.at(-1), board), 'openticket #2 ticket.approved T-11 -@server :: "가입 흐름 정리" 자동으로 끝남');
   assert.deepEqual(listReports(board), [{
     id: 'T-11:done', kind: 'report', ticket: 'T-11', by: 'plan', to: ['me'], ask: '약관 동의를 첫 단계로 옮길지 보는 중',
     state: 'waiting', at: AT, answer: null, doneAt: null, seq: 2,
