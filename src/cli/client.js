@@ -6,7 +6,7 @@ import { actorOf } from '../core/events.js';
 import { toFull } from '../core/cards.js';
 import { isSessionId } from '../core/forms.js';
 import { imageType } from '../core/images.js';
-import { jsonText, printText } from '../core/text.js';
+import { jsonText, oneLine, printText } from '../core/text.js';
 import { localStamp } from '../core/time.js';
 import { t } from '../i18n.js';
 import { acquireLock, claimRun, commit, findBoard, givenBoard, isAlive, listenersFile, loadBoard, readBoard, readRun, releaseLock, writeListenersFile } from '../store/board.js';
@@ -23,15 +23,15 @@ export const session = () => (unknownSession() ? null : givenIds()[0] ?? null);
 // actorOf 에 넘길 이 명령의 자리
 const cliWho = (flags) => ({ via: 'cli', session: session(), unknown: unknownSession(), as: flags.as });
 export const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
-// --from <JSON 파일 또는 -> 읽기(- 는 표준 입력)
-export const readJsonArg = (from) => JSON.parse(readFileSync(from === '-' ? 0 : from, 'utf8'));
+// --from <JSON 파일 또는 -> 읽기(- 는 표준 입력, 파일을 못 읽으면 readInput 의 not_found)
+export const readJsonArg = (from) => JSON.parse(from === '-' ? readFileSync(0, 'utf8') : readInput(from).toString('utf8'));
 
-// 명령에 준 파일 읽기. 없거나 못 읽으면 not_found
+// 명령에 준 파일 읽기. 없거나 못 읽으면 not_found(글의 경로는 한 줄로 펴서)
 export function readInput(file) {
   try {
     return readFileSync(file);
   } catch (error) {
-    fail('not_found', t('err.cli.readFile', { file, why: error.code ?? error.message }));
+    fail('not_found', t('err.cli.readFile', { file: oneLine(file), why: error.code ?? error.message }));
   }
 }
 

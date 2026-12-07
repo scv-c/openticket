@@ -131,7 +131,7 @@ export const PROJECT_COMMANDS = {
     // 새 보드의 포트(--port): serve --port 와 같은 검사(수, 0~65535). config.local.json 에 적히고 미리보기 항목은 늘 보드의 포트를 씀.
     // 보드나 그 폴더의 config.local.json 이 이미 있으면 덮지 않으므로 무시됨
     const port = flags.port === undefined ? undefined : Number(flags.port);
-    if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: flags.port }));
+    if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: lineText(flags.port, 20) }));
     if (port !== undefined && !isPort(port)) fail('bad_request', t('err.http.port', { port: JSON.stringify(port) }));
     // 이미 있는 보드 폴더가 링크면 그 끝이 프로젝트 안이어야 함(givenBoard: 위로 찾은 보드 · --board 와 같은 잣대)
     const dir = givenBoard(flags.board ?? 'openticket');
@@ -180,8 +180,8 @@ export const PROJECT_COMMANDS = {
   async survey(args, flags) {
     const board = flags.board ? givenBoard(flags.board) : findBoard(process.cwd());
     const max = flags.max === undefined ? 400 : Number(flags.max);
-    if (!Number.isInteger(max) || max < 1) fail('bad_request', t('err.cli.max', { max: flags.max }));
-    if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', t('err.cli.since', { since: flags.since }));
+    if (!Number.isInteger(max) || max < 1) fail('bad_request', t('err.cli.max', { max: lineText(flags.max, 20) }));
+    if (flags.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.since)) fail('bad_request', t('err.cli.since', { since: lineText(flags.since, 20) }));
     return survey(board ? dirname(board) : process.cwd(), { board: board ? basename(board) : 'openticket', since: flags.since, max });
   },
 
@@ -252,7 +252,7 @@ export const PROJECT_COMMANDS = {
       try {
         webp = toWebp(bytes, maxBytes);
       } catch (error) {
-        throw error instanceof OtError ? new OtError(error.code, `${file}: ${error.message}`, error.details) : error;
+        throw error instanceof OtError ? new OtError(error.code, `${oneLine(file)}: ${error.message}`, error.details) : error;
       }
       if (webp.from === 'webp') return { file, out: file, from: 'webp', before: bytes.length, bytes: bytes.length };
       const out = join(dirname(file), `${basename(file, extname(file))}.webp`);

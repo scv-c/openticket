@@ -112,7 +112,7 @@ function model(state, { what, id, viewer, today }) {
     const clipped = all > GANTT_DAYS ? t('draw.ganttClipped', { from, to, days, allFrom: first, allTo: last, all }) : null;
     return { title: t('draw.gantt'), from, to, days, today, rows, clipped };
   }
-  fail('bad_request', t('err.draw.what', { what: what ?? t('cli.missing') }));
+  fail('bad_request', t('err.draw.what', { what: lineText(what ?? t('cli.missing'), 20) }));
 }
 
 // 터미널 칸 폭: 한글 · 한자 · 전각은 두 칸

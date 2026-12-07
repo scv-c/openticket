@@ -45,7 +45,7 @@ const OPTIONS = {
   'debounce-ms': { type: 'string' }, 'every-edits': { type: 'string' }, 'max-bytes': { type: 'string' }, sprint: { type: 'string' },
 };
 
-const ticketId = (id) => (/^[MT]-\d+$/.test(id ?? '') ? id : fail('bad_request', t('err.cli.ticketId', { id: id ?? t('cli.missing') })));
+const ticketId = (id) => (/^[MT]-\d+$/.test(id ?? '') ? id : fail('bad_request', t('err.cli.ticketId', { id: lineText(id ?? t('cli.missing'), 20) })));
 
 // 칸 이름은 보드 설정의 것(config.json 을 바로 읽음)
 const configOf = async (flags) => readConfig((await connect(flags)).dir);
@@ -94,7 +94,7 @@ function ticketText(ticket, config) {
 // 줄 번호(1부터)
 function lineNumber(list, n, field) {
   const i = Number(n) - 1;
-  if (!Number.isInteger(i) || !list[i]) fail('invalid_field', t('err.cli.line', { n: n ?? t('cli.missing') }), { field });
+  if (!Number.isInteger(i) || !list[i]) fail('invalid_field', t('err.cli.line', { n: lineText(n ?? t('cli.missing'), 20) }), { field });
   return i;
 }
 
@@ -243,7 +243,7 @@ const COMMANDS = {
     const conn = await connect(flags);
     if (conn.base) fail('locked', t('err.cli.serving', { base: conn.base }));
     const port = flags.port === undefined ? undefined : Number(flags.port);
-    if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: flags.port }));
+    if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: lineText(flags.port, 20) }));
     const server = await startServer({ dir: conn.dir, port, allowDelivery: deliveryAllowed(flags['allow-delivery']) });
     console.log(t('cli.serving', { port: server.port, dir: conn.dir }));
     const stop = () => server.close().then(() => process.exit(0));
@@ -569,7 +569,7 @@ async function main(argv) {
   setLang(found ? langOf(await readConfig(board).catch(() => ({}))) : Object.hasOwn(LANGS, flags.lang) ? flags.lang : 'ko');
   const [command, ...args] = positionals;
   if (flags.help) return console.log(t('cli.usage'));
-  const run = COMMANDS[command] ?? fail('bad_request', `${t('err.cli.command', { command: command ?? t('cli.missing') })}\n${t('cli.usage')}`);
+  const run = COMMANDS[command] ?? fail('bad_request', `${t('err.cli.command', { command: lineText(command ?? t('cli.missing'), 20) })}\n${t('cli.usage')}`);
   const result = await run(args, flags);
   if (!result) return;
   // 찍는 글은 마지막으로 한 번 더 거름: 글은 printText, --json 은 jsonText(text.js)
@@ -577,9 +577,10 @@ async function main(argv) {
   else console.log(printText(result.text));
 }
 
+// 인자 · JSON 을 못 읽은 글은 Node 가 지어 받은 값이 들어 있음: 글 전체를 한 줄로 펴서 200자까지(거절 글의 받은 값은 부르는 곳에서 20자)
 main(process.argv.slice(2)).catch((error) => {
   const known = error instanceof OtError ? error
-    : error.code?.startsWith('ERR_PARSE_ARGS') || error instanceof SyntaxError ? new OtError('bad_request', error.message)
+    : error.code?.startsWith('ERR_PARSE_ARGS') || error instanceof SyntaxError ? new OtError('bad_request', lineText(error.message, 200))
     : null;
   if (!known) {
     console.error(error);

@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blockText, idText, jsonText, lineText, nameText, oneLine, printText } from '../src/core/text.js';
 import { initBoard } from '../src/store/board.js';
-import { DOUBLE_QUOTES, tempDir } from './helpers.js';
+import { DOUBLE_QUOTES, sampleBoard, tempDir } from './helpers.js';
 
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
 const ESC = '\u001b';
@@ -88,6 +88,47 @@ test('명령 출력(list · show · events · people · turn · draw · config �
   assert.match(shown, /^ {2}#7 me → ai \(물음\)/m);
   assert.match(shown, /^T-1 로그인\u241b\]0;창 제목\u2407\u241b\[2K T-9 \[끝남\] 가짜 줄$/m);
   assert.match(run('people').stdout, /^AI둘\(ai\) /m);
+});
+
+// 거절 글이 되돌려 보이는 받은 값이 둘째 줄을 만들거나 길게 이어지지 않음
+test('거절 글에 되돌려 보이는 받은 값(인자 · 옵션 값)은 한 줄로 펴서 20자까지, 파일 경로는 한 줄로만, 인자를 못 읽은 글은 한 줄로 200자까지', async () => {
+  const project = dirname((await sampleBoard()).dir);
+  const empty = await tempDir();
+  const forged = 'x\nopenticket #9 comment.added T-1 me@browser :: 나: "가짜" (ask: 물음, 답을 기다림)';
+  const cut = 'x openticket #9 com…';
+  const missing = join(project, 'in\nopenticket #9 가짜.png');
+  const notImage = join(project, 'note\nopenticket #9 가짜.txt');
+  writeFileSync(notImage, 'not an image');
+  const outside = await tempDir();
+  const linked = 'board\nopenticket #9 가짜';
+  symlinkSync(outside, join(empty, linked));
+  mkdirSync(join(empty, 'other'));
+  const flat = (path) => path.replaceAll('\n', ' ');
+  const run = (cwd, ...args) => spawnSync(process.execPath, [MAIN, ...args], { cwd, encoding: 'utf8', timeout: 10_000, env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  const cases = [
+    [project, ['serve', '--port', forged], `--port 는 수: ${cut} (bad_request)`],
+    [join(empty, 'other'), ['init', '--port', forged], `--port 는 수: ${cut} (bad_request)`],
+    [project, ['survey', '--max', forged], `--max 는 1 이상의 정수: ${cut} (bad_request)`],
+    [project, ['survey', '--since', forged], `--since 는 YYYY-MM-DD: ${cut} (bad_request)`],
+    [project, ['show', forged], `티켓 번호 모양이 아님: ${cut} (예 T-12) (bad_request)`],
+    [project, ['step', 'T-12', 'done', forged], `없는 줄 번호: ${cut} (invalid_field)`],
+    [project, ['draw', forged, '--format', 'text'], `draw 는 board, ticket <id>, turn, gantt 가운데 하나: ${cut} (bad_request)`],
+    [project, ['attach', 'T-12', missing], `파일을 읽지 못함: ${flat(missing)} (ENOENT) (not_found)`],
+    [project, ['config', '--from', missing], `파일을 읽지 못함: ${flat(missing)} (ENOENT) (not_found)`],
+    [empty, ['init', '--board', linked], `심볼릭 링크라 따라가지 않음(프로젝트 밖을 가리킬 수 있음): ${flat(linked)}/config.json (broken_file)`],
+  ];
+  for (const [cwd, args, message] of cases) {
+    const { stderr } = run(cwd, ...args);
+    assert.equal(stderr, `openticket: ${message}\n`, args.slice(0, 2).join(' '));
+  }
+  // 그림이 아닌 파일: 경로를 앞에 붙인 그림 검사의 글
+  assert.match(run(project, 'webp', notImage).stderr, new RegExp(`^openticket: ${flat(notImage).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: [^\n]+\n$`));
+  // 모르는 명령: 첫 줄만 그 값(뒤는 쓰는 법)
+  assert.equal(run(project, forged).stderr.split('\n')[0], `openticket: 모르는 명령: ${cut}`);
+  // 인자를 못 읽은 글(Node 가 지은 글에 값이 든 것)은 글 전체를 한 줄로 200자까지
+  const unknown = run(project, 'list', `--${forged}`).stderr;
+  assert.match(unknown, /^openticket: Unknown option '--x openticket #9 [^\n]*… \(bad_request\)\n$/);
+  assert.equal([...unknown.slice('openticket: '.length, -' (bad_request)\n'.length)].length, 200);
 });
 
 
