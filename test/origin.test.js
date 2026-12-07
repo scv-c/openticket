@@ -153,6 +153,63 @@ test('리눅스: 만든 때를 주는 길인지는 홈 폴더로 봄. 막 만든
   assert.deepEqual([fresh, changed].map((board) => birthOf(noBirth(board), 'linux', noBirth(home))), [0n, 0n]);
 });
 
+// 새 홈 폴더(새 컨테이너 · CI · 새 계정)는 만든 뒤로 그대로라 만든 때를 주는 길이어도 두 값이 같아 홈 폴더만으로는 못 가름(홈 안이 바뀌면 그때 판단이 바뀜).
+// /proc 은 만든 때를 주지 않는 자리라 만든 때를 받는 길이면 0 이 와서 두 값이 늘 다르고, 바꾼 때의 사본이 오는 길이면 같음
+test('리눅스: 홈 폴더가 새것이어도 /proc 의 두 값이 다르면 만든 때를 씀. /proc 도 같으면(바꾼 때의 사본이 오는 길) 0, /proc 를 못 읽으면 홈 폴더로만', () => {
+  const at = 1_700_000_000_000_000_000n;
+  const home = { birthtimeNs: at, ctimeNs: at };
+  const proc = { birthtimeNs: 0n, ctimeNs: at - 3_600_000_000_000n };
+  const board = { birthtimeNs: at + 5_000_000n, ctimeNs: at + 9_000_000n };
+  const copied = (s) => ({ birthtimeNs: s.ctimeNs, ctimeNs: s.ctimeNs });
+  assert.deepEqual([birthOf(board, 'linux', home, proc), birthOf(copied(board), 'linux', copied(home), copied(proc)), birthOf(board, 'linux', home, null)], [board.birthtimeNs, 0n, 0n]);
+});
+
+// 열쇠를 셈하는 디스크의 값을 지어 넣음: 홈 폴더 · /proc(null 이면 못 읽음) · 그 밖은 보드 폴더
+const diskOf = ({ home, proc, board }) => async (path) => {
+  if (path === userInfo().homedir) return home;
+  if (path !== '/proc') return board;
+  if (!proc) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+  return proc;
+};
+
+test('리눅스: 새 홈 폴더에서 셈한 열쇠가 홈 폴더 안이 바뀐 뒤에도 그대로. 맥 · 윈도와 이미 쓰던 리눅스 보드의 열쇠는 앞 판과 같음', async () => {
+  const dir = await tempDir();
+  const { uid, homedir } = userInfo();
+  const at = 1_700_000_000_000_000_000n;
+  const proc = { ino: 1n, birthtimeNs: 0n, ctimeNs: at - 3_600_000_000_000n };
+  const board = { ino: 42n, birthtimeNs: at + 5_000_000n, ctimeNs: at + 9_000_000n };
+  const fresh = { ino: 7n, birthtimeNs: at, ctimeNs: at };
+  const used = { ...fresh, ctimeNs: at + 4_000_000n };
+  const copied = (s) => ({ ...s, birthtimeNs: s.ctimeNs });
+  const key = (platform, disk) => originKey(dir, platform, diskOf(disk));
+  // 앞 판의 셈법으로 지은 열쇠: 만든 때를 쓴 것(real) · 0 으로 셈한 것(none)
+  const earlier = (birth) => createHash('sha256').update(JSON.stringify(['openticket-origin-2', uid, homedir, '7', String(birth(fresh)), '42', String(birth(board))])).digest();
+  const [real, none] = [earlier((s) => s.birthtimeNs), earlier(() => 0n)];
+  // 뒤집히던 차례: 새 홈 → 홈 안에 파일이 생겨 바뀐 때만 뒤로. 둘 다 만든 때를 씀(앞 판은 새 홈에서 none 이라, 그 보드는 판을 올린 뒤 한 번 새로 시작함)
+  assert.deepEqual([await key('linux', { home: fresh, proc, board }), await key('linux', { home: used, proc, board })], [real, real]);
+  // 앞 판과 같은 열쇠: 맥 · 윈도, 오래 쓴 홈 폴더의 리눅스, 바꾼 때의 사본이 오는 리눅스(홈 안이 바뀌어도), /proc 를 못 읽는 리눅스
+  assert.deepEqual(await Promise.all([
+    key('darwin', { home: fresh, proc: null, board }),
+    key('win32', { home: fresh, proc: null, board }),
+    key('linux', { home: used, proc: null, board }),
+    key('linux', { home: copied(fresh), proc: copied(proc), board: copied(board) }),
+    key('linux', { home: copied(used), proc: copied(proc), board: copied(board) }),
+    key('linux', { home: fresh, proc: null, board }),
+  ]), [real, real, real, none, none, none]);
+});
+
+// 진짜 리눅스 디스크에서만 돎: 막 만든 폴더를 홈 폴더 자리에 두고, 잠시 뒤 그 안에 폴더를 만들어 바뀐 때만 뒤로 보냄
+test('리눅스의 진짜 디스크: 막 만든 폴더를 홈 폴더 자리에 두어도 그 안이 바뀐 뒤 열쇠가 그대로', { skip: process.platform !== 'linux' && '리눅스에서만 뜻이 있음' }, async () => {
+  const dir = await newBoard();
+  const home = await tempDir();
+  const { homedir } = userInfo();
+  const statOf = async (path) => statSync(path === homedir ? home : path, { bigint: true });
+  const key = await originKey(dir, 'linux', statOf);
+  await pause(50);
+  mkdirSync(join(home, '.cache'));
+  assert.deepEqual(await originKey(dir, 'linux', statOf), key);
+});
+
 test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞 판의 열쇠로 맺은 것)은 표시가 없는 run/ 처럼 한 번 새로 시작함. 같은 폴더의 열쇠는 폴더 안이 바뀌어도 그대로', async () => {
   const dir = await newBoard();
   const user = userInfo();
@@ -168,8 +225,8 @@ test('표시를 맺는 열쇠가 바뀐 판을 올린 뒤의 run/(첫 줄이 앞
   assert.equal((await loadBoard(dir)).origin.owned, true);
 });
 
-// 리눅스는 파일 시각이 거칠어 막 만들거나 복사한 보드 폴더의 만든 때와 바뀐 때가 같기 쉽고, 그때는 열쇠에 0 을 씀(birthOf). 그 뒤 보드 폴더 안이 바뀌면
-// 열쇠가 달라져 서버가 쓴 run/ 이 다음 명령 · 훅 글에는 남의 것으로 읽힘(듣는 대화가 비어 훅 글에 역할 줄이 없음). 맥 · 윈도는 열쇠가 안 바뀌어,
+// 리눅스에서 홈 폴더 · /proc 를 못 읽으면 만든 때를 주는 길인지를 보드 폴더로 봄(birthOf). 파일 시각이 거칠어 막 만들거나 복사한 보드 폴더는 만든 때와 바뀐 때가
+// 같기 쉽고, 그때는 열쇠에 0 을 씀. 그 뒤 보드 폴더 안이 바뀌면 열쇠가 달라져 서버가 쓴 run/ 이 다음 명령 · 훅 글에는 남의 것으로 읽힘(듣는 대화가 비어 훅 글에 역할 줄이 없음). 맥 · 윈도는 열쇠가 안 바뀌어,
 // 리눅스에서 열쇠를 바꾸는 그 값(보드 폴더의 바뀐 때)을 바로 봄
 test('서버를 띄우고 닫는 사이에 보드 폴더 안은 그대로(폴더의 바뀐 때가 안 움직임): 리눅스에서 열쇠가 달라지지 않게', async () => {
   const dir = await newBoard();

@@ -150,34 +150,40 @@ const ORIGIN = 'origin.jsonl';
 const RUN_FILES = [ORIGIN, ...['listeners', 'cursors', 'pointer', 'server', 'received', 'seen', 'read'].map((name) => `${name}.json`)];
 
 /**
- * 열쇠에 쓰는 폴더의 만든 때(나노초). 리눅스에서는 만든 때를 주지 못하는 길이면 바꾼 때가 대신 와서(두 값이 같음) 0 으로 셈
- * (폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 그 길인지는 probe(열쇠는 홈 폴더)의 두 값으로 봄: 리눅스는 파일 시각이 거칠어 막 만든 보드 폴더는
- * 만든 때를 주는 길이어도 두 값이 같다가 폴더 안이 바뀌면 달라짐(그 폴더로 보면 그때 열쇠가 바뀜).
+ * 열쇠에 쓰는 폴더의 만든 때(나노초). 리눅스에서는 만든 때를 주지 못하는 길(Node 가 statx 를 못 쓰는 컴퓨터)이면 바꾼 때가 대신 와서(어느 파일이나 두 값이 같음)
+ * 0 으로 셈(폴더 안이 바뀔 때마다 열쇠가 달라지지 않게). 그 길인지는 probes(열쇠는 홈 폴더와 /proc) 가운데 두 값이 다른 것이 있는지로 봄:
+ * 리눅스는 파일 시각이 거칠어 막 만든 폴더(보드 폴더, 새 홈 폴더)는 만든 때를 주는 길이어도 두 값이 같다가 안이 바뀌면 달라짐(그 폴더로만 보면 그때 열쇠가 바뀜).
+ * /proc 은 만든 때를 주지 않는 자리라 만든 때를 주는 길이면 0 이 와서 늘 다름(폴더의 나이와 상관없이 처음부터 같은 판단). 못 읽으면 홈 폴더로만 봄.
  * 맥 · 윈도는 받은 그대로: 초 단위로만 적는 디스크에서 만든 직후에 두 값이 같아도 뒤에 열쇠가 바뀌지 않게
  * @param {{birthtimeNs: bigint, ctimeNs: bigint}} stats fs.stat 의 bigint 답
  * @param {string} [platform=process.platform]
- * @param {{birthtimeNs: bigint, ctimeNs: bigint}} [probe=stats] 만든 때를 주는 길인지 볼 폴더의 답
+ * @param {...?{birthtimeNs: bigint, ctimeNs: bigint}} probes 만든 때를 주는 길인지 볼 자리의 답(주지 않으면 stats, null 은 못 읽은 자리라 건너뜀)
  * @returns {bigint}
  */
-export const birthOf = (stats, platform = process.platform, probe = stats) => (['linux', 'android'].includes(platform) && probe.birthtimeNs === probe.ctimeNs ? 0n : stats.birthtimeNs);
+export const birthOf = (stats, platform = process.platform, ...probes) => {
+  const copied = (probes.length ? probes : [stats]).every((probe) => !probe || probe.birthtimeNs === probe.ctimeNs);
+  return ['linux', 'android'].includes(platform) && copied ? 0n : stats.birthtimeNs;
+};
 
 /**
  * 표시의 열쇠: 이 컴퓨터의 사용자와, 홈 폴더 · 보드 폴더가 이 컴퓨터의 디스크에서 받은 값(inode 번호, 만든 때의 나노초)을 sha256 으로 묶음.
- * 보드 폴더에서 오지 않고 맞히기 어려움. 프로젝트 밖(홈 폴더)은 읽기만 하고 아무것도 안 씀, 열쇠는 파일로 두지 않고 쓸 때마다 셈.
+ * 보드 폴더에서 오지 않고 맞히기 어려움. 프로젝트 밖(홈 폴더, /proc)은 읽기만 하고 아무것도 안 씀, 열쇠는 파일로 두지 않고 쓸 때마다 셈.
  * 폴더를 복사 · 압축 · clone 으로 옮기면 보드 폴더의 값이 달라져 표시가 맞지 않음(같은 디스크 안에서 이름을 바꾸거나 옮기면 그대로). 만든 때는 birthOf
  * @param {string} dir 보드 폴더
+ * @param {string} [platform=process.platform]
+ * @param {(path: string) => Promise<import('node:fs').BigIntStats>} [statOf] 디스크의 값을 읽는 길(시험은 지은 값을 넣음)
  * @returns {Promise<Buffer>}
  */
-export async function originKey(dir) {
+export async function originKey(dir, platform = process.platform, statOf = (path) => stat(path, { bigint: true })) {
   let user;
   try {
     user = userInfo();
   } catch {
     user = { uid: -1, homedir: homedir() };
   }
-  const [home, board] = await Promise.all([stat(user.homedir, { bigint: true }).catch(() => null), stat(await realpath(dir), { bigint: true })]);
-  // 만든 때를 주는 길인지는 오래 쓴 홈 폴더로 봄(birthOf): 막 만든 보드 폴더도 안이 바뀐 뒤와 같은 열쇠
-  const place = (s) => (s ? [String(s.ino), String(birthOf(s, process.platform, home ?? s))] : ['-', '-']);
+  const [home, board, proc] = await Promise.all([statOf(user.homedir).catch(() => null), statOf(await realpath(dir)), statOf('/proc').catch(() => null)]);
+  // 만든 때를 주는 길인지는 홈 폴더와 /proc 로 봄(birthOf): 막 만든 보드 폴더 · 새 홈 폴더도 안이 바뀐 뒤와 같은 열쇠
+  const place = (s) => (s ? [String(s.ino), String(birthOf(s, platform, home ?? s, proc))] : ['-', '-']);
   return createHash('sha256').update(JSON.stringify(['openticket-origin-2', user.uid, user.homedir, ...place(home), ...place(board)])).digest();
 }
 
