@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, guideTitle, placeOf, folderText, personOf } from '../web/model.js';
+import { listenChip, seatOf, seatText, listenLine, hostFor, howtoOf, tourSteps, placeOf, folderText, personOf } from '../web/model.js';
 import { setLang } from '../web/i18n.js';
+import ko from '../web/i18n/ko.js';
 import { boardOf } from '../src/core/cards.js';
 import { aboutOf } from '../src/core/people.js';
 import { ctx, sampleBoard, QUOTE_MARKS } from './helpers.js';
@@ -152,7 +153,7 @@ test('화면 안내의 장: 빈 보드 6장 · 카드가 있는 보드 6장(처�
   const cards = { tickets: [task('T-1', 'todo')], listeners: [] };
   assert.deepEqual(keys(cards), ['card', 'pin', 'turn', 'listen', 'people', 'settings']);
   assert.deepEqual(tourSteps(cards).map((s) => s.title), ['카드와 칸', '댓글', '내 차례', 'AI 연결', '담당별', '보드 설정']);
-  const guide = task('T-2', 'doing', { title: guideTitle() });
+  const guide = task('T-2', 'doing', { title: ko.text['tour.guide.card'] });
   assert.deepEqual(tourSteps({ ...cards, tickets: [...cards.tickets, guide] }).at(-1), {
     key: 'guide', ticket: 'T-2', title: '처음 해 보기', text: "이 카드의 다섯 단계를 AI와 한 단계씩 해 봐요. 대화창에 '처음 해 보기 하자'라고 하면 이어서 해요.",
   });
