@@ -255,6 +255,32 @@ test('명령 config: 보기, --approve-done, --from 으로 칸 바꾸기, 틀리
   assert.equal(cli(project, ['move', 'T-13', 'done', '--as', 'web']).stdout, 'T-13 → 확인 필요. 사람의 승인을 기다림\n');
 });
 
+test('명령 list: 거르는 값이 보드에 없으면 거절(오타가 빈 목록으로 읽히지 않게). 칸은 번호와 종류 이름(그 종류의 칸이 없으면 없는 칸), 상위는 보관한 티켓도', async () => {
+  const project = dirname((await sampleBoard()).dir);
+  const list = (dir, ...args) => {
+    const { status, stdout, stderr } = cli(dir, ['list', ...args]);
+    return [status, stdout, stderr];
+  };
+  const refused = (message) => [1, '', `openticket: ${message}\n`];
+  assert.deepEqual(list(project, '--status', 'QA'), refused('없는 상태: QA (invalid_field)'));
+  assert.deepEqual(list(project, '--owner', 'ghost'), refused('없는 참여자: ghost (invalid_field)'));
+  assert.deepEqual(list(project, '--level', 'story'), refused('없는 단계: story (invalid_field)'));
+  assert.deepEqual(list(project, '--parent', 'T-99'), refused('없는 티켓: T-99 (not_found)'));
+  // 있는 값은 전과 같이 거름. 보관한 상위(보드 답에는 빠짐)로도 그 아래 티켓을 거름
+  const ids = (...args) => cli(project, ['list', ...args]).stdout.trim().split('\n').map((line) => line.split(' ')[0]);
+  assert.deepEqual(ids('--status', 'review'), ['T-15']);
+  assert.deepEqual(ids('--status', 'todo', '--owner', 'web', '--level', 'task'), ['T-13']);
+  cli(project, ['set', 'T-8', '--archived']);
+  assert.deepEqual(ids('--parent', 'T-8'), ['T-11', 'T-14']);
+
+  // 사람 확인 칸이 없는 보드: 종류 이름 review 는 move 처럼 없는 칸
+  const fresh = await tempDir();
+  await initBoard(join(fresh, 'openticket'));
+  cli(fresh, ['config', '--from', '-'], JSON.stringify({ statuses: DEFAULT_STATUSES.filter((s) => s.kind !== 'review') }));
+  assert.deepEqual(list(fresh, '--status', 'review'), refused('없는 상태: review (invalid_field)'));
+  assert.deepEqual(list(fresh, '--status', 'doing'), [0, '(티켓 없음)\n', '']);
+});
+
 test('명령 config 의 시연 보드 줄: 시연 보드만 첫 줄에, --json 은 sample. 서버가 떠 있으면 보드 답의 sample 로 같게', async () => {
   const fresh = await tempDir();
   await initBoard(join(fresh, 'openticket'));

@@ -307,6 +307,18 @@ README.md · 2026-12-03 고침
 ▶ move T-12 nowhere
 ! openticket: 없는 상태: nowhere (invalid_field)
 = 1
+▶ list --status QA
+! openticket: 없는 상태: QA (invalid_field)
+= 1
+▶ list --owner ghost
+! openticket: 없는 참여자: ghost (invalid_field)
+= 1
+▶ list --level story
+! openticket: 없는 단계: story (invalid_field)
+= 1
+▶ list --parent T-99
+! openticket: 없는 티켓: T-99 (not_found)
+= 1
 ▶ people add Design 디자인
 ! openticket: 역할 번호는 영어 소문자 2~16자, me · todo · doing · review · done · llm · api · all 은 못 씀: Design (invalid_field)
 = 1
