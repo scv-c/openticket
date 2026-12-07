@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 4911f943e10384c35adbf335b10b575e0ad8b7db -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · **한국어** · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob faa34e521ff16ab982bc41fc50a4016178632a74 -->
 
 [![Docs](https://img.shields.io/badge/docs-scv--c.github.io%2Fopenticket-1f6feb)](https://scv-c.github.io/openticket/ko/) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -43,7 +43,7 @@ AI에게 역할을 나눠 맡기거나 개인용 AI 환경을 꾸려 쓰는 사�
 
 # 바로 해 보기
 
-Node 24 이상과 Claude Code가 있어야 하고, 지원하는 환경은 macOS예요. 화면은 한국어와 영어로 나와요. 새 보드는 한국어로 시작하고, 영어 보드를 쓰려면 AI에게 영어 보드로 만들어 달라고 하거나 `openticket init`에 `--lang en`을 붙여요. 나중에 보드 설정 화면에서 바꿀 수도 있어요. 먼저 코드를 아무 폴더에나 받아요.
+Node 24 이상과 Claude Code가 있어야 하고, 지원하는 환경은 macOS예요. 화면은 한국어와 영어로 나와요. 새 보드는 한국어로 시작하고, 영어 보드를 쓰려면 AI에게 영어 보드로 만들어 달라고 하거나 `openticket init`에 `--lang en`을 붙여요. AI가 보드 쓰는 법을 배우는 스킬도 보드와 같은 언어로 깔리고, 보드 언어는 나중에 보드 설정 화면에서 바꿀 수도 있어요. 먼저 코드를 아무 폴더에나 받아요.
 
 ```bash
 git clone https://github.com/scv-c/openticket
@@ -99,7 +99,7 @@ npm run demo
 
 보드와 대화 사이에는 내 컴퓨터에서 도는 작은 서버 하나만 있어요. AI는 듣기 시작할 때 `openticket wait` 명령을 뒤에서 돌려 두는데, 이 명령은 내가 보드에서 무언가 할 때까지 기다리기만 해요. 내가 무언가 하면 서버는 그 일을 기록하고 무슨 일이 있었는지 한 줄로 출력하고 나서 그 명령을 끝내요. Claude Code는 뒤에서 돌던 명령이 끝나면 그 대화를 깨우니, AI는 그 줄을 읽고 Open ticket 명령으로 답한 뒤 다시 기다리기 시작해요. 그동안 서버는 바뀐 것을 내 화면에 보여 줘요.
 
-댓글과 선택지 고르기, 승인, 반려는 대화를 바로 깨워요. 카드 옮기기나 날짜 바꾸기 같은 고침은 내 손이 멈출 때까지(기본 3초) 기다렸다가 한꺼번에 가서, 카드 다섯 장을 옮겨도 듣고 있는 대화는 한 번만 깨어나요. 명령이나 웹 주소로 일을 받게 해 두었다면(아래 '내 컴퓨터 밖으로 나가는 것') 고침이 하나씩 따로 가요. 기다리는 동안에는 아무것도 들지 않고, 한 번 깨어날 때마다 그 대화에서 말을 한 번 주고받는 만큼 사용량이 들어요.
+댓글과 선택지 고르기, 승인, 되돌리기는 대화를 바로 깨워요. 카드 옮기기나 날짜 바꾸기 같은 고침은 내 손이 멈출 때까지(기본 3초) 기다렸다가 한꺼번에 가서, 카드 다섯 장을 옮겨도 듣고 있는 대화는 한 번만 깨어나요. 명령이나 웹 주소로 일을 받게 해 두었다면(아래 '내 컴퓨터 밖으로 나가는 것') 고침이 하나씩 따로 가요. 기다리는 동안에는 아무것도 들지 않고, 한 번 깨어날 때마다 그 대화에서 말을 한 번 주고받는 만큼 사용량이 들어요.
 
 AI가 한 일은 아무도 깨우지 않아요. 그래서 AI 역할끼리 서로를 깨우며 끝없이 맴도는 일은 없어요. AI 역할끼리도 카드에 댓글을 남길 수는 있고, 받은 역할은 다음에 깨어날 때 그 댓글을 읽어요.
 
@@ -133,10 +133,12 @@ AI는 일을 마치면 근거, 곧 무엇을 확인했고 무엇을 확인하지
 
 | 화면 | 보이는 것 | |
 |---|---|---|
-| 보드 `/` | 칸마다 카드. "내 차례"에서 고르기 · 승인 · 답하기를 그 자리에서 해요 | <img src="../../docs/images/turn.png" width="320" alt="보드에서 내 차례를 연 모습"> |
+| 보드 `/` | 칸마다 카드. "내 차례"에서 고르기 · 승인 · 답하기를 그 자리에서 해요. '마감 지남' 칩을 누르면 끝나지 않았는데 마감이 지난 카드만 봐요 | <img src="../../docs/images/turn.png" width="320" alt="보드에서 내 차례를 연 모습"> |
 | 티켓 상세 `/detail.html?id=T-12` | 개요, 작업 순서, 확인한 것과 못 한 것, 정하실 것, 그림, 댓글 | <img src="../../docs/images/detail.png" width="320" alt="티켓 상세"> |
-| 일정 `/gantt.html` | 마일스톤부터 task까지의 기간 막대. 보기만 하는 화면이에요 | <img src="../../docs/images/gantt.png" width="320" alt="일정"> |
+| 일정 `/gantt.html` | 마일스톤부터 task까지의 기간 막대. 보기만 하는 화면이에요. 위의 칩으로 '전체', '남은 일', '끝난 일', '마감 지남'을 골라 걸러요 | <img src="../../docs/images/gantt.png" width="320" alt="일정"> |
 | 담당별 `/people.html` | 사람과 AI 역할마다 맡은 카드, 그 AI가 듣는 중인지 | <img src="../../docs/images/people.png" width="320" alt="담당별"> |
+
+스프린트는 이름을 붙여 task를 묶는 기간이에요. 보드에 스프린트가 있으면 보드, 일정, 담당별의 거르는 줄 맨 앞에 스프린트 고르기 단추가 생겨서 한 스프린트의 일만 볼 수 있고, 처음에는 오늘이 든 스프린트가 골라져 있어요. 스프린트를 더하고 고치는 곳은 보드 설정의 '스프린트'이고, AI에게 말해도 돼요. 자세한 것은 안내서의 [보드 둘러보기](https://scv-c.github.io/openticket/ko/board-tour.html#스프린트-고르기)와 [설정](https://scv-c.github.io/openticket/ko/settings.html#스프린트)에 있어요.
 
 <br>
 
@@ -153,6 +155,7 @@ AI는 일을 마치면 근거, 곧 무엇을 확인했고 무엇을 확인하지
 | "T-10 아래에 오류 문구 task 만들어" | 맞는 상위 아래에 티켓을 만들어요 |
 | "보드 점검해 줘" | 깨진 파일, 규칙에 어긋난 상위와 날짜, WebP가 아닌 그림, 한도를 넘는 파일을 알려 줘요 |
 | "검수 칸 추가해 줘" | 보드의 칸을 추가하거나 이름을 바꿔요. 칸은 3개에서 7개까지예요 |
+| "다음 주를 스프린트로 잡아 줘" | 다음 주 날짜로 스프린트를 더해요. 스프린트는 내가 시킬 때만 바뀌고, 빼기 전에는 '스프린트 없는 일'로 갈 카드를 AI가 먼저 보여 줘요 |
 | "끝난 일은 내가 승인할게" | 끝난 일이 확인 필요에서 내 승인을 기다려요. "끝난 일은 자동으로 끝내 줘"라고 하면 다시 알아서 끝내요 |
 | AI에게 묻는 카드 댓글 | AI가 대화창이 아니라 그 카드에 답해요 |
 
@@ -172,11 +175,11 @@ node <openticket 저장소>/src/cli/main.js init
 `init`은 네 가지를 깔고 이미 있는 것은 덮어쓰지 않아서 다시 돌려도 괜찮아요.
 
 - `openticket/`: 보드 폴더
-- `.claude/skills/openticket/`: 이 저장소의 `skills/openticket/`을 복사한 것이에요. Claude Code는 프로젝트의 스킬을 `.claude/skills/`에서 찾고, AI는 이 스킬에서 명령과 보드의 규칙을 배워요.
+- `.claude/skills/openticket/`: 보드 언어의 스킬을 복사한 것이에요. 한국어 보드는 이 저장소의 `skills/openticket/`을, 영어 보드는 `skills/openticket/en/`을 복사해요. Claude Code는 프로젝트의 스킬을 `.claude/skills/`에서 찾고, AI는 이 스킬에서 명령과 보드의 규칙을 배워요.
 - `.claude/launch.json`의 `openticket` 항목: Claude 데스크톱 앱이 미리보기 창에 보드를 여는 설정이에요. AI도 이 항목에서 `openticket` 명령이 있는 곳을 찾으니, PATH에 따로 올려 둘 필요가 없어요.
 - `.claude/settings.json`의 훅: 내가 보내는 말마다 짧은 세 줄을 붙여요. 보드가 무엇인지, 보드에 일을 적는 규칙, 그리고 지금 상태(내가 보고 있는 카드, 하는 중인 일, 나와 AI를 각각 기다리는 일의 수)예요. 그 대화가 듣는 역할에 하는 일이나 역할 정의가 적혀 있으면 그것을 보여 주는 한 줄이 더 붙어요. 그래서 대화로 시킨 일도 티켓에 적히고 하는 동안 진행이 남고, 끝나면 AI가 근거를 붙여 확인 필요로 올려요.
 
-두 설정 파일의 다른 항목은 `init`이 건드리지 않아요. 원하지 않는 것은 `--no-skill`, `--no-preview`, `--no-hook`으로 끄고, 지어낸 시연용 티켓과 역할은 `--sample`로 넣어요. 그다음 그 프로젝트에서 Claude Code를 열고 "보드 띄우고 듣기 시작해"라고 말하면 돼요. 티켓이 아직 없는 보드라면 AI가 먼저 역할을 어떻게 둘지 묻고, 처음 해 보기 카드로 이끌어요. 나중에 스킬을 새 버전으로 바꾸려면 `.claude/skills/openticket/`을 지우고 `init`을 다시 돌려요.
+두 설정 파일의 다른 항목은 `init`이 건드리지 않아요. 원하지 않는 것은 `--no-skill`, `--no-preview`, `--no-hook`으로 끄고, 지어낸 시연용 티켓과 역할은 `--sample`로 넣어요. 그다음 그 프로젝트에서 Claude Code를 열고 "보드 띄우고 듣기 시작해"라고 말하면 돼요. 티켓이 아직 없는 보드라면 AI가 먼저 역할을 어떻게 둘지 묻고, 처음 해 보기 카드로 이끌어요. 나중에 스킬을 새 버전으로 바꾸거나, 보드 언어를 바꾼 뒤 스킬도 그 언어로 바꾸려면 `.claude/skills/openticket/`을 지우고 `init`을 다시 돌려요.
 
 AI가 내 Claude Code 에이전트(예: 프로젝트의 `.claude/agents/`에 있는 것)로 역할을 더하면, 그 에이전트의 이름을 그 역할의 역할 정의로 적어 둬요. 나중에 그 역할로 듣는 대화도 같은 정의를 읽으니, 대화를 열 때 정의 이름을 따로 말하지 않아도 돼요. 자세한 것은 '자주 묻는 것'의 AI 역할 항목에 있어요.
 
@@ -204,7 +207,7 @@ AI에게 "지금까지 한 일을 보드로 옮겨 줘"라고 해요. AI가 `ope
 │  ├─ launch.json          미리보기 창 설정, init이 openticket 항목을 추가함
 │  └─ settings.json        훅 설정, init이 훅 하나를 추가함
 └─ openticket/              보드에 필요한 것이 다 여기 모임
-   ├─ config.json           단계 이름, 상태 칸, 참여자, 중요한 알림을 물을지, 끝난 일의 확인 방식, 보드 점검, 크기 한도
+   ├─ config.json           단계 이름, 상태 칸, 참여자, 스프린트, 중요한 알림을 물을지, 끝난 일의 확인 방식, 보드 점검, 크기 한도
    ├─ config.local.json     이 컴퓨터에서만: 기본으로 받을 AI 대화, 보낼 명령이나 주소, 포트. git에 안 올림
    ├─ events.jsonl          기록: 누가 언제 무엇을 했나, 한 줄에 한 건
    ├─ tickets/
@@ -224,17 +227,18 @@ AI에게 "지금까지 한 일을 보드로 옮겨 줘"라고 해요. AI가 `ope
 
 | 명령 | 하는 일 |
 |---|---|
-| `openticket init [--sample] [--lang en]` | 보드를 만들고 스킬, 미리보기 설정, 훅을 깔아요. `--lang en`이면 영어 보드 |
+| `openticket init [--sample] [--lang en] [--port <n>]` | 보드를 만들고 스킬, 미리보기 설정, 훅을 깔아요. `--lang en`이면 영어 보드와 영어 스킬, `--port`는 보드의 포트 |
 | `openticket survey` | 이미 진행 중인 프로젝트의 문서와 git 이력에서 보드로 옮길 재료를 모아요 |
 | `openticket import --from drafts.json --dry-run` | 초안 여러 장을 트리로 미리 봐요. `--dry-run`을 빼면 한 번에 넣어요 |
 | `openticket serve` | 서버를 띄워요. 기본 주소는 `127.0.0.1:4519`. `--allow-delivery`를 붙이면 `openticket/config.local.json`의 명령이나 주소로 보내기를 허락해요 |
 | `openticket url` | 이 대화의 보드 주소(`?session=…`으로 끝남)를 찍어요 |
-| `openticket list` · `show <id>` | 티켓 목록 · 한 장을 댓글과 함께 |
+| `openticket list` · `show <id>` | 티켓 목록 · 한 장을 댓글과 함께. `list`는 칸, 담당, 단계, 상위, 스프린트로 거르고, 보드에 없는 값이면 빈 목록 대신 거절해요 |
 | `openticket new task "<제목>" --parent T-10` | 티켓 만들기 |
-| `openticket set <id> --due 2026-12-11` | 티켓 내용 고치기: 날짜, 담당, 요약 등 |
+| `openticket set <id> --due 2026-12-11` | 티켓 내용 고치기: 날짜, 담당, 스프린트, 요약 등 |
 | `openticket move <id> review` | 카드를 다른 칸으로. `review`는 확인 필요 칸 |
 | `openticket config` | 보드 설정을 보고 바꿔요: 칸, 단계 이름, 언어, 끝난 일의 확인 방식 등 |
 | `openticket people` | AI 역할을 보고, 추가하고, 이름을 바꾸고, 빼요. 역할이 하는 일과 역할 정의를 적고, 대화가 없는 역할의 글은 다른 역할의 대화에 맡겨요 |
+| `openticket sprint` | 스프린트를 보고, 더하고, 고치고, 빼요 |
 | `openticket comment <id> "<글>" --ask --to me` | 물음은 `--ask`, 알림은 `--note`로 다는 댓글 |
 | `openticket attach <id> shot.png` | 그림 붙이기. PNG는 WebP로 바꾸고 한도에 맞춰 줄여요 |
 | `openticket doctor` | 보드 점검: 파일 모양, 상위 · 단계 · 날짜, WebP가 아닌 그림, 한도를 넘는 파일 |
@@ -273,7 +277,7 @@ Node 24 이상, 코드를 받을 git, AI 쪽을 맡을 Claude Code가 있으면 
 
 <details><summary>카드를 진행 중으로 옮기면 어떻게 되나요?</summary>
 
-AI 역할이 맡은 카드를 할 일에서 진행 중으로 옮기면 그 역할이 일을 시작하고, 시작한다는 말을 카드에 남겨요. AI가 미리 짜 둔 카드처럼 할 일에서 기다리는 AI의 카드는 이렇게 시작시켜요. '맡기기'로 맡긴 카드는 옮기지 않아도 바로 시작해요. 확인 필요에 있는 카드를 끝남으로 옮기면 승인이고, 진행 중으로 되돌리면 내가 적은 이유 한 줄과 함께 반려예요. 그 밖의 옮기기는 AI가 알고만 있다가, 하던 카드가 할 일로 돌아왔을 때처럼 뜻이 갈릴 때만 짧게 물어요.
+AI 역할이 맡은 카드를 할 일에서 진행 중으로 옮기면 그 역할이 일을 시작하고, 시작한다는 말을 카드에 남겨요. AI가 미리 짜 둔 카드처럼 할 일에서 기다리는 AI의 카드는 이렇게 시작시켜요. '맡기기'로 맡긴 카드는 옮기지 않아도 바로 시작해요. 확인 필요에 있는 카드를 끝남으로 옮기면 승인이고, 진행 중으로 옮기면 내가 적은 이유 한 줄과 함께 되돌리기예요. 그 밖의 옮기기는 AI가 알고만 있다가, 하던 카드가 할 일로 돌아왔을 때처럼 뜻이 갈릴 때만 짧게 물어요.
 </details>
 
 <details><summary>계정이 있어야 하나요?</summary>
@@ -293,7 +297,7 @@ AI 역할이 맡은 카드를 할 일에서 진행 중으로 옮기면 그 역�
 
 <details><summary>포트를 바꾸려면요?</summary>
 
-시연은 `npm run demo -- --port 4600`, 그 밖에는 `openticket serve --port 4600`으로 띄워요. 그 포트를 누가 쓰고 있으면 다음 빈 포트로 띄우고 실제 주소를 찍어요.
+시연은 `npm run demo -- --port 4600`, 그 밖에는 `openticket serve --port 4600`으로 띄워요. 새 보드는 `openticket init --port 4600`으로 처음부터 포트를 정해 둘 수 있어요. 그 포트를 누가 쓰고 있으면 다음 빈 포트로 띄우고 실제 주소를 찍어요.
 </details>
 
 <details><summary>서버는 어떻게 꺼요?</summary>
