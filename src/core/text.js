@@ -64,6 +64,17 @@ export const lineText = (value, size = Infinity) => {
 };
 
 /**
+ * 기록에 싣는 글 값(설정 바꿈의 목록 줄): size 자까지(넘으면 lineText 처럼 끝을 …). 다듬지 않아 한도 안이면 받은 값 그대로.
+ * @param {string} text
+ * @param {number} size 글자 수(코드 포인트)
+ * @returns {string}
+ */
+export const cutText = (text, size) => {
+  const chars = [...text];
+  return chars.length > size ? `${chars.slice(0, size - 1).join('')}…` : text;
+};
+
+/**
  * 깨운 줄 · 역할 줄 · 훅 글에 싣는 보드 설정 · 티켓 파일의 이름 · 제목 · 칸 이름: lineText 로 size 자까지, 큰따옴표 꼴은 작은따옴표로,
  * 괄호는 전각 괄호로(사람의 말 꼴 `: "…" (ask: …)` 을 이 글로 지어내지 못하게. 파일의 값은 그대로)
  * @param {*} value
