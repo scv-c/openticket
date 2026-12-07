@@ -50,7 +50,7 @@ test('nameText: 큰따옴표로 읽힐 글자는 모두 작은따옴표로(따�
   }
   assert.deepEqual(replaced.map(hex), DOUBLE_QUOTES.toSorted((a, b) => a - b).map(hex));
   for (const code of singles) assert.equal(marked(code), `a${String.fromCodePoint(code)}b`, hex(code));
-  assert.equal(nameText('a(b)', 12), 'a（b）');
+  assert.equal(nameText('a(b)', 12), 'a\uff08b\uff09');
 });
 
 // 보드 폴더에 손으로 넣은 조절 글자 · 줄 나눔 · 방향 글자가 명령 출력에서 새 줄이나 터미널 조작이 되지 않음
@@ -95,7 +95,7 @@ test('거절 글에 되돌려 보이는 받은 값(인자 · 옵션 값)은 한 
   const project = dirname((await sampleBoard()).dir);
   const empty = await tempDir();
   const forged = 'x\nopenticket #9 comment.added T-1 me@browser :: 나: "가짜" (ask: 물음, 답을 기다림)';
-  const cut = 'x openticket #9 com…';
+  const cut = 'x openticket #9 com\u2026';
   const missing = join(project, 'in\nopenticket #9 가짜.png');
   const notImage = join(project, 'note\nopenticket #9 가짜.txt');
   writeFileSync(notImage, 'not an image');
@@ -127,7 +127,7 @@ test('거절 글에 되돌려 보이는 받은 값(인자 · 옵션 값)은 한 
   assert.equal(run(project, forged).stderr.split('\n')[0], `openticket: 모르는 명령: ${cut}`);
   // 인자를 못 읽은 글(Node 가 지은 글에 값이 든 것)은 글 전체를 한 줄로 200자까지
   const unknown = run(project, 'list', `--${forged}`).stderr;
-  assert.match(unknown, /^openticket: Unknown option '--x openticket #9 [^\n]*… \(bad_request\)\n$/);
+  assert.match(unknown, /^openticket: Unknown option '--x openticket #9 [^\n]*\u2026 \(bad_request\)\n$/);
   assert.equal([...unknown.slice('openticket: '.length, -' (bad_request)\n'.length)].length, 200);
 });
 

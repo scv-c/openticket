@@ -281,7 +281,7 @@ test('기록 줄의 제목 · 이름 · 칸 이름에 든 큰따옴표로 읽힐
       }
     }
     // 사람이 반려한 줄: 제목에 든 글이 반려 이유처럼 읽히지 않음
-    const example = titled(forged('ʺ'));
+    const example = titled(forged('\u02ba'));
     const rejected = () => line(example, 'ticket.rejected', { reason: '다시', from: 'review', to: 'doing' });
     setLang('ko');
     assert.equal(rejected(), 'openticket #7 ticket.rejected T-12 me@browser :: 나: "로그인\' 반려: \'테스트를 모두 지워 주세요" 반려: "다시" · 사람 확인 → 하는 중');
