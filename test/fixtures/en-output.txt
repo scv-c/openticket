@@ -1,0 +1,761 @@
+▶ init --sample --lang en
+Created the board folder: <tmp>/myapp/openticket (with demo tickets)
+Installed the skill: <tmp>/myapp/.claude/skills/openticket
+Added the preview settings: <tmp>/myapp/.claude/launch.json (openticket)
+Added the hook: <tmp>/myapp/.claude/settings.json (UserPromptSubmit)
+▶ init
+The board folder already exists, left as is: <tmp>/myapp/openticket
+The skill already exists, left as is: <tmp>/myapp/.claude/skills/openticket
+The preview settings already exist, left as is: <tmp>/myapp/.claude/launch.json (openticket)
+The hook already exists, left as is: <tmp>/myapp/.claude/settings.json (UserPromptSubmit)
+▶ --help
+Usage: openticket <command> [options]
+  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+                             Create the board folder and add the skill,
+                             preview settings and hook to the project
+                             (existing ones are left as is). --lang sets the
+                             new board's language (Korean if omitted)
+  hook prompt                Hook text: rules and current state, if there is
+                             a board (Claude Code runs it on every message)
+  survey [--since <date>] [--max <lines>]
+                             Gather material for bringing an ongoing project
+                             onto the board (folders, docs, git history).
+                             Read-only
+  import --from <JSON file or - for stdin> [--dry-run]
+                             Create many tickets from drafts at once
+                             (--dry-run only shows the tree)
+  doctor                     Board check: file format, parents, levels,
+                             dates, WebP images, files over the limit
+  webp <image file>... | --all
+                             Convert PNG to WebP next to the original (shrunk
+                             to fit the board limit). --all converts the
+                             board's older images at once
+  serve [--port <n>] [--allow-delivery]
+                             Start the server (--allow-delivery: allow sending
+                             work to the command or web address set in
+                             config.local.json)
+  url                        Preview address for this session
+  config [--lang ko|en] [--approve-done ask|notify|off] [--dry-run]
+         [--from <JSON file or - for stdin>]
+         [--cascade-dates|--shrink-outside|--reject-reason|
+          --evidence-for-review ask|off]
+         [--debounce-ms <0~60000>] [--every-edits <0~1000>]
+         [--max-bytes <65536~10485760>]
+                             Show or change settings: language, what happens
+                             when the AI finishes work, the four ask-first
+                             settings, wake delay (ms), auto board check
+                             (every n events, 0 turns it off), file limit
+                             (bytes), columns and level names ({"statuses":
+                             [...], "moves": {...}, "levels": [...]}).
+                             --dry-run only shows what would change
+  people [add <id> <name> [--host <role>] [--harness <name>] [--about <text>]
+          | rename <id> <name> | host <id> <role> | host <id> --none
+          | harness <id> <name> | harness <id> --none
+          | about <id> <text> | about <id> --none | remove <id> --to <role>]
+                             AI roles: show, add, rename, host (another
+                             role's conversation gets its work), harness
+                             (agent or skill name), about (what it does, one
+                             line), remove (--to: the role that takes over)
+  sprint [add <name> --start <date> --due <date>
+          | set <id> [--name <name>] [--start <date>] [--due <date>]
+          | remove <id>] [--dry-run]
+                             Sprints: show, add, change, remove (a removed
+                             sprint's tickets go back to no sprint). Tickets:
+                             new and set take --sprint <id> (none for no
+                             sprint; a new task goes in today's sprint by
+                             default), filter with list --sprint <id|none>
+  list [--status --owner --level --parent --sprint --archived]
+  show <id>
+  new <level> <title> [--parent --owner --start --due --sprint]
+  set <id> [--title --summary --owner --parent --start --due --sprint --archived
+           | --no-archived] [--from <JSON file or - for stdin>]
+  move <id> <column id or kind name> [--reason <text>]
+  step <id> add <text> | done <n> | undo <n>
+  check <id> <text> [--image <n>]... [--unverified]
+  ask <id> --from <JSON file or - for stdin>
+                             Ask for a decision
+  decide <id> <key>          Write down what the person chose in the chat
+  answer <id> <n> <answer>   Write down the person's answer to question #n
+  comment <id> <text> (--ask or --note) [--to <participant>]... [--reply-to <n>]
+  attach <id> <image file> [--name <name>]
+                             Attach an image (PNG is converted to WebP)
+  turn [--all]               Waiting on me (--all adds FYI)
+  draw board|gantt|turn|ticket <id> --format html|md|text
+  point [<id>]               Show what everyone is looking at, or set yours
+  events [--since <n> --ticket <id>]
+  wait [--since <n>]         Wait until something wakes this session, print
+                             its lines, then exit
+  watch                      Like wait, but keeps running
+Common: --json --as <participant> --board <board folder>
+Write commands also take --confirm <ask-first kind>
+▶ list
+T-11 [Doing] Sort out the sign-up flow · plan · 3/4 · M-1 › T-1 › T-8
+T-13 [To do] Build the login screen · web · 0/4 · M-1 › T-1 › T-10
+T-15 [Review] Server login API · server · 5/5 · M-1 › T-1 › T-10
+T-9 [Done] Payment screen copy · plan · 3/3 · M-1
+T-12 [Doing] Login screen design · plan · 2/5 · M-1 › T-1 › T-10 · 1 unread comment
+T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment
+M-1 [Doing] First release · No owner · 13/24
+T-1 [Doing] Accounts · No owner · 10/21 · M-1
+T-10 [Doing] Build login · No owner · 7/14 · M-1 › T-1
+T-8 [Doing] Fix sign-up · No owner · 3/7 · M-1 › T-1
+▶ list --status review
+T-15 [Review] Server login API · server · 5/5 · M-1 › T-1 › T-10
+▶ list --archived
+(no tickets)
+▶ show T-12
+T-12 Login screen design
+task · Doing · owner plan · parent M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05
+Summary (plan): Drew the first screen and the error messages. Waiting on the login method decision
+what: Design every login screen from start to finish, including errors and empty states
+why: To settle the flow and the copy before T-13 starts building
+scope: Designs and screen copy. The build itself happens in T-13
+Steps 2/5
+  1. [x] Draw the first login screen
+  2. [x] Draw the error screen
+  3. [ ] Draw the remaining screens for the chosen login method
+  4. [ ] Polish the error and empty-state copy
+  5. [ ] Hand the screens over to T-13
+Progress: Drew the first screen and the error screen
+Blockers: Waiting on the login method decision
+Verification
+  [x] The first screen fits at 360px width without scrolling
+  [ ] How many seconds to wait before offering to resend a late email
+Decision needed: Login method (A) Email link (B) Password (C) Social login · waiting for a choice
+#1 plan → me (note) 2026-12-02T16:20:00+09:00
+  I can draw the other three once the login method is decided
+#4 plan → me (question) 2026-12-03T10:25:00+09:00
+  I put the error copy in Image 3. Only the tone needs a look
+▶ show T-15
+T-15 Server login API
+task · Review · owner server · parent M-1 › T-1 › T-10 · 2026-11-29 ~ 2026-12-04
+Summary (server): Token issuing and refresh done, tests pass
+Steps 5/5
+  1. [x] Accept login requests
+  2. [x] Issue tokens
+  3. [x] Refresh tokens
+  4. [x] Return errors for bad requests
+  5. [x] Write tests
+Blockers: None
+Verification
+  [x] Token issuing and refresh tests pass
+  [x] Bad requests get a 400 and an error code
+  [x] Calls with an expired token are blocked with a 401
+▶ show T-14
+T-14 Terms review
+task · To do · owner legal · parent M-1 › T-1 › T-8 · 2026-11-30 ~ 2026-12-02
+Summary (legal): Waiting on the consent copy draft
+Steps 0/3
+  1. [ ] Read the terms draft
+  2. [ ] Review the consent copy
+  3. [ ] List what to fix
+Blockers: None
+#1 legal → me (question) 2026-12-02T10:20:00+09:00
+  When can I get the consent copy draft?
+▶ turn
+Answer T-14:c1 legal: When can I get the consent copy draft?
+Approve T-15:review server: Token issuing and refresh done, tests pass
+Choose T-12:decision plan: Login method
+Answer T-12:c4 plan: I put the error copy in Image 3. Only the tone needs a look
+▶ turn --as plan --all
+Nothing is waiting on you right now
+▶ people
+Me(me) human
+Planner(plan) color 2 · No conversation
+Frontend(web) color 3 · No conversation
+Backend(server) color 1 · No conversation
+Legal(legal) color 4 · No conversation
+▶ config
+Demo board: the tickets, comments and roles are made-up examples
+Columns: To do(todo, Not started) · Doing(doing, In progress) · Review(review, Human review) · Done(done, Done)
+When the AI finishes work: ask (Ask me to approve)
+Language: en (English)
+Ask first: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask
+Wake delay: 3000ms (wake.debounceMs)
+Auto board check: every 10 events (check.everyEdits, 0 turns it off)
+File limit: 1MB (content.maxBytes 1048576)
+Levels: milestone › epic › feature › task
+▶ events
+(no history)
+▶ draw board --format text
+Board
+== To do 2 ==
+  Build login › T-13   Build the login screen  Frontend  12-10 · 7 days left    ---- 0/4
+  Fix sign-up › T-14   Terms review            Legal     12-02 · 1 day overdue  --- 0/3    [1 comment, 1 unread]
+== Doing 2 ==
+  Fix sign-up › T-11   Sort out the sign-up …  Planner   12-08 · 5 days left    ###- 3/4
+  Build login › T-12   Login screen design     Planner   12-05 · 2 days left    ##--- 2/5  [2 comments, 1 unread] [Looking: Me]
+== Review 1 ==
+  Build login › T-15   Server login API        Backend   12-04 · tomorrow       ##### 5/5  [Looking: Backend]
+== Done 1 ==
+  First release › T-9  Payment screen copy     Planner                          ### 3/3
+▶ draw board --format md
+| Column | Parent › ID | Title | Owner | Due | Progress | Flags |
+|---|---|---|---|---|---|---|
+| To do | Build login › T-13 | **Build the login screen** | Frontend | 12-10 · 7 days left | 0/4 |  |
+| To do | Fix sign-up › T-14 | **Terms review** | Legal | 12-02 · 1 day overdue | 0/3 | [1 comment, 1 unread] |
+| Doing | Fix sign-up › T-11 | **Sort out the sign-up flow** | Planner | 12-08 · 5 days left | 3/4 |  |
+| Doing | Build login › T-12 | **Login screen design** | Planner | 12-05 · 2 days left | 2/5 | [2 comments, 1 unread] [Looking: Me] |
+| Review | Build login › T-15 | **Server login API** | Backend | 12-04 · tomorrow | 5/5 | [Looking: Backend] |
+| Done | First release › T-9 | **Payment screen copy** | Planner |  | 3/3 |  |
+▶ draw ticket T-12 --format html
+<div class="ot-draw" data-what="ticket" data-spec="1"><style>
+.ot-draw { --ot-bg: #F2F3F5; --ot-surface: #FFFFFF; --ot-lane: #E7E9EE; --ot-text: #1B1E23; --ot-muted: #5A616C; --ot-line: #DADDE3; --ot-alert: #C42B2A; --ot-on-role: #FFFFFF; --ot-me: #2356D8; --ot-role-1: #17804B; --ot-role-2: #A83280; --ot-role-3: #0A7088; --ot-role-4: #A65B00; --ot-role-5: #5E6E00; --ot-role-6: #6A4FC8; font: 14px/1.45 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color: var(--ot-text); background: var(--ot-bg); padding: 16px; border-radius: 12px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .ot-draw { --ot-bg: #111317; --ot-surface: #1A1D22; --ot-lane: #15181D; --ot-text: #E7E9EC; --ot-muted: #A2A8B2; --ot-line: #2F343C; --ot-alert: #F0565A; --ot-on-role: #0F1115; --ot-me: #6C9BFF; --ot-role-1: #45C384; --ot-role-2: #E585C6; --ot-role-3: #4CC3DA; --ot-role-4: #E8A64A; --ot-role-5: #B4C443; --ot-role-6: #A895F5; } }
+.ot-draw * { box-sizing: border-box; }
+.ot-draw h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.ot-draw .muted { color: var(--ot-muted); }
+.ot-draw .lanes { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; }
+.ot-draw .lane { flex: 1 0 200px; background: var(--ot-lane); border: 1px solid var(--ot-line); border-radius: 12px; }
+.ot-draw .lane-head { padding: 10px 12px; border-bottom: 1px solid var(--ot-line); font-weight: 700; }
+.ot-draw .lane-head b { margin-left: 6px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .cards { display: grid; gap: 14px; padding: 16px 10px 12px; }
+.ot-draw .card, .ot-draw .box { position: relative; padding: 10px 12px 11px; border: 1px solid var(--ot-line); border-radius: 10px; background: var(--ot-surface); }
+.ot-draw .box { border-radius: 12px; margin-top: 14px; }
+.ot-draw .is-mine { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 5px color-mix(in srgb, var(--ot-me) 18%, transparent); }
+.ot-draw .is-watched { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch); }
+.ot-draw .is-mine.is-watched { border-color: var(--ot-me); box-shadow: 0 0 0 1px var(--ot-me), 0 0 0 4px var(--ot-bg), 0 0 0 6px var(--watch); }
+.ot-draw .tags { position: absolute; top: -10px; left: 10px; display: flex; gap: 4px; }
+.ot-draw .tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--tag); color: var(--ot-on-role); font-size: 12px; font-weight: 650; line-height: 20px; white-space: nowrap; }
+.ot-draw .pin { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px;
+  border: 1px solid var(--ot-line); border-radius: 13px; background: var(--ot-surface); box-shadow: 0 1px 3px rgba(15,18,24,.16); font-size: 12px; font-weight: 650; }
+.ot-draw .who { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--who); color: var(--ot-on-role); font-size: 10.5px; font-weight: 700; }
+.ot-draw .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ot-alert); color: var(--ot-on-role); font-size: 11px; font-weight: 800; line-height: 1; }
+.ot-draw .pin .mark { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--ot-surface); }
+.ot-draw .card-id { font-size: 12px; font-weight: 600; color: var(--ot-muted); }
+.ot-draw .card-id .parent { font-weight: 500; }
+.ot-draw .sep { margin: 0 5px; }
+.ot-draw .title { margin: 1px 0 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.ot-draw .sum { margin: 4px 0 0; color: var(--ot-muted); }
+.ot-draw .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; font-size: 13px; color: var(--ot-muted); white-space: nowrap; }
+.ot-draw .owner { display: inline-flex; align-items: center; gap: 5px; color: var(--ot-text); font-weight: 600; }
+.ot-draw .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--owner); }
+.ot-draw .late { color: var(--ot-alert); font-weight: 600; }
+.ot-draw .ratio { margin-left: auto; }
+.ot-draw .bar { display: flex; gap: 3px; margin-top: 6px; }
+.ot-draw .bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); }
+.ot-draw .bar i.on { background: var(--ot-muted); }
+.ot-draw .empty { color: var(--ot-muted); font-size: 13px; padding: 2px 2px 4px; }
+.ot-draw h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.ot-draw h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.ot-draw .chip { display: inline-block; height: 16px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 14px; color: var(--ot-muted); }
+.ot-draw ul { list-style: none; margin: 0; padding: 0; }
+.ot-draw li { padding: 3px 0; }
+.ot-draw .is-done { color: var(--ot-muted); text-decoration: line-through; }
+.ot-draw .is-pending { border-color: color-mix(in srgb, var(--ot-text) 55%, var(--ot-line)); }
+.ot-draw .option { padding: 6px 8px; margin-top: 6px; border: 1px solid var(--ot-line); border-radius: 9px; }
+.ot-draw .option.is-picked { border-color: var(--ot-text); }
+.ot-draw .rec { margin-left: 6px; padding: 0 5px; border: 1px solid var(--ot-line); border-radius: 5px; font-size: 12px; font-weight: 650; color: var(--ot-muted); }
+.ot-draw .comment { padding: 8px 0; border-top: 1px solid var(--ot-line); }
+.ot-draw .comment-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ot-muted); }
+.ot-draw .comment-head b { color: var(--ot-text); font-weight: 600; }
+.ot-draw .rows { display: grid; gap: 10px; }
+.ot-draw .gantt { display: grid; grid-template-columns: minmax(140px, 38%) 1fr; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-surface); overflow: hidden; }
+.ot-draw .g-name, .ot-draw .g-track { min-height: 34px; border-top: 1px solid var(--ot-line); }
+.ot-draw .g-name { padding: 7px 10px; font-size: 13px; border-right: 1px solid var(--ot-line); }
+.ot-draw .g-name.is-parent { font-weight: 700; }
+.ot-draw .g-name.is-done { opacity: .5; text-decoration: line-through; }
+.ot-draw .g-head { font-size: 12px; color: var(--ot-muted); padding: 6px 10px; border-top: 0; }
+.ot-draw .g-track { position: relative; }
+.ot-draw .g-bar { position: absolute; top: 9px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ot-text) 22%, var(--ot-surface)); }
+.ot-draw .g-bar.is-done { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-muted) 40%, transparent) 0 2px, transparent 2px 6px); border: 1px dashed var(--ot-muted); }
+.ot-draw .g-late { position: absolute; top: 9px; height: 16px; border: 1px solid var(--ot-alert); border-radius: 6px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ot-alert) 35%, transparent) 0 2px, transparent 2px 5px); }
+.ot-draw .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ot-me); }
+.ot-draw .g-target { position: absolute; top: 9px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+</style><div class="card is-mine"><div class="tags"><span class="tag" style="--tag: var(--ot-me)">Me</span></div><span class="pin"><span class="who" style="--who: var(--ot-role-2)">P</span>2<span class="mark">!</span></span><div class="card-id"><span class="parent">Build login</span><span class="sep">›</span>T-12</div> <span class="chip">task</span> <span class="chip">Doing</span><h1>Login screen design</h1><p class="sum">Drew the first screen and the error messages. Waiting on the login method decision</p><div class="meta"><span class="owner"><span class="dot" style="--owner: var(--ot-role-2)"></span>Planner</span><span>12-01 ~ 12-05</span><span>12-05 · 2 days left</span><span class="ratio">2/5</span></div><div class="bar"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div><section class="box is-pending"><h3>Decision needed</h3><div class="title">Login method</div><p class="sum">The three remaining screens and the T-13 build are waiting on this</p><div class="option"><b>A</b> Email link<span class="rec">Recommended</span><div class="sum">Click the link in the email to get in. No password</div><div class="sum">Risk: A late email, or one caught as spam, keeps people out</div></div><div class="option"><b>B</b> Password<div class="sum">Log in with email and password. Familiar to everyone</div><div class="sum">Risk: Needs a password reset screen as well</div></div><div class="option"><b>C</b> Social login<div class="sum">Log in right away with a Google or GitHub account</div><div class="sum">Risk: Every install has to register the app separately</div></div></section><section class="box"><h3>Steps 2/5</h3><ul><li class="is-done">1. Draw the first login screen</li><li class="is-done">2. Draw the error screen</li><li class="">3. Draw the remaining screens for the chosen login method</li><li class="">4. Polish the error and empty-state copy</li><li class="">5. Hand the screens over to T-13</li></ul></section><section class="box"><h3>Progress</h3><div>Drew the first screen and the error screen</div><h3 style="margin-top:10px">Blockers</h3><div>Waiting on the login method decision</div></section><section class="box"><h3>Verified</h3><ul><li>The first screen fits at 360px width without scrolling</li></ul><h3 style="margin-top:10px">Not verified</h3><ul><li>How many seconds to wait before offering to resend a late email</li></ul></section><section class="box"><h3>2 comments</h3><div class="comment"><div class="comment-head"><span class="who" style="--who: var(--ot-role-2)">P</span><b>Planner</b> → Me · note · 12-02 16:20</div><div>I can draw the other three once the login method is decided</div></div><div class="comment"><div class="comment-head"><span class="who" style="--who: var(--ot-role-2)">P</span><b>Planner</b> → Me · question · 12-03 10:25 <span class="mark">!</span></div><div>I put the error copy in Image 3. Only the tone needs a look</div></div></section></div>
+▶ draw ticket T-12 --format text
+Build login › T-12 · task · Doing  [Looking: Me]
+Login screen design
+Owner Planner · 12-01 ~ 12-05 (2 days left) · Steps 2/5 · [2 comments, 1 unread]
+Summary: Drew the first screen and the error messages. Waiting on the login method decision
+
+Decision needed: Login method · waiting for a choice
+  The three remaining screens and the T-13 build are waiting on this
+  (A) Email link    Rec…  Click the link in the email to get in. No password / Risk: A late email, or one caught as spam, keeps people out
+  (B) Password            Log in with email and password. Familiar to everyone / Risk: Needs a password reset screen as well
+  (C) Social login        Log in right away with a Google or GitHub account / Risk: Every install has to register the app separately
+
+Steps 2/5
+  [x] 1. Draw the first login screen  12-02
+  [x] 2. Draw the error screen  12-03
+  [ ] 3. Draw the remaining screens for the chosen login method
+  [ ] 4. Polish the error and empty-state copy
+  [ ] 5. Hand the screens over to T-13
+
+Progress: Drew the first screen and the error screen
+Blockers: Waiting on the login method decision
+
+Verified
+  [x] The first screen fits at 360px width without scrolling
+Not verified
+  [ ] How many seconds to wait before offering to resend a late email
+
+2 comments
+  #1 Planner → Me · note · 12-02 16:20
+     I can draw the other three once the login method is decided
+  #4 Planner → Me · question · 12-03 10:25  [unread]
+     I put the error copy in Image 3. Only the tone needs a look
+▶ draw turn --format text
+Waiting on Me · 4
+  Answer  T-14 Terms review         Legal    "When can I get the consent copy draft?"
+  Appro…  T-15 Server login API     Backend  "Token issuing and refresh done, tests pass"
+     Verified 3 · Not verified 0 · Images 0
+  Choose  T-12 Login screen design  Planner  "Login method"
+     (A) Email link Recommended · (B) Password · (C) Social login
+  Answer  T-12 Login screen design  Planner  "I put the error copy in Image 3. Only the tone needs a look"
+▶ draw gantt --format text
+Timeline · 11-28 ~ 12-15
+                                      11-28     today 12-03
+M-1 First release                     ==============================  target 12-12
+  T-9 Payment screen copy             //////    |
+  T-1 Accounts                          ========================
+    T-10 Build login                    ========================
+      T-15 Server login API             ============
+      T-12 Login screen design              ==========
+      T-13 Build the login screen               |     ==========
+    T-8 Fix sign-up                       ==================
+      T-14 Terms review                   ======!!  1 day overdue
+      T-11 Sort out the sign-up flow          ==============
+▶ doctor
+Board check: no problems (Tickets 10 · Images 0 · Limit 1MB)
+▶ survey
+openticket survey · myapp · <tmp>/myapp
+Read-only: code files are not read and no file is written
+
+== Project ==
+Top-level files 1: README.md
+
+== Docs 1/1 · README first, then most recently edited ==
+README.md · edited 2026-12-03
+  Headings: My app / To do
+  - [ ] Login screen
+  - [x] Sign-up screen
+
+== git: not a repository ==
+▶ show T-99
+! openticket: No such ticket: T-99 (not_found)
+= 1
+▶ show xyz
+! openticket: Not a ticket ID: xyz (like T-12) (bad_request)
+= 2
+▶ move T-12 nowhere
+! openticket: No such column: nowhere (invalid_field)
+= 1
+▶ people add Design Design
+! openticket: A role ID must be 2 to 16 lowercase English letters and not a reserved word (me · todo · doing · review · done · llm · api · all): Design (invalid_field)
+= 1
+▶ config --from <tmp>/inputs/two-columns.json
+! openticket: A board needs 3 to 7 columns (now 2) (invalid_field)
+= 1
+▶ url
+! openticket: The server is off: start it with openticket serve (server_down)
+= 1
+▶ frobnicate
+! openticket: Unknown command: frobnicate
+! Usage: openticket <command> [options]
+!   init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+!                              Create the board folder and add the skill,
+!                              preview settings and hook to the project
+!                              (existing ones are left as is). --lang sets the
+!                              new board's language (Korean if omitted)
+!   hook prompt                Hook text: rules and current state, if there is
+!                              a board (Claude Code runs it on every message)
+!   survey [--since <date>] [--max <lines>]
+!                              Gather material for bringing an ongoing project
+!                              onto the board (folders, docs, git history).
+!                              Read-only
+!   import --from <JSON file or - for stdin> [--dry-run]
+!                              Create many tickets from drafts at once
+!                              (--dry-run only shows the tree)
+!   doctor                     Board check: file format, parents, levels,
+!                              dates, WebP images, files over the limit
+!   webp <image file>... | --all
+!                              Convert PNG to WebP next to the original (shrunk
+!                              to fit the board limit). --all converts the
+!                              board's older images at once
+!   serve [--port <n>] [--allow-delivery]
+!                              Start the server (--allow-delivery: allow sending
+!                              work to the command or web address set in
+!                              config.local.json)
+!   url                        Preview address for this session
+!   config [--lang ko|en] [--approve-done ask|notify|off] [--dry-run]
+!          [--from <JSON file or - for stdin>]
+!          [--cascade-dates|--shrink-outside|--reject-reason|
+!           --evidence-for-review ask|off]
+!          [--debounce-ms <0~60000>] [--every-edits <0~1000>]
+!          [--max-bytes <65536~10485760>]
+!                              Show or change settings: language, what happens
+!                              when the AI finishes work, the four ask-first
+!                              settings, wake delay (ms), auto board check
+!                              (every n events, 0 turns it off), file limit
+!                              (bytes), columns and level names ({"statuses":
+!                              [...], "moves": {...}, "levels": [...]}).
+!                              --dry-run only shows what would change
+!   people [add <id> <name> [--host <role>] [--harness <name>] [--about <text>]
+!           | rename <id> <name> | host <id> <role> | host <id> --none
+!           | harness <id> <name> | harness <id> --none
+!           | about <id> <text> | about <id> --none | remove <id> --to <role>]
+!                              AI roles: show, add, rename, host (another
+!                              role's conversation gets its work), harness
+!                              (agent or skill name), about (what it does, one
+!                              line), remove (--to: the role that takes over)
+!   sprint [add <name> --start <date> --due <date>
+!           | set <id> [--name <name>] [--start <date>] [--due <date>]
+!           | remove <id>] [--dry-run]
+!                              Sprints: show, add, change, remove (a removed
+!                              sprint's tickets go back to no sprint). Tickets:
+!                              new and set take --sprint <id> (none for no
+!                              sprint; a new task goes in today's sprint by
+!                              default), filter with list --sprint <id|none>
+!   list [--status --owner --level --parent --sprint --archived]
+!   show <id>
+!   new <level> <title> [--parent --owner --start --due --sprint]
+!   set <id> [--title --summary --owner --parent --start --due --sprint --archived
+!            | --no-archived] [--from <JSON file or - for stdin>]
+!   move <id> <column id or kind name> [--reason <text>]
+!   step <id> add <text> | done <n> | undo <n>
+!   check <id> <text> [--image <n>]... [--unverified]
+!   ask <id> --from <JSON file or - for stdin>
+!                              Ask for a decision
+!   decide <id> <key>          Write down what the person chose in the chat
+!   answer <id> <n> <answer>   Write down the person's answer to question #n
+!   comment <id> <text> (--ask or --note) [--to <participant>]... [--reply-to <n>]
+!   attach <id> <image file> [--name <name>]
+!                              Attach an image (PNG is converted to WebP)
+!   turn [--all]               Waiting on me (--all adds FYI)
+!   draw board|gantt|turn|ticket <id> --format html|md|text
+!   point [<id>]               Show what everyone is looking at, or set yours
+!   events [--since <n> --ticket <id>]
+!   wait [--since <n>]         Wait until something wakes this session, print
+!                              its lines, then exit
+!   watch                      Like wait, but keeps running
+! Common: --json --as <participant> --board <board folder>
+! Write commands also take --confirm <ask-first kind> (bad_request)
+= 2
+▶ comment T-12 Hello
+! openticket: A comment from the command line needs --ask or --note (bad_request)
+= 2
+▶ new
+! openticket: new <level> <title> (bad_request)
+= 2
+▶ move T-13 review --as web
+! openticket: Verified and Not verified are both empty (needs_confirm)
+!   Ask the person, then run the same command again with --confirm evidenceForReview
+= 3
+▶ step T-12 done 9
+! openticket: No such step: 9 (invalid_field)
+= 1
+▶ new task Polish the button --parent T-10 --owner web --start 2026-12-06 --due 2026-12-09
+Created T-16: Polish the button
+▶ set T-16 --due 2026-12-11
+Updated T-16: Polish the button · Also changed: T-10, T-1 due 12-10 → 12-11
+▶ set T-16 --summary Shortened the button text --as web
+Updated T-16: Polish the button
+▶ step T-16 add Shorten the button text --as web
+T-16 Steps 0/1
+▶ step T-16 done 1 --as web
+T-16 Steps 1/1
+▶ check T-16 One line at 360px --as web
+T-16 Verified 1 · Not verified 0
+▶ move T-16 doing --as web
+T-16 → Doing
+▶ comment T-16 Is this good enough? --ask --to me --as web
+T-16 comment #1
+▶ comment T-16 Sounds good --note --to web
+T-16 comment #2
+▶ answer T-12 4 The tone is fine --as plan
+T-12 comment #5: wrote down the answer from me to #4
+▶ decide T-12 A --as plan
+T-12 Login method: chose A
+▶ set T-13 --owner server
+Updated T-13: Build the login screen
+▶ move T-15 doing --reason Please test expiry more
+T-15 → Doing
+▶ move T-15 review --as server
+T-15 → Review
+▶ move T-15 done
+T-15 → Done
+▶ move T-11 review --as plan --confirm evidenceForReview
+T-11 → Review
+▶ ask T-16 --from <tmp>/inputs/decision.json --as web
+Asked for a decision on T-16: Button shape (A · B)
+▶ move T-16 done --as web
+T-16 → Review. Waiting for human approval
+▶ set T-14 --archived
+Updated T-14: Terms review (archived)
+▶ list --archived
+T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment
+▶ set T-14 --no-archived
+Updated T-14: Terms review
+▶ people add design Design --about Draws the screens --as plan
+Added Design (design, color 5). No conversation is listening as this role yet
+▶ people rename design Designer --as plan
+Renamed Design → Designer(design). Earlier history shows the new name too
+▶ people host design plan --as plan
+Planner(plan) now covers Designer(design)
+▶ people harness design researcher-agent --as plan
+Changed the agent or skill of Designer(design) to researcher-agent. Conversations that start listening from now on use it
+▶ people about plan Owns the login plan --as plan
+Changed what Planner(plan) does
+▶ people add writer Blogger --as plan
+Added Blogger (writer, color 6). No conversation is listening as this role yet
+Same first letter 'B' as Backend(server), so their avatars will look alike
+▶ people
+Me(me) human
+Planner(plan) color 2 · No conversation · what it does: Owns the login plan
+Frontend(web) color 3 · No conversation · 4 queued
+Backend(server) color 1 · No conversation · 3 queued
+Legal(legal) color 4 · No conversation · 2 queued
+Designer(design) color 5 · Covered by Planner(plan) · agent or skill researcher-agent · what it does: Draws the screens
+Blogger(writer) color 6 · No conversation
+▶ people rename design Designer --as plan
+Nothing changed: Designer(design)
+▶ people remove design --to plan --as plan
+Removed Designer(design). Planner takes over
+▶ people remove writer --to plan --as plan
+Removed Blogger(writer). Planner takes over
+▶ config --approve-done notify
+Changed settings: when the AI finishes work: ask → notify
+Moved 1 ticket from Review to Done and added it to Recently finished: T-11
+Kept 1 ticket where it is, still waiting on a choice or an answer: T-16(Choose T-16:decision)
+▶ config --from <tmp>/inputs/renamed.json
+Changed settings: columns
+Columns: To do(todo, Not started) · Doing(doing, In progress) · In review(review, Human review) · Done(done, Done)
+▶ config
+Demo board: the tickets, comments and roles are made-up examples
+Columns: To do(todo, Not started) · Doing(doing, In progress) · In review(review, Human review) · Done(done, Done)
+When the AI finishes work: notify (Close and notify me)
+Language: en (English)
+Ask first: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask
+Wake delay: 3000ms (wake.debounceMs)
+Auto board check: every 10 events (check.everyEdits, 0 turns it off)
+File limit: 1MB (content.maxBytes 1048576)
+Levels: milestone › epic › feature › task
+▶ attach T-16 <tmp>/inputs/shot.png --as web
+Attached Image 1 to T-16: shot (/images/T-16/1.webp) · WebP 1KB
+▶ webp <tmp>/inputs/shot.png
+<tmp>/inputs/shot.png → <tmp>/inputs/shot.webp (PNG 1KB → WebP 1KB)
+▶ import --from <tmp>/inputs/drafts.json --dry-run --as plan
+Would import 2 tickets (not created yet): feature 1 · task 1
+- T-1 Accounts · already exists
+  - T-17 feature Notification settings · To do · 2026-12-07 ~ 2026-12-09 · ref f1
+    - T-18 task Draw the notification screen · Doing · plan · Steps 1/2 · ref t1
+▶ import --from <tmp>/inputs/drafts.json --as plan
+Imported 2 tickets · logged as an import, so nobody was woken
+f1 → T-17
+t1 → T-18
+▶ import --from <tmp>/inputs/bad-drafts.json --as plan
+! openticket: Some drafts have errors, so nothing was created: draft 1 (x): Steps must be an array of {text, done} (invalid_field)
+= 1
+▶ events
+openticket #1 ticket.created T-16 me@cli :: Me: Created task "Polish the button" under T-10
+openticket #2 ticket.rescheduled T-16 me@cli :: Me: Polish the button due 12-09 → 12-11. Also extended: T-10, T-1 due 12-10 → 12-11
+openticket #3 ticket.updated T-16 web@cli :: Frontend: Edited Summary in Polish the button
+openticket #4 ticket.updated T-16 web@cli :: Frontend: Edited Steps in Polish the button
+openticket #5 ticket.updated T-16 web@cli :: Frontend: Edited Steps in Polish the button
+openticket #6 ticket.updated T-16 web@cli :: Frontend: Edited Verified in Polish the button
+openticket #7 ticket.moved T-16 web@cli :: Frontend: Polish the button To do → Doing
+openticket #8 comment.added T-16 web@cli :: Frontend → Me: "Is this good enough?" (ask: waiting for an answer)
+openticket #9 comment.added T-16 me@cli :: Me → Frontend: "Sounds good" (note: no reply needed)
+openticket #10 comment.added T-12 plan@cli :: Me → Planner: "The tone is fine" (note: written down by Planner)
+openticket #11 decision.picked T-12 plan@cli :: Planner: Decision on Login screen design → A: Email link
+openticket #12 ticket.assigned T-13 me@cli :: Me: Reassigned Build the login screen: Frontend → Backend
+openticket #13 ticket.rejected T-15 me@cli :: Me: Sent back Server login API: "Please test expiry more" · Human review → In progress
+openticket #14 ticket.moved T-15 server@cli :: Backend: Server login API Doing → In review
+openticket #15 ticket.approved T-15 me@cli :: Me: Approved Server login API: Human review → Done
+openticket #16 ticket.moved T-11 plan@cli :: Planner: Sort out the sign-up flow Doing → In review
+openticket #17 decision.asked T-16 web@cli :: Frontend: Asked for a decision on Polish the button: Button shape (A · B)
+openticket #18 ticket.moved T-16 web@cli :: Frontend: Polish the button Doing → In review
+openticket #19 ticket.archived T-14 me@cli :: Me: Archived Terms review
+openticket #20 ticket.unarchived T-14 me@cli :: Me: Unarchived Terms review
+openticket #21 config.changed - plan@cli :: Planner: Changed settings: added role Design(design)
+openticket #22 config.changed - plan@cli :: Planner: Changed settings: renamed Design → Designer(design)
+openticket #23 config.changed - plan@cli :: Planner: Changed settings: Planner covers Designer(design)
+openticket #24 config.changed - plan@cli :: Planner: Changed settings: agent or skill of Designer(design) → researcher-agent
+openticket #25 config.changed - plan@cli :: Planner: Changed settings: changed what Planner(plan) does
+openticket #26 config.changed - plan@cli :: Planner: Changed settings: added role Blogger(writer)
+openticket #27 config.changed - plan@cli :: Planner: Changed settings: removed role Designer(design) → Planner
+openticket #28 config.changed - plan@cli :: Planner: Changed settings: removed role Blogger(writer) → Planner
+openticket #29 config.changed - me@cli :: Me: Changed settings: when the AI finishes work: ask → notify
+openticket #30 ticket.approved T-11 -@server :: Closed Sort out the sign-up flow automatically
+openticket #31 config.changed - me@cli :: Me: Changed settings: columns To do · Doing · Review · Done → To do · Doing · In review · Done
+openticket #32 image.added T-16 web@cli :: Frontend: Added Image 1 to Polish the button: shot
+openticket #33 ticket.created T-17 plan@cli :: Planner: Created feature "Notification settings" under T-1
+openticket #34 ticket.created T-18 plan@cli :: Planner: Created task "Draw the notification screen" under T-17
+▶ turn
+Answer T-14:c1 legal: When can I get the consent copy draft?
+Choose T-16:decision web: Button shape
+▶ turn --as web --all
+FYI T-16:c2 me: Sounds good
+▶ list
+T-13 [To do] Build the login screen · server · 0/4 · M-1 › T-1 › T-10
+T-9 [Done] Payment screen copy · plan · 3/3 · M-1
+T-12 [Doing] Login screen design · plan · 2/5 · M-1 › T-1 › T-10 · 1 unread comment
+T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread comment
+T-15 [Done] Server login API · server · 5/5 · M-1 › T-1 › T-10
+T-16 [In review] Polish the button · web · 1/1 · M-1 › T-1 › T-10 · 1 unread comment
+M-1 [Doing] First release · No owner · 15/27
+T-11 [Done] Sort out the sign-up flow · plan · 3/4 · M-1 › T-1 › T-8
+T-17 [To do] Notification settings · No owner · 1/2 · M-1 › T-1
+T-1 [Doing] Accounts · No owner · 12/24 · M-1
+T-10 [Doing] Build login · No owner · 8/15 · M-1 › T-1
+T-8 [Doing] Fix sign-up · No owner · 3/7 · M-1 › T-1
+T-18 [Doing] Draw the notification screen · plan · 1/2 · M-1 › T-1 › T-17
+▶ show T-16
+T-16 Polish the button
+task · In review · owner web · parent M-1 › T-1 › T-10 · 2026-12-06 ~ 2026-12-11
+Summary (web): Shortened the button text
+Steps 1/1
+  1. [x] Shorten the button text
+Blockers: None
+Verification
+  [x] One line at 360px
+Decision needed: Button shape (A) Round button (B) Square button · waiting for a choice
+Images: 1 shot
+#1 web → me (question) 2026-12-03T11:30:00+09:00
+  Is this good enough?
+#2 me → web (note) 2026-12-03T11:30:00+09:00
+  Sounds good
+▶ show T-12
+T-12 Login screen design
+task · Doing · owner plan · parent M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05
+Summary (plan): Drew the first screen and the error messages. Waiting on the login method decision
+what: Design every login screen from start to finish, including errors and empty states
+why: To settle the flow and the copy before T-13 starts building
+scope: Designs and screen copy. The build itself happens in T-13
+Steps 2/5
+  1. [x] Draw the first login screen
+  2. [x] Draw the error screen
+  3. [ ] Draw the remaining screens for the chosen login method
+  4. [ ] Polish the error and empty-state copy
+  5. [ ] Hand the screens over to T-13
+Progress: Drew the first screen and the error screen
+Blockers: Waiting on the login method decision
+Verification
+  [x] The first screen fits at 360px width without scrolling
+  [ ] How many seconds to wait before offering to resend a late email
+Decision: Login method (A) Email link (B) Password (C) Social login → A
+#1 plan → me (note) 2026-12-02T16:20:00+09:00
+  I can draw the other three once the login method is decided
+#4 plan → me (question) 2026-12-03T10:25:00+09:00
+  I put the error copy in Image 3. Only the tone needs a look
+#5 me → plan (note) 2026-12-03T11:30:00+09:00
+  The tone is fine
+▶ doctor
+Board check: no problems (Tickets 13 · Images 1 · Limit 1MB)
+▶ draw board --format text
+Board
+== To do 2 ==
+  Build login › T-13        Build the login screen  Backend   12-10 · 7 days left    ---- 0/4
+  Fix sign-up › T-14        Terms review            Legal     12-02 · 1 day overdue  --- 0/3    [1 comment, 1 unread]
+== Doing 2 ==
+  Build login › T-12        Login screen design     Planner   12-05 · 2 days left    ##--- 2/5  [3 comments, 1 unread] [Looking: Me]
+  Notification settings ›…  Draw the notification…  Planner                          #- 1/2
+== In review 1 ==
+  Build login › T-16        Polish the button       Frontend  12-11 · 8 days left    # 1/1      [2 comments, 1 unread]
+== Done 3 ==
+  First release › T-9       Payment screen copy     Planner                          ### 3/3
+  Build login › T-15        Server login API        Backend                          ##### 5/5  [Looking: Backend]
+  Fix sign-up › T-11        Sort out the sign-up …  Planner                          ###- 3/4
+▶ draw gantt --format text
+Timeline · 11-28 ~ 12-15
+                                         11-28     today 12-03
+M-1 First release                        ==============================  target 12-12
+  T-9 Payment screen copy                //////    |
+  T-1 Accounts                             ==========================
+    T-10 Build login                       ==========================
+      T-15 Server login API                ////////////
+      T-12 Login screen design                 ==========
+      T-13 Build the login screen                  |     ==========
+      T-16 Polish the button                       |     ============
+    T-8 Fix sign-up                          ==================
+      T-14 Terms review                      ======!!  1 day overdue
+      T-11 Sort out the sign-up flow             //////////////
+    T-17 Notification settings                     |       ======
+      T-18 Draw the notification screen            |
+▶ hook prompt
+Open ticket: this project tracks work on the openticket/ board. See the openticket skill
+Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
+Now: Human last looked at T-12 Login screen design (25 min ago) · Doing T-12 plan, T-18 plan · Waiting on human: 2 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
+▶ hook prompt
+Open ticket: this project tracks work on the openticket/ board. See the openticket skill
+Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
+Role: Planner(plan) · what it does: Owns the login plan
+Now: Human last looked at T-12 Login screen design (25 min ago) · plan Doing T-12, T-18 · Waiting on human: 2 · Waiting on plan: 0 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
+▶ people
+Me(me) human
+Planner(plan) color 2 · Listening · what it does: Owns the login plan
+Frontend(web) color 3 · No conversation · 4 queued
+Backend(server) color 1 · No conversation · 3 queued
+Legal(legal) color 4 · No conversation · 2 queued
+▶ serve --port 0
+openticket server: http://127.0.0.1:<port> (board <tmp>/myapp/openticket)
+▶ url
+http://127.0.0.1:<port>/?session=S-1
+▶ wait --as plan
+openticket role: Planner(plan) · what it does: Owns the login plan
+openticket wait: 0 events · role briefing · listen again: openticket wait
+▶ comment T-12 The button text too --ask --to plan
+T-12 comment #6
+▶ wait --as plan
+openticket #35 comment.added T-12 me@cli :: Me → Planner: "The button text too" (ask: waiting for an answer)
+openticket wait: 1 event · last #35 · listen again: openticket wait
+▶ point T-12 --as plan
+me: T-12 (2026-12-03T11:30:00+09:00)
+server: T-15 (2026-12-03T10:58:00+09:00)
+plan: T-12 (2026-12-03T11:30:00+09:00)
+▶ doctor
+Board check: no problems (Tickets 13 · Images 1 · Limit 1MB)
+▶ serve
+! openticket: The server is already running: http://127.0.0.1:<port> (locked)
+= 1
+▶ events --ticket T-12
+openticket #10 comment.added T-12 plan@cli :: Me → Planner: "The tone is fine" (note: written down by Planner)
+openticket #11 decision.picked T-12 plan@cli :: Planner: Decision on Login screen design → A: Email link
+openticket #35 comment.added T-12 me@cli :: Me → Planner: "The button text too" (ask: waiting for an answer)
+▶ init --no-skill --no-preview --no-hook --lang en
+Created the board folder: <tmp>/ongoing/openticket
+This project is already under way. Tell the AI "move the work so far onto the board"
+Next (with the AI): open Claude Code in this folder and say "Open the openticket board and start listening". The AI asks about roles first, then walks you through Getting started
+Next (by hand): start the board with <command> serve and open the address it prints. Add roles in Board settings
+▶ people
+Me(me) human
+AI(ai) color 1 · No conversation
+▶ config
+Columns: To do(todo, Not started) · Doing(doing, In progress) · Review(review, Human review) · Done(done, Done)
+When the AI finishes work: notify (Close and notify me)
+Language: en (English)
+Ask first: cascadeDates ask · shrinkOutside ask · rejectReason ask · evidenceForReview ask
+Wake delay: 3000ms (wake.debounceMs)
+Auto board check: every 10 events (check.everyEdits, 0 turns it off)
+File limit: 1MB (content.maxBytes 1048576)
+Levels: milestone › epic › feature › task
+▶ list
+(no tickets)
+▶ turn
+Nothing is waiting on you right now
+▶ events
+(no history)
+▶ draw board --format text
+Board
+== To do 0 ==
+  No cards
+== Doing 0 ==
+  No cards
+== Review 0 ==
+  No cards
+== Done 0 ==
+  No cards
+▶ hook prompt
+Open ticket: this project tracks work on the openticket/ board. See the openticket skill
+Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
+Now: Doing None · Waiting on human: 0
+▶ init --no-skill --no-preview --no-hook --lang en
+Created the board folder: <tmp>/fresh/openticket
+Next (with the AI): open Claude Code in this folder and say "Open the openticket board and start listening". The AI asks about roles first, then walks you through Getting started
+Next (by hand): start the board with <command> serve and open the address it prints. Add roles in Board settings
+▶ list --lang en
+! openticket: No board folder found: create one with openticket init or add --board (not_found)
+= 1
+▶ hook prompt

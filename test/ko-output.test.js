@@ -8,17 +8,35 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COMMAND } from '../src/server/server.js';
 import { pngOf, tempDir, writeListeners } from './helpers.js';
 
-// 한국어 출력의 기준: 시연 보드 · 새 보드에서 명령마다 표준 출력 · 표준 오류 · 종료 코드를 차례로 모아 test/fixtures/ko-output.txt 와 견줌.
-// 글을 언어 묶음으로 옮겨도 한국어 보드의 출력은 한 글자도 안 바뀌어야 함. 시계는 고정(fixed-clock.js), 임시 폴더 · 이 도구를 부르는 명령 · 포트는
-// <tmp> · <command> · <port> 로 바꿔 견줌. 한국어 글을 일부러 바꾸는 일만 기준 파일을 다시 씀: OPENTICKET_WRITE_BASELINE=1 node --test test/ko-output.test.js
+// 명령 출력의 기준: 시연 보드 · 새 보드에서 명령마다 표준 출력 · 표준 오류 · 종료 코드를 차례로 모아 test/fixtures/<언어>-output.txt 와 견줌.
+// 각본은 하나, 언어마다 한 판: 한국어 판(ko-output.txt)은 언어를 고르지 않은 보드. 다른 언어 판은 언어를 아직 모르는 명령(새 보드 · 보드 밖)에
+// --lang 을 붙이고, 각본이 지어 넣는 값을 WORDS 의 그 언어 글로 바꿈. 글을 언어 묶음으로 옮겨도 한국어 보드의 출력은 한 글자도 안 바뀌어야 함.
+// 시계는 고정(fixed-clock.js), 임시 폴더 · 이 도구를 부르는 명령 · 포트는 <tmp> · <command> · <port> 로 바꿔 견줌.
+// 글을 일부러 바꾸는 일만 기준 파일을 다시 씀: OPENTICKET_WRITE_BASELINE=1 node --test test/ko-output.test.js
+// (한 언어만 다시 쓰려면 시험 이름으로 고름: --test-name-pattern=영어)
 const MAIN = fileURLToPath(new URL('../src/cli/main.js', import.meta.url));
 const REPO = dirname(dirname(dirname(MAIN)));
 const CLOCK = pathToFileURL(fileURLToPath(new URL('./fixed-clock.js', import.meta.url))).href;
-const BASELINE = fileURLToPath(new URL('./fixtures/ko-output.txt', import.meta.url));
 const NOW = '2026-12-03T11:30:00+09:00';
 const ENV = {
   ...process.env, TZ: 'Asia/Seoul', LANG: 'ko_KR.UTF-8', LC_ALL: '', LC_MESSAGES: '', OPENTICKET_TEST_NOW: NOW,
   CLAUDE_CODE_SESSION_ID: '', CLAUDE_PROJECT_DIR: '', OPENTICKET_ALLOW_DELIVERY: '',
+};
+// 각본이 지어 넣는 값(넣는 파일 · 제목 · 댓글 · 이름)의 다른 언어 글: 한국어 값 → 그 언어 값. 한글이 든 값이 표에 없으면 시험이 멈춤
+const WORDS = {
+  en: {
+    '할 일': 'To do', '진행 중': 'Doing', '검토': 'In review', '끝남': 'Done',
+    '버튼 모양': 'Button shape', 'T-13 이 기다려요': 'T-13 is waiting',
+    '둥근 버튼': 'Round button', '모서리를 둥글게': 'Round the corners', '다른 화면과 달라 보임': 'Looks different from other screens',
+    '각진 버튼': 'Square button', '지금 모양 그대로': 'Keep the current shape', '딱딱해 보임': 'Looks stiff',
+    '알림 설정': 'Notification settings', '알림을 끄고 켜는 화면': 'Screen to turn notifications on and off',
+    '알림 화면 그리기': 'Draw the notification screen', '첫 화면': 'First screen', '끄기 단추': 'Off button', '틀린 초안': 'Broken draft', '글만': 'Text only',
+    '# 내 앱\n\n## 할 일\n- [ ] 로그인 화면\n- [x] 가입 화면\n': '# My app\n\n## To do\n- [ ] Login screen\n- [x] Sign-up screen\n', '# 옛 앱\n': '# Old app\n',
+    '디자인': 'Design', '디자이너': 'Designer', '서기': 'Blogger', '화면을 그림': 'Draws the screens', '로그인 기획을 맡음': 'Owns the login plan',
+    '안녕': 'Hello', '버튼 다듬기': 'Polish the button', '버튼 글을 줄임': 'Shortened the button text', '버튼 글 줄이기': 'Shorten the button text',
+    '360px 에서 한 줄': 'One line at 360px', '이 정도면 될까요?': 'Is this good enough?', '좋아요': 'Sounds good', '말투 좋아요': 'The tone is fine',
+    '만료 시험을 더 해 주세요': 'Please test expiry more', '버튼 글도요': 'The button text too',
+  },
 };
 
 // 명령 하나: 고정한 시계로 띄우고 끝나면 {code, stdout, stderr}. input 은 표준 입력, session 은 CLAUDE_CODE_SESSION_ID.
@@ -37,7 +55,12 @@ function start(cwd, args, { input = '', session = '', keep = false } = {}) {
   return { child, out, done };
 }
 
-test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨도 그대로)', { timeout: 120_000 }, async () => {
+// 한 언어의 각본을 돌려 그 언어의 기준 파일과 견줌
+async function matchesBaseline(lang) {
+  const baseline = fileURLToPath(new URL(`./fixtures/${lang}-output.txt`, import.meta.url));
+  // 한국어 판은 각본의 값 그대로, 다른 언어 판은 한글이 든 값을 WORDS 의 글로. --lang 은 다른 언어 판에만
+  const say = (text) => (lang === 'ko' || !/\p{Script=Hangul}/u.test(text) ? text : WORDS[lang][text] ?? assert.fail(`WORDS.${lang} 에 없는 값: ${text}`));
+  const langFlag = lang === 'ko' ? [] : ['--lang', lang];
   const tmp = await tempDir();
   const roots = [realpathSync(tmp), tmp];
   const normalize = (text) => [[COMMAND, '<command>'], [REPO, '<repo>'], ...roots.map((root) => [root, '<tmp>'])]
@@ -51,11 +74,14 @@ test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨
     if (code) lines.push(`= ${code}`);
     blocks.push(normalize(lines.join('\n')));
   };
-  const run = async (cwd, args, options) => record(args, await start(cwd, args, options).done);
+  const run = async (cwd, args, options) => {
+    const local = args.map(say);
+    record(local, await start(cwd, local, options).done);
+  };
   // 보드를 안 바꾸는 명령 여럿은 넷씩 함께 돌리고 차례대로 적음(쓰기는 run 으로 하나씩). 한꺼번에 많이 띄우면 같이 도는 다른 시험의 시간이 밀림
   const runAll = async (cwd, list) => {
     for (let i = 0; i < list.length; i += 4) {
-      const group = list.slice(i, i + 4);
+      const group = list.slice(i, i + 4).map((args) => args.map(say));
       (await Promise.all(group.map((args) => start(cwd, args).done))).forEach((result, j) => record(group[j], result));
     }
   };
@@ -64,7 +90,7 @@ test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨
   const inputs = join(tmp, 'inputs');
   await mkdir(inputs);
   const input = (name, data) => {
-    writeFileSync(join(inputs, name), typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
+    writeFileSync(join(inputs, name), typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data, (key, value) => (typeof value === 'string' ? say(value) : value)));
     return join(inputs, name);
   };
   const column = (id, name, kind = id) => ({ id, name, kind });
@@ -84,9 +110,9 @@ test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨
   // 시연 보드(init --sample): 읽기 · 틀린 명령 · 쓰기 · 다시 읽기
   const app = join(tmp, 'myapp');
   await mkdir(app);
-  await writeFile(join(app, 'README.md'), '# 내 앱\n\n## 할 일\n- [ ] 로그인 화면\n- [x] 가입 화면\n');
+  await writeFile(join(app, 'README.md'), say('# 내 앱\n\n## 할 일\n- [ ] 로그인 화면\n- [x] 가입 화면\n'));
   utimesSync(join(app, 'README.md'), new Date(NOW), new Date(NOW));
-  await run(app, ['init', '--sample']);
+  await run(app, ['init', '--sample', ...langFlag]);
   await run(app, ['init']);
   // 읽기와 틀린 명령(아무것도 안 씀)
   await runAll(app, [
@@ -150,22 +176,25 @@ test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨
   // 새 보드: 문서가 있는 진행 중인 프로젝트, 빈 프로젝트, 보드 밖
   const ongoing = join(tmp, 'ongoing');
   await mkdir(ongoing);
-  await writeFile(join(ongoing, 'README.md'), '# 옛 앱\n');
-  await run(ongoing, ['init', '--no-skill', '--no-preview', '--no-hook']);
+  await writeFile(join(ongoing, 'README.md'), say('# 옛 앱\n'));
+  await run(ongoing, ['init', '--no-skill', '--no-preview', '--no-hook', ...langFlag]);
   await runAll(ongoing, [['people'], ['config'], ['list'], ['turn'], ['events'], ['draw', 'board', '--format', 'text']]);
   await run(ongoing, ['hook', 'prompt'], { input: '{}' });
   const fresh = join(tmp, 'fresh');
   await mkdir(fresh);
-  await run(fresh, ['init', '--no-skill', '--no-preview', '--no-hook']);
+  await run(fresh, ['init', '--no-skill', '--no-preview', '--no-hook', ...langFlag]);
   const outside = join(tmp, 'outside');
   await mkdir(outside);
-  await run(outside, ['list']);
+  await run(outside, ['list', ...langFlag]);
   await run(outside, ['hook', 'prompt'], { input: '{}' });
 
   const actual = `${blocks.join('\n')}\n`;
-  if (process.env.OPENTICKET_WRITE_BASELINE === '1') writeFileSync(BASELINE, actual);
+  if (process.env.OPENTICKET_WRITE_BASELINE === '1') writeFileSync(baseline, actual);
   const split = (text) => text.split(/\n(?=▶ )/);
-  const expected = split(readFileSync(BASELINE, 'utf8'));
+  const expected = split(readFileSync(baseline, 'utf8'));
   const got = split(actual);
   for (let i = 0; i < Math.max(expected.length, got.length); i++) assert.equal(got[i], expected[i], `${i + 1}번째 덩어리: ${(got[i] ?? expected[i]).split('\n')[0]}`);
-});
+}
+
+test('한국어 보드의 명령 출력이 기준 파일과 같음(글을 옮겨도 그대로)', { timeout: 120_000 }, () => matchesBaseline('ko'));
+test('영어 보드의 명령 출력이 기준 파일과 같음', { timeout: 120_000 }, () => matchesBaseline('en'));
