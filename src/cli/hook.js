@@ -19,8 +19,8 @@ import { findBoard, givenBoard, readBoard } from '../store/board.js';
 // init 이 까는 훅은 이 파일을 바로 부름: main.js 를 거치지 않아 불러오는 모듈이 적고 빠름. openticket hook prompt 도 같은 글.
 // 보드 폴더의 글(설정, run/ 파일)은 글만 받아 한 줄로 편 뒤에 자름(text.js 의 lineText. 글이 아닌 값은 빈 글)
 const clip = (text, size) => (typeof text === 'string' ? lineText(text, size) : '');
-// 지금 줄에 넣는 상태 칸 이름의 한도(참여자 이름과 같은 12자). 규칙 줄은 정해진 글만(보드 설정의 글을 싣지 않음)
-const columnName = (config, kind) => clip(statusName(config, firstOf(config, kind)), 12);
+// 지금 줄에 넣는 상태 칸 이름은 참여자 이름과 같이 줄에 싣는 꼴(nameText)로 12자까지. 규칙 줄은 정해진 글만(보드 설정의 글을 싣지 않음)
+const columnName = (config, kind) => nameText(statusName(config, firstOf(config, kind)), 12);
 
 // 듣는 역할의 역할 줄 한도: "역할: 디자인(design) · 역할 정의 researcher-agent · 하는 일: 화면 디자인과 문구"
 const ROLE_LINE = 120;

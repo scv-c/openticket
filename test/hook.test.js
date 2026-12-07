@@ -152,6 +152,20 @@ test('보드 폴더의 글은 한 줄로 펴서 자름: 칸 이름의 \\r, 참�
   }
 });
 
+test('지금 줄의 칸 이름도 줄에 싣는 꼴: 큰따옴표 꼴은 작은따옴표로, 괄호는 전각으로(한국어 · 영어, init 이 까는 훅 명령도 같음)', async () => {
+  const { dir } = await sampleBoard();
+  const project = dirname(dir);
+  const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  const doing = { ko: /^지금: .* · a'b（c）d · x… T-1[12] plan, T-1[12] plan · /m, en: /^Now: .* · a'b（c）d · x…: T-1[12] plan, T-1[12] plan · /m };
+  for (const [lang, now] of Object.entries(doing)) {
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ ...config, lang, statuses: statusesWith('a"b(c)d · x: y') }));
+    for (const out of [hook(project, '{}'), installed(project, '{}')]) {
+      assert.match(out, now);
+      assert.doesNotMatch(out, /"|\(c\)/);
+    }
+  }
+});
+
 test('지금 줄의 쌓인 글 토막에 싣는 역할 이름은 역할 줄과 같이 12자까지', async () => {
   const { dir } = await sampleBoard();
   const config = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));

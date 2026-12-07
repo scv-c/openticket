@@ -298,7 +298,7 @@ export function eventLine(event, state) {
 }
 
 // 기록 한 줄의 글(eventLine). 모양이 틀린 기록에서는 던질 수 있음. 모르는 번호는 번호 꼴이 아니면 -.
-// 지금 설정 · 티켓 파일에서 가져오는 이름 · 칸 이름(12자) · 제목(40자)과 기록에 옮겨 적힌 고른 선택지 이름(40자)은 줄에 싣는 꼴(nameText):
+// 지금 설정 · 티켓 파일에서 가져오는 이름 · 칸 이름(12자) · 제목(40자)과 기록에 옮겨 적힌 만든 티켓의 제목 · 그림 이름 · 고른 선택지 이름(40자)은 줄에 싣는 꼴(nameText):
 // 그 글로 사람의 말 꼴을 지어내지 못하게
 function fullLine(event, state) {
   const name = (id) => nameText(state.config.people.find((p) => p.id === id)?.name ?? (id == null ? t('word.none') : idText(id)), 12);
@@ -330,12 +330,12 @@ function fullLine(event, state) {
   const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : null);
   const field = (f) => (own(FIELD_NAMES, f) ? t(FIELD_NAMES[f]) : f);
   const texts = {
-    'ticket.created': () => `${t(d.parent ? 'event.createdUnder' : 'event.created', { level: d.level, title: d.title, parent: d.parent })}${along()}`,
+    'ticket.created': () => `${t(d.parent ? 'event.createdUnder' : 'event.created', { level: d.level, title: nameText(d.title, 40), parent: d.parent })}${along()}`,
     'ticket.updated': () => `${t('event.updated', { title, fields: (d.fields ?? []).map(field).join(' · ') })}${along()}`,
     'ticket.rescheduled': () => `${t('event.rescheduled', { title, spans: ['start', 'due'].filter((f) => d[f]).map((f) => spanText(f, d[f][0], d[f][1])).join(', ') })}${along()}`,
     'ticket.archived': () => t('event.archived', { title }),
     'ticket.unarchived': () => t('event.unarchived', { title }),
-    'image.added': () => t('event.imageAdded', { title, n: d.n, name: d.name }),
+    'image.added': () => t('event.imageAdded', { title, n: d.n, name: nameText(d.name, 40) }),
     'decision.asked': () => t('event.decisionAsked', { title, ask: d.ask, keys: (d.keys ?? []).join(' · ') }),
     'decision.picked': () => t('event.decisionPicked', { title, key: d.key, name: nameText(d.name, 40) }),
     'ticket.moved': () => t('event.moved', { title, from: column(d.from), to: column(d.to) }),
