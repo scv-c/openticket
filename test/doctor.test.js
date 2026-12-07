@@ -56,7 +56,7 @@ test('점검(구조): 성한 보드는 문제 없음. 담당 · 단계 차례 ·
   await put(dir, { ...t['T-8'], due: '2026-12-20' });
   await put(dir, { ...t['T-11'], start: '2026-12-09', due: '2026-12-08' });
   await put(dir, { ...t['T-1'], parent: 'T-10' });
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, check: { everyEdits: -1 } }));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, sprints: state.config.sprints, check: { everyEdits: -1 } }));
   const problems = await check(dir);
   assert.deepEqual(found(problems), [
     'invalid_dates tickets/T-11.md', 'invalid_dates tickets/T-14.md', 'invalid_dates tickets/T-8.md',
@@ -112,9 +112,10 @@ test('옛 그림 옮기기: JPEG · 없는 파일은 failed 에 까닭과 함께
 });
 
 // 서버의 자동 점검: 기록 3건마다(설정) 돌고, 문제가 생기거나 바뀌면 board.checked 를 남기고 듣는 세션을 깨움.
-// 알린 문제가 다 풀리면 0건을 한 번(안 깨움). 처음부터 문제가 없으면 조용히
+// 알린 문제가 다 풀리면 0건을 한 번(안 깨움). 처음부터 문제가 없으면 조용히. 설정은 기본값에 그 보드의 스프린트(task 가 가리킴)만 남김
 async function serve(dir, everyEdits, content = DEFAULT_CONFIG.content) {
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, wake: { debounceMs: 50 }, check: { everyEdits }, content }));
+  const { sprints } = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, sprints, wake: { debounceMs: 50 }, check: { everyEdits }, content }));
   const server = await startServer({ dir, port: 0 });
   const base = `http://127.0.0.1:${server.port}`;
   const api = async (method, path, body, headers) => (await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) })).json();

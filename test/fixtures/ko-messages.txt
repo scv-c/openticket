@@ -173,6 +173,7 @@ checkBoard:
   - tickets/T-10.md: 상위를 따라 올라가면 제자리로 돌아옴 [invalid_field]
   - tickets/T-11.md: 상위 T-8의 기간(2026-11-30 ~ 2026-12-08) 밖(2026-11-01 ~ 2026-12-08) [invalid_dates]
   - tickets/T-11.md: 없는 참여자: ghost [invalid_field]
+  - tickets/T-13.md: 스프린트에는 task 만 넣음 [invalid_field]
   - tickets/T-13.md: 없는 단계: zzz [invalid_field]
   - tickets/T-13.md: zzz은(는) feature 아래에 올 수 없음 [level_not_allowed]
   - tickets/T-14.md: 없는 상태: nowhere [invalid_field]
@@ -735,7 +736,7 @@ M-1 1차 공개                 ==============================================  
 openticket file: 파일에 있던 댓글 1건(T-12:c9) · 이 컴퓨터의 화면 · 명령에서 받은 글이 아니라 차례로 치지 않음 · 보기: openticket show T-12
 ▶ show T-12
 T-12 로그인 화면 기획
-task · 진행 중 · 담당 plan · 상위 M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05
+task · 진행 중 · 담당 plan · 상위 M-1 › T-1 › T-10 · 2026-12-01 ~ 2026-12-05 · 스프린트 스프린트 1(s1)
 요약: 첫 화면과 오류 안내까지 그림. 로그인 방식 결정을 기다리는 중 (plan)
 what: 로그인할 때 보는 화면을 처음부터 끝까지 그림. 오류와 빈 화면 포함
 why: T-13 구현에 들어가기 전에 흐름과 문구를 먼저 맞추려고

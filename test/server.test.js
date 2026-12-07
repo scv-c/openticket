@@ -15,8 +15,8 @@ import { appendLocalEvents, pngOf, sampleBoard, tempDir, writeListeners } from '
 import { readWebp } from './webp-reader.js';
 
 // 한 바퀴: 사람이 옮기거나 댓글을 달면 → 기록 → 듣는 세션의 기다리기가 줄을 찍고 끝남 → AI 가 고치면 SSE 로 나감
-const { dir } = await sampleBoard();
-await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, wake: { debounceMs: 50 } }));
+const { dir, state } = await sampleBoard();
+await writeFile(join(dir, 'config.json'), JSON.stringify({ ...DEFAULT_CONFIG, sprints: state.config.sprints, wake: { debounceMs: 50 } }));
 // 7일 넘게 안 건 세션은 서버가 뜰 때 듣는 세션 목록에서 빠짐
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
 await writeListeners(dir, [

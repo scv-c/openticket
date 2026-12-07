@@ -150,7 +150,7 @@ test('몸통과 [저장]: 남는 줄(판의 차례, 새 것은 번호 없이, �
 });
 
 test('서버에 그대로: 판의 몸통과 base 를 받고, 미리 묻기의 돌아갈 카드로 확인 창(번호 · 보관한 카드 · 카드 없는 스프린트), 쓴 답으로 끝난 한 줄과 설정', async () => {
-  const { state } = await sampleBoard();
+  const { state } = await sampleBoard({ sprints: false });
   const board = {
     ...state,
     config: { ...state.config, sprints: SPRINTS },

@@ -1,10 +1,11 @@
-import { appendFileSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { eventMark } from '../src/core/origin.js';
 import { initBoard, listenersFile, loadBoard, originKey, readOrigin, writeRun } from '../src/store/board.js';
+import { formatTicket } from '../src/store/ticket-file.js';
 import { writeSample } from '../src/cli/sample.js';
 
 // 시험용: 듣는 대화 목록의 줄에 이 컴퓨터의 서버가 쓴 것처럼 표시를 붙임(쓴 차례를 하나 올려 run/origin.jsonl 에 덧붙이고 줄마다 그 차례로 맺음).
@@ -76,11 +77,19 @@ export async function tempDir(prefix = 'openticket-') {
   return dir;
 }
 
-// 시험용 보드: 임시 폴더에 init --sample 과 같은 보드
-export async function sampleBoard() {
+// 시험용 보드: 임시 폴더에 init --sample 과 같은 보드. 깐 때는 시험의 시계(fixed-clock.js)와 같은 이야기의 날이라 날짜가 지은 그대로.
+// sprints: false 면 스프린트 없는 보드(스프린트를 처음부터 만드는 시험): 설정의 sprints 와 task 의 sprint 칸을 지운 파일로
+export async function sampleBoard({ sprints = true } = {}) {
   const dir = join(await tempDir(), 'openticket');
   await initBoard(dir);
-  await writeSample(dir);
+  await writeSample(dir, '2026-12-03T11:30:00+09:00');
+  if (!sprints) {
+    const { sprints: _sprints, ...config } = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+    writeFileSync(join(dir, 'config.json'), `${JSON.stringify(config, null, 2)}\n`);
+    for (const ticket of Object.values((await loadBoard(dir)).tickets).filter((t) => t.sprint)) {
+      writeFileSync(join(dir, 'tickets', `${ticket.id}.md`), formatTicket({ ...ticket, sprint: null }));
+    }
+  }
   return { dir, state: await loadBoard(dir) };
 }
 
