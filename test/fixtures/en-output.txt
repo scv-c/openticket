@@ -272,9 +272,9 @@ Summary: Drew the first screen and the error messages. Waiting on the login meth
 
 Decision needed: Login method · waiting for a choice
   The three remaining screens and the T-13 build are waiting on this
-  (A) Email link    Rec…  Click the link in the email to get in. No password / Risk: A late email, or one caught as spam, keeps people out
-  (B) Password            Log in with email and password. Familiar to everyone / Risk: Needs a password reset screen as well
-  (C) Social login        Log in right away with a Google or GitHub account / Risk: Every install has to register the app separately
+  (A) Email link    Recommended  Click the link in the email to get in. No password / Risk: A late email, or one caught as spam, keeps people out
+  (B) Password                   Log in with email and password. Familiar to everyone / Risk: Needs a password reset screen as well
+  (C) Social login               Log in right away with a Google or GitHub account / Risk: Every install has to register the app separately
 
 Steps 2/5
   [x] 1. Draw the first login screen  12-02
@@ -298,12 +298,12 @@ Not verified
      I put the error copy in Image 3. Only the tone needs a look
 ▶ draw turn --format text
 Waiting on Me · 4
-  Answer  T-14 Terms review         Legal    "When can I get the consent copy draft?"
-  Appro…  T-15 Server login API     Backend  "Token issuing and refresh done, tests pass"
+  Answer   T-14 Terms review         Legal    "When can I get the consent copy draft?"
+  Approve  T-15 Server login API     Backend  "Token issuing and refresh done, tests pass"
      Verified 3 · Not verified 0 · Images 0
-  Choose  T-12 Login screen design  Planner  "Login method"
+  Choose   T-12 Login screen design  Planner  "Login method"
      (A) Email link Recommended · (B) Password · (C) Social login
-  Answer  T-12 Login screen design  Planner  "I put the error copy in Image 3. Only the tone needs a look"
+  Answer   T-12 Login screen design  Planner  "I put the error copy in Image 3. Only the tone needs a look"
 ▶ draw gantt --format text
 Timeline · 11-28 ~ 12-15
                                       11-28     today 12-03
@@ -324,7 +324,7 @@ openticket survey · myapp · <tmp>/myapp
 Read-only: code files are not read and no file is written
 
 == Project ==
-Top-level files 1: README.md
+Top-level files (1): README.md
 
 == Docs 1/1 · README first, then most recently edited ==
 README.md · edited 2026-12-03
@@ -465,7 +465,7 @@ T-16 comment #1
 ▶ comment T-16 Sounds good --note --to web
 T-16 comment #2
 ▶ answer T-12 4 The tone is fine --as plan
-T-12 comment #5: wrote down the answer from me to #4
+T-12 comment #5: wrote down the answer to #4 from me
 ▶ decide T-12 A --as plan
 T-12 Login method: chose A
 ▶ set T-13 --owner server
@@ -489,7 +489,7 @@ T-14 [To do] Terms review · legal · 0/3 · M-1 › T-1 › T-8 · 1 unread com
 ▶ set T-14 --no-archived
 Updated T-14: Terms review
 ▶ people add design Design --about Draws the screens --as plan
-Added Design (design, color 5). No conversation is listening as this role yet
+Added Design(design, color 5). No conversation is listening as this role yet
 ▶ people rename design Designer --as plan
 Renamed Design → Designer(design). Earlier history shows the new name too
 ▶ people host design plan --as plan
@@ -499,7 +499,7 @@ Changed the agent or skill of Designer(design) to researcher-agent. Conversation
 ▶ people about plan Owns the login plan --as plan
 Changed what Planner(plan) does
 ▶ people add writer Blogger --as plan
-Added Blogger (writer, color 6). No conversation is listening as this role yet
+Added Blogger(writer, color 6). No conversation is listening as this role yet
 Same first letter 'B' as Backend(server), so their avatars will look alike
 ▶ people
 Me(me) human
@@ -550,25 +550,25 @@ t1 → T-18
 = 1
 ▶ events
 openticket #1 ticket.created T-16 me@cli :: Me: Created task "Polish the button" under T-10
-openticket #2 ticket.rescheduled T-16 me@cli :: Me: Polish the button due 12-09 → 12-11. Also extended: T-10, T-1 due 12-10 → 12-11
-openticket #3 ticket.updated T-16 web@cli :: Frontend: Edited Summary in Polish the button
-openticket #4 ticket.updated T-16 web@cli :: Frontend: Edited Steps in Polish the button
-openticket #5 ticket.updated T-16 web@cli :: Frontend: Edited Steps in Polish the button
-openticket #6 ticket.updated T-16 web@cli :: Frontend: Edited Verified in Polish the button
-openticket #7 ticket.moved T-16 web@cli :: Frontend: Polish the button To do → Doing
+openticket #2 ticket.rescheduled T-16 me@cli :: Me: Rescheduled "Polish the button": due 12-09 → 12-11. Also extended: T-10, T-1 due 12-10 → 12-11
+openticket #3 ticket.updated T-16 web@cli :: Frontend: Edited Summary in "Polish the button"
+openticket #4 ticket.updated T-16 web@cli :: Frontend: Edited Steps in "Polish the button"
+openticket #5 ticket.updated T-16 web@cli :: Frontend: Edited Steps in "Polish the button"
+openticket #6 ticket.updated T-16 web@cli :: Frontend: Edited Verified in "Polish the button"
+openticket #7 ticket.moved T-16 web@cli :: Frontend: Moved "Polish the button": To do → Doing
 openticket #8 comment.added T-16 web@cli :: Frontend → Me: "Is this good enough?" (ask: waiting for an answer)
 openticket #9 comment.added T-16 me@cli :: Me → Frontend: "Sounds good" (note: no reply needed)
 openticket #10 comment.added T-12 plan@cli :: Me → Planner: "The tone is fine" (note: written down by Planner)
-openticket #11 decision.picked T-12 plan@cli :: Planner: Decision on Login screen design → A: Email link
-openticket #12 ticket.assigned T-13 me@cli :: Me: Reassigned Build the login screen: Frontend → Backend
-openticket #13 ticket.rejected T-15 me@cli :: Me: Sent back Server login API: "Please test expiry more" · Human review → In progress
-openticket #14 ticket.moved T-15 server@cli :: Backend: Server login API Doing → In review
-openticket #15 ticket.approved T-15 me@cli :: Me: Approved Server login API: Human review → Done
-openticket #16 ticket.moved T-11 plan@cli :: Planner: Sort out the sign-up flow Doing → In review
-openticket #17 decision.asked T-16 web@cli :: Frontend: Asked for a decision on Polish the button: Button shape (A · B)
-openticket #18 ticket.moved T-16 web@cli :: Frontend: Polish the button Doing → In review
-openticket #19 ticket.archived T-14 me@cli :: Me: Archived Terms review
-openticket #20 ticket.unarchived T-14 me@cli :: Me: Unarchived Terms review
+openticket #11 decision.picked T-12 plan@cli :: Planner: Decision on "Login screen design" → A: Email link
+openticket #12 ticket.assigned T-13 me@cli :: Me: Reassigned "Build the login screen": Frontend → Backend
+openticket #13 ticket.rejected T-15 me@cli :: Me: Sent back "Server login API": "Please test expiry more" · Human review → In progress
+openticket #14 ticket.moved T-15 server@cli :: Backend: Moved "Server login API": Doing → In review
+openticket #15 ticket.approved T-15 me@cli :: Me: Approved "Server login API": Human review → Done
+openticket #16 ticket.moved T-11 plan@cli :: Planner: Moved "Sort out the sign-up flow": Doing → In review
+openticket #17 decision.asked T-16 web@cli :: Frontend: Asked for a decision on "Polish the button": Button shape (A · B)
+openticket #18 ticket.moved T-16 web@cli :: Frontend: Moved "Polish the button": Doing → In review
+openticket #19 ticket.archived T-14 me@cli :: Me: Archived "Terms review"
+openticket #20 ticket.unarchived T-14 me@cli :: Me: Unarchived "Terms review"
 openticket #21 config.changed - plan@cli :: Planner: Changed settings: added role Design(design)
 openticket #22 config.changed - plan@cli :: Planner: Changed settings: renamed Design → Designer(design)
 openticket #23 config.changed - plan@cli :: Planner: Changed settings: Planner covers Designer(design)
@@ -578,9 +578,9 @@ openticket #26 config.changed - plan@cli :: Planner: Changed settings: added rol
 openticket #27 config.changed - plan@cli :: Planner: Changed settings: removed role Designer(design) → Planner
 openticket #28 config.changed - plan@cli :: Planner: Changed settings: removed role Blogger(writer) → Planner
 openticket #29 config.changed - me@cli :: Me: Changed settings: when the AI finishes work: ask → notify
-openticket #30 ticket.approved T-11 -@server :: Closed Sort out the sign-up flow automatically
+openticket #30 ticket.approved T-11 -@server :: Closed "Sort out the sign-up flow" automatically
 openticket #31 config.changed - me@cli :: Me: Changed settings: columns To do · Doing · Review · Done → To do · Doing · In review · Done
-openticket #32 image.added T-16 web@cli :: Frontend: Added Image 1 to Polish the button: shot
+openticket #32 image.added T-16 web@cli :: Frontend: Added Image 1 to "Polish the button": shot
 openticket #33 ticket.created T-17 plan@cli :: Planner: Created feature "Notification settings" under T-1
 openticket #34 ticket.created T-18 plan@cli :: Planner: Created task "Draw the notification screen" under T-17
 ▶ turn
@@ -612,7 +612,7 @@ Blockers: None
 Verification
   [x] One line at 360px
 Decision needed: Button shape (A) Round button (B) Square button · waiting for a choice
-Images: 1 shot
+Image 1: shot
 #1 web → me (question) 2026-12-03T11:30:00+09:00
   Is this good enough?
 #2 me → web (note) 2026-12-03T11:30:00+09:00
@@ -677,12 +677,12 @@ M-1 First release                        ==============================  target 
 ▶ hook prompt
 Open ticket: this project tracks work on the openticket/ board. See the openticket skill
 Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
-Now: Human last looked at T-12 Login screen design (25 min ago) · Doing T-12 plan, T-18 plan · Waiting on human: 2 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
+Now: Human last looked at T-12 Login screen design (25 min ago) · Doing: T-12 plan, T-18 plan · Waiting on human: 2 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
 ▶ hook prompt
 Open ticket: this project tracks work on the openticket/ board. See the openticket skill
 Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
 Role: Planner(plan) · what it does: Owns the login plan
-Now: Human last looked at T-12 Login screen design (25 min ago) · plan Doing T-12, T-18 · Waiting on human: 2 · Waiting on plan: 0 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
+Now: Human last looked at T-12 Login screen design (25 min ago) · Doing for plan: T-12, T-18 · Waiting on human: 2 · Waiting on plan: 0 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
 ▶ people
 Me(me) human
 Planner(plan) color 2 · Listening · what it does: Owns the login plan
@@ -712,7 +712,7 @@ Board check: no problems (Tickets 13 · Images 1 · Limit 1MB)
 = 1
 ▶ events --ticket T-12
 openticket #10 comment.added T-12 plan@cli :: Me → Planner: "The tone is fine" (note: written down by Planner)
-openticket #11 decision.picked T-12 plan@cli :: Planner: Decision on Login screen design → A: Email link
+openticket #11 decision.picked T-12 plan@cli :: Planner: Decision on "Login screen design" → A: Email link
 openticket #35 comment.added T-12 me@cli :: Me → Planner: "The button text too" (ask: waiting for an answer)
 ▶ init --no-skill --no-preview --no-hook --lang en
 Created the board folder: <tmp>/ongoing/openticket
@@ -750,7 +750,7 @@ Board
 ▶ hook prompt
 Open ticket: this project tracks work on the openticket/ board. See the openticket skill
 Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
-Now: Doing None · Waiting on human: 0
+Now: Doing: None · Waiting on human: 0
 ▶ init --no-skill --no-preview --no-hook --lang en
 Created the board folder: <tmp>/fresh/openticket
 Next (with the AI): open Claude Code in this folder and say "Open the openticket board and start listening". The AI asks about roles first, then walks you through Getting started

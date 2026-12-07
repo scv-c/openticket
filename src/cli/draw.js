@@ -133,7 +133,8 @@ export function fit(text, size) {
   return out + ' '.repeat(size - width(out));
 }
 
-// 칸을 맞춘 줄들: 열마다 가장 넓은 글에 맞춤(limit 를 넘으면 자름). 끝 열은 채우지 않음
+// 칸을 맞춘 줄들: 열마다 가장 넓은 글에 맞춤(limit 를 넘으면 자름). 끝 열은 채우지 않음.
+// 이 도구의 낱말만 드는 열(요청 종류, 추천)은 limit 를 Infinity 로: 언어마다 낱말 길이가 달라 자르지 않음
 function columns(rows, limits = []) {
   const sizes = rows[0]?.map((_, i) => Math.min(limits[i] ?? 99, Math.max(...rows.map((r) => width(r[i] ?? ''))))) ?? [];
   return rows.map((r) => r.map((cell, i) => (i === r.length - 1 ? cell : fit(cell ?? '', sizes[i]))).join('  ').trimEnd());
@@ -167,7 +168,7 @@ const TEXT = {
       const d = ticket.decision;
       out.push('', d.picked ? t('draw.decisionPicked', { ask: oneLine(d.ask), key: d.picked }) : t('draw.decisionWaiting', { ask: oneLine(d.ask) }), ...(d.note ? [`  ${oneLine(d.note)}`] : []));
       out.push(...columns(d.options.map((o) => [`  (${o.key}) ${oneLine(o.name)}`, o.recommended ? t('draw.recommended') : '',
-        [o.what, o.risk && t('draw.risk', { risk: o.risk })].filter(Boolean).map(oneLine).join(' / ')]), [24, 4]));
+        [o.what, o.risk && t('draw.risk', { risk: o.risk })].filter(Boolean).map(oneLine).join(' / ')]), [24, Infinity]));
     }
     if (ticket.steps.length) {
       out.push('', t('cli.steps', { done: ticket.steps.filter((s) => s.done).length, total: ticket.steps.length }),
@@ -180,7 +181,7 @@ const TEXT = {
       .map((c) => `  [${verified ? 'x' : ' '}] ${oneLine(c.text)}${c.images.length ? `  ${t('draw.checkImages', { list: c.images.join(', ') })}` : ''}`);
     const none = [`  ${t('word.none')}`];
     if (ticket.checks.length) out.push('', t('word.field.checks'), ...(checks(true).length ? checks(true) : none), t('draw.unverified'), ...(checks(false).length ? checks(false) : none));
-    if (ticket.images.length) out.push(t('cli.images', { list: ticket.images.map((image) => `${image.n} ${oneLine(image.name)}`).join(', ') }));
+    if (ticket.images.length) out.push(t('cli.images', { list: ticket.images.map((image) => t('cli.image', { n: image.n, name: oneLine(image.name) })).join(', ') }));
     if (ticket.children.length) out.push(t('cli.children', { list: ticket.children.join(', ') }));
     out.push('', ticket.comments.length ? t('draw.comments', { n: ticket.comments.length }) : t('draw.noComments'));
     for (const c of ticket.comments) {
@@ -194,7 +195,7 @@ const TEXT = {
     const rows = m.items.map((r) => [t(KIND_NAMES[r.kind]), `${r.ticket} ${r.title}`, r.byPerson.name, `"${r.ask}"`]);
     const extra = (r) => (r.kind === 'choose' ? `     ${r.options.map((o) => `(${o.key}) ${o.name}${o.recommended ? ` ${t('draw.recommended')}` : ''}`).join(' · ')}`
       : r.kind === 'approve' && r.card ? `     ${t('draw.evidence', { verified: r.card.checksVerified, open: r.card.checksTotal - r.card.checksVerified, images: r.card.imageCount })}` : null);
-    const lines = columns(rows, [6, 24, 12]);
+    const lines = columns(rows, [Infinity, 24, 12]);
     return [t('draw.turnCount', { title: m.title, n: m.items.length }), ...m.items.flatMap((r, i) => [`  ${lines[i]}`, extra(r)].filter(Boolean)),
       ...(m.fyi.length ? [t('draw.fyiIdle', { n: m.fyi.length })] : []), ...(m.fileLine ? [m.fileLine] : [])].join('\n');
   },
