@@ -1,8 +1,8 @@
 {
-  "SKILL.md": "165284539566",
+  "SKILL.md": "457cff7baaf8",
   "evals/prompts.md": "d347342a37bf",
   "references/commands.md": "39dbb3725630",
-  "references/config.md": "03ccb254b8db",
+  "references/config.md": "b3c7eaca0f2b",
   "references/events.md": "b3e29feb0a1a",
   "references/files.md": "659a66e3a613",
   "references/first-run.md": "3498e56e3a60",
@@ -10,5 +10,5 @@
   "references/migrate.md": "a7f4c07c22bc",
   "references/roles.md": "9e18072efbb6",
   "references/rules.md": "244cd09dcf66",
-  "references/setup.md": "02181e241122"
+  "references/setup.md": "5c9f412a516e"
 }
