@@ -71,8 +71,8 @@ test('깐 때보다 뒤인 때가 없고 한 일의 차례는 이야기 그대�
 test('스프린트 둘: 깐 날이 든 지금 스프린트(이야기의 11-30 ~ 12-13)와 다음(12-14 ~ 12-27), task 는 모두 지금 스프린트에. 처음 자료라 기록 줄은 없고 점검은 깨끗', async () => {
   const state = await sampleAt('2027-03-15T09:00:00+09:00');
   assert.deepEqual(state.config.sprints, [
-    { id: 's1', name: '스프린트 1', start: '2027-03-12', due: '2027-03-25' },
-    { id: 's2', name: '스프린트 2', start: '2027-03-26', due: '2027-04-08' },
+    { id: 's1', name: '1주차', start: '2027-03-12', due: '2027-03-25' },
+    { id: 's2', name: '2주차', start: '2027-03-26', due: '2027-04-08' },
   ]);
   assert.equal(sprintOn(state.config, '2027-03-15').id, 's1');
   assert.deepEqual(ticketsOf(state).map((ticket) => [ticket.id, ticket.sprint ?? null]), [
@@ -82,9 +82,9 @@ test('스프린트 둘: 깐 날이 든 지금 스프린트(이야기의 11-30 ~ 
   assert.deepEqual(checkBoard(state, await scanFiles(state)), []);
 });
 
-test('영어 보드의 스프린트 이름: Sprint 1 · Sprint 2', async () => {
+test('영어 보드의 스프린트 이름: Week 1 · Week 2', async () => {
   const state = await sampleAt(STORY_NOW, 'en');
-  assert.deepEqual(state.config.sprints.map(({ name, start, due }) => [name, start, due]), [['Sprint 1', '2026-11-30', '2026-12-13'], ['Sprint 2', '2026-12-14', '2026-12-27']]);
+  assert.deepEqual(state.config.sprints.map(({ name, start, due }) => [name, start, due]), [['Week 1', '2026-11-30', '2026-12-13'], ['Week 2', '2026-12-14', '2026-12-27']]);
 });
 
 test('init --sample 은 이 컴퓨터의 지금으로 밂: 명령 sprint 의 줄(영어 보드, 아침에 깖)', async () => {
@@ -92,5 +92,5 @@ test('init --sample 은 이 컴퓨터의 지금으로 밂: 명령 sprint 의 줄
   const env = { ...process.env, TZ: 'Asia/Seoul', OPENTICKET_TEST_NOW: '2027-03-15T09:00:00+09:00', CLAUDE_CODE_SESSION_ID: '', OPENTICKET_SESSION: '' };
   const run = (...args) => promisify(execFile)(process.execPath, ['--import', CLOCK, MAIN, ...args], { cwd: project, env });
   await run('init', '--sample', '--lang', 'en', '--no-skill', '--no-preview', '--no-hook');
-  assert.equal((await run('sprint')).stdout, 's1 Sprint 1 2027-03-12 ~ 2027-03-25 · now\ns2 Sprint 2 2027-03-26 ~ 2027-04-08\n');
+  assert.equal((await run('sprint')).stdout, 's1 Week 1 2027-03-12 ~ 2027-03-25 · now\ns2 Week 2 2027-03-26 ~ 2027-04-08\n');
 });
