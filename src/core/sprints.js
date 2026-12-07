@@ -16,7 +16,7 @@ const byStart = (a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
 export const isSprintId = (value) => typeof value === 'string' && ID.test(value);
 export const sprintsOf = (config) => (Array.isArray(config?.sprints) ? config.sprints : []);
 export const sprintOf = (config, id) => sprintsOf(config).find((s) => s.id === id) ?? null;
-// 그날이 든 스프린트(명령 new 의 기본). 날짜는 부르는 쪽이 줌
+// 그날이 든 스프린트(만들기의 기본, 명령 sprint 의 지금). 날짜는 부르는 쪽이 줌
 export const sprintOn = (config, day) => sprintsOf(config).find((s) => s.start <= day && day <= s.due) ?? null;
 
 /**

@@ -365,11 +365,12 @@ const COMMANDS = {
     return { data: ticket, text: [ticketText(ticket, await readConfig(conn.dir)), notice, broken].filter(Boolean).join('\n') };
   },
 
-  // task 는 --sprint 가 없으면 오늘이 든 스프린트로(없으면 스프린트 없는 일), --sprint none 이면 스프린트 없는 일. 든 스프린트는 답 줄 끝에
+  // --sprint 가 없으면 sprint 칸 없이 보내 만들기의 기본(task 는 오늘이 든 스프린트, 없으면 스프린트 없는 일)을 따르고, --sprint none 이면 null(스프린트 없는 일).
+  // 든 스프린트는 답 줄 끝에
   async new([level, title], flags) {
     if (!level || !title) fail('bad_request', 'new <level> <title>');
     const config = await configOf(flags);
-    const sprint = flags.sprint === 'none' ? undefined : flags.sprint ?? (level === 'task' ? sprintOn(config, today())?.id : undefined);
+    const sprint = flags.sprint === 'none' ? null : flags.sprint;
     const body = defined({ level, title, parent: flags.parent, owner: flags.owner, start: flags.start, due: flags.due, sprint, confirm: flags.confirm });
     const ticket = await write(flags, 'POST', '/api/tickets', body,
       (state, ctx) => createTicket(state, body, ctx), (state, r, viewer) => toFull(state, r.ticket, viewer));

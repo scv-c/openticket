@@ -159,14 +159,15 @@ test('고르는 창의 줄은 스프린트 2,000개 · 카드 1,000장에서도 
   assert.deepEqual(['s2', 's3', 's5'].map(pick => [at(pick).total, at(pick).open]), [[0, 0], [1, 0], [1, 1]]);
 });
 
-test('새 카드의 스프린트: 고른 스프린트면 그 번호, 스프린트 없는 일이면 null, 전체면 싣지 않음(서버의 기본). 서버에 넣으면 고른 것으로 거른 보드에 보임', async () => {
+test('새 카드의 스프린트: 고른 스프린트면 그 번호, 스프린트 없는 일이면 null, 전체면 싣지 않음(서버의 기본: 오늘이 든 스프린트). 서버에 넣으면 고른 것으로 거른 보드에 보임', async () => {
   assert.deepEqual(['s2', 'none', 'all'].map(newCardSprint), ['s2', null, undefined]);
   assert.deepEqual(addCardBodies({ title: '문구', owner: 'me', sprint: 's2' }).ticket, { level: 'task', title: '문구', owner: 'me', sprint: 's2' });
   assert.deepEqual(addCardBodies({ title: '문구', owner: 'me', sprint: null }).ticket, { level: 'task', title: '문구', owner: 'me', sprint: null });
   assert.deepEqual(addCardBodies({ title: '문구', owner: 'me', parent: 'T-10', sprint: undefined }).ticket, { level: 'task', title: '문구', owner: 'me', parent: 'T-10' });
   const { state } = await sampleBoard();
   state.config = { ...state.config, sprints: [S1, S2] };
-  for (const [pick, sprint] of [['s2', 's2'], ['none', null], ['all', null]]) {
+  // 전체로 만든 카드는 한 일의 날(2026-12-03)이 든 1주차로
+  for (const [pick, sprint] of [['s2', 's2'], ['none', null], ['all', 's1']]) {
     const made = createTicket(state, addCardBodies({ title: `새 카드 ${pick}`, owner: 'me', sprint: newCardSprint(pick) }).ticket, ctx('me')).ticket;
     state.tickets[made.id] = made;
     const board = boardOf(state, 'me', ctx('me').at);

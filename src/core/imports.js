@@ -42,7 +42,8 @@ export function importTickets(state, drafts, ctx) {
       if (at >= 0 && !ids[parent]) bad('parent', t('err.import.parentBroken', { parent }));
       const status = wanted === undefined ? null : findStatus(state.config, wanted) ?? bad('status', t('err.status.missing', { status: wanted }));
 
-      const made = createTicket(work, { ...base, parent: ids[parent] ?? parent }, ctx);
+      // 들여온 task 는 스프린트 없는 일(만들기의 기본인 오늘이 든 스프린트로 넣지 않음)
+      const made = createTicket(work, { ...base, parent: ids[parent] ?? parent, sprint: null }, ctx);
       const done = kindOf(state.config, status) === 'done' ? doneStamp(doneAt ?? made.ticket.due, ctx) : null;
       for (const ticket of made.tickets) work.tickets[ticket.id] = ticket;
       work.events.push(made.events[0]);
