@@ -122,10 +122,12 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   const saveRun = (name, data) => {
     runWrites = runWrites.then(() => writeRun(dir, name, data)).catch((error) => console.error(error));
   };
-  // 듣는 대화 목록은 쓸 때마다 차례를 올려 줄마다 이 컴퓨터의 표시를 붙여 씀(읽을 때 마지막 차례의 표시가 맞는 줄만 믿음)
+  // 듣는 대화 목록은 쓸 때마다 차례를 올려 줄마다 이 컴퓨터의 표시를 붙여 씀(읽을 때 마지막 차례의 표시가 맞는 줄만 믿음).
+  // 돌려주는 것은 이 쓰기가 끝나면(실패해도) 풀림: 한 번 대기는 이것을 기다려 답을 맺음
   const saveListeners = () => {
     const file = listenersFile(state);
     runWrites = runWrites.then(() => writeListenersFile(dir, file)).catch((error) => console.error(error));
+    return runWrites;
   };
 
   // 못 보내고 쌓인 것이 4MB(큰 댓글 몇 개)를 넘은 화면 줄은 읽지 않는 화면이라 끊음. 화면은 Last-Event-ID 로 다시 붙어 빠진 것을 받음
@@ -144,8 +146,9 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
   function setListener(session, patch) {
     const old = state.listeners.find((l) => l.session === session);
     state.listeners = [...state.listeners.filter((l) => l !== old && !stale(l)), { session, ...old, ...patch }];
-    saveListeners();
+    const written = saveListeners();
     broadcast({ kind: 'listeners', listeners: listeners() });
+    return written;
   }
 
   // 쓰기로 안 대화(규격 Ⅳ-5): 이 컴퓨터의 명령으로 쓴 대화가 빼지 않은 AI 역할이면 듣는 대화 목록에 쉬는 중으로 적음(mode 없이).
@@ -242,8 +245,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     if (waiter.mode === 'watch') return waiter.res.write(lines.join('\n') + '\n');
     if (!waiter.json) lines.push(t('wait.end', { n: items.length, seq: items.at(-1).seq }));
     waiters.delete(waiter.session);
-    waiter.res.end(lines.join('\n') + '\n');
-    setListener(waiter.session, { state: 'writing', since: now() });
+    // 듣는 대화 목록 파일에 이 대화의 줄을 적은 뒤에 답을 맺음(답을 받자마자 읽는 훅 · 명령도 이 역할로)
+    setListener(waiter.session, { state: 'writing', since: now() }).then(() => waiter.res.end(lines.join('\n') + '\n'));
   }
 
   // 새 이벤트: 화면 줄(SSE)로 보내고, 받는 세션이 기다리는 중이면 깨움 등급대로 깨움. llm · api 앞이면 보내고 실패는 기록에.
@@ -321,8 +324,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     res.writeHead(200, { 'content-type': waiter.json ? 'application/x-ndjson' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...SAME_ORIGIN });
     res.flushHeaders();
     if (first.length && mode === 'once') {
-      res.end([...first, t('wait.roleOnly')].join('\n') + '\n');
-      return setListener(ctx.session, { as: ctx.as, mode, state: 'writing', since: ctx.at });
+      // 듣는 대화 목록 파일에 이 대화의 줄을 적은 뒤에 답을 맺음(flush 와 같음)
+      return setListener(ctx.session, { as: ctx.as, mode, state: 'writing', since: ctx.at }).then(() => res.end([...first, t('wait.roleOnly')].join('\n') + '\n'));
     }
     if (first.length) res.write(first.join('\n') + '\n');
     waiters.set(ctx.session, waiter);
@@ -692,6 +695,8 @@ export async function startServer({ dir, port: wanted, allowDelivery = false }) 
     configWatcher.close();
     for (const waiter of waiters.values()) waiter.res.end();
     for (const res of streams) res.end();
+    // 듣는 대화 목록을 쓴 뒤에 맺을 한 번 대기의 답이 맺힌 다음에 연결을 끊음
+    await runWrites;
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     // 도는 점검이 기록에 쓰는 것까지 끝낸 뒤 잠금을 놓음

@@ -3,7 +3,7 @@ import { fail } from './errors.js';
 import { UNSAFE } from './forms.js';
 import { isLocalEvent } from './origin.js';
 import { kindOf } from './statuses.js';
-import { lineText } from './text.js';
+import { cutText, lineText } from './text.js';
 
 // 참여자(규격 Ⅳ-1): 사람은 me 하나, AI 는 역할. 역할마다 번호 · 이름 · 색 자리(role-1 …),
 // host(이 역할의 글을 대신 받는 역할), handover(뺀 역할을 넘겨받은 역할), about(하는 일) · harness(역할 정의).
@@ -71,6 +71,16 @@ export function cleanPeople(people) {
     }));
   });
 }
+
+// 기록 config.changed(설정 바꾸기 답의 changed 도)에 싣는 목록 줄(참여자, core/config.js 의 칸 · 단계 · 스프린트).
+// knownRows 는 규격(Ⅳ-1)의 칸 가운데 글 값만(바뀜을 가르는 값): 줄 안의 모르는 칸 · 글이 아닌 값은 설정 파일에만 남기고 기록으로 내보내지 않음.
+// recordRows 는 그 값을 칸마다 한도까지(넘으면 끝을 …): 이름은 12자, 번호와 번호를 가리키는 맡김 · 넘김은 64자(깨운 줄 · 역할 줄이 번호를 싣는 길이라
+// 손으로 적은 옛 번호도 그 길이까지는 그대로). 바뀜은 자르기 전의 값으로 가름
+export const knownRows = (keys) => (list) => list.map((item) => Object.fromEntries(keys.filter((key) => typeof item[key] === 'string').map((key) => [key, item[key]])));
+export const knownPeople = knownRows(['id', 'name', 'kind', 'color', 'host', 'handover', 'about', 'harness']);
+const RECORD_SIZES = { name: 12, id: 64, host: 64, handover: 64 };
+const recordText = (key, value) => (Object.hasOwn(RECORD_SIZES, key) ? cutText(value, RECORD_SIZES[key]) : value);
+export const recordRows = (rows) => rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, recordText(key, value)])));
 
 // 역할 줄 꼬리의 두 토막(명령 people · 듣기 시작할 때의 줄 · 훅 글이 함께 씀): "역할 정의 researcher-agent", "하는 일: 화면 디자인과 문구". 칸이 없으면 null
 export const harnessText = (person) => (person?.harness ? t('people.harnessNote', { name: person.harness }) : null);
@@ -290,14 +300,17 @@ export function changePeople(state, input, ctx) {
   const initial = (text) => Array.from(text)[0];
   const sameInitial = after.filter((p) => p.kind === 'ai' && !p.handover && p.id !== id && initial(p.name) === initial(person.name)).map((p) => p.id);
   // 같은 값으로 다시 바꾼 것(빼기 · 더하기는 늘 바뀜)은 설정 쓰기도 기록도 없이 답만. 다만 역할 정의 · 하는 일을 같은 값으로 다시 저장했는데
-  // 그 값이 이 컴퓨터에서 저장한 값이 아니면(받은 보드 · 손으로 고친 설정) 설정은 그대로 두고 기록만 남김(kept): 그 뒤로 역할 줄에 실림
-  const unchanged = JSON.stringify(after) === JSON.stringify(before);
+  // 그 값이 이 컴퓨터에서 저장한 값이 아니면(받은 보드 · 손으로 고친 설정) 설정은 그대로 두고 기록만 남김(kept): 그 뒤로 역할 줄에 실림.
+  // 견주기는 규격의 칸 가운데 글 값으로(knownPeople), 기록에는 그 값을 칸마다 한도까지(recordRows, kept 의 번호도): 줄 안의 모르는 칸은 바꾸지 않고 설정 파일에만 남김
+  const [was, now] = [knownPeople(before), knownPeople(after)];
+  const unchanged = JSON.stringify(now) === JSON.stringify(was);
   const kept = NOTE_FIELDS.includes(action) && unchanged && person[action] != null && !isSaved(state, person, action) ? action : null;
   return {
     ...(!unchanged && { config }),
     tickets,
     events: unchanged && !kept ? []
-      : [envelope('config.changed', null, { people: [before, after], ...(kept && { kept: { id, field: kept } }) }), ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
+      : [envelope('config.changed', null, { people: [recordRows(was), recordRows(now)], ...(kept && { kept: { id: recordText('id', id), field: kept } }) }),
+        ...tickets.map((t) => envelope('ticket.assigned', t.id, { from: id, to }))],
     answer: {
       person, before: old ?? null, people: after, moved: tickets.map((t) => t.id),
       ...(action === 'add' && sameInitial.length && { sameInitial }),

@@ -3,7 +3,7 @@ import { fail } from './errors.js';
 import { makeEvent } from './events.js';
 import { UNSAFE } from './forms.js';
 import { isLocalEvent } from './origin.js';
-import { isName } from './people.js';
+import { isName, knownPeople, knownRows, recordRows } from './people.js';
 import { pendingAsks } from './requests.js';
 import { placeSprints, sprintProblem, sprintsOf } from './sprints.js';
 import { APPROVE_MODES, DEFAULT_NAMES as STATUS_NAMES, DEFAULT_STATUSES, approveMode, checkStatuses, firstOf, kindOf, statusOf } from './statuses.js';
@@ -81,7 +81,8 @@ function renameFirst(config, from, to) {
  *   sprints_invalid · sprint_name · sprint_dates · sprint_overlap(스프린트는 index · other 도) · notice_value · review_needed · out_of_range · moves_invalid · moves_needed)
  * @param {{by: string|null, via: string, session?: string|null, at: string}} ctx 한 일의 자리
  * @returns {{config?: object, tickets: object[], events: object[], answer: object}} config 는 쓸 설정(바뀐 것이 없거나 dryRun 이면 없어서 아무것도 안 씀),
- *   answer 는 settingsOf 의 칸과 {changed, moved, done, held, cleared, dryRun?}. changed 는 바뀐 칸마다 [전, 후](sprints 는 줄마다 id · name · start · due 만), moved 는 [{id, from, to, archived?}],
+ *   answer 는 settingsOf 의 칸과 {changed, moved, done, held, cleared, dryRun?}. changed 는 바뀐 칸마다 [전, 후](목록은 줄마다 규격의 칸 가운데 글 값을 recordRows 의 한도까지:
+ *   statuses 는 id · name · kind, levels 는 id · name, people 은 knownPeople, sprints 는 id · name · start · due), moved 는 [{id, from, to, archived?}],
  *   cleared 는 스프린트 없는 일로 돌린 티켓 [{id, from, archived?}]
  */
 export function changeConfig(state, input, ctx) {
@@ -124,8 +125,9 @@ export function changeConfig(state, input, ctx) {
     if (!same || new Set(names).size !== names.length) refuse('levels', 'levels_invalid', t('err.config.levels'));
     levels = before.levels.map((level, i) => ({ ...level, name: names[i] }));
   }
-  // 칸 한 장의 칸 차례를 id, name, kind 로 맞추고 이름의 앞뒤 빈칸을 뺌(같은 칸을 다시 보내면 바뀐 것 없음)
-  const tidy = ({ id, name, kind, ...rest }) => ({ id, name: typeof name === 'string' ? name.trim() : name, kind, ...rest });
+  // 칸 한 장은 id, name, kind 만 읽고 이름의 앞뒤 빈칸을 뺌(같은 칸을 다시 보내면 바뀐 것 없음).
+  // 있던 칸(같은 id)이면 줄 안의 모르는 칸(더 새 도구가 적은 칸)을 남김(스프린트와 같음)
+  const tidy = ({ id, name, kind }) => ({ ...before.statuses.find((s) => s.id === id), id, name: typeof name === 'string' ? name.trim() : name, kind });
   const statuses = input.statuses === undefined ? before.statuses : Array.isArray(input.statuses) ? input.statuses.map((s) => (isObject(s) ? tidy(s) : s)) : input.statuses;
   // 칸 이름도 쓰는 길에서는 단계 이름과 같이 UNSAFE 글자를 안 받음(읽을 때의 칸 검사는 그대로: 손으로 고친 보드가 그대로 뜨게)
   const oddName = Array.isArray(statuses) && statuses.find((s) => typeof s?.name === 'string' && UNSAFE.test(s.name));
@@ -161,16 +163,19 @@ export function changeConfig(state, input, ctx) {
   for (const [from, to] of Object.entries(moves)) if (!statusOf(config, to)) refuse('moves', 'moves_invalid', t('err.config.moveTarget', { from: lineText(from, 20), to: lineText(to, 20) }));
 
   const [wasMode, mode] = [approveMode(before), approveMode(config)];
-  // 스프린트는 줄마다 id · name · start · due 만 견주고 실음: 줄 안의 모르는 칸은 설정 파일에만 남기고 기록 · 답으로 내보내지 않음.
-  // 모르는 칸은 쓰는 길에서 안 바뀌어(placeSprints 가 그대로 둠) 바뀜을 가르는 셈은 줄 통째로 견줄 때와 같음
-  const known = ({ id, name, start, due }) => ({ id, name, start, due });
+  // 목록(칸 · 단계 · 참여자 · 스프린트)은 줄마다 규격의 칸 가운데 글 값만 견주고(knownRows), 기록 · 답에는 그 값을 칸마다 한도까지 자른 것을 실음(recordRows):
+  // 줄 안의 모르는 칸 · 글이 아닌 값은 설정 파일에만 남기고 기록 · 답으로 내보내지 않음. 바뀜은 자르기 전의 값으로 가름.
+  // 모르는 칸은 쓰는 길에서 안 바뀌어(칸은 있던 줄의 것을 남기고, 단계 · 참여자는 줄을 고쳐 쓰고, 스프린트는 placeSprints 가 그대로 둠) 바뀜을 가르는 셈은 줄 통째로 견줄 때와 같음
+  const [knownStatuses, knownLevels, knownSprints] = [knownRows(['id', 'name', 'kind']), knownRows(['id', 'name']), knownRows(['id', 'name', 'start', 'due'])];
   const pairs = [
-    ['lang', wasLang, lang], ['statuses', before.statuses, config.statuses], ['approveDone', wasMode, mode], ['levels', before.levels, config.levels], ['people', before.people, config.people],
+    ['lang', wasLang, lang], ['statuses', knownStatuses(before.statuses), knownStatuses(config.statuses)], ['approveDone', wasMode, mode],
+    ['levels', knownLevels(before.levels), knownLevels(config.levels)], ['people', knownPeople(before.people), knownPeople(config.people)],
     ...['cascadeDates', 'shrinkOutside', 'rejectReason', 'evidenceForReview'].map((kind) => [kind, before.notices[kind], config.notices[kind]]),
     ...Object.entries(NUMBERS).map(([field, [group]]) => [field, before[group][field], config[group][field]]),
-    ['sprints', opened.sprints.map(known), sprintsOf(config).map(known)],
+    ['sprints', knownSprints(opened.sprints), knownSprints(sprintsOf(config))],
   ];
-  const changed = Object.fromEntries(pairs.filter(([, was, now]) => JSON.stringify(was) !== JSON.stringify(now)).map(([key, was, now]) => [key, [was, now]]));
+  const changed = Object.fromEntries(pairs.filter(([, was, now]) => JSON.stringify(was) !== JSON.stringify(now))
+    .map(([key, ...sides]) => [key, sides.map((side) => (Array.isArray(side) ? recordRows(side) : side))]));
   const answer = (shown, extra) => ({ ...settingsOf(shown), changed, moved: [], done: [], held: [], cleared: [], ...extra, ...(input.dryRun && { dryRun: true }) });
   if (!Object.keys(changed).length) return { tickets: [], events: [], answer: answer(before) };
   if (shapeOf(config.statuses) !== shapeOf(DEFAULT_STATUSES)) config.spec = Math.max(before.spec ?? 1, 2);

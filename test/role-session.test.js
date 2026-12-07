@@ -227,12 +227,40 @@ test('명령이 읽는 대화 번호: CLAUDE_CODE_SESSION_ID 가 없으면 OPENT
     }
     assert.deepEqual((await listeners()).map((l) => [l.session, l.as, l.state]), [['S-bot', 'ai', 'resting'], ['S-claude', 'ai', 'resting']]);
     // 훅 글: 훅 입력에 번호가 없어도 OPENTICKET_SESSION 의 대화가 듣기를 건 역할로(역할 줄이 붙음). 꼴이 틀린 번호면 역할 없음.
-    // 서버는 기다리기의 답을 맺은 뒤에 듣는 대화 목록을 파일에 씀: 훅이 읽는 그 파일에 듣기를 건 줄이 적힌 뒤에 훅을 돌림
+    // 서버는 듣는 대화 목록 파일에 듣기를 건 줄을 적은 뒤에 기다리기의 답을 맺음: 답이 오자마자 훅을 돌려도 그 역할로
     await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: cli('S-bot', 'ai') }, (res) => res.resume().on('end', resolve)));
-    await until(async () => (await loadBoard(dir)).listeners.some((l) => l.session === 'S-bot' && l.mode));
     const hook = async (env) => (await run(HOOK, [], { CLAUDE_PROJECT_DIR: dirname(dir), ...env }, '{}')).stdout;
     assert.match(await hook({ OPENTICKET_SESSION: 'S-bot' }), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
     assert.doesNotMatch(await hook({ OPENTICKET_SESSION: 'bad session' }), /^역할:/m);
+  } finally {
+    await server.close();
+  }
+});
+
+// 한 번 대기의 답은 그 대화의 줄을 듣는 대화 목록 파일에 적은 뒤에 맺음(규격 Ⅳ-5): 답을 받자마자 파일을 읽는 훅 · 명령도 그 역할로 읽음
+test('한 번 대기의 답은 듣는 대화 목록 파일에 그 대화의 줄을 적은 뒤에: 걸자마자 깨운 답(처음 듣는 대화) · 처음 걸 때 역할 줄만 찍는 답', async () => {
+  const dir = await board();
+  const { server, base, call } = await serve(dir, {});
+  // 기다리기 하나를 끝까지 받고, 답이 끝난 그때 파일에서 읽은 그 대화의 줄 [역할, mode, state]
+  const waited = async (session, query = '') => {
+    const text = await new Promise((resolve) => http.get(`${base}/api/wait${query}`, { headers: cli(session, 'ai') }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body));
+    }));
+    const line = (await loadBoard(dir)).listeners.find((l) => l.session === session);
+    return [text, line ? [line.as, line.mode, line.state] : null];
+  };
+  try {
+    assert.equal((await call('POST', '/api/people', { action: 'about', id: 'ai', about: '화면을 그림' })).ok, true);
+    // 이미 와 있는 물음으로 걸자마자 깨움(--json 이라 역할 줄 없이 봉투만)
+    assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '확인해 주세요', intent: 'ask', to: ['ai'] })).ok, true);
+    const seq = (await call('GET', '/api/board')).data.lastSeq;
+    const [envelopes, now] = await waited('S-now', `?json=1&since=${seq - 1}`);
+    assert.deepEqual([envelopes.trim().split('\n').map((line) => JSON.parse(line).seq), now], [[seq], ['ai', 'once', 'writing']]);
+    // 처음 걸면 역할 줄과 맺는 줄만 찍고 끝남
+    const [text, first] = await waited('S-first');
+    assert.deepEqual([text.split('\n')[0], first], ['openticket role: AI(ai) · 하는 일: 화면을 그림', ['ai', 'once', 'writing']]);
   } finally {
     await server.close();
   }
@@ -335,11 +363,10 @@ test('쓰기로만 안 대화는 보내기의 재료로만: --as 없이 쓰거�
     assert.equal((await call('GET', '/api/wait', undefined, cli('S-w'))).error?.code, 'bad_request');
     assert.match((await run(MAIN, ['comment', 'T-1', '명령', '--note', '--board', dir], { OPENTICKET_SESSION: 'S-w' })).stderr, /참여자를 모름.*\(bad_request\)/);
     assert.doesNotMatch(await hook(), /^역할:/m);
-    // 듣기를 건 뒤로는 그 역할로(처음 들으면 역할 줄만 찍고 끝남). 훅은 서버가 듣는 대화 목록 파일에 듣기를 건 줄을 적은 뒤에 돌림
+    // 듣기를 건 뒤로는 그 역할로(처음 들으면 역할 줄만 찍고 끝남). 서버는 듣는 대화 목록 파일에 듣기를 건 줄을 적은 뒤에 답을 맺음
     await new Promise((resolve) => http.get(`${base}/api/wait`, { headers: cli('S-w', 'ai') }, (res) => res.resume().on('end', resolve)));
     assert.equal((await call('POST', '/api/tickets/T-1/comments', { text: '이제 됨', intent: 'note' }, cli('S-w'))).ok, true);
     assert.equal((await call('GET', '/api/events')).data.findLast((e) => e.type === 'comment.added').by, 'ai');
-    await until(async () => (await loadBoard(dir)).listeners.some((l) => l.session === 'S-w' && l.mode));
     assert.match(await hook(), /^역할: AI\(ai\) · 하는 일: 화면을 그림$/m);
   } finally {
     await server.close();

@@ -10,7 +10,9 @@ import { changeConfig, lastChanges } from '../src/core/config.js';
 import { checkBoard } from '../src/core/doctor.js';
 import { eventLine } from '../src/core/events.js';
 import { sprintOn } from '../src/core/sprints.js';
+import { importTickets } from '../src/core/imports.js';
 import { CONFIG_CHECKS, createTicket, updateTicket } from '../src/core/tickets.js';
+import { localStamp } from '../src/core/time.js';
 import { formatTicket, parseTicket } from '../src/store/ticket-file.js';
 import { loadBoard } from '../src/store/board.js';
 import { startServer } from '../src/server/server.js';
@@ -198,7 +200,14 @@ test('티켓의 sprint: task 만, 있는 스프린트만. 넣기 · 바꾸기 ·
   const made = createTicket(board, { level: 'task', title: '새 일', parent: 'T-10', sprint: 's2' }, ctx('me'));
   assert.equal(made.ticket.sprint, 's2');
   assert.deepEqual(made.events[0].data, { level: 'task', title: '새 일', parent: 'T-10' });
-  assert.equal(createTicket(board, { level: 'task', title: '백로그' }, ctx('me')).ticket.sprint ?? null, null);
+  // sprint 칸이 없으면 task 는 오늘(한 일의 때 ctx.at 의 날짜)이 든 스프린트로, null 이면 스프린트 없는 일. task 가 아니면 · 오늘이 든 스프린트가 없으면 스프린트 없음.
+  // 들여오기는 스프린트 없는 일
+  assert.equal(createTicket(board, { level: 'task', title: '오늘의 일' }, ctx('me')).ticket.sprint, 's1');
+  assert.equal(createTicket(board, { level: 'task', title: '오늘의 일', due: '2026-12-09' }, ctx('me', { at: '2026-12-05T09:00:00+09:00' })).ticket.sprint, 's2');
+  assert.equal(createTicket(board, { level: 'task', title: '백로그', sprint: null }, ctx('me')).ticket.sprint ?? null, null);
+  assert.equal(createTicket(board, { level: 'task', title: '빈 주의 일' }, ctx('me', { at: '2026-12-20T09:00:00+09:00' })).ticket.sprint ?? null, null);
+  assert.equal(createTicket(board, { level: 'feature', title: '새 기능', parent: 'T-1' }, ctx('me')).ticket.sprint ?? null, null);
+  assert.equal(importTickets(board, [{ ref: 'a', level: 'task', title: '들여온 일' }], ctx('me')).tickets[0].sprint ?? null, null);
   for (const [level, sprint, message] of [['feature', 's1', '스프린트에는 task 만 넣음'], ['task', 's9', '없는 스프린트: s9'], ['task', 5, '없는 스프린트: 5']]) {
     const e = error(() => createTicket(board, { level, title: 'x', sprint }, ctx('me')));
     assert.deepEqual([e.code, e.details, e.message], ['invalid_field', { field: 'sprint' }, message]);
@@ -366,7 +375,8 @@ test('API: 설정 읽기 · 보드 답 · 화면 줄의 sprints, 카드의 sprin
     const run = command(dir);
     assert.equal((await run('sprint', 'add', '2주차', '--start', S2.start, '--due', S2.due, '--as', 'plan')).stdout, '설정 바꿈: 스프린트 더함 2주차(s2) 12-04 ~ 12-10');
     assert.equal((await api('GET', '/api/config')).data.lastChange.sprints.by, 'plan');
-    assert.equal((await run('new', 'task', '명령으로 만든 일', '--as', 'plan')).stdout, 'T-17 만듦: 명령으로 만든 일 · 스프린트 1주차(s1)');
+    // 스프린트를 실어 만듦(칸 없이 만들면 서버의 오늘로 정함: 아래 시험)
+    assert.equal((await run('new', 'task', '명령으로 만든 일', '--sprint', 's1', '--as', 'plan')).stdout, 'T-17 만듦: 명령으로 만든 일 · 스프린트 1주차(s1)');
 
     // config.json 을 손으로 고쳐 스프린트를 빼면 다시 읽기만 함: 카드는 그대로(점검이 짚음), 깨우는 기록 없음
     const seq = (await api('GET', '/api/board')).data.lastSeq;
@@ -383,6 +393,28 @@ test('API: 설정 읽기 · 보드 답 · 화면 줄의 sprints, 카드의 sprin
     assert.equal((await api('GET', '/api/tickets/T-12')).data.sprint, 's1');
     const problems = (await api('POST', '/api/checks')).data.problems.filter((p) => p.message.includes('스프린트'));
     assert.deepEqual(problems.map((p) => p.ticket).toSorted(), ['T-12', 'T-16', 'T-17']);
+  } finally {
+    await server.close();
+  }
+});
+
+test('만들기의 sprint 칸이 없으면 task 는 서버의 오늘이 든 스프린트로: 화면이 전체로 만든 카드 · 명령 new 가 같음. null 이면 스프린트 없는 일', { timeout: 60_000 }, async () => {
+  const { dir } = await sampleBoard();
+  // 서버(이 시험 프로세스)의 오늘을 앞뒤 하루씩 둘러싼 스프린트. 명령은 시계를 2026-12-03 으로 고정해 돌려도 서버의 날짜로 정해짐
+  const around = (days) => localStamp(new Date(Date.now() + days * 86_400_000)).slice(0, 10);
+  const path = join(dir, 'config.json');
+  await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), sprints: [{ id: 's1', name: '이번 주', start: around(-1), due: around(1) }] }, null, 2));
+  const { server, api } = await serve(dir);
+  try {
+    // 화면: 전체면 칸 없이, 스프린트 없는 일이면 null
+    const all = await api('POST', '/api/tickets', { level: 'task', title: '전체에서 만든 일', owner: 'me' });
+    const none = await api('POST', '/api/tickets', { level: 'task', title: '스프린트 없는 일', owner: 'me', sprint: null });
+    const feature = await api('POST', '/api/tickets', { level: 'feature', title: '새 기능', parent: 'T-1' });
+    assert.deepEqual([all, none, feature].map((made) => made.data.sprint ?? null), ['s1', null, null]);
+    // 명령 new: --sprint 가 없으면 칸 없이, none 이면 null 로 보냄
+    const run = command(dir);
+    assert.match((await run('new', 'task', '명령으로 만든 일', '--as', 'plan')).stdout, /^T-\d+ 만듦: 명령으로 만든 일 · 스프린트 이번 주\(s1\)$/);
+    assert.match((await run('new', 'task', '미룬 일', '--sprint', 'none', '--as', 'plan')).stdout, /^T-\d+ 만듦: 미룬 일$/);
   } finally {
     await server.close();
   }

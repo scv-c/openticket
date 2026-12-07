@@ -5,7 +5,7 @@ import { checkConfirm, checkDate, planDates, requireConfirm } from './dates.js';
 import { isDay, isTicketId, isWord } from './forms.js';
 import { checkPeople } from './people.js';
 import { addressedTo, pendingAsks } from './requests.js';
-import { checkSprint, sprintProblem } from './sprints.js';
+import { checkSprint, sprintOn, sprintProblem } from './sprints.js';
 import { APPROVE_MODES, approveMode, checkStatuses, findStatus, firstOf, kindOf } from './statuses.js';
 import { lineText } from './text.js';
 
@@ -194,7 +194,8 @@ export function checkTextSize(body, maxBytes) {
 
 /**
  * 만들기. 번호는 nextId, 상태는 첫 시작 전 칸, 순서는 그 칸의 맨 아래. 하위로 만들면 상위의 날짜가 따라 늘 수 있음.
- * 스프린트는 받은 것만(서버는 날짜로 고르지 않음: 화면은 고른 스프린트, 명령 new 는 오늘이 든 스프린트를 실어 보냄). 없으면 칸도 없음(파일에서 읽은 티켓과 같게)
+ * 스프린트: sprint 칸이 없으면 task 는 오늘(ctx.at 의 날짜)이 든 스프린트(화면 · 명령 new 의 기본이 여기 하나), null 이면 스프린트 없는 일.
+ * 티켓의 날짜로는 고르지 않음. 스프린트가 없으면 칸도 없음(파일에서 읽은 티켓과 같게)
  * @param {object} state 보드 한 판
  * @param {{level: string, title: string, parent?: string|null, owner?: string|null, start?: string|null, due?: string|null, sprint?: string|null, confirm?: string[]}} input 몸통
  * @param {object} ctx 한 일의 자리
@@ -207,7 +208,8 @@ export function createTicket(state, input, ctx) {
   if (!isLine(title)) bad('title', t('err.field.title'));
   if (owner !== null && !isPerson(state, owner)) bad('owner', t('err.person.missing', { id: owner }));
   checkParent(state, level, parent);
-  const sprint = checkSprint(state, level, input.sprint);
+  const sprint = input.sprint !== undefined ? checkSprint(state, level, input.sprint)
+    : level === 'task' ? sprintOn(state.config, ctx.at.slice(0, 10))?.id ?? null : null;
   const id = nextId(state, level);
   // 새 티켓은 첫 시작 전 칸으로
   const status = firstOf(state.config, 'todo');

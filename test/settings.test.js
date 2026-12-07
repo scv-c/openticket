@@ -10,8 +10,9 @@ import { boardOf } from '../src/core/cards.js';
 import { changeConfig } from '../src/core/config.js';
 import { eventLine } from '../src/core/events.js';
 import { startServer } from '../src/server/server.js';
+import { readConfigFile } from '../src/store/board.js';
 import { formatTicket } from '../src/store/ticket-file.js';
-import { CHANGE_GROUPS, lastChanges as screenChanges } from '../web/config.js';
+import { CHANGE_GROUPS, foldChanges, lastChanges as screenChanges, renamedCount } from '../web/config.js';
 import { ctx, sampleBoard, tempDir } from './helpers.js';
 
 // 설정 2차: 화면 · 명령에서 바꾸는 설정(언어 · 단계 이름 · 먼저 묻기 넷 · 숫자 셋)과 미리 묻기(dryRun), 읽는 길 GET /api/config, 보드 답의 보내기 칸
@@ -231,6 +232,115 @@ test('GET /api/config 의 lastChange: 바꿈 열쇠(config.changed 의 data 칸 
   } finally {
     await server.close();
   }
+});
+
+test('설정 바꿈 기록의 칸 · 단계 · 참여자 목록은 줄마다 규격의 칸만: 설정 파일 줄 안의 모르는 칸은 기록 · 답에 안 실리고 파일에는 남음', async () => {
+  const { dir } = await sampleBoard();
+  const path = join(dir, 'config.json');
+  // 더 새 도구가 적은 것처럼 칸 · 단계 · 참여자의 줄마다 모르는 칸
+  const config = JSON.parse(await readFile(path, 'utf8'));
+  const memo = '받은 보드의 글';
+  const odd = (list) => list.map((item) => ({ ...item, memo }));
+  await writeFile(path, JSON.stringify({ ...config, statuses: odd(config.statuses), levels: odd(config.levels), people: odd(config.people) }, null, 2));
+  const { server, api } = await serve(dir);
+  try {
+    // 화면처럼 칸은 id · name · kind, 단계는 id · name 만 보냄
+    const statuses = await api('PATCH', '/api/config', { statuses: config.statuses.map(({ id, name, kind }) => ({ id, name: id === 'doing' ? '하는 중' : name, kind })) });
+    const levels = await api('PATCH', '/api/config', { levels: config.levels.map(({ id, name }) => ({ id, name: id === 'milestone' ? '목표' : name })) });
+    const people = await api('POST', '/api/people', { action: 'rename', id: 'plan', name: '기획' });
+    assert.deepEqual([statuses.status, levels.status, people.status], [200, 200, 200]);
+    // 기록(events.jsonl, GET /api/events, 기다리기의 --json 봉투는 같은 줄)과 답의 changed 에 모르는 칸이 없음
+    const records = (await api('GET', '/api/events')).data.filter((e) => e.type === 'config.changed');
+    const lines = (await readFile(join(dir, 'events.jsonl'), 'utf8')).split('\n').filter((line) => line.includes('"config.changed"'));
+    assert.deepEqual([records.length, lines.length], [3, 3]);
+    for (const text of [...lines, ...records.map((e) => JSON.stringify(e)), JSON.stringify(statuses.data.changed), JSON.stringify(levels.data.changed)]) assert.ok(!text.includes(memo), text);
+    const plan = config.people.find((p) => p.id === 'plan');
+    assert.deepEqual(records.map((e) => e.data), [
+      { statuses: [config.statuses, config.statuses.map((s) => (s.id === 'doing' ? { ...s, name: '하는 중' } : s))] },
+      { levels: [config.levels, config.levels.map((l) => (l.id === 'milestone' ? { ...l, name: '목표' } : l))] },
+      { people: [config.people, config.people.map((p) => (p === plan ? { ...p, name: '기획' } : p))] },
+    ]);
+    assert.deepEqual([statuses.data.changed, levels.data.changed], [records[0].data, records[1].data]);
+    // 화면(web/config.js)이 읽는 것: 기록은 열쇠만, 언어를 바꾼 답은 번호 · 이름만
+    assert.deepEqual(Object.keys(foldChanges({}, records)), ['statuses', 'levels']);
+    assert.deepEqual([renamedCount(statuses.data.changed), renamedCount(levels.data.changed), renamedCount({ people: records[2].data.people })], [1, 1, 1]);
+    // 파일에는 남음
+    const saved = JSON.parse(await readFile(path, 'utf8'));
+    for (const key of ['statuses', 'levels', 'people']) assert.ok(saved[key].every((item) => item.memo === memo), key);
+    assert.deepEqual([saved.statuses[1].name, saved.levels[0].name, saved.people.find((p) => p.id === 'plan').name], ['하는 중', '목표', '기획']);
+  } finally {
+    await server.close();
+  }
+});
+
+test('설정 바꿈 기록의 참여자 줄은 규격의 칸 가운데 글 값만: 받은 보드의 me 줄에 든 객체 · 배열(host · handover)은 참여자를 더하거나 언어를 바꿔도 기록 · 답에 안 실리고 파일에는 남음', async () => {
+  const { dir } = await sampleBoard();
+  const path = join(dir, 'config.json');
+  const config = JSON.parse(await readFile(path, 'utf8'));
+  const memo = '받은 보드의 글';
+  await writeFile(path, JSON.stringify({ ...config, people: config.people.map((p) => (p.id === 'me' ? { ...p, host: { memo }, handover: [memo] } : p)) }, null, 2));
+  // 설정 검사는 사람 줄의 맡김 · 넘김을 보지 않아 틀린 칸 없이 읽힘
+  assert.deepEqual((await readConfigFile(dir)).problems, []);
+  const { server, api } = await serve(dir);
+  try {
+    const added = await api('POST', '/api/people', { action: 'add', id: 'design', name: '디자인' });
+    const lang = await api('PATCH', '/api/config', { lang: 'en' });
+    assert.deepEqual([added.status, lang.status], [200, 200]);
+    const records = (await api('GET', '/api/events')).data.filter((e) => e.type === 'config.changed');
+    const lines = (await readFile(join(dir, 'events.jsonl'), 'utf8')).split('\n').filter((line) => line.includes('"config.changed"'));
+    assert.deepEqual([records.length, lines.length], [2, 2]);
+    for (const text of [...lines, ...records.map((e) => JSON.stringify(e)), JSON.stringify(lang.data.changed)]) assert.ok(!text.includes(memo), text);
+    // 사람 줄은 번호 · 이름 · 종류만
+    const me = (name) => ({ id: 'me', name, kind: 'human' });
+    assert.deepEqual(records.map((e) => e.data.people.map((side) => side.find((p) => p.id === 'me'))), [[me('나'), me('나')], [me('나'), me('Me')]]);
+    // 파일에는 남음
+    const saved = JSON.parse(await readFile(path, 'utf8')).people.find((p) => p.id === 'me');
+    assert.deepEqual([saved.name, saved.host, saved.handover], ['Me', { memo }, [memo]]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('설정 바꿈 기록의 목록 줄은 이름 12자 · 번호 64자까지(넘으면 끝을 …): 손으로 적은 긴 이름 · 번호는 기록 · 답에서만 자르고 바뀜은 온 값으로 가름. 설정 파일은 그대로', async () => {
+  const { dir } = await sampleBoard();
+  const path = join(dir, 'config.json');
+  const config = JSON.parse(await readFile(path, 'utf8'));
+  // 칸(doing) · 단계(epic) · 역할(plan)의 이름이 300자, 손으로 더한 역할의 번호가 100자(web 이 그 역할에 맡김)
+  const long = (char) => char.repeat(300);
+  const far = 'r'.repeat(100);
+  const cut = (text, size) => `${[...text].slice(0, size - 1).join('')}…`;
+  const named = (list, id, name) => list.map((item) => (item.id === id ? { ...item, name } : item));
+  const find = (list, id) => list.find((item) => item.id === id);
+  const people = [...named(config.people, 'plan', long('기')).map((p) => (p.id === 'web' ? { ...p, host: far } : p)), { id: far, name: '긴 번호', kind: 'ai', color: 'role-5' }];
+  await writeFile(path, JSON.stringify({ ...config, statuses: named(config.statuses, 'doing', long('진')), levels: named(config.levels, 'epic', long('에')), people }, null, 2));
+  assert.deepEqual((await readConfigFile(dir)).problems, []);
+  const { server, api } = await serve(dir);
+  try {
+    // 언어를 바꾸면 처음 이름이 바뀌어 세 목록이 한 기록에. 칸의 긴 이름은 끝 글자만 바꿔도 바뀜으로 셈해 씀(자른 기록의 전 · 후는 같음)
+    const lang = await api('PATCH', '/api/config', { lang: 'en' });
+    const renamed = `${long('진').slice(1)}행`;
+    const statuses = await api('PATCH', '/api/config', { statuses: named(lang.data.statuses, 'doing', renamed) });
+    assert.deepEqual([lang.status, statuses.status], [200, 200]);
+    const records = (await api('GET', '/api/events')).data.filter((e) => e.type === 'config.changed');
+    assert.deepEqual(records.map((e) => e.data), [lang.data.changed, statuses.data.changed]);
+    const [{ statuses: [columns], levels: [levels], people: [roles] }, { statuses: pair }] = records.map((e) => e.data);
+    assert.deepEqual([find(columns, 'doing').name, find(levels, 'epic').name, find(roles, 'plan').name, roles.at(-1).id, find(roles, 'web').host],
+      [cut(long('진'), 12), cut(long('에'), 12), cut(long('기'), 12), cut(far, 64), cut(far, 64)]);
+    assert.deepEqual(pair.map((side) => find(side, 'doing').name), [cut(long('진'), 12), cut(long('진'), 12)]);
+    // 기록의 모든 줄: 이름은 12자, 번호 · 맡김은 64자 안
+    const rows = records.flatMap((e) => ['statuses', 'levels', 'people'].flatMap((key) => (e.data[key] ?? []).flat()));
+    assert.ok(rows.every((row) => [...row.name].length <= 12 && [row.id, row.host ?? ''].every((value) => [...value].length <= 64)));
+    // 파일은 그대로(바꾼 칸 이름은 온 값 그대로)
+    const saved = JSON.parse(await readFile(path, 'utf8'));
+    assert.deepEqual([find(saved.statuses, 'doing').name, find(saved.levels, 'epic').name, find(saved.people, 'plan').name, saved.people.at(-1).id, find(saved.people, 'web').host],
+      [renamed, long('에'), long('기'), far, far]);
+  } finally {
+    await server.close();
+  }
+  // 스프린트도 같은 셈(파일에서 읽을 때는 이름이 12자를 넘으면 목록째 빈 목록이라 판으로 지음)
+  const board = { ...state, config: { ...state.config, sprints: [{ id: 's1', name: long('스'), start: '2026-12-01', due: '2026-12-07' }] } };
+  const { events: [record] } = changeConfig(board, { sprints: [{ id: 's1', name: '1주차', start: '2026-12-01', due: '2026-12-07' }] }, ctx('me'));
+  assert.deepEqual(record.data.sprints.map(([sprint]) => sprint.name), [cut(long('스'), 12), '1주차']);
 });
 
 test('PATCH /api/config 의 base: 판을 연 때의 칸 · 단계가 지금 설정과 다르면 쓰지 않고 409 conflict(columns_changed · levels_changed). dryRun 도 같고, base 가 없으면 전과 같음', async () => {
