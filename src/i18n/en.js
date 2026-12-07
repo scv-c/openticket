@@ -489,11 +489,14 @@ export default {
     'err.draw.format': '--format must be html, md or text',
 
     'cli.usage': `Usage: openticket <command> [options]
-  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
+  init [--sample] [--lang ko|en] [--port <n>]
+       [--no-skill] [--no-preview] [--no-hook]
                              Create the board folder and add the skill,
                              preview settings and hook to the project
                              (existing ones are left as is). --lang sets the
-                             new board's language (Korean if omitted)
+                             new board's language (Korean if omitted). --port
+                             sets the new board's server and preview port
+                             (4519 if omitted)
   hook prompt                Hook text: rules and current state, if there is
                              a board (Claude Code runs it on every message)
   survey [--since <date>] [--max <lines>]

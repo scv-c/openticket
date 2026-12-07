@@ -520,8 +520,9 @@ export default {
 
     // 명령(main): 쓰는 법, 티켓 · 목록 · 쓰기의 답, 오류
     'cli.usage': `쓰는 법: openticket <명령> [옵션]
-  init [--sample] [--lang ko|en] [--no-skill] [--no-preview] [--no-hook]
-                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어)
+  init [--sample] [--lang ko|en] [--port <n>] [--no-skill] [--no-preview] [--no-hook]
+                             보드 폴더 + 프로젝트에 스킬 · 미리보기 설정 · 훅 깔기(이미 있으면 그대로 둠). --lang 은 새 보드의 언어(없으면 한국어),
+                             --port 는 새 보드의 서버 · 미리보기 포트(없으면 4519)
   hook prompt                훅 글: 보드가 있으면 규칙과 지금 상태 서너 줄(Claude Code 가 말할 때마다 부름)
   survey [--since <날짜>] [--max <줄 수>]
                              이미 진행 중인 프로젝트를 옮길 재료(폴더 · 문서 · git 이력). 읽기만 함

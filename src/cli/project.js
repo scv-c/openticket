@@ -9,7 +9,7 @@ import { importTickets } from '../core/imports.js';
 import { idText, lineText, oneLine } from '../core/text.js';
 import { LANGS, t } from '../i18n.js';
 import { localStamp } from '../core/time.js';
-import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, loadBoard, readBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
+import { DEFAULT_CONFIG, findBoard, givenBoard, initBoard, isPort, loadBoard, readBoard, readConfig, readImageFile, scanFiles } from '../store/board.js';
 import { COMMAND, shellWord } from '../server/server.js';
 import { call, connect, readDirect, readInput, readJsonArg, session, write } from './client.js';
 import { promptText } from './hook.js';
@@ -128,6 +128,11 @@ export const PROJECT_COMMANDS = {
     if (flags.lang !== undefined && !Object.hasOwn(LANGS, flags.lang)) {
       fail('invalid_field', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }), { field: 'lang', reason: 'lang_unknown' });
     }
+    // 새 보드의 포트(--port): serve --port 와 같은 검사(수, 0~65535). config.local.json 에 적히고 미리보기 항목은 늘 보드의 포트를 씀.
+    // 보드나 그 폴더의 config.local.json 이 이미 있으면 덮지 않으므로 무시됨
+    const port = flags.port === undefined ? undefined : Number(flags.port);
+    if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: flags.port }));
+    if (port !== undefined && !isPort(port)) fail('bad_request', t('err.http.port', { port: JSON.stringify(port) }));
     // 이미 있는 보드 폴더가 링크면 그 끝이 프로젝트 안이어야 함(givenBoard: 위로 찾은 보드 · --board 와 같은 잣대)
     const dir = givenBoard(flags.board ?? 'openticket');
     const project = dirname(dir);
@@ -135,7 +140,7 @@ export const PROJECT_COMMANDS = {
       mkdirSync(project, { recursive: true });
       await inProject(project, join(dir, 'config.json'));
     }
-    const created = await initBoard(dir, flags.lang ?? null);
+    const created = await initBoard(dir, flags.lang ?? null, port);
     if (created && flags.sample) await writeSample(dir);
     const skill = flags.skill === false ? null : await installSkill(project);
     const preview = flags.preview === false ? null : await installPreview(project, dir, (await loadBoard(dir)).local.port);
