@@ -4,7 +4,8 @@
    쪽의 스크립트는 site.js 하나뿐이고, 그림 조각에 스크립트 · 주소가 들면 멈추고, 남의 폴더는 지우지 않고, site/ 에 링크 파일이 없음.
    검색 · 공유: 쪽마다 canonical · hreflang · og · twitter 머리가 사이트 주소의 절대 주소로 있고, 사이트 지도가 쪽을 다 담고,
    404 쪽이 사이트 뿌리에 있고, 검색 소유 확인 파일(site/root/)이 사이트 뿌리에 바이트 그대로 있되 사이트 지도와 쪽을 훑는 시험 밖이고,
-   공유 그림이 1200×630 PNG(150KB 안, 글 조각 없음)임 */
+   공유 그림이 1200×630 PNG(150KB 안, 글 조각 없음)임.
+   스타일: 본문 단은 단의 여백으로 가운데에 둬서 그림 · 표가 글과 같은 축이고, 닻으로 간 소제목의 자리는 한 곳에서만 정함 */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -103,6 +104,40 @@ test('스타일의 url() 도 같은 사이트 안의 파일', () => {
       assert.ok(existsSync(join(out, dirname(name), url)), `${name}: 없는 파일 ${url}`);
     }
   }
+});
+
+/* 안내서 스타일(주석을 뺀 글)과, CSS 값 하나를 맨 바깥 빈칸으로 나눈 낱말(괄호 안의 빈칸은 그대로) */
+const siteCss = () => read('assets/site.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const cssWords = value => {
+  const words = [''];
+  let depth = 0;
+  for (const ch of value.trim()) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (/\s/.test(ch) && !depth) {
+      if (words.at(-1)) words.push('');
+      continue;
+    }
+    words[words.length - 1] += ch;
+  }
+  return words;
+};
+
+test('본문 단은 단의 좌우 안쪽 여백으로 가운데에 둠: 그림 · 표 · 명령 · 상자의 margin 이 글의 축을 밀지 못함', () => {
+  const css = siteCss();
+  const paddings = [...css.matchAll(/(?:^|[}\n])\s*\.doc\s*\{([^}]*)\}/g)]
+    .map(m => m[1].match(/(?:^|;)\s*padding:\s*([^;]+)/)?.[1]).filter(Boolean);
+  assert.equal(paddings.length, 2, '넓은 화면 · 899px 까지의 .doc 여백');
+  for (const padding of paddings) assert.match(cssWords(padding)[1], /^max\(\d+px, \(100% - var\(--read\)\) \/ 2\)$/, padding);
+  // 덩어리마다 가운데에 두는 규칙(.doc > * 의 margin-inline: auto)은 뒤에 오는 .fig · .table 의 margin 에 져서 글 단 바로 아래의 그림 · 표만 왼쪽으로 치우침
+  assert.doesNotMatch(css, /\.doc\s*>\s*\*/);
+});
+
+test('닻으로 간 소제목은 맨 위 막대 아래 16px: 자리는 html 의 scroll-padding-top 한 곳에서만 정함(소제목의 scroll-margin 과 더해지지 않게)', () => {
+  const css = siteCss();
+  assert.deepEqual([...css.matchAll(/([^{}]+)\{[^}]*scroll-padding-top:\s*([^;}]+)/g)].map(m => [m[1].trim(), m[2].trim()]),
+    [['html', 'calc(var(--top-h) + 16px)']]);
+  assert.doesNotMatch(css, /scroll-margin/);
 });
 
 test('바깥으로 가는 요청이 없음(글꼴 · 그림 · 스크립트 · 스타일 모두 같은 사이트 안)', () => {
