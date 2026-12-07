@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · **繁體中文** · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob faa34e521ff16ab982bc41fc50a4016178632a74 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · **繁體中文** · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 459f2650a8b02febfe8d2feb9cf463b06aa4d40c -->
 
 [![Docs](https://img.shields.io/badge/docs-scv--c.github.io%2Fopenticket-1f6feb)](https://scv-c.github.io/openticket/) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -359,18 +359,16 @@ my-project/
 
 # 文件
 
-下面的規格是以韓文撰寫。
-
 | 我想要 | 閱讀 |
 |---|---|
-| 了解資料夾、檔案和資料格式 | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| 了解資料夾、檔案和資料格式 | [docs/specs/en/data-spec.md](../../docs/specs/en/data-spec.md) |
 | 看看 AI 被要求做什麼 | [skills/openticket/en/SKILL.md](../../skills/openticket/en/SKILL.md) |
 
 <br>
 
 # 參與貢獻
 
-[規格](../../docs/specs/data-spec.md)定義了畫面、伺服器和指令共用的檔案與訊息，所以任何修改都先從規格改起，然後寫進測試，最後才動程式碼。送出任何東西之前，請先執行 `npm test`；也請不要加入相依套件，因為 Open ticket 一個都沒有，也打算一直保持這樣。
+[規格](../../docs/specs/en/data-spec.md)定義了畫面、伺服器和指令共用的檔案與訊息，所以任何修改都先從規格改起，然後寫進測試，最後才動程式碼。送出任何東西之前，請先執行 `npm test`；也請不要加入相依套件，因為 Open ticket 一個都沒有，也打算一直保持這樣。
 
 <br>
 

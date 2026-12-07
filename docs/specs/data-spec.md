@@ -1,4 +1,5 @@
 # openticket 데이터 규격 (판 2)
+[English](en/data-spec.md) · **한국어**
 
 보드 폴더 하나, 이름은 영어 한 낱말, 오가는 것은 JSON 한 모양.
 

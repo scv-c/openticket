@@ -359,18 +359,16 @@ The ticket commands are plain shell commands, so any tool that runs shell comman
 
 # Docs
 
-The spec below is in Korean.
-
 | I want to | Read |
 |---|---|
-| Know the folders, files and data formats | [docs/specs/data-spec.md](docs/specs/data-spec.md) |
+| Know the folders, files and data formats | [docs/specs/en/data-spec.md](docs/specs/en/data-spec.md) |
 | See what the AI is told to do | [skills/openticket/en/SKILL.md](skills/openticket/en/SKILL.md) |
 
 <br>
 
 # Contributing
 
-The [spec](docs/specs/data-spec.md) defines the files and messages that the screens, the server and the commands share, so a change starts there, goes into the tests next, and only then into the code. Run `npm test` before you send anything, and please don't add dependencies: Open ticket has none and is meant to stay that way.
+The [spec](docs/specs/en/data-spec.md) defines the files and messages that the screens, the server and the commands share, so a change starts there, goes into the tests next, and only then into the code. Run `npm test` before you send anything, and please don't add dependencies: Open ticket has none and is meant to stay that way.
 
 <br>
 

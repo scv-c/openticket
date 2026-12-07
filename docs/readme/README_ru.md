@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · **Русский** · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob faa34e521ff16ab982bc41fc50a4016178632a74 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · **Русский** · [Tiếng Việt](README_vi.md) <!-- synced with README.md blob 459f2650a8b02febfe8d2feb9cf463b06aa4d40c -->
 
 [![Docs](https://img.shields.io/badge/docs-scv--c.github.io%2Fopenticket-1f6feb)](https://scv-c.github.io/openticket/) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -359,18 +359,16 @@ my-project/
 
 # Документация
 
-Спецификация ниже написана на корейском.
-
 | Хочу | Что читать |
 |---|---|
-| Разобраться в папках, файлах и форматах данных | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Разобраться в папках, файлах и форматах данных | [docs/specs/en/data-spec.md](../../docs/specs/en/data-spec.md) |
 | Посмотреть, что поручено делать ИИ | [skills/openticket/en/SKILL.md](../../skills/openticket/en/SKILL.md) |
 
 <br>
 
 # Участие в разработке
 
-[Спецификация](../../docs/specs/data-spec.md) описывает файлы и сообщения, общие для экранов, сервера и команд, поэтому любое изменение начинается с неё, затем попадает в тесты и только потом в код. Перед отправкой запустите `npm test` и, пожалуйста, не добавляйте зависимости: у Open ticket их нет, и так должно оставаться.
+[Спецификация](../../docs/specs/en/data-spec.md) описывает файлы и сообщения, общие для экранов, сервера и команд, поэтому любое изменение начинается с неё, затем попадает в тесты и только потом в код. Перед отправкой запустите `npm test` и, пожалуйста, не добавляйте зависимости: у Open ticket их нет, и так должно оставаться.
 
 <br>
 

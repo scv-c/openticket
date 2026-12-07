@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob faa34e521ff16ab982bc41fc50a4016178632a74 -->
+[English](../../README.md) · [简体中文](README_zh-Hans.md) · [繁體中文](README_zh-Hant.md) · [Español](README_es.md) · [Français](README_fr.md) · [Bahasa Indonesia](README_id.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Русский](README_ru.md) · **Tiếng Việt** <!-- synced with README.md blob 459f2650a8b02febfe8d2feb9cf463b06aa4d40c -->
 
 [![Docs](https://img.shields.io/badge/docs-scv--c.github.io%2Fopenticket-1f6feb)](https://scv-c.github.io/openticket/) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE) [![Node 24 or newer](https://img.shields.io/badge/node-%3E%3D24-339933)](../../package.json) [![Tests](https://github.com/scv-c/openticket/actions/workflows/test.yml/badge.svg)](https://github.com/scv-c/openticket/actions/workflows/test.yml)
 
@@ -359,18 +359,16 @@ Lệnh ticket là lệnh shell bình thường, nên bất kỳ công cụ nào 
 
 # Tài liệu
 
-Đặc tả bên dưới được viết bằng tiếng Hàn.
-
 | Tôi muốn | Đọc |
 |---|---|
-| Hiểu các thư mục, tệp và định dạng dữ liệu | [docs/specs/data-spec.md](../../docs/specs/data-spec.md) |
+| Hiểu các thư mục, tệp và định dạng dữ liệu | [docs/specs/en/data-spec.md](../../docs/specs/en/data-spec.md) |
 | Xem AI được dặn làm gì | [skills/openticket/en/SKILL.md](../../skills/openticket/en/SKILL.md) |
 
 <br>
 
 # Đóng góp
 
-[Đặc tả](../../docs/specs/data-spec.md) quy định các tệp và thông điệp mà màn hình, máy chủ và các lệnh dùng chung, nên mọi thay đổi bắt đầu từ đó, rồi đến bài kiểm thử, và chỉ sau đó mới đến mã. Hãy chạy `npm test` trước khi gửi bất cứ thứ gì, và vui lòng đừng thêm thư viện phụ thuộc: Open ticket không có thư viện phụ thuộc nào và sẽ được giữ như vậy.
+[Đặc tả](../../docs/specs/en/data-spec.md) quy định các tệp và thông điệp mà màn hình, máy chủ và các lệnh dùng chung, nên mọi thay đổi bắt đầu từ đó, rồi đến bài kiểm thử, và chỉ sau đó mới đến mã. Hãy chạy `npm test` trước khi gửi bất cứ thứ gì, và vui lòng đừng thêm thư viện phụ thuộc: Open ticket không có thư viện phụ thuộc nào và sẽ được giữ như vậy.
 
 <br>
 
