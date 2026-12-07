@@ -31,9 +31,13 @@ Levels: milestone › epic › feature › task
 
 It's best not to edit `config.json` by hand. If a field is invalid, the server reads that field as its default, and settings can't be changed from the screen or commands until the field is fixed.
 
+If the board folder is newer than the server you started, the board is read-only. A line at the top of the Board settings page says why, and every section is locked. Restart with a newer server to make changes.
+
 ## Language
 
 Choose Korean or English. The screens, command output and the lines sent to the AI switch to that language. The names of columns, levels, Me and roles change too, but only those you haven't renamed. Names you chose yourself and the text of cards and comments stay as they are. Choose the language under **Language** in Board settings (on a Korean board, that heading reads 언어 · Language), or run `openticket config --lang en`. To make a new board in English from the start, use `openticket init --lang en`.
+
+The skill is installed in the board's language at the time you run `init`. If you change the board's language later, the installed skill doesn't switch on its own; you only get a notice. To switch the skill too, delete the project's `.claude/skills/openticket/` folder and run `openticket init` again.
 
 ## Columns
 
@@ -127,7 +131,7 @@ With commands, give the values in milliseconds, entries and bytes, as in `openti
 | `apiUrl` | The address to send work to | None |
 | `deliverWake` | `all` sends everything; `now` sends only things that wake a conversation right away (comments, choices, approvals, send-backs) | None (same as `all`) |
 | `defaultSession` | The ID of the conversation that gets work no AI role is meant for | None |
-| `port` | The server's port. If it's taken, the server uses the next free one | 4519 |
+| `port` | The server's port. If it's taken, the server uses the next free one. For a new board, you can set it with `openticket init --port <n>` | 4519 |
 
 `llm` and `api` are used only when the server was started with `--allow-delivery`. Without that permission, they're not used even if they're set. See [Connect your own bot](bot.md) for details.
 

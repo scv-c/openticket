@@ -28,7 +28,7 @@ Please don't add dependencies: Open ticket has none and is meant to stay that wa
 | `src/cli/` | Command line: arguments, output, drawing, finding the server, writing directly when there is no server |
 | `src/i18n.js` · `src/i18n/` | Command text: one file per language |
 | `web/` | The screens: static files with no build step. They know only the addresses and the JSON |
-| `skills/openticket/` | Instructions for the AI (`SKILL.md`, `references/`). They know only the command names and output |
+| `skills/openticket/` | Instructions for the AI (`SKILL.md`, `references/`, and the English version in `en/`). They know only the command names and output |
 | `test/` | `node:test`. The source file's name plus `.test.js` |
 
 Dependencies point one way: server and cli use core and store. core is pure functions that call nothing.
@@ -39,7 +39,7 @@ Screen text is in `web/i18n/ko.js` and `web/i18n/en.js`, and command text in `sr
 
 ## The skill
 
-`init` copies `skills/openticket/`, except `evals/`, into the project's `.claude/skills/openticket/`. The tests (`test/skill-size.test.js`) check the size limits of the skill's description and body.
+`init` copies the version in the board's language into the project's `.claude/skills/openticket/`. The Korean version is `skills/openticket/`, and the English version is `skills/openticket/en/`. `evals/`, and `en/` inside the Korean version, aren't copied. The tests (`test/skill-size.test.js`) check the size limits of the skill's description and body.
 
 ## Spec version
 

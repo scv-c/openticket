@@ -28,7 +28,7 @@ Open ticket은 의존성이 하나도 없고 앞으로도 그렇게 두려고 �
 | `src/cli/` | 명령줄: 인자, 출력 모양, 그릴 재료, 서버 찾기, 서버가 없을 때 직접 쓰기 |
 | `src/i18n.js` · `src/i18n/` | 명령의 글: 언어마다 한 파일 |
 | `web/` | 화면: 빌드 없는 정적 파일. 아는 것은 주소와 JSON뿐 |
-| `skills/openticket/` | AI용 안내(`SKILL.md`, `references/`). 아는 것은 명령 이름과 출력뿐 |
+| `skills/openticket/` | AI용 안내(`SKILL.md`, `references/`, 영어판은 `en/`). 아는 것은 명령 이름과 출력뿐 |
 | `test/` | `node:test`. 소스와 같은 이름 + `.test.js` |
 
 의존 방향은 server · cli → core · store예요. core는 아무것도 부르지 않는 순수 함수예요.
@@ -39,7 +39,7 @@ Open ticket은 의존성이 하나도 없고 앞으로도 그렇게 두려고 �
 
 ## 스킬
 
-`init`은 `skills/openticket/`을 `evals/`만 빼고 프로젝트의 `.claude/skills/openticket/`으로 복사해요. 스킬의 설명과 본문의 크기 한도는 시험(`test/skill-size.test.js`)이 봐요.
+`init`은 보드 언어의 판을 프로젝트의 `.claude/skills/openticket/`으로 복사해요. 한국어판은 `skills/openticket/`, 영어판은 `skills/openticket/en/`이에요. `evals/`와 한국어판 안의 `en/`은 복사하지 않아요. 스킬의 설명과 본문의 크기 한도는 시험(`test/skill-size.test.js`)이 봐요.
 
 ## 판 번호
 

@@ -54,7 +54,7 @@ docs/readme/README_ko.md와 skills/openticket/SKILL.md를 읽고, <경로>에 �
 
 ### 포트를 바꾸려면요?
 
-`openticket serve --port 4600`으로 띄워요. 시연 보드는 `npm run demo -- --port 4600`이에요. 늘 같은 포트를 쓰려면 `openticket/config.local.json`의 `port`를 바꾸고 서버를 다시 띄워요. 어느 길이든 그 포트를 다른 프로그램이 쓰고 있으면 다음 빈 포트로 띄우고 실제 주소를 찍어요.
+`openticket serve --port 4600`으로 띄워요. 시연 보드는 `npm run demo -- --port 4600`이에요. 늘 같은 포트를 쓰려면 `openticket/config.local.json`의 `port`를 바꾸고 서버를 다시 띄워요. 보드를 새로 만들 때는 `openticket init --port 4600`으로 처음부터 정해 둘 수 있어요. 어느 길이든 그 포트를 다른 프로그램이 쓰고 있으면 다음 빈 포트로 띄우고 실제 주소를 찍어요.
 
 ### 보드를 여러 개 띄울 수 있나요?
 
@@ -72,6 +72,8 @@ docs/readme/README_ko.md와 skills/openticket/SKILL.md를 읽고, <경로>에 �
 2. 내 프로젝트의 `.claude/skills/openticket/` 폴더를 지우고 `openticket init`을 다시 돌려요. 새 스킬이 복사되고, 보드와 설정은 그대로예요.
 
 올린 뒤 처음 띄울 때 `run/`을 새로 시작했다는 줄이 찍힐 수 있어요. 카드와 댓글은 그대로예요. 그때 역할 앞에 쌓여 있던 글도 보드에는 남지만, AI에게는 내 말로 가지 않고 몇 건인지만 알려져요.
+
+리눅스에서는 올린 뒤 처음 띄울 때 `openticket: 이 컴퓨터의 표시가 없는 run/ 이라 …`로 시작하는 줄이 한 번 찍힐 수 있어요. 이 줄이 찍혔으면, 올리기 전에 AI에게 보냈지만 아직 전해지지 않은 글은 다시 보내 주세요.
 
 ### 처음부터 다시 하거나 지우려면요?
 

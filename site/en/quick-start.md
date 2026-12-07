@@ -31,13 +31,13 @@ Pick one of the two ways below.
 1. Open Claude Code in the project folder you want to manage. In a terminal, run `claude` in that folder. In the Claude desktop app, open the folder.
 2. Paste the line below, with `<openticket>` replaced by the path of the folder you cloned.
 3. The AI creates the board, starts its server, opens the board and starts listening. Listening means the conversation waits for what you do on the screen. Then the AI asks whether this one conversation should get everything you do on the screen, or whether you'd rather split the work into roles ([Roles and conversations](roles.md)). The first time, one conversation is simpler.
-4. The AI puts a Getting started card on the board and walks you through its five steps, one at a time. For now the card is written in Korean, under the title "Open ticket 처음 해 보기".
+4. The AI puts a card titled "Getting started with Open ticket" on the board and walks you through its five steps, one at a time.
 
 ```
-Read <openticket>/skills/openticket/SKILL.md and set up an English Open ticket board in this project
+Read <openticket>/skills/openticket/en/SKILL.md and set up an English Open ticket board in this project
 ```
 
-Leave out "English", and the board starts in Korean.
+To start the board in Korean, ask for a Korean board instead.
 
 In the Claude desktop app, the board opens in the preview pane on the right. In a terminal, paste the address the AI gives you (it ends in `?session=…`) into your browser. The address carries that conversation's ID, so work that no particular role is set to get, such as work on a card with no owner, goes to that conversation. If you lose the address, ask the AI to run `openticket url` again.
 
@@ -69,7 +69,7 @@ Without `--lang en`, the board starts in Korean.
 
 If you haven't run `npm link`, write `node <openticket>/src/cli/main.js` in place of `openticket`, for example `node <openticket>/src/cli/main.js init --lang en`.
 
-`serve` prints a line like `openticket server: http://127.0.0.1:4519 (board …)`. If another program is using port 4519, the server takes the next free port and prints that address.
+`serve` prints a line like `openticket server: http://127.0.0.1:4519 (board …)`. If another program is using port 4519, the server takes the next free port and prints that address. To use another port from the start, set it when you create the board, as in `openticket init --lang en --port 4600`.
 
 `init` installs four things in your project. It never overwrites anything that's already there, so it's safe to run again.
 

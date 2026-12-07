@@ -20,9 +20,9 @@ There are four screens, Board, Ticket, Timeline and People, plus the Board setti
 
 ## Board
 
-Work sits in columns, one card per piece of work. A new board has four columns, To do, Doing, Review and Done, and you can change their names and number in [Settings](settings.md). At the bottom of the To do column, a **+ Add a card** row lets you add a card right there; [Two ways to work](two-ways.md) shows how. Click the **Filter by parent** row above the columns to see only the cards under one parent.
+Work sits in columns, one card per piece of work. A new board has four columns, To do, Doing, Review and Done, and you can change their names and number in [Settings](settings.md). At the bottom of the To do column, a **+ Add a card** row lets you add a card right there; [Two ways to work](two-ways.md) shows how. In the filter row above the columns, click a parent's chip to see only the cards under that parent.
 
-When cards are overdue, an **Overdue** chip appears in that row. Its number is how many cards are past their due date and not finished. Click it to see only those cards. `?show=late` is added to the address, so the filter stays when you reload. **All**, **Overdue** and the parent chips are chosen one at a time. While you filter by **Overdue**, the **+ Add a card** row is hidden.
+When cards are overdue, an **Overdue** chip appears in that row. Its number is how many cards are past their due date and not finished. Click it to see only those cards. `?show=late` is added to the address, so the filter stays when you reload. **All**, **Overdue** and the parent chips are chosen one at a time. You can't add cards while you filter by **Overdue**, so the **+ Add a card** row gives way to a line that says so and an **Add in All** button. The button switches back to **All** and opens the add-card form.
 
 Each card shows its parent and ID (**Build login › T-13**), its title, a one-line summary, the owner, the due date (**Dec 10 · 5 days left**) and how many of its steps are done (**0/4**).
 
@@ -102,11 +102,11 @@ The sprint you choose is kept in the address as `?sprint=`. It stays when you re
 
 | Screen | With a sprint chosen |
 |---|---|
-| Board | Only that sprint's cards are shown, and the chips count only those cards. A card added with **+ Add a card** goes into the chosen sprint. With **Not in a sprint** or **All** chosen, the card is added without a sprint |
+| Board | Only that sprint's cards are shown, and the chips count only those cards. A card added with **+ Add a card** goes into the chosen sprint. With **All** chosen, it goes into the sprint that includes today (or into no sprint, if none does), and with **Not in a sprint** chosen, it's added without a sprint |
 | Timeline | Only that sprint's tasks and the parents above them stay, and the sprint's dates show as a band across the date area. The chip filter applies on top |
 | People | Each section holds only that sprint's cards. **Waiting on me** still shows everything |
 
-Only tasks go into sprints. On a board with sprints, a task's ticket page has a **Sprint** field in its header, and what you choose there is saved right away. Adding and editing sprints is covered in [Settings](settings.md#sprints).
+Only tasks go into sprints. A task added with **Add task** on a ticket page also goes into the sprint that includes today. On a board with sprints, a task's ticket page has a **Sprint** field in its header, and what you choose there is saved right away. Adding and editing sprints is covered in [Settings](settings.md#sprints).
 
 A board with no sprints shows no sprint button.
 
