@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -142,11 +142,14 @@ test('init --port: 새 보드의 config.local.json 과 미리보기 항목에 �
   init(kept, '--port', '4700');
   assert.equal(await localPort(kept), 4800);
   assert.deepEqual((await launchOf(kept)).configurations, [{ ...ENTRY, port: 4800 }]);
-  // 틀린 값은 serve --port 와 같은 글 · 종료 2
-  for (const [port, message] of [['abc', '--port 는 수: abc'], ['70000', '포트는 0~65535 의 정수: 70000']]) {
+  // 틀린 값은 serve --port 와 같은 글 · 종료 2. 빈 글 · 빈칸만도 수가 아님(0 으로 읽지 않음)
+  const serve = (port) => spawnSync(process.execPath, [MAIN, 'serve', '--port', port], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+  for (const [port, message] of [['abc', '--port 는 수: abc'], ['70000', '포트는 0~65535 의 정수: 70000'], ['', '--port 는 수: '], [' ', '--port 는 수: ']]) {
     const empty = await project();
-    assert.throws(() => init(empty, '--port', port), (error) => error.status === 2 && error.stderr === `openticket: ${message} (bad_request)\n`, port);
-    assert.deepEqual(readdirSync(empty), [], port);
+    assert.throws(() => init(empty, '--port', port), (error) => error.status === 2 && error.stderr === `openticket: ${message} (bad_request)\n`, JSON.stringify(port));
+    assert.deepEqual(readdirSync(empty), [], JSON.stringify(port));
+    const served = serve(port);
+    assert.deepEqual([served.status, served.stdout, served.stderr], [2, '', `openticket: ${message} (bad_request)\n`], JSON.stringify(port));
   }
 });
 

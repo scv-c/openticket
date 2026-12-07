@@ -128,9 +128,9 @@ export const PROJECT_COMMANDS = {
     if (flags.lang !== undefined && !Object.hasOwn(LANGS, flags.lang)) {
       fail('invalid_field', t('err.config.lang', { langs: Object.keys(LANGS).join(', ') }), { field: 'lang', reason: 'lang_unknown' });
     }
-    // 새 보드의 포트(--port): serve --port 와 같은 검사(수, 0~65535). config.local.json 에 적히고 미리보기 항목은 늘 보드의 포트를 씀.
+    // 새 보드의 포트(--port): serve --port 와 같은 검사(수, 0~65535. 빈 글 · 빈칸만은 수가 아님). config.local.json 에 적히고 미리보기 항목은 늘 보드의 포트를 씀.
     // 보드나 그 폴더의 config.local.json 이 이미 있으면 덮지 않으므로 무시됨
-    const port = flags.port === undefined ? undefined : Number(flags.port);
+    const port = flags.port === undefined ? undefined : flags.port.trim() ? Number(flags.port) : NaN;
     if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: lineText(flags.port, 20) }));
     if (port !== undefined && !isPort(port)) fail('bad_request', t('err.http.port', { port: JSON.stringify(port) }));
     // 이미 있는 보드 폴더가 링크면 그 끝이 프로젝트 안이어야 함(givenBoard: 위로 찾은 보드 · --board 와 같은 잣대)

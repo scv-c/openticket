@@ -242,7 +242,8 @@ const COMMANDS = {
   async serve(args, flags) {
     const conn = await connect(flags);
     if (conn.base) fail('locked', t('err.cli.serving', { base: conn.base }));
-    const port = flags.port === undefined ? undefined : Number(flags.port);
+    // --port 는 수만(빈 글 · 빈칸만은 Number 가 0 으로 읽으므로 수가 아닌 것으로)
+    const port = flags.port === undefined ? undefined : flags.port.trim() ? Number(flags.port) : NaN;
     if (port !== undefined && !Number.isInteger(port)) fail('bad_request', t('err.cli.port', { port: lineText(flags.port, 20) }));
     const server = await startServer({ dir: conn.dir, port, allowDelivery: deliveryAllowed(flags['allow-delivery']) });
     console.log(t('cli.serving', { port: server.port, dir: conn.dir }));
