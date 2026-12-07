@@ -97,6 +97,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - 종류 넷: `todo` 시작 전, `doing` 하는 중, `review` 사람 확인, `done` 끝남. 규칙은 칸 번호나 이름이 아니라 종류를 봄(Ⅵ-3)
   - 3~7개. 시작 전 · 하는 중 1개 이상, 사람 확인 0~1개, 끝남 1개. 종류 이름과 같은 번호(`done` 등)는 그 종류여야 함(명령의 `move <id> done` 이 어느 보드에서나 끝남 칸으로 가게)
   - 이름만 바꿀 때는 `id` 를 그대로 둬서 티켓 파일을 안 고침. 보류는 하는 중 종류의 칸으로, 취소는 칸이 아니라 보관(`archivedAt`)
+  - 줄 안의 모르는 칸(더 새 도구가 적은 칸)은 읽을 때 두고, 쓰는 길(명령 `config --from` · `PATCH /api/config`)로 칸 목록을 고쳐 써도 같은 `id` 의 줄이면 남김. 쓰는 길은 줄마다 `id` · `name` · `kind` 만 읽음(받은 줄의 다른 칸은 무시)
 - `people[]`: `id`, `name`, `kind`(`human` · `ai`), `color`(선택), `host`(선택), `handover`(선택), `about`(선택), `harness`(선택). 동그라미 글자는 `name` 의 첫 글자
   - `color`: 색 자리 `role-1` ~ `role-6`(초록 · 자주 · 청록 · 호박 · 올리브 · 보라, 밝은 · 어두운 바탕의 값은 화면 `web/style.css` 의 `--brand-role-1` ~ `--brand-role-6`) 또는 CSS 색(화면 style 에 그대로 들어가므로 `;` 같은 글자는 안 받음). 새 역할은 쓰지 않은 가장 앞 자리(뺀 역할의 자리도 쓴 것으로 셈, 여섯이 차면 1부터 다시). 색 칸이 없는 옛 번호 넷은 그 자리(`server` 1, `plan` 2, `web` 3, `legal` 4)
   - `host`: 이 역할의 글을 대신 받는 AI 역할(맡기기). 맡긴 데가 없고 빠지지 않은 다른 AI 역할만
@@ -110,7 +111,7 @@ package.json  bin.openticket → src/cli/main.js, "type": "module", engines.node
   - `id`: `s1`, `s2` 처럼 `s` + 1 이상의 수(아홉 자리까지). 서버가 매김: 새 번호 = 설정 · 티켓의 `sprint` · 기록(`config.changed` 의 `sprints`)에 나온 가장 큰 수 + 1, 쓴 번호는 다시 안 씀. 번호끼리 겹치지 않음
   - `name`: 화면 글. 칸 · 단계 이름과 같은 셈(앞뒤 빈칸을 뺀 1~12자 한 줄, 안 보이는 글자 · 조절 글자 · 방향 글자 · 줄 나눔 글자는 못 씀). 이름끼리는 겹쳐도 됨(기간으로 가름)
   - `start` · `due`: 시작 · 끝 날짜(티켓 날짜와 같은 꼴, Ⅳ-3). 끝 날도 듦. 시작이 끝보다 늦으면 안 되고, 기간끼리 겹치지 않음(앞 스프린트의 끝 날에 다음 스프린트가 시작해도 겹침). 서버가 시작 차례로 둠
-  - 티켓의 `sprint` 칸(Ⅳ-2)이 번호로 가리킴. task 만 듦. 스프린트는 task 의 날짜를 묶지 않음(마감은 마감대로, 날짜 없는 일도 듦). 서버는 날짜로 스프린트를 고르지 않음(새 task 의 스프린트는 화면 · 명령이 정해 보냄, Ⅴ-1 · 2)
+  - 티켓의 `sprint` 칸(Ⅳ-2)이 번호로 가리킴. task 만 듦. 스프린트는 task 의 날짜를 묶지 않음(마감은 마감대로, 날짜 없는 일도 듦). 새 task 는 만들기에 `sprint` 칸이 없으면 오늘(이 컴퓨터의 날짜)이 든 스프린트로(없으면 스프린트 없는 일), `null` 이면 스프린트 없는 일. 화면 · 명령이 같은 규칙(서버가 정함. 서버 없이 친 명령이면 그 명령, Ⅴ-1 · 2). 티켓의 시작 · 마감 날짜로는 고르지 않음
   - 줄 안의 모르는 칸(더 새 도구가 적은 칸)은 읽을 때 두고, 그 스프린트를 고쳐 쓸 때도 남김
   - 바꾸는 길: 명령 `sprint`(Ⅴ-2)와 `PATCH /api/config` 의 `sprints`(목록 통째로, Ⅴ-1). 빼는 스프린트에 든 카드(보관한 것도)는 '스프린트 없는 일'로 돌림(그 카드의 `sprint` 칸을 지움). 깨진 티켓 파일은 고쳐 쓰지 않음(점검이 짚음). `config.json` 을 손으로 고친 것은 다시 읽기만 함(없는 스프린트를 가리키는 카드는 점검이 짚음)
 - `notices`: 사람에게 묻는 순간마다 `ask`, `notify`, `off`(Ⅵ-2). `approveDone` 은 끝난 일의 확인 방식(사람이 승인 · 자동으로 끝내고 보고 · 자동으로 끝내기만). `wake.debounceMs`: 손이 멈춘 뒤 깨우기까지 기다리는 시간(기본 3000)
@@ -239,7 +240,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 | `comment.added` | 댓글(옮겨 적은 답은 봉투의 `by` 가 옮겨 적은 참여자, `data.by` 가 답한 사람) | `{n, text, intent, to, replyTo?}`, 옮겨 적은 답은 `{n, by, text, intent, to, replyTo, writtenBy}` | now |
 | `image.added` | 그림 | `{n, name, url}` | debounce |
 | `decision.asked` · `decision.picked` | 정하실 것 올림 · 고름 | `{ask, keys}` · `{key, name}` | none · now |
-| `config.changed` | 설정 바꿈(명령 `config` · `people` · `sprint`, 화면의 보드 설정) | `{lang?, statuses?, approveDone?, levels?, people?, cascadeDates?, shrinkOutside?, rejectReason?, evidenceForReview?, debounceMs?, everyEdits?, maxBytes?, sprints?, kept?}`, 값은 `[전, 후]`(목록은 통째의 전과 후, `sprints` 는 줄마다 `id` · `name` · `start` · `due` 만 싣고 설정 줄 안의 모르는 칸은 안 실음, `kept` 는 `{id, field}`: 같은 값을 다시 저장한 역할 정의 · 하는 일) | none |
+| `config.changed` | 설정 바꿈(명령 `config` · `people` · `sprint`, 화면의 보드 설정) | `{lang?, statuses?, approveDone?, levels?, people?, cascadeDates?, shrinkOutside?, rejectReason?, evidenceForReview?, debounceMs?, everyEdits?, maxBytes?, sprints?, kept?}`, 값은 `[전, 후]`(목록은 통째의 전과 후. 줄마다 Ⅳ-1 의 칸 가운데 글 값만 싣고 설정 줄 안의 모르는 칸 · 글이 아닌 값은 안 실음: `statuses` 는 `id` · `name` · `kind`, `levels` 는 `id` · `name`, `people` 은 `id` · `name` · `kind` · `color` · `host` · `handover` · `about` · `harness`, `sprints` 는 `id` · `name` · `start` · `due`. 이름은 12자, 번호(`host` · `handover` · `kept` 의 `id` 도)는 64자까지 싣고 넘으면 끝을 `…` 로 자름: 바뀜은 자르기 전의 값으로 가르고 설정 파일은 그대로. `kept` 는 `{id, field}`: 같은 값을 다시 저장한 역할 정의 · 하는 일) | none |
 | `file.changed` | 파일을 직접 고침(티켓 파일, 또는 `ticket` 이 null 인 `config.json`) | `{path, changes?}` | none |
 | `delivery.failed` | 받는 곳 `llm` · `api` 로 보내지 못함(Ⅳ-1 의 `defaultMode`) | `{seq, to, message}`(`seq` 는 못 보낸 봉투) | -(아래) |
 | `board.checked` | 서버의 보드 점검(Ⅵ-3) | `{count, problems}`, 문제는 20건까지 `{code, path, ticket, message}` | -(아래) |
@@ -279,7 +280,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 ```
 - 받은 데(`received.json`): 역할 R 로 듣는 대화(또는 R 을 맡은 대화)가 깨어 찍을 때 R 의 번호를 그때의 마지막 차례 번호로 올림. 이 번호 다음의 R 몫(`for` 에 R)은 아직 아무 대화도 안 받은 것. 한 역할의 글은 한 대화가 한 번만 찍음
 - 가리키기가 바뀌는 때: 사람은 화면에서 카드를 누르거나 상세를 열 때. AI 는 명령으로 티켓을 읽거나 고칠 때(참여자를 알 때)와 `point`. 가리키는 것은 있는 티켓이나 없음(null)이고, 파일에 적힌 번호가 티켓이 아니면 가리키기가 없는 것으로 셈
-- `state`: `listening`(기다리는 중), `writing`(한 번 대기가 이벤트를 받아 끝났고 아직 다시 안 걺), `resting`(10분 넘게 안 걺, 감시 끊김, 뺀 역할의 대화, `since` 가 앞날인 적는 중). `mode`: `once` · `watch`. 서버가 뜰 때 지난 서버에서 듣던 대화는 쉬는 중으로(다시 걸면 깨어 있음). 적는 중이던 대화는 그대로(아직 일하는 중일 수 있어 보내는 JSON 의 대화 번호로 안 실림, Ⅴ-3)
+- `state`: `listening`(기다리는 중), `writing`(한 번 대기가 이벤트를 받아 끝났고 아직 다시 안 걺), `resting`(10분 넘게 안 걺, 감시 끊김, 뺀 역할의 대화, `since` 가 앞날인 적는 중). `mode`: `once` · `watch`. 한 번 대기의 답(깨운 줄, 처음 걸 때의 역할 줄)은 그 대화의 줄을 `listeners.json` 에 적은 뒤에 맺음(답을 받은 명령 · 훅이 곧바로 읽어도 그 역할로). 서버가 뜰 때 지난 서버에서 듣던 대화는 쉬는 중으로(다시 걸면 깨어 있음). 적는 중이던 대화는 그대로(아직 일하는 중일 수 있어 보내는 JSON 의 대화 번호로 안 실림, Ⅴ-3)
 - 쓰기로 안 대화: 이 컴퓨터의 명령(`via: cli`)으로 서버에 쓴 대화가 빼지 않은 AI 역할이고 그 번호가 `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$` 이면, 서버가 그 쓰기 뒤에 `{session, as, state: "resting", since}`(`mode` 없음) 한 줄을 더함. 같은 대화가 같은 역할로 쉬는 중이면 `since` 만 지금으로(가장 최근에 쓴 대화를 따르게, 7일 지나 빠지지 않게). 듣는 중 · 적는 중이거나 다른 역할로 든 대화는 그대로. 깨어 있는 대화가 아니라 받는 곳(Ⅴ-3)은 그대로이고, 보내는 JSON 의 `roles[].session` 의 재료로만 씀: 참여자를 정하는 데는 안 씀(`--as` 없는 명령을 그 역할로 치지 않고(Ⅴ-2), 훅 글의 역할 줄도 안 붙음. 듣기를 걸면 그때부터). 화면 · 사람 · 서버 없이 친 명령 · 파일에 있던 글로는 안 더함. `mode` 없는 줄은 그 역할로 들은 적으로 치지 않음(처음 들을 때 역할 줄이 옴). 화면 줄로 `listeners` 가 나가 담당별 머리가 `쉬는 중 · n분 전`
 - 읽을 때의 꼴: 꼴이 틀린 줄 · 값은 빼고 읽음(가리키기는 있는 티켓 번호나 null 과 시각, 듣는 대화는 세션 번호 · 역할 글 · `mode` · `state` · 시각, 읽은 번호는 티켓 번호마다 0 이상의 정수). 차례 번호(읽은 번호, 본 것, 받은 데)는 0 이상의 정수를 기록의 마지막 번호까지로 읽음(넘으면 그 번호로). JSON 이 아니거나 링크 · 보통 파일이 아닌 `run/` 파일은 없는 것으로 읽음(보드는 그대로 뜸)
 - 읽은 번호는 이벤트를 내준 순간 올림. 처음 듣는 세션은 자기 앞으로 온 것 가운데 가장 이른 것부터, 없으면 지금부터
@@ -360,7 +361,7 @@ summaryAt: 2026-12-03T10:40:00+09:00
 - 보드 답의 `statuses` 는 상태 칸(왼쪽부터), `reportCount` 는 그 사람이 아직 안 본 새로 끝난 일의 수. 화면은 칸을 이 목록으로 그리고, 목록에 없는 칸의 카드는 맨 끝 "없는 칸"에 둠
 - 보드 답의 `lang` 은 보일 언어(Ⅳ-1 의 셈을 거친 지원 언어 하나. 적힌 값이 아님). 이 칸이 없는 답(옛 서버)은 `ko` 로 봄
 - 보드 답의 `sprints` 는 설정의 스프린트 목록(시작 차례, 없으면 빈 목록), 카드마다 `sprint`(번호나 null). 이 칸이 없는 답(옛 서버)은 빈 목록 · null 로 봄
-- 티켓 만들기 · 고치기의 `sprint` 는 있는 스프린트의 번호, 또는 null(고치기에서는 빼기). task 만: 다른 단계 · 없는 번호는 `invalid_field`(`details.field` 는 `sprint`). 만들기에서 빠지면 스프린트 없는 일(서버는 날짜로 고르지 않음: 화면은 고른 스프린트를 실어 보내고, 명령 `new` 는 오늘이 든 스프린트를 실음, Ⅴ-2). 바꾸면 `ticket.updated {fields: ["sprint"]}`
+- 티켓 만들기 · 고치기의 `sprint` 는 있는 스프린트의 번호, 또는 null(고치기에서는 빼기). task 만: 다른 단계 · 없는 번호는 `invalid_field`(`details.field` 는 `sprint`). 만들기에서 칸이 빠지면 task 는 오늘(이 컴퓨터의 날짜)이 든 스프린트로(없으면 스프린트 없는 일), `null` 이면 스프린트 없는 일(시작 · 마감 날짜로는 고르지 않음). 화면은 고른 스프린트를 싣고 '스프린트 없는 일'이면 `null`, '전체'면 칸 없이 보냄. 명령 `new` 는 `--sprint` 가 없으면 칸 없이, `none` 이면 `null`(Ⅴ-2). 들여오기(`POST /api/imports`)는 스프린트 없는 일. 바꾸면 `ticket.updated {fields: ["sprint"]}`
 - 보드 답의 `delivery` 는 `{defaultSession, defaultMode}`: `config.local.json` 의 기본 대화와 기본 방식 가운데 서버가 쓰는 값(Ⅴ-3. 허락이 없으면 `defaultMode` 는 `session`, `llm` · `api` 인 `defaultSession` 은 null). 화면이 "이 글이 어디에 닿는지"를 서버와 같은 차례로 셈하는 재료. `llmCommand` · `apiUrl` · `port` 는 화면으로 내보내지 않음
   - 서버의 답에는 네 칸을 더 실음(화면의 '이 컴퓨터의 설정'): `allowed`(보내기를 허락해 띄웠나), `fileMode`(파일에 적힌 기본 방식), `hasLlmCommand` · `hasApiUrl`(값이 있나). 모두 서버가 뜰 때 읽은 파일 기준이고 참 · 거짓과 정해진 낱말뿐(방식은 `session` · `llm` · `api`, 그 밖의 값은 `session`). 명령 · 주소의 글은 싣지 않음. 이 컴퓨터의 설정은 화면 · 주소로 바꾸지 않음(`PATCH /api/config` 는 그 칸들을 모르는 칸으로 거절)
 - 보드 답의 `waiting` 은 `{역할: 수}`: 빠지지 않은 AI 역할마다 아직 어느 대화도 받지 않은 그 역할 몫의 사람의 일(깨우는 것만, 뺀 역할 몫은 넘겨받은 역할에 셈). 담당별의 "쌓인 글 n건". 이 컴퓨터의 화면 · 명령에서 받은 글만 셈(Ⅳ-5 의 들어온 길)
@@ -626,4 +627,6 @@ openticket wait: 2건 · 마지막 #58 · 다시 걸기: openticket wait
   - `config.changed` 의 받는 곳을 첫 AI 역할에서 받는 곳 없이(`for` 없음)로 바꿈: 모양은 그대로라 판 번호 그대로. 옛 기록의 `for` 는 그대로 읽음
 - 판 2 에 더한 것(판 번호 그대로): 스프린트. 설정의 `sprints`(Ⅳ-1), 티켓의 `sprint`(Ⅳ-2 · 3), 보드 답 · 화면 줄 `config` · `GET /api/config` 의 `sprints`, 카드의 `sprint`, 만들기 · 고치기의 `sprint`, `PATCH /api/config` 의 `sprints` · `base.sprints` · 답의 `cleared` · 까닭 이름 넷과 `sprints_changed`(Ⅴ-1), 명령 `sprint` 와 `new` · `set` · `list` 의 `--sprint`(Ⅴ-2), `config.changed` 의 `sprints`(Ⅳ-4)
   - 판을 올리지 않은 까닭: 선택 칸만 더했고 이름 · 뜻을 바꾼 칸이 없음. 스프린트를 안 쓰는 보드는 파일이 그대로(카드 답에만 `sprint: null` 이 더해짐). 옛 도구가 새 보드를 읽으면: 설정의 `sprints` 는 모르는 칸이라 무시하고 설정을 다시 쓸 때도 남김, 티켓 파일의 `sprint` 머리 칸은 모르는 칸으로 남김(다시 쓰면 머리의 끝으로 옮겨 씀), 기록의 `fields: ["sprint"]` 는 칸 이름 그대로 보이고 `config.changed` 의 `sprints` 는 바뀜 토막 없이 보임. 옛 도구로 만든 task 는 스프린트 없는 일. 옛 서버는 `sprint` · `sprints` · `base.sprints` 를 모르는 칸으로 거절(도구를 바꾼 뒤에는 떠 있던 서버를 다시 띄움)
+  - 만들기에 `sprint` 칸이 없는 task 를 오늘이 든 스프린트로 넣는 일을 명령 `new` 에서 만들기(서버)로 옮김(Ⅴ-1): 화면에서 '전체'를 고르고 만든 카드도 같은 규칙. 모양은 그대로라 판 번호 그대로. 도구를 바꾼 뒤에도 떠 있던 옛 서버는 칸이 없으면 스프린트 없이 만듦(다시 띄우면 이 규칙)
 - 판 2 에서 들어온 길의 열쇠를 고친 것(판 번호 그대로): 리눅스에서 만든 때를 받는 컴퓨터인지 홈 폴더만이 아니라 `/proc` 로도 봄(Ⅳ-5). 만든 뒤로 그대로인 홈 폴더(새 컨테이너 · CI · 새 계정)에서 쓰던 리눅스 보드와, 홈 폴더를 못 읽는 컴퓨터의 만든 뒤로 그대로인 보드 폴더(statx 가 되고 `/proc` 를 읽는 리눅스)만 열쇠가 바뀌어 판을 올린 뒤 처음 한 번 새로 시작함(Ⅳ-5 의 판을 올리기 전의 보드. 도구를 바꾼 뒤에는 떠 있던 서버를 다시 띄움). 맥 · 윈도와 그 밖의 리눅스 보드는 열쇠가 그대로
+- 판 2 에서 싣는 값을 좁힌 것(모양은 그대로라 판 번호 그대로): `config.changed` 와 설정 바꾸기 답의 `changed` 에 실리는 `statuses` · `levels` · `people` 도 `sprints` 처럼 줄마다 Ⅳ-1 의 칸만, 글 값만, 이름 · 번호는 한도까지(Ⅳ-4). 옛 기록에 실린 다른 칸 · 긴 값은 그대로 읽음. 칸 목록을 고쳐 써도 같은 `id` 의 줄 안의 모르는 칸은 남김(Ⅳ-1)
