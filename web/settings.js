@@ -7,7 +7,7 @@
    카드가 옮겨 가거나 기다리던 일이 끝나는 바꿈(칸 빼기, 스프린트 빼기, 사람이 승인 → 자동, 한도 줄이기)은 서버에 먼저 물어(dryRun) 확인 창.
    스프린트 구역: 스프린트마다 이름 · 기간 한 줄과 판을 여는 단추(없으면 한 줄 안내와 '스프린트 더하기'). 다른 화면의 고르는 창 아래 링크(#sprints)로 오면 이 구역으로.
    설정 묶음마다 사람이 아닌 참여자(AI 역할)가 마지막으로 바꿨으면 그 옆에 누가 · 언제 바꿨는지 한 줄.
-   GET /api/config 가 없는 옛 서버면 새 구역은 보기만. 서버와 이어지지 않으면 바꾸는 것을 다 막고 한 줄.
+   GET /api/config 가 없는 옛 서버면 새 구역은 보기만. 서버와 이어지지 않거나 읽기만 되는 보드면 바꾸는 것을 다 막고 한 줄.
    미리 검사 · 셈 · 까닭의 글은 roles.js(역할) · config.js(설정), 화면 글은 언어 묶음(settings.*) */
 import * as api from './api.js';
 import { mountTopbar } from './topbar.js';
@@ -80,22 +80,22 @@ const aiRoles = () => (state.data?.people ?? []).filter(p => p.kind === 'ai' && 
 const roleById = id => aiRoles().find(p => p.id === id) ?? null;
 const names = ids => ids.map(id => person(id).name);
 const hostedNames = id => names(hostChoices({ role: id, people: state.data.people }).hosted);
-const locked = () => !state.live || state.busy;
-/* 설정 쪽이 그리는 설정(옛 서버면 보드 답의 설정 칸), 새 구역의 바꾸기를 막을 때(끊김 · 보내는 중 · 옛 서버) */
+/* 바꾸기를 막을 때(쪽의 모든 구역이 같음): 끊김 · 보내는 중 · 읽기만 되는 보드(설정 파일의 판이 이 서버보다 새 판이라 쓰기가 spec_too_new 로 거절됨.
+   api.js 의 isReadOnly 와 같은 셈) */
+const readOnly = () => Number(state.config?.spec) > Number(state.data?.spec);
+const locked = () => !state.live || state.busy || readOnly();
+/* 설정 쪽이 그리는 설정(옛 서버면 보드 답의 설정 칸), 새 구역의 바꾸기를 막을 때(위에 더해 옛 서버) */
 const settings = () => settingsOf(state.data, state.config);
 const fixed = () => locked() || state.oldServer;
 const approveMode = () => settings().notices?.approveDone ?? 'ask';
-/* 스프린트: 설정의 목록(스프린트를 모르는 서버면 null: 구역을 숨김), 바꾸기를 막을 때(새 구역처럼 + 읽기만 되는 보드: 설정 파일의 판이 이 서버보다 새 판이라
-   쓰기가 spec_too_new 로 거절됨) */
+/* 스프린트: 설정의 목록(스프린트를 모르는 서버면 null: 구역을 숨김) */
 const sprintSource = () => (Array.isArray(state.config?.sprints) ? state.config.sprints : null);
-const readOnly = () => Number(state.config?.spec) > Number(state.data?.spec);
-const sprintFixed = () => fixed() || readOnly();
 /* 이 컴퓨터의 포트: 화면 자기 주소의 것(서버는 포트를 화면으로 내보내지 않음) */
 const port = () => location.port || (location.protocol === 'https:' ? '443' : '80');
 
 /* ── 그리기 ───────────────────────────────────────────── */
 
-/* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄 · 옛 서버 줄), 언어, 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기),
+/* 틀: 쪽 머리(제목 · 한 줄 · 끊김 줄 · 옛 서버 줄 · 읽기만 되는 보드 줄), 언어, 역할 구역(머리 글 · 줄 목록 · 끝난 일 한 줄 · 다음 걸음 · 더하기 · 더 알아보기),
    칸과 끝난 일(칸 · 티켓 단계 줄과 그 아래 판, 동그라미 셋), 스프린트(머리 글 · 스프린트 줄 · 판을 여는 단추 · 판, 다른 화면의 링크가 찾는 id),
    먼저 묻기(체크 넷), 알리기와 점검(고르는 상자 셋), 이 컴퓨터의 설정(보기만).
    구역마다 맨 아래 끝난 한 줄(data-done: 쪽 전체에서 하나만). 고정 글은 여기서, 값은 render 가 씀.
@@ -108,6 +108,7 @@ function build() {
       <p class="settings-lead">${escapeHtml(t('settings.lead'))}</p>
       <p class="settings-offline" role="status" hidden>${escapeHtml(t('settings.offline'))}</p>
       <p class="settings-offline settings-old" role="status" hidden>${escapeHtml(t('settings.oldServer'))}</p>
+      <p class="settings-offline settings-read-only" role="status" hidden>${escapeHtml(t('settings.readOnly'))}</p>
     </header>
     <section class="settings-box lang-box" aria-labelledby="lang-title">
       <div><h3 class="box-title" id="lang-title">${escapeHtml(t('settings.lang.title'))}</h3>
@@ -182,7 +183,7 @@ function build() {
     </section>`;
   const $ = selector => root.querySelector(selector);
   el = {
-    lang: currentLang(), offline: $('.settings-offline'), old: $('.settings-old'),
+    lang: currentLang(), offline: $('.settings-offline'), old: $('.settings-old'), readOnly: $('.settings-read-only'),
     lead: $('[data-box="roles"] .box-lead'), list: $('.role-list'), next: $('.role-next'), add: $('.role-add'), more: $('.role-more'),
     langSelect: $('#lang-select'), columns: $('[data-value="columns"]'), levels: $('[data-value="levels"]'),
     sprints: $('#sprints'), sprintLead: $('[data-sprints="lead"]'), sprintItems: $('.sprint-items'), sprintFoot: $('.sprint-foot'),
@@ -200,6 +201,7 @@ function render() {
   const layer = layerOf(state.data.people);
   el.offline.hidden = state.live;
   el.old.hidden = !state.oldServer;
+  el.readOnly.hidden = !readOnly();
   for (const draw of [renderLang, () => renderRoles(layer), renderNext, renderAdd, renderColumns, renderSprints, renderEditors, renderAsk, renderWake, renderChangedBy, renderLocal, () => topbar.render()]) safely(draw);
   el.more.hidden = layer === 1;
 }
@@ -501,7 +503,7 @@ function renderSprints() {
   }).join(''));
   el.sprintFoot.hidden = open;
   el.chips.sprints.textContent = t(sprints.length ? 'settings.sprints.edit' : 'settings.sprints.add');
-  el.chips.sprints.disabled = sprintFixed();
+  el.chips.sprints.disabled = fixed();
   el.chips.sprints.setAttribute('aria-expanded', String(open));
 }
 
@@ -692,8 +694,8 @@ const EDITORS = {
       const changed = changedMeanwhile('sprints');
       form.querySelector('.cfg-changed').hidden = !changed;
       if (changed) showRefusal(form, '');
-      for (const button of form.querySelectorAll('[data-cfg="add-sprint"], [data-cfg="sprint-remove"], [data-cfg="sprint-restore"]')) button.disabled = sprintFixed();
-      form.querySelector('[type="submit"]').disabled = changed || !sprintsReady(rows, state.draftBase) || sprintFixed();
+      for (const button of form.querySelectorAll('[data-cfg="add-sprint"], [data-cfg="sprint-remove"], [data-cfg="sprint-restore"]')) button.disabled = fixed();
+      form.querySelector('[type="submit"]').disabled = changed || !sprintsReady(rows, state.draftBase) || fixed();
     },
   },
 };
@@ -1090,7 +1092,7 @@ async function saveLevels(form) {
 async function saveSprints(form) {
   const rows = state.draft;
   const base = state.draftBase;
-  if (changedMeanwhile('sprints') || !sprintsReady(rows, base) || sprintFixed()) return;
+  if (changedMeanwhile('sprints') || !sprintsReady(rows, base) || fixed()) return;
   const body = { ...sprintsBody(rows), base: state.draftRead };
   say('');
   showRefusal(form, '');
@@ -1247,7 +1249,7 @@ const SPRINT_ACTS = {
   'sprint-restore': key => reshapeSprints(restoreSprint(state.draft, key), form => sprintNode(form, key)?.querySelector('[data-cfg="sprint-remove"]')),
 };
 
-/* 설정 구역의 단추(data-cfg): 판 펴기 · 접기 · 다시 불러오기, 칸 판 · 스프린트 판의 줄 단추. 보내는 중 · 끊김(스프린트 판은 읽기만 되는 보드도)이면 판 안의 단추는 안 먹음 */
+/* 설정 구역의 단추(data-cfg): 판 펴기 · 접기 · 다시 불러오기, 칸 판 · 스프린트 판의 줄 단추. 보내는 중 · 끊김 · 읽기만 되는 보드면 판 안의 단추는 안 먹음 */
 function configClick(button) {
   const act = button.dataset.cfg;
   if (act === 'columns' || act === 'levels' || act === 'sprints') toggleEditor(act);
@@ -1256,7 +1258,7 @@ function configClick(button) {
   else if (Object.hasOwn(COLUMN_ACTS, act) && state.editor === 'columns' && !locked()) {
     say('');
     COLUMN_ACTS[act](button.closest('.col-row')?.dataset.key);
-  } else if (Object.hasOwn(SPRINT_ACTS, act) && state.editor === 'sprints' && !sprintFixed()) {
+  } else if (Object.hasOwn(SPRINT_ACTS, act) && state.editor === 'sprints' && !fixed()) {
     say('');
     SPRINT_ACTS[act](button.closest('.sprint-row')?.dataset.key);
   }

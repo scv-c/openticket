@@ -395,6 +395,7 @@ export default {
     'settings.lead': 'Settings for this board. What you choose is saved right away.',
     'settings.offline': "Can't reach the server, so nothing can be changed right now.",
     'settings.oldServer': "This server can't change settings from this screen yet. Restart the server.",
+    'settings.readOnly': "The board folder is newer than this server, so it's read-only. Restart with a newer server to make changes.",
     'settings.roles': 'Roles',
     'settings.oneAi': "Right now one AI gets everything you do on the board. That's enough to start.",
     'settings.oneAi.split': 'To split the work, add roles such as "Design" and "Dev".',

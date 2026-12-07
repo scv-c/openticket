@@ -411,6 +411,7 @@ export default {
     'settings.lead': '이 보드에서 쓰는 설정이에요. 고르면 바로 저장돼요.',
     'settings.offline': '서버와 이어지지 않아 지금은 바꿀 수 없어요.',
     'settings.oldServer': '이 서버는 아직 화면에서 바꾸기를 몰라요. 서버를 새로 띄워 주세요.',
+    'settings.readOnly': '보드 폴더가 이 서버보다 새 판이라 읽기만 돼요. 새 판 서버로 다시 띄우면 바꿀 수 있어요.',
     'settings.roles': '역할',
     'settings.oneAi': '지금은 AI 하나가 화면에서 하신 일을 다 받아요. 처음에는 이것으로 충분해요.',
     'settings.oneAi.split': "일을 나눠 맡기고 싶으면 역할을 더해요. 예를 들면 '디자인', '개발'처럼요.",
