@@ -88,9 +88,9 @@ strong { font-weight: 650; }
 .toc-now { overflow: hidden; font-weight: 500; color: var(--brand-text-muted); text-overflow: ellipsis; white-space: nowrap; }
 .toc-narrow > nav { padding: 4px 8px 10px; border-top: 1px solid var(--brand-line); }
 
-/* 본문: 읽는 폭 760px 까지. 쪽 제목 30px, 절 제목 22px, 작은 절 18px */
-.doc { min-width: 0; padding: 36px 48px 0; }
-.doc > * { max-width: var(--read); margin-inline: auto; }
+/* 본문: 읽는 폭 760px 까지, 단의 가운데. 쪽 제목 30px, 절 제목 22px, 작은 절 18px.
+   가운데 두기는 단의 좌우 안쪽 여백이 맡음: 그림 · 표 · 명령 · 상자도 자기 margin 과 상관없이 글과 같은 축 */
+.doc { min-width: 0; padding: 36px max(48px, (100% - var(--read)) / 2) 0; }
 .crumb { display: flex; gap: 6px; margin-bottom: 4px; font-size: var(--brand-size-xs); font-weight: 600; line-height: 1.45; color: var(--brand-text-muted); }
 .crumb a { text-decoration: none; }
 .crumb a:hover { color: var(--brand-text); }
@@ -310,7 +310,7 @@ pre code { padding: 0; border-radius: 0; background: none; font: inherit; overfl
   .frame { display: block; background: none; }
   .side, .strip { display: none; }
   .toc-narrow { display: block; }
-  .doc { padding: 20px 16px 0; }
+  .doc { padding: 20px max(16px, (100% - var(--read)) / 2) 0; }
   .site-top-in { padding: 0 16px; }
   .site-foot-in { padding-inline: 16px; }
   .cover-side { grid-column: 1 / -1; }
