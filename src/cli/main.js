@@ -274,11 +274,11 @@ const COMMANDS = {
     }
     const answer = await patchConfig(flags, body);
     // 언어를 바꿨으면 쓴 뒤의 글은 새 언어로(미리 보기는 그대로). 깔린 스킬이 새 언어의 판과 다르면(다른 언어의 판 등)
-    // init · doctor 와 같은 토막으로 한 줄 더(고치지 않음)
+    // init · doctor 와 같은 토막으로 한 줄 더(고치지 않음). 그 견주기가 실패해도 설정은 이미 바뀌었으므로 바꾼 답만
     if (!answer.changed.lang || flags['dry-run']) return { data: answer, text: configChangedText(answer) };
     setLang(answer.lang);
     const project = dirname((await connect(flags)).dir);
-    const skill = await skillDiffers(project, answer.lang);
+    const skill = await skillDiffers(project, answer.lang).catch(() => []);
     const skillLine = skill.length && t('config.skillDiffers', { path: join(project, '.claude', 'skills', 'openticket'), what: skill.join(' · ') });
     return { data: answer, text: [configChangedText(answer), skillLine].filter(Boolean).join('\n') };
   },

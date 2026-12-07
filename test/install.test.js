@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_COMMAND } from '../src/cli/install.js';
@@ -137,6 +137,17 @@ test('보드 언어와 다른 언어의 판이 깔려 있으면 init · doctor �
   assert.doesNotMatch(run('config', '--lang', 'ko'), /스킬/);
 });
 
+test('깔린 스킬 폴더에 못 읽는 파일이 있으면 다른 파일로 침: init · doctor 가 멈추지 않고, config --lang 은 바꾼 답과 그 한 줄', { skip: process.getuid?.() === 0 && 'root 는 권한 000 파일도 읽음' }, async () => {
+  const dir = await project();
+  const cli = (...args) => execFileSync(process.execPath, [MAIN, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+  init(dir);
+  await chmod(join(skillOf(dir), 'SKILL.md'), 0o000);
+  assert.match(cli('doctor'), /^- \.claude\/skills\/openticket: 이 도구가 까는 것과 다름\(고치지 않음\): 다른 파일 SKILL\.md \[invalid_field\]$/m);
+  assert.match(init(dir), /^스킬이 이미 있으나 이 도구의 것과 다름\(고치지 않음\): .*\/\.claude\/skills\/openticket · 다른 파일 SKILL\.md$/m);
+  assert.match(cli('config', '--lang', 'en'), /\nThe installed skill differs from the one this tool installs \(left as is\): .*\/\.claude\/skills\/openticket · different files SKILL\.md · .*\n$/);
+  assert.equal(JSON.parse(await readFile(join(dir, 'openticket', 'config.json'), 'utf8')).lang, 'en');
+});
+
 test('doctor: .gitignore 의 되돌리는 줄, git 이 이미 따라가는 run/ · config.local.json, 이름이 openticket 인 미리보기 항목 모두, 받은 스킬 폴더의 evals/ 도 짚음', async () => {
   const dir = await project();
   init(dir);
@@ -257,6 +268,48 @@ test('프로젝트의 .claude 아래 쓸 자리가 심볼릭 링크로 밖을 �
   }
 });
 
+test('깔린 스킬 폴더가 링크를 거쳐 제 자리가 아니면(.claude/skills 가 밖 · 프로젝트를 가리킴, .claude 가 밖) 읽지 않고 링크라고만: 밖의 파일 이름도, 지우라는 권함도 없음', async () => {
+  const en = await project();
+  init(en, '--lang', 'en', '--no-preview', '--no-hook');
+  // [링크, 밖에 둔 스킬 폴더의 자리와 거기 든 것: 이 도구의 영어판(한국어 보드와 다른 언어의 판) · 남의 파일]
+  const shapes = {
+    skills: [['.claude/skills', '../../outside/skills'], ['skills/openticket', 'en']],
+    up: [['.claude/skills', '..'], null],
+    claude: [['.claude', '../outside/claude'], ['claude/skills/openticket', 'notes']],
+  };
+  const cli = (cwd, ...args) => {
+    const done = spawnSync(process.execPath, [MAIN, ...args], { cwd, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
+    return done.stdout + done.stderr;
+  };
+  for (const [shape, [[path, target], placed]] of Object.entries(shapes)) {
+    const root = await project();
+    const dir = join(root, 'project');
+    const outside = join(root, 'outside');
+    await Promise.all([mkdir(dir), mkdir(outside)]);
+    if (placed?.[1] === 'en') await cp(skillOf(en), join(outside, placed[0]), { recursive: true });
+    if (placed?.[1] === 'notes') await mkdir(join(outside, placed[0]), { recursive: true }).then(() => writeFile(join(outside, placed[0], 'outside-notes.txt'), '남의 글'));
+    init(dir, '--no-skill', '--no-preview', '--no-hook');
+    if (shape !== 'claude') await mkdir(join(dir, '.claude'));
+    await symlink(target, join(dir, path));
+    const before = snapshot(outside);
+    assert.match(cli(dir, 'doctor'), /^- \.claude\/skills\/openticket: 이 도구가 까는 것과 다름\(고치지 않음\): 폴더가 아님\(링크 등\) \[invalid_field\]$/m, shape);
+    const out = [cli(dir, 'init', '--no-preview', '--no-hook'), cli(dir, 'config', '--lang', 'en')].join('');
+    assert.match(out, /^스킬이 이미 있으나 이 도구의 것과 다름\(고치지 않음\): .*\/\.claude\/skills\/openticket · 폴더가 아님\(링크 등\)$/m, shape);
+    assert.match(out, /^The installed skill differs from the one this tool installs \(left as is\): .*\/\.claude\/skills\/openticket · not a folder \(a link or similar\)$/m, shape);
+    assert.doesNotMatch(out, /outside-notes|지우고|delete that folder/, shape);
+    assert.deepEqual(snapshot(outside), before, shape);
+  }
+});
+
+test('새로 깔 스킬 자리의 .claude/skills 가 링크면 프로젝트 안을 가리켜도 따라가 깔지 않고 멈춤', async () => {
+  const dir = await project();
+  await mkdir(join(dir, '.claude'));
+  await mkdir(join(dir, 'docs'));
+  await symlink('../docs', join(dir, '.claude', 'skills'));
+  assert.throws(() => init(dir), (error) => error.status === 1 && /심볼릭 링크라 따라가지 않음\(프로젝트 밖을 가리킬 수 있음\): \.claude\/skills/.test(error.stderr));
+  assert.deepEqual(readdirSync(join(dir, 'docs')), []);
+});
+
 test('새로 만들 보드 폴더가 링크로 프로젝트 밖을 가리키면 아무것도 안 쓰고 멈춤: 밖의 폴더는 그대로. 프로젝트 안을 가리키는 링크면 그 폴더에 만듦', async () => {
   const root = await project();
   const dir = join(root, 'project');
@@ -304,13 +357,14 @@ test('보드 폴더를 만들 때 그 폴더에 이미 있는 파일은 덮지 �
   assert.ok(existsSync(join(dir, 'openticket', 'config.json')));
 });
 
-test('.claude 가 프로젝트 안의 다른 폴더를 가리키는 링크면 그 폴더에 깖', async () => {
+test('.claude 가 프로젝트 안의 다른 폴더를 가리키는 링크면 그 폴더에 깔고, doctor 도 그 폴더를 견줌', async () => {
   const dir = await project();
   await mkdir(join(dir, 'config', 'claude'), { recursive: true });
   await symlink('config/claude', join(dir, '.claude'));
   init(dir);
   assert.ok(existsSync(join(dir, 'config', 'claude', 'skills', 'openticket', 'SKILL.md')));
   assert.deepEqual(await settingsOf(dir), { hooks: { UserPromptSubmit: [HOOK] } });
+  assert.match(execFileSync(process.execPath, [MAIN, 'doctor'], { cwd: dir, encoding: 'utf8' }), /^보드 점검: 문제 없음/);
 });
 
 test('문서나 git 이 이미 있는 프로젝트면 끝에 옮기는 법 한 줄. 옮기지는 않음', async () => {

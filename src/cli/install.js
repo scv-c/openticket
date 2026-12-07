@@ -43,16 +43,31 @@ async function filesOf(root, skip = []) {
   return files;
 }
 
+// 두 파일의 바이트가 같은지(크기부터 봄). 못 읽으면(권한 등) 다른 것으로
+async function sameBytes(a, b) {
+  try {
+    return (await lstat(a)).size === (await lstat(b)).size && (await readFile(a)).equals(await readFile(b));
+  } catch {
+    return false;
+  }
+}
+
 // 깔린 스킬 폴더의 파일들(theirs)이 한 언어판과 다른 파일 이름들. 파일 목록 · 바이트가 같으면 빈 목록
 async function differingFiles(lang, theirs) {
   const ours = await filesOf(skillOf(lang), NOT_INSTALLED);
   const differ = [];
   for (const name of [...new Set([...ours.keys(), ...theirs.keys()])].sort()) {
     const [a, b] = [ours.get(name), theirs.get(name)];
-    const same = a && b && (await lstat(a)).size === (await lstat(b)).size && (await readFile(a)).equals(await readFile(b));
-    if (!same) differ.push(name);
+    if (!(a && b && (await sameBytes(a, b)))) differ.push(name);
   }
   return differ;
+}
+
+// 스킬 폴더 자리(.claude/skills/openticket)가 제 자리인지: skills · openticket 은 링크가 아니고, 링크를 다 풀어도 프로젝트 안.
+// .claude 는 프로젝트 안을 가리키는 링크여도 됨(설정 파일들과 같은 잣대). 견줄 때 · 깔 때 같은 검사, 아니면 broken_file
+async function inSkillPlace(project, path) {
+  await inProject(project, dirname(path));
+  return inProject(project, path);
 }
 
 // 프로젝트의 JSON 설정 파일(보통 파일, 1MB 까지). 없거나 못 읽으면 null
@@ -71,13 +86,13 @@ async function readJsonIn(project, path) {
  * 다르나 다른 언어의 판과 바이트까지 같으면 내용이 다른 것과 갈라 그 판이라고 함(바꾸는 법과 함께, 고치지는 않음)
  * @param {string} project 프로젝트 맨 위
  * @param {string} lang 보드 언어(LANGS 의 번호)
- * @returns {Promise<string[]>} 다른 것(링크인 폴더, 다른 언어의 판, 다른 파일 이름들). 같거나 폴더가 없으면 빈 목록
+ * @returns {Promise<string[]>} 다른 것(폴더가 아니거나 제 자리가 아님(링크), 다른 언어의 판, 다른 파일 이름들). 같거나 폴더가 없으면 빈 목록
  */
 export async function skillDiffers(project, lang) {
   const path = join(project, '.claude', 'skills', 'openticket');
   const stat = await lstat(path).catch(() => null);
   if (!stat) return [];
-  if (!stat.isDirectory()) return [t('init.differs.link')];
+  if (!stat.isDirectory() || !(await inSkillPlace(project, path).then(() => true, () => false))) return [t('init.differs.link')];
   const theirs = await filesOf(path);
   const differ = await differingFiles(lang, theirs);
   if (!differ.length) return [];
@@ -123,12 +138,12 @@ export async function hookDiffers(project) {
  * 보드 언어의 스킬 판을 복사(.claude/skills/openticket/). 깔지 않는 맨 위 폴더(evals/, 다른 언어판)는 뺌. 이미 있으면 안 건드리고 이 도구의 것과 다른 점만 알림.
  * @param {string} project 프로젝트 맨 위(보드 폴더의 부모)
  * @param {string} lang 보드 언어(LANGS 의 번호)
- * @returns {Promise<{path: string, created: boolean, differs?: string[]}>} 쓸 자리가 링크로 프로젝트 밖이면 broken_file 을 던짐
+ * @returns {Promise<{path: string, created: boolean, differs?: string[]}>} 쓸 자리가 제 자리가 아니면(skills 가 링크, 링크를 풀면 프로젝트 밖) broken_file 을 던짐
  */
 export async function installSkill(project, lang) {
   const path = join(project, '.claude', 'skills', 'openticket');
   if (existsSync(path) || (await lstat(path).catch(() => null))) return { path, created: false, differs: await skillDiffers(project, lang) };
-  await inProject(project, path);
+  await inSkillPlace(project, path);
   const from = skillOf(lang);
   await cp(from, path, { recursive: true, filter: (source) => !NOT_INSTALLED.includes(relative(from, source).split(sep)[0]) });
   return { path, created: true };
