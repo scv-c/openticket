@@ -164,6 +164,13 @@ button { cursor: pointer; }
 @media (min-width: 880px) {
   .status { order: 0; flex: 0 1 auto; margin-left: 12px; }
 }
+/* 640px 아래: 가로 간격을 좁힘(요소 사이 12 → 8px, 보기 바꾸기 칸 안쪽 10 → 8px, 오른쪽 끝 셋 사이 6 → 4px).
+   오른쪽 끝 셋이 이름 · 보기 바꾸기 줄에 더 좁은 폭까지 남아, 셋만 따로 한 줄을 쓰는 폭이 줄어듦(한국어 듣는 AI 없음: 500 → 470px) */
+@media (max-width: 639px) {
+  .topbar { column-gap: 8px; }
+  .views a { padding: 3px 8px; }
+  .top-end { gap: 4px; }
+}
 /* 도움말 단추: 둥근 "?" 하나(누르는 영역 32px). 사용법 다시 보기. 보드 설정 단추(톱니)도 같은 모양 */
 .help-btn {
   flex: none; display: grid; place-items: center;
