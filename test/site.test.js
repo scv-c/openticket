@@ -5,6 +5,8 @@
    검색 · 공유: 쪽마다 canonical · hreflang · og · twitter 머리가 사이트 주소의 절대 주소로 있고, 사이트 지도가 쪽을 다 담고,
    404 쪽이 사이트 뿌리에 있고, 검색 소유 확인 파일(site/root/)이 사이트 뿌리에 바이트 그대로 있되 사이트 지도와 쪽을 훑는 시험 밖이고,
    공유 그림이 1200×630 PNG(150KB 안, 글 조각 없음)임.
+   첫 쪽 제목은 무엇인지 말하고(og:title 도 같음), 그림 조각은 쪽의 구조로 읽히지 않으며(쪽마다 <main> 하나, 조각 안에 구역 · 소제목 태그 없음, 틀에 data-nosnippet),
+   첫 쪽으로 가는 링크는 폴더 주소(href 에 index.html 없음)이고, 쪽의 첫 그림은 lazy 없이 부름.
    스타일: 본문 단은 단의 여백으로 가운데에 둬서 그림 · 표가 글과 같은 축이고, 닻으로 간 소제목의 자리는 한 곳에서만 정함 */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,8 +15,8 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ROOT_FILE, buildSite, captionOf, checkFigure, descriptionOf, inline, linkOf, parse, pngSize, slugOf, webpSize } from '../scripts/build-site.js';
-import { GROUPS, LANGS, SHARE_IMAGE, SITE_URL, UI } from '../site/pages.js';
+import { ROOT_FILE, buildSite, captionOf, checkFigure, descriptionOf, flattenFigure, inline, linkOf, parse, pngSize, slugOf, webpSize } from '../scripts/build-site.js';
+import { FIGURES, GROUPS, LANGS, SHARE_IMAGE, SITE_URL, UI } from '../site/pages.js';
 
 const out = mkdtempSync(join(tmpdir(), 'site-test-'));
 const built = buildSite({ out });
@@ -65,17 +67,20 @@ test('두 언어 모두 쪽 열하나를 만듦', () => {
   assert.ok(existsSync(join(out, 'ko/index.html')), '한국어 첫 쪽은 ko/');
 });
 
-test('쪽마다 같은 쪽의 다른 언어로 가는 문이 있음', () => {
+test('쪽마다 같은 쪽의 다른 언어로 가는 문이 있음(첫 쪽은 폴더 주소)', () => {
   for (const page of PAGES) {
     const en = read(`${page}.html`);
     const ko = read(`ko/${page}.html`);
-    assert.match(en, new RegExp(`<a href="ko/${page}\\.html" lang="ko" hreflang="ko">`), `${page} en → ko`);
-    assert.match(ko, new RegExp(`<a href="\\.\\./${page}\\.html" lang="en" hreflang="en">`), `${page} ko → en`);
+    const file = page === 'index' ? '' : `${page}\\.html`;
+    assert.match(en, new RegExp(`<a href="ko/${file}" lang="ko" hreflang="ko">`), `${page} en → ko`);
+    assert.match(ko, new RegExp(`<a href="\\.\\./${file}" lang="en" hreflang="en">`), `${page} ko → en`);
   }
 });
 
 test('안쪽 링크는 모두 실제 파일과 닻을 가리킴(상대 경로. 404 쪽만 사이트 뿌리 /openticket/ 에서 시작)', () => {
   const ids = new Map(htmlFiles.map(name => [name, new Set(idsOf(read(name)))]));
+  // 폴더 주소(./ · ko/ · ../ · /openticket/)는 그 폴더의 index.html
+  const folder = path => path.replace(/(^|\/)$/, '$1index.html');
   for (const name of htmlFiles) {
     const html = read(name);
     assert.equal(ids.get(name).size, idsOf(html).length, `${name}: 겹친 id`);
@@ -86,7 +91,7 @@ test('안쪽 링크는 모두 실제 파일과 닻을 가리킴(상대 경로. 4
       if (rooted) assert.ok(url.startsWith(BASE), `${name}: 사이트 뿌리 밖의 주소 ${url}`);
       else assert.ok(!url.startsWith('/'), `${name}: 맨 앞이 / 인 주소 ${url}`);
       const [path, hash] = (rooted ? url.slice(BASE.length) : url).split('#');
-      const target = rooted ? path.replace(/(^|\/)$/, '$1index.html') : path ? join(dirname(name), path) : name;
+      const target = rooted ? folder(path) : path ? join(dirname(name), folder(path)) : name;
       assert.ok(existsSync(join(out, target)), `${name}: 없는 파일 ${url}`);
       if (hash !== undefined) assert.ok(ids.get(target)?.has(decodeURIComponent(hash)), `${name}: 없는 닻 ${url}`);
     }
@@ -352,4 +357,73 @@ test('공유 그림: 1200×630 PNG, 150KB 안, 이미지 조각뿐(글 · 시각
   const IMAGE_ONLY = ['IHDR', 'PLTE', 'IDAT', 'IEND', 'sRGB', 'gAMA', 'cHRM', 'pHYs'];
   assert.deepEqual(pngChunks(bytes).filter(kind => !IMAGE_ONLY.includes(kind)), []);
   assert.throws(() => pngSize(readFileSync(join(out, 'assets/img/board-en.webp'))), /PNG 가 아님/);
+});
+
+/* 쪽의 <title> 글 */
+const titleOf = html => decode(html.match(/<title>([^<]*)<\/title>/)[1]);
+
+test('첫 쪽 제목은 무엇인지 말하고 og:title 도 같음. 다른 쪽은 "쪽 제목 · 사이트 이름" 그대로', () => {
+  for (const lang of LANGS) {
+    const dir = lang === LANGS[0] ? '' : `${lang}/`;
+    const home = read(`${dir}index.html`);
+    assert.match(UI[lang].homeTitle, /^Open ticket: .*Claude Code/, lang);
+    assert.equal(titleOf(home), UI[lang].homeTitle, lang);
+    assert.deepEqual(metasOf(home, 'og:title'), [UI[lang].homeTitle], lang);
+    const [site] = metasOf(home, 'og:site_name');
+    assert.notEqual(site, UI[lang].homeTitle, `${lang}: 사이트 이름은 첫 쪽 제목과 따로`);
+    for (const page of PAGES.filter(p => p !== 'index')) {
+      const html = read(`${dir}${page}.html`);
+      assert.equal(titleOf(html), `${metasOf(html, 'og:title')[0]} · ${site}`, `${dir}${page}`);
+    }
+  }
+});
+
+test('그림 조각의 구역 · 소제목 태그는 div 로 바뀌고 class · 속성 · 글과 다른 태그는 그대로', () => {
+  assert.equal(
+    flattenFigure('<main class="board" data-columns="[]"><section class="column"><h2 class="column-head">To do <span class="count">2</span></h2><article class="card is-mine" style="--who:var(--x)"><h3 class="card-title">로그인</h3><p class="card-sum">글</p></article></section></main>'),
+    '<div class="board" data-columns="[]"><div class="column"><div class="column-head">To do <span class="count">2</span></div><div class="card is-mine" style="--who:var(--x)"><div class="card-title">로그인</div><p class="card-sum">글</p></div></div></div>');
+  assert.equal(flattenFigure('<header class="d-worker-head"><nav><aside><footer><H4>x</H4><h1>y</h1></footer></aside></nav></header>'),
+    '<div class="d-worker-head"><div><div><div><div>x</div><div>y</div></div></div></div></div>');
+  const keep = '<div class="d-box"><p>글</p><button type="button">단추</button><label><input type="radio" checked></label><dl class="d-rows"><div><dt>가</dt><dd>나</dd></div></dl><hr><b>굵게</b><i></i><svg viewBox="0 0 1 1"><path d="M0 0"></path></svg></div>';
+  assert.equal(flattenFigure(keep), keep);
+});
+
+test('그림 조각은 쪽의 구조로 읽히지 않음: 쪽마다 <main> 하나, 조각 안에 구역 · 소제목 태그 없음, 조각의 틀은 data-nosnippet(화면 읽기 · 누르기에서 빠지는 것은 그대로)', () => {
+  for (const name of htmlFiles) {
+    const html = read(name);
+    assert.equal(html.match(/<main\b/g)?.length, 1, `${name}: <main> 수`);
+    const page = name.split('/').pop().replace(/\.html$/, '');
+    const frames = [...html.matchAll(/<div class="ui-shot"([^>]*)>([\s\S]*?)<\/div><figcaption>/g)];
+    assert.equal(frames.length, (FIGURES[page] ?? []).filter(figure => figure.html).length, `${name}: 조각 수`);
+    for (const [, attrs, body] of frames) {
+      assert.equal(attrs, ' inert aria-hidden="true" data-nosnippet', name);
+      assert.doesNotMatch(body, /<\/?(main|article|section|aside|nav|header|footer|h[1-6])\b/i, name);
+    }
+  }
+});
+
+test('첫 쪽으로 가는 안쪽 링크는 canonical 과 같은 폴더 주소(./ · ko/ · ../): href 에 index.html 이 없음', () => {
+  for (const name of htmlFiles) {
+    for (const { attr, url } of urlsOf(read(name))) if (attr === 'href') assert.doesNotMatch(url, /(^|\/)index\.html/, `${name}: ${url}`);
+  }
+  const all = () => true;
+  assert.equal(linkOf('index.md', { lang: 'en', has: all }), './');
+  assert.equal(linkOf('index.md#start', { lang: 'ko', has: all }), './#start');
+  assert.equal(linkOf('index.md', { lang: 'en', has: (lang, page) => lang === 'ko' || page !== 'index' }), 'ko/');
+  assert.equal(linkOf('index.md', { lang: 'ko', has: (lang, page) => lang === 'en' || page !== 'index' }), '../');
+  assert.match(read('ko/faq.html'), /<a class="brand" href="\.\/">/);
+});
+
+test('쪽의 첫 그림은 바로 부르고(lazy 없음) 둘째부터는 lazy', () => {
+  const imgFirst = Object.keys(FIGURES).filter(page => FIGURES[page][0]?.img);
+  assert.ok(imgFirst.length, '첫 그림이 찍은 그림인 쪽이 있음');
+  for (const page of imgFirst) assert.match(read(`${page}.html`).match(/<figure\b[\s\S]*?<\/figure>/)[0], /<img\b/, page);
+  for (const name of htmlFiles) {
+    (read(name).match(/<figure\b[\s\S]*?<\/figure>/g) ?? []).forEach((figure, k) => {
+      for (const [img] of figure.matchAll(/<img\b[^>]*>/g)) {
+        if (k === 0) assert.doesNotMatch(img, /\sloading=/, `${name}: 그림 1`);
+        else assert.match(img, /\sloading="lazy"/, `${name}: 그림 ${k + 1}`);
+      }
+    });
+  }
 });
