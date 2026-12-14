@@ -366,7 +366,7 @@ test('첫 쪽 제목은 무엇인지 말하고 og:title 도 같음. 다른 쪽�
   for (const lang of LANGS) {
     const dir = lang === LANGS[0] ? '' : `${lang}/`;
     const home = read(`${dir}index.html`);
-    assert.match(UI[lang].homeTitle, /^Open ticket: .*Claude Code/, lang);
+    assert.match(UI[lang].homeTitle, /^Open ticket: .*AI/, lang);
     assert.equal(titleOf(home), UI[lang].homeTitle, lang);
     assert.deepEqual(metasOf(home, 'og:title'), [UI[lang].homeTitle], lang);
     const [site] = metasOf(home, 'og:site_name');
