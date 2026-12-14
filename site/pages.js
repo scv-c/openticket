@@ -13,7 +13,8 @@ export const GROUPS = [
 ];
 
 /* 쪽마다 [그림] 줄의 차례대로 그림 하나.
-   html: site/figures/<언어>/<이름>.html 을 그대로 넣음(제품 화면에서 떼어 낸 조각, 또는 제품의 글과 토큰으로 그린 조각. 제품 스타일로 그려짐)
+   html: site/figures/<언어>/<이름>.html 을 넣음(제품 화면에서 떼어 낸 조각, 또는 제품의 글과 토큰으로 그린 조각. 제품 스타일로 그려짐.
+         넣을 때 구역 · 소제목 태그만 div 로 바꿈)
    img: site/assets/img/<이름>-<언어>.webp 와 어두운 바탕의 <이름>-<언어>-dark.webp(제품 화면을 찍은 것)
    zoom: 조각을 키워 보임(확대 그림). 그림 파일과 뽑은 조각은 scripts/site-figures.js 가 만듦 */
 export const FIGURES = {
@@ -35,9 +36,11 @@ export const SHARE_IMAGE = 'assets/img/share.png';
 export const TAGLINE = 'Open ticket, Manage projects with AI!';
 
 /* 틀의 글. 복사 단추의 글은 제품 화면(web/i18n 의 ui.copy · ui.copied)과 같음.
+   homeTitle 은 첫 쪽의 제목(<title> · og:title, 무엇인지 말하는 한 줄. 사이트 이름과 다른 쪽 제목의 꼬리는 첫 쪽의 # 제목 그대로),
    locale 은 og:locale, shareAlt 는 공유 그림의 설명, notFound 는 404 쪽의 한 줄 */
 export const UI = {
   en: {
+    homeTitle: 'Open ticket: a task board for you and Claude Code',
     name: 'English', docs: 'Docs', home: 'Home', toc: 'Contents', onPage: 'On this page', pages: 'Pages',
     prev: 'Previous', next: 'Next', skip: 'Skip to content', copy: 'Copy', copied: 'Copied', figure: 'Figure', language: 'Language',
     groups: { start: 'Start', use: 'Use it', connect: 'Connect and change', help: 'Help', reference: 'Reference' },
@@ -45,6 +48,7 @@ export const UI = {
     notFound: "There's no page at this address.",
   },
   ko: {
+    homeTitle: 'Open ticket: 나와 Claude Code가 함께 쓰는 작업 보드',
     name: '한국어', docs: '안내서', home: '첫 쪽', toc: '차례', onPage: '이 쪽에서', pages: '쪽',
     prev: '이전', next: '다음', skip: '본문으로 건너뛰기', copy: '복사', copied: '복사했어요', figure: '그림', language: '언어',
     groups: { start: '시작', use: '쓰기', connect: '붙이기 · 바꾸기', help: '도움', reference: '찾아보기' },

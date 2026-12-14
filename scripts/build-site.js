@@ -2,6 +2,7 @@
    - 글의 요소는 여덟: 제목(#) · 소제목(## · ###) · 문단 · 차례 있는 단계(1.) · 표 · 명령 블록(```) · '알아 둘 것' 상자(> **…**) · 그림 자리([그림] · [Image]).
      글자는 모두 이스케이프하고 이 요소와 줄 안의 표시 넷(`코드`, [글](쪽.md), **굵게**, <http…>)만 바꿈. 그 밖의 꼴(점 목록, ####)은 멈춤
    - 주소: 영어가 맨 위(index.html, <쪽>.html), 한국어는 ko/. 링크는 모두 상대 경로라 저장소 이름 아래(…/openticket/)에서도 열림.
+     첫 쪽으로 가는 링크는 canonical 과 같은 폴더 주소(./ · ko/ · ../)라 파일로 바로 열면(file://) 폴더가 열림.
      한 언어에 아직 없는 쪽은 그 언어의 차례에서 빠지고, 그 쪽으로 가는 링크는 다른 언어의 같은 쪽으로 감
    - 검색 · 공유: 쪽마다 머리에 canonical, 언어마다의 같은 쪽(hreflang, x-default 는 맨 위 언어), og · twitter 태그. 이 절대 주소는 사이트 주소(SITE_URL)에서.
      사이트 뿌리에 sitemap.xml(쪽마다 언어의 짝, 날짜 없음)과 404.html(사이트 뿌리 /openticket/ 에서 시작하는 주소, noindex).
@@ -9,7 +10,9 @@
    - 틀: 첫 쪽은 편집 구도(큰 제목 · 넓고 좁은 단 · 제품 화면 한 장 · 쪽 목록), 나머지는 차례(묶음마다 접고 펼침) · 본문 · 이 쪽에서.
      번호 붙은 소제목(## 1. …)은 번호 붙은 세로 줄의 단계로, 그 단계의 그림은 옆 단에 붙어 따라옴
    - 글꼴 · 제품 화면 스타일(web/style.css) · 마크는 web/ 에서 가져다 씀(저장소에 두 벌 두지 않음). 바깥으로 가는 요청 없음
-   - 그림 조각(site/figures)은 그대로 넣되, 스크립트 · 스타일 · 다른 문서를 부르는 태그, 이벤트 속성, 주소를 받는 속성, url(), @import, javascript: 가 들면 멈춤
+   - 그림 조각(site/figures)은 스크립트 · 스타일 · 다른 문서를 부르는 태그, 이벤트 속성, 주소를 받는 속성, url(), @import, javascript: 가 들면 멈춤.
+     넣을 때 구역 · 소제목 태그(main · article · section · header · h1~h6 등)만 div 로 바꾸고(class 는 그대로라 모양은 같음), 틀에 data-nosnippet 을 붙임:
+     쪽의 구조 · 검색 결과의 설명으로 읽히지 않게
    - 쪽을 다 그린 뒤 out 을 비우고 씀. out 이 없거나 빈 폴더거나 전에 만든 안내서(index.html 과 assets/site.js)일 때만 비우고, 아니면 멈춤
    실행: node scripts/build-site.js [--out <폴더>] (기본 _site/, 1초 안팎) */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -164,14 +167,18 @@ export function inline(text, link) {
 
 /* ── 주소 ─────────────────────────────── */
 
-/* 쪽 파일 이름과, 한 언어의 쪽에서 다른 쪽(언어 · 쪽)으로 가는 상대 주소. 맨 위 언어는 바로 아래, 나머지는 <언어>/ 아래 */
+/* 쪽 파일 이름과, 주소에서 쪽의 자리(첫 쪽은 폴더 주소라 빈 글). 맨 위 언어는 바로 아래, 나머지는 <언어>/ 아래 */
 const fileOf = page => `${page}.html`;
+const pathOf = page => (page === 'index' ? '' : fileOf(page));
 const dirOf = lang => (lang === LANGS[0] ? '' : `${lang}/`);
 const rootOf = lang => (lang === LANGS[0] ? '' : '../');
-const hrefTo = (from, to, page) => (from === to ? fileOf(page) : `${rootOf(from)}${dirOf(to)}${fileOf(page)}`);
+
+/* 같은 언어의 쪽으로 가는 상대 주소(첫 쪽은 ./)와, 한 언어의 쪽에서 다른 쪽(언어 · 쪽)으로 가는 상대 주소(다른 언어의 첫 쪽은 ko/ · ../) */
+const hrefOf = page => pathOf(page) || './';
+const hrefTo = (from, to, page) => (from === to ? hrefOf(page) : `${rootOf(from)}${dirOf(to)}${pathOf(page)}`);
 
 /* 절대 주소(canonical · og:url · hreflang · 사이트 지도): 사이트 주소 + 언어 폴더 + 쪽 파일. 첫 쪽은 폴더 주소(…/openticket/, …/openticket/ko/) */
-const urlOf = (lang, page) => `${SITE_URL}${dirOf(lang)}${page === 'index' ? '' : fileOf(page)}`;
+const urlOf = (lang, page) => `${SITE_URL}${dirOf(lang)}${pathOf(page)}`;
 
 /* 같은 쪽의 언어마다의 절대 주소와 x-default(맨 위 언어의 쪽). 머리의 hreflang 과 사이트 지도가 같이 씀 */
 function alternatesOf(page, has) {
@@ -253,7 +260,19 @@ export function checkFigure(html, where) {
   return html;
 }
 
-/* 그림 하나: 제품 화면의 스타일로 그린 조각(html) 또는 찍은 그림(img, 밝은 · 어두운 바탕 둘. 크기는 파일 머리에서) */
+/* 조각 안의 구역 · 소제목 태그(여는 · 닫는): 제품 화면의 칸 이름 · 카드 제목이 쪽의 구조(본문 · 소제목)로 읽히지 않게 div 로 바꿈.
+   class · 속성 · 글은 그대로 두고 태그 이름만 바꿈. 제품 스타일은 class 로 그려서 모양은 같음 */
+const FIGURE_OUTLINE = /<(\/?)(?:main|article|section|aside|nav|header|footer|h[1-6])(?=[\s/>])/gi;
+
+/**
+ * 그림 조각의 구역 · 소제목 태그를 div 로(다른 태그는 그대로)
+ * @param {string} html 검사(checkFigure)를 지난 조각
+ */
+export const flattenFigure = html => html.replace(FIGURE_OUTLINE, '<$1div');
+
+/* 그림 하나: 제품 화면의 스타일로 그린 조각(html) 또는 찍은 그림(img, 밝은 · 어두운 바탕 둘. 크기는 파일 머리에서).
+   조각의 틀은 화면 읽기 · 누르기에서 빠지고(inert · aria-hidden) 검색 결과의 설명에도 쓰이지 않음(data-nosnippet).
+   찍은 그림은 쪽의 첫 그림이면 바로 부르고(머리글 바로 아래라 곧 보임), 둘째부터는 다가갈 때 부름(lazy) */
 function figureHtml(spec, n, text, ctx) {
   const ui = UI[ctx.lang];
   const caption = captionOf(text);
@@ -261,8 +280,8 @@ function figureHtml(spec, n, text, ctx) {
   if (spec.html) {
     const file = join(SITE, 'figures', ctx.lang, `${spec.html}.html`);
     if (!existsSync(file)) throw new Error(`그림 조각이 없음: ${relative(ROOT, file)}`);
-    const body = checkFigure(readFileSync(file, 'utf8').trim(), relative(ROOT, file));
-    return `<figure class="fig fig-ui fig-${spec.html}${spec.zoom ? ' is-zoom' : ''}"><div class="ui-shot" inert aria-hidden="true">${body}</div>${head}</figure>`;
+    const body = flattenFigure(checkFigure(readFileSync(file, 'utf8').trim(), relative(ROOT, file)));
+    return `<figure class="fig fig-ui fig-${spec.html}${spec.zoom ? ' is-zoom' : ''}"><div class="ui-shot" inert aria-hidden="true" data-nosnippet>${body}</div>${head}</figure>`;
   }
   const base = `assets/img/${spec.img}-${ctx.lang}`;
   for (const suffix of ['', '-dark']) {
@@ -271,7 +290,7 @@ function figureHtml(spec, n, text, ctx) {
   const { width, height } = webpSize(readFileSync(join(SITE, `${base}.webp`)));
   const alt = plainText(caption.split(/[:：]/)[0]);
   return `<figure class="fig fig-img"><picture><source srcset="${ctx.root}${base}-dark.webp" media="(prefers-color-scheme: dark)">`
-    + `<img src="${ctx.root}${base}.webp" width="${width}" height="${height}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async"></picture>${head}</figure>`;
+    + `<img src="${ctx.root}${base}.webp" width="${width}" height="${height}" alt="${escapeHtml(alt)}"${n > 1 ? ' loading="lazy"' : ''} decoding="async"></picture>${head}</figure>`;
 }
 
 /* ── 덩어리 → HTML ─────────────────────────────── */
@@ -363,11 +382,13 @@ function bodyHtml(blocks, ctx) {
 /* ── 틀 ─────────────────────────────── */
 
 /* 머리: 글꼴 · 제품 화면 스타일 · 안내서 스타일, 검색 · 공유용 태그.
-   canonical 과 og:url 은 이 쪽의 절대 주소, hreflang 은 언어마다의 같은 쪽과 x-default, og:title 은 쪽 제목(사이트 이름은 og:site_name),
+   canonical 과 og:url 은 이 쪽의 절대 주소, hreflang 은 언어마다의 같은 쪽과 x-default,
+   og:title 은 쪽 제목(첫 쪽은 <title> 그대로, 사이트 이름은 og:site_name. twitter:title 은 따로 두지 않아 og:title 을 씀),
    og:type 은 첫 쪽 website · 나머지 article, 공유 그림은 한 장(크기는 파일 머리에서) */
 function headHtml(page, ctx, title, description) {
   const ui = UI[ctx.lang];
   const url = urlOf(ctx.lang, page);
+  const ogTitle = page === 'index' ? title : ctx.titles[page];
   const alternates = alternatesOf(page, ctx.has)
     .map(({ hreflang, href }) => `<link rel="alternate" hreflang="${hreflang}" href="${escapeHtml(href)}">`).join('\n');
   const otherLocales = LANGS.filter(lang => lang !== ctx.lang && ctx.has(lang, page))
@@ -384,7 +405,7 @@ function headHtml(page, ctx, title, description) {
 ${alternates}
 <meta property="og:type" content="${page === 'index' ? 'website' : 'article'}">
 <meta property="og:site_name" content="${escapeHtml(ctx.titles.index)}">
-<meta property="og:title" content="${escapeHtml(ctx.titles[page])}">
+<meta property="og:title" content="${escapeHtml(ogTitle)}">
 <meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:url" content="${escapeHtml(url)}">
 <meta property="og:locale" content="${ui.locale}">
@@ -413,7 +434,7 @@ function topHtml(page, ctx) {
   return `<a class="skip" href="#main">${escapeHtml(ui.skip)}</a>
 <header class="site-top">
   <div class="site-top-in">
-    <a class="brand" href="${fileOf('index')}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a>
+    <a class="brand" href="${hrefOf('index')}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a>
     <span class="site-kind">${escapeHtml(ui.docs)}</span>
     <nav class="langs" aria-label="${escapeHtml(ui.language)}">${doors}</nav>
     <a class="site-gh" href="${REPO}">GitHub</a>
@@ -422,7 +443,7 @@ function topHtml(page, ctx) {
 }
 
 /* 꼬리말: 이름(첫 쪽으로, home 은 그 주소) · 저작권 줄 */
-const footHtml = (home = fileOf('index')) => `<footer class="site-foot"><div class="site-foot-in"><a class="brand" href="${home}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a><p>${escapeHtml(COPYRIGHT)}</p></div></footer>`;
+const footHtml = (home = hrefOf('index')) => `<footer class="site-foot"><div class="site-foot-in"><a class="brand" href="${home}"><span class="brand-mark" aria-hidden="true"></span>Open ticket</a><p>${escapeHtml(COPYRIGHT)}</p></div></footer>`;
 
 /* 차례: 묶음마다 접고 펼침(지금 쪽이 든 묶음만 펴짐, 스크립트 없이). 지금 쪽 아래에는 그 쪽의 ## 소제목 */
 function tocHtml(page, ctx) {
@@ -432,9 +453,9 @@ function tocHtml(page, ctx) {
     if (!pages.length) return '';
     const items = pages.map(p => {
       const name = p === 'index' ? ui.home : ctx.titles[p];
-      if (p !== page) return `<li><a href="${fileOf(p)}">${escapeHtml(name)}</a></li>`;
+      if (p !== page) return `<li><a href="${hrefOf(p)}">${escapeHtml(name)}</a></li>`;
       const sections = ctx.outline.filter(h => h.level === 2).map(h => `<li><a href="#${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`).join('');
-      return `<li><a href="${fileOf(p)}" aria-current="page">${escapeHtml(name)}</a>${sections ? `<ol class="toc-sections">${sections}</ol>` : ''}</li>`;
+      return `<li><a href="${hrefOf(p)}" aria-current="page">${escapeHtml(name)}</a>${sections ? `<ol class="toc-sections">${sections}</ol>` : ''}</li>`;
     }).join('');
     const open = group.pages.includes(page) ? ' open' : '';
     return `<details class="toc-group"${open}><summary>${escapeHtml(ui.groups[group.id])}</summary><ol>${items}</ol></details>`;
@@ -466,7 +487,7 @@ function pagerHtml(page, ctx) {
   const ui = UI[ctx.lang];
   const order = PAGES.filter(p => ctx.has(ctx.lang, p));
   const at = order.indexOf(page);
-  const door = (p, cls, label) => (p ? `<a class="${cls}" href="${fileOf(p)}"><span>${escapeHtml(label)}</span><b>${escapeHtml(p === 'index' ? ui.home : ctx.titles[p])}</b></a>` : '<span></span>');
+  const door = (p, cls, label) => (p ? `<a class="${cls}" href="${hrefOf(p)}"><span>${escapeHtml(label)}</span><b>${escapeHtml(p === 'index' ? ui.home : ctx.titles[p])}</b></a>` : '<span></span>');
   return `<nav class="pager" aria-label="${escapeHtml(`${ui.prev} · ${ui.next}`)}">${door(order[at - 1], 'prev', ui.prev)}${door(order[at + 1], 'next', ui.next)}</nav>`;
 }
 
@@ -486,7 +507,7 @@ ${topHtml(page, ctx)}
   <nav class="side" aria-label="${escapeHtml(ui.toc)}">${toc}</nav>
   <main id="main" class="doc">
     <details class="toc-narrow"><summary><span>${escapeHtml(ui.toc)}</span><span class="toc-now">${escapeHtml(title)}</span></summary><nav aria-label="${escapeHtml(ui.toc)}">${toc}</nav></details>
-    <p class="crumb"><a href="${fileOf('index')}">${escapeHtml(ui.docs)}</a><span aria-hidden="true">&rsaquo;</span>${escapeHtml(ui.groups[group.id])}</p>
+    <p class="crumb"><a href="${hrefOf('index')}">${escapeHtml(ui.docs)}</a><span aria-hidden="true">&rsaquo;</span>${escapeHtml(ui.groups[group.id])}</p>
     <h1>${inline(h1.text, ctx.link)}</h1>
 ${content}
 ${pagerHtml(page, ctx)}
@@ -512,7 +533,8 @@ function pageListHtml(block, ctx) {
 }
 const isPageList = block => block.type === 'table' && block.rows.every(([first]) => /^\[[^\]]+\]\([a-z0-9-]+\.md\)$/.test(first));
 
-/* 첫 쪽: 편집 구도. 표지(제목 · 한 줄 소개 · 머리글 · 문 둘) → 넓은 단의 그림(설명은 여백 단) → ## 마다 굵은 선 아래 왼쪽 제목 · 오른쪽 글 */
+/* 첫 쪽: 편집 구도. 표지(제목 · 한 줄 소개 · 머리글 · 문 둘) → 넓은 단의 그림(설명은 여백 단) → ## 마다 굵은 선 아래 왼쪽 제목 · 오른쪽 글.
+   <title> 은 무엇인지 말하는 첫 쪽 제목(UI 의 homeTitle), # 제목은 사이트 이름(og:site_name · 다른 쪽 제목의 꼬리)으로 씀 */
 function homePage(blocks, ctx) {
   const ui = UI[ctx.lang];
   const [h1, ...rest] = blocks;
@@ -540,9 +562,9 @@ function homePage(blocks, ctx) {
   const goTo = sections.find(s => s.blocks.some(b => b.type === 'table' && !isPageList(b)))?.head;
   const quick = PAGES[1];
   const strip = PAGES.filter(p => p !== 'index' && ctx.has(ctx.lang, p))
-    .map(p => `<li><a href="${fileOf(p)}"><span class="n">${String(PAGES.indexOf(p)).padStart(2, '0')}</span>${escapeHtml(ctx.titles[p])}</a></li>`).join('');
+    .map(p => `<li><a href="${hrefOf(p)}"><span class="n">${String(PAGES.indexOf(p)).padStart(2, '0')}</span>${escapeHtml(ctx.titles[p])}</a></li>`).join('');
   const figure = figures.map(f => blockHtml(f, ctx)).join('');
-  return `${headHtml('index', ctx, plainText(h1.text), descriptionOf(paras[1].text))}
+  return `${headHtml('index', ctx, ui.homeTitle, descriptionOf(paras[1].text))}
 <body class="is-home" data-copy="${escapeHtml(ui.copy)}" data-copied="${escapeHtml(ui.copied)}">
 ${topHtml('index', ctx)}
 <nav class="strip" aria-label="${escapeHtml(ui.pages)}"><ol class="wrap" role="list">${strip}</ol></nav>
@@ -554,7 +576,7 @@ ${topHtml('index', ctx)}
     <div class="cover-side">
       <p class="standfirst">${inline(paras[1].text, ctx.link)}</p>
       ${paras.slice(2).map(p => `<p>${inline(p.text, ctx.link)}</p>`).join('\n')}
-      <p class="cover-go"><a class="go" href="${fileOf(quick)}">${escapeHtml(ctx.titles[quick])}</a>${goTo ? `<a class="go-quiet" href="#${escapeHtml(slugOf(goTo.text))}">${inline(goTo.text, ctx.link)}</a>` : ''}</p>
+      <p class="cover-go"><a class="go" href="${hrefOf(quick)}">${escapeHtml(ctx.titles[quick])}</a>${goTo ? `<a class="go-quiet" href="#${escapeHtml(slugOf(goTo.text))}">${inline(goTo.text, ctx.link)}</a>` : ''}</p>
     </div>
   </section>
   ${figure ? `<div class="spread wrap">${figure}</div>` : ''}
