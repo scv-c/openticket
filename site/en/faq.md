@@ -1,6 +1,12 @@
 # FAQ and troubleshooting
 
+Common questions about Open ticket: whether you need an account, what it costs, where your data lives, what the AI does and what to do when you're stuck.
+
 ## Getting started
+
+### Is this a kanban board?
+
+Yes. Work sits in columns, one card per piece of work, and a new board has To do, Doing, Review and Done. What's different is that the AI reads and writes the same board: it makes cards, moves them and notes its progress, and what you do on the screen reaches its conversation. Each card is a text file in your project, and besides the Board there's a Timeline that shows dates as bars and a People screen that shows each owner's cards.
 
 ### Do I need an account?
 

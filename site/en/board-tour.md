@@ -1,6 +1,6 @@
 # Board tour
 
-There are four screens, Board, Ticket, Timeline and People, plus the Board settings page. All four show the same tickets and update as soon as a person or the AI changes something. The screens are made to work at narrow widths, such as the Claude desktop app's preview pane, and dark mode follows your system setting.
+Open ticket has four screens, Board, Ticket, Timeline and People, plus the Board settings page. All four show the same tickets and update as soon as a person or the AI changes something. The screens are made to work at narrow widths, such as the Claude desktop app's preview pane, and dark mode follows your system setting.
 
 [Image] The whole demo board (1280px): the top bar, four columns, six cards and the two lines at the bottom
 

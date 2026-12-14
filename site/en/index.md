@@ -2,11 +2,13 @@
 
 Open ticket, Manage projects with AI!
 
-Open ticket is a tool for working with AI on one shared task board. The board runs on your own computer, and each piece of work is one card. You can add cards yourself on the screen, or tell the AI in a conversation and let it add them. Either way, you can do a card yourself or hand it to the AI.
+Open ticket is a task board that you and Claude Code work on together. The board runs on your own computer, and each piece of work is one card. You can add cards yourself on the screen, or tell the AI in a conversation and let it add them. Either way, you can do a card yourself or hand it to the AI.
 
 [Image] The demo board (1280px): cards in four columns. The card you picked has a blue border and a **Me** tag; the card the AI is looking at has a green border and a tag with the role's name.
 
 ## What it does
+
+You can run a kanban board for your project by talking to the AI, without learning a project management tool first.
 
 1. You create a board in your project folder and start it. The board is kept as text files in an `openticket/` folder inside that project.
 2. You put the work on cards. Add them yourself with **+ Add a card**, or describe the work in a Claude Code conversation.
@@ -28,6 +30,8 @@ What you do on the screen, such as moving a card, commenting or choosing an opti
 To run the board, you need Node 24 or newer, and git to get the code. To work with the AI, you also need Claude Code. Open ticket is supported on macOS. Open ticket itself needs no account, no API key and no paid service. [Quick start](quick-start.md) has the details.
 
 Waking a conversation that's already open works with Claude Code. Other AI tools can read and write the board with shell commands, and [Connect your own bot](bot.md) shows how they can get work.
+
+The code is open source under the [Apache-2.0](contributing.md#license) license.
 
 ## Pages
 

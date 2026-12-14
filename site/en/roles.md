@@ -1,6 +1,6 @@
 # Roles and conversations
 
-A role is the name tag an AI wears on the board, and a conversation is a Claude Code conversation that listens and works as that role. A new board starts with you and one AI role, and the first conversation you open gets everything you do on the screen. Add roles when you want to split up the work.
+In Open ticket, a role is the name tag an AI wears on the board, and a conversation is a Claude Code conversation that listens and works as that role. A new board starts with you and one AI role, and the first conversation you open gets everything you do on the screen. Add roles when you want to split up the work.
 
 ## How listening works
 

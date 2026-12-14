@@ -1,6 +1,6 @@
 # 설정
 
-설정은 보드 폴더의 두 파일에 있어요. 보드의 규칙은 `openticket/config.json`에, 이 컴퓨터에서만 쓰는 값은 `openticket/config.local.json`에 있어요. 보드의 규칙은 보드 설정 화면, AI에게 말하기, `openticket config` 명령 가운데 편한 길로 바꿔요.
+Open ticket의 설정은 보드 폴더의 두 파일에 있어요. 보드의 규칙은 `openticket/config.json`에, 이 컴퓨터에서만 쓰는 값은 `openticket/config.local.json`에 있어요. 보드의 규칙은 보드 설정 화면, AI에게 말하기, `openticket config` 명령 가운데 편한 길로 바꿔요.
 
 | 파일 | 담는 것 | git |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Two ways to work
 
-You work in two places: the board on your screen and a Claude Code conversation. You can add a card yourself on the board, or tell the AI in the conversation and let it add one. Whichever way a card was made, you can do it yourself or hand it to the AI. The board gives you three ways to put the AI to work (handing a card over, moving a card to Doing, and asking in a comment), and the conversation gives you one. It's fine to mix the two.
+With Open ticket, you work in two places: the board on your screen and a Claude Code conversation. You can add a card yourself on the board, or tell the AI in the conversation and let it add one. Whichever way a card was made, you can do it yourself or hand it to the AI. The board gives you three ways to put the AI to work (handing a card over, moving a card to Doing, and asking in a comment), and the conversation gives you one. It's fine to mix the two.
 
 | To | On the board | In the conversation |
 |---|---|---|
