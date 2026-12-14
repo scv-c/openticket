@@ -40,7 +40,7 @@ export const TAGLINE = 'Open ticket, Manage projects with AI!';
    locale 은 og:locale, shareAlt 는 공유 그림의 설명, notFound 는 404 쪽의 한 줄 */
 export const UI = {
   en: {
-    homeTitle: 'Open ticket: a task board for you and Claude Code',
+    homeTitle: 'Open ticket: a task board for you and AI',
     name: 'English', docs: 'Docs', home: 'Home', toc: 'Contents', onPage: 'On this page', pages: 'Pages',
     prev: 'Previous', next: 'Next', skip: 'Skip to content', copy: 'Copy', copied: 'Copied', figure: 'Figure', language: 'Language',
     groups: { start: 'Start', use: 'Use it', connect: 'Connect and change', help: 'Help', reference: 'Reference' },
@@ -48,7 +48,7 @@ export const UI = {
     notFound: "There's no page at this address.",
   },
   ko: {
-    homeTitle: 'Open ticket: 나와 Claude Code가 함께 쓰는 작업 보드',
+    homeTitle: 'Open ticket: 나와 AI가 함께 쓰는 작업 보드',
     name: '한국어', docs: '안내서', home: '첫 쪽', toc: '차례', onPage: '이 쪽에서', pages: '쪽',
     prev: '이전', next: '다음', skip: '본문으로 건너뛰기', copy: '복사', copied: '복사했어요', figure: '그림', language: '언어',
     groups: { start: '시작', use: '쓰기', connect: '붙이기 · 바꾸기', help: '도움', reference: '찾아보기' },
