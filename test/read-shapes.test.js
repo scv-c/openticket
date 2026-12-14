@@ -6,6 +6,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listenerState } from '../src/core/events.js';
+import { localStamp } from '../src/core/time.js';
 import { startServer } from '../src/server/server.js';
 import { loadBoard } from '../src/store/board.js';
 import { markListeners, sampleBoard } from './helpers.js';
@@ -112,10 +113,12 @@ test('run/: 배열이 아닌 듣는 대화 · null 이 든 목록 · 앞날의 �
     assert.match(text, /^openticket #1 comment\.added T-12 me@browser :: 나 → 기획자: "사람의 물음"/m, JSON.stringify(listeners));
     assert.equal(board.listeners.some((l) => l.session === 'ghost' && l.state !== 'resting'), false);
   }
-  // since 가 날짜로 읽히지 않는 줄(바꾸다 오류가 나는 객체, 글, 13월)은 그 줄만 버리고 뜸
+  // since 가 날짜로 읽히지 않는 줄(바꾸다 오류가 나는 객체, 글, 13월)은 그 줄만 버리고 뜸.
+  // 남는 줄의 since 는 지금에서 셈함(서버는 7일 넘게 안 건 대화를 뺌)
   const { dir } = await sampleBoard();
   const odd = [{ toString: 1, valueOf: 1 }, 'x', '2026-13-45T00:00:00+09:00', 5].map((since, i) => ({ session: `S-${i}`, as: 'plan', mode: 'once', state: 'resting', since }));
-  writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify(await markListeners(dir, [...odd, { session: 'S-ok', as: 'plan', mode: 'once', state: 'resting', since: '2026-12-03T10:00:00+09:00' }])));
+  const hourAgo = localStamp(new Date(Date.now() - 3_600_000));
+  writeFileSync(join(dir, 'run', 'listeners.json'), JSON.stringify(await markListeners(dir, [...odd, { session: 'S-ok', as: 'plan', mode: 'once', state: 'resting', since: hourAgo }])));
   const { result: server } = await quiet(() => startServer({ dir, port: 0 }));
   try {
     assert.deepEqual(server.state.listeners.map((l) => l.session), ['S-ok']);
