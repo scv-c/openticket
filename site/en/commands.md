@@ -1,6 +1,6 @@
 # Commands
 
-The AI runs these commands, and you can run them too; from your own terminal they act as you. How to call them by the short name `openticket` is in [Quick start](quick-start.md).
+The AI runs Open ticket's commands, and you can run them too; from your own terminal they act as you. How to call them by the short name `openticket` is in [Quick start](quick-start.md).
 
 Reading and writing work directly on the board folder's files even when the server is off. `url`, `point`, `wait` and `watch` need the server.
 

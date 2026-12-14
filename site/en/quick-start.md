@@ -1,6 +1,6 @@
 # Quick start
 
-This page takes you from getting the code to starting a board and adding your first card. There are two ways to create a board: ask Claude Code to do it, or do it yourself in a terminal. Both give you the same board, and you can switch to the other way later.
+Open ticket's quick start takes you from getting the code to starting a board and adding your first card. There are two ways to create a board: ask Claude Code to do it, or do it yourself in a terminal. Both give you the same board, and you can switch to the other way later.
 
 ## What you need
 

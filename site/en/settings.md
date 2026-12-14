@@ -1,6 +1,6 @@
 # Settings
 
-Settings live in two files in the board folder. The board's rules are in `openticket/config.json`, and values used only on this computer are in `openticket/config.local.json`. Change the board's rules whichever way suits you: on the Board settings screen, by telling the AI, or with the `openticket config` command.
+Open ticket's settings live in two files in the board folder. The board's rules are in `openticket/config.json`, and values used only on this computer are in `openticket/config.local.json`. Change the board's rules whichever way suits you: on the Board settings screen, by telling the AI, or with the `openticket config` command.
 
 | File | What it holds | git |
 |---|---|---|

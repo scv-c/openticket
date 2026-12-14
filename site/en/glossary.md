@@ -1,6 +1,6 @@
 # Glossary
 
-What the terms in these docs and on the screen mean. They're grouped by topic rather than listed alphabetically, and terms that appear on the screen are written exactly as the screen shows them. Each one links to the page that covers it in detail.
+What the terms in the Open ticket docs and on the screen mean. They're grouped by topic rather than listed alphabetically, and terms that appear on the screen are written exactly as the screen shows them. Each one links to the page that covers it in detail.
 
 An ID is a short name that points to something: a card is `T-12` (a milestone is `M-1`), a role is `ai` or `design`, a column is `todo`, a comment is `#3`. Role and column IDs are English words.
 
