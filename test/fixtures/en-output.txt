@@ -694,11 +694,11 @@ M-1 First release                        ==============================  target 
       T-18 Draw the notification screen            |
 ▶ hook prompt
 Open ticket: this project tracks work on the openticket/ board. See the openticket skill
-Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
+Rule: asked-for work goes on a ticket (list → new if missing → log progress, attach what you make that turn → fill in evidence and raise it to the human review column). Questions and chat do not
 Now: Human last looked at T-12 Login screen design (25 min ago) · Doing: T-12 plan, T-18 plan · Waiting on human: 2 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
 ▶ hook prompt
 Open ticket: this project tracks work on the openticket/ board. See the openticket skill
-Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
+Rule: asked-for work goes on a ticket (list → new if missing → log progress, attach what you make that turn → fill in evidence and raise it to the human review column). Questions and chat do not
 Role: Planner(plan) · what it does: Owns the login plan
 Now: Human last looked at T-12 Login screen design (25 min ago) · Doing for plan: T-12, T-18 · Waiting on human: 2 · Waiting on plan: 0 · Recently finished: 1 (T-11) · Queued: Frontend 4 (no conversation), Backend 3 (no conversation), …
 ▶ people
@@ -767,7 +767,7 @@ Board
   No cards
 ▶ hook prompt
 Open ticket: this project tracks work on the openticket/ board. See the openticket skill
-Rule: asked-for work goes on a ticket (list → new if missing → log progress → fill in evidence and raise it to the human review column). Questions and chat do not
+Rule: asked-for work goes on a ticket (list → new if missing → log progress, attach what you make that turn → fill in evidence and raise it to the human review column). Questions and chat do not
 Now: Doing: None · Waiting on human: 0
 ▶ init --no-skill --no-preview --no-hook --lang en
 Created the board folder: <tmp>/fresh/openticket
