@@ -115,4 +115,4 @@ AI 가 일을 사람 확인이나 끝남 칸으로 올리면 서버가 이 값�
 | `role_removed` | 1 | 뺀 역할로 듣기를 걺, 또는 듣던 역할이 빠져 기다리기 · 감시가 끊김(`details.role` 뺀 역할, `details.to` 넘겨받은 역할) | 다시 걸지 않고 넘겨받은 역할로 들을지 사람에게 물음(SKILL.md 2장) |
 | `server_down` | 1 | 서버가 꺼졌거나 닿지 않음 | `openticket url` 로 확인하고 띄움(SKILL.md 1장) |
 | `spec_too_new` | 1 | 보드가 이 도구보다 새 판 | 읽기만 됨. 사람에게 도구를 새로 받으라고 알림 |
-| `too_large` · `unsupported_type` | 1 | 그림이 줄여도 한도(기본 1MB)에 안 들거나 보낸 그림이 10MB 를 넘음 · PNG 나 WebP 가 아님 | PNG 로 붙이면 WebP 로 바꾸고 한도 안으로 줄임. JPEG · GIF 는 PNG 로 바꿔서 |
+| `too_large` · `unsupported_type` | 1 | 그림이 줄여도 한도(기본 1MB)에 안 들거나 보낸 그림이 10MB 를 넘음 · PNG 나 WebP 가 아님 | PNG 로 붙이면 WebP 로 바꾸고 한도 안으로 줄임. JPEG · GIF 는 PNG 로 바꿔서. 그림이 아닌 자료(md · pdf 등)는 붙이지 않고 프로젝트 안의 경로를 댓글로(SKILL.md 13장의 3) |
