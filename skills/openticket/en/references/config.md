@@ -73,6 +73,7 @@ Change a setting only when a person asks you to in this chat (SKILL.md §16, "Wh
 
 - You can put several options on one command. They're all applied together or not at all. A change prints one segment per changed setting, like `Changed settings: ask first rejectReason ask → off, wake delay 3000ms → 10000ms`; if nothing changed, it prints `Nothing changed`
 - If the person gave no number ("Wait longer"), the person decides how much, so suggest one with the current value and ask in one line: "It's 3 seconds now. Make it 10 seconds?" Suggest from the values the screen offers: wake delay 0 · 1 · 3 · 10 · 30 · 60 seconds, auto board check off · every 5 · 10 · 20 · 50 · 100 events, file limit 256KB · 512KB · 1MB · 2MB · 5MB · 10MB
+- If the person would rather do it on the screen, point to Board settings (the gear button in the top bar)
 - If it's wrong, nothing is changed and you get `invalid_field` with a one-line reason (`--json` has `details.field` · `details.reason`). Examples: `lang must be one of ko, en`, `wake.debounceMs must be a whole number from 0 to 60000`, `notices.rejectReason must be one of ask, off`. Ask the person again with that reason
 
 ## Preview output
@@ -85,6 +86,7 @@ Dry run (nothing changed): when the AI finishes work: ask → notify
 Moved 1 ticket from Review to Done and added it to Recently finished: T-15
 ```
 
+- A preview writes nothing; its first line reads `Dry run (nothing changed): …`. `--json` has `moved`, `done`, `held`, `tooLarge`
 - After the change, tell the person what closed and what stayed (`Kept 1 ticket where it is, still waiting on a choice or an answer: T-12(Choose T-12:decision, Answer T-12:c4)`)
 - Lowering the limit or turning the check on soon runs a check, which can wake you with `board.checked` (SKILL.md §15). A file the preview already reported isn't reported again
 
